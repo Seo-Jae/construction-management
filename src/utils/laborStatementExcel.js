@@ -1,3 +1,4 @@
+import { prepareStatementTemplate } from './laborStatementTemplate.js';
 import { STANDARD_FIELDS, canonicalStandard, standardIssues, LOCATION_STANDARDS, PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import ExcelJS from 'exceljs';
 
@@ -114,13 +115,16 @@ export async function readStatementWorkbook(buffer, projectName) {
   const sheet = workbook.getWorksheet(SHEET);
   if (!sheet || sheet.getCell('A1').value !== MARKER) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
   if (sheet.getCell('B1').value !== projectName) throw new Error('현재 선택한 현장과 엑셀 양식의 현장이 다릅니다.');
-  COLUMNS.forEach(([, label], i) => {
-    if (sheet.getCell(3, i + 1).value !== label) throw new Error('양식의 열 제목이 변경되었습니다. 새 양식을 다운로드해 주세요.');
-  });
-  if (sheet.rowCount > MAX_ROWS + 3) throw new Error('최대 5,000개 품목까지 업로드할 수 있습니다.');
+  const oldHeaders=COLUMNS.every(([,label],i)=>sheet.getCell(3,i+1).value===label);
+  const top=['공사위치','공종구성','공종','복합공정','복합공정','복합공정','품명','규격','단위','계약 수량','계약 단가','계약 단가','계약 단가','계약 금액','실행 수량','실행 단가','실행 단가','실행 단가','실행 금액','비고'];
+  const bottom=['공사위치','공종구성','공종','A','B','C','품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액','비고'];
+  const groupedHeaders=top.every((label,i)=>sheet.getCell(3,i+1).value===label)&&bottom.every((label,i)=>sheet.getCell(4,i+1).value===label);
+  if(!oldHeaders&&!groupedHeaders)throw new Error('양식의 열 제목이 변경되었습니다. 새 양식을 다운로드해 주세요.');
+  const firstDataRow=groupedHeaders?5:4;
+  if (sheet.rowCount > MAX_ROWS + firstDataRow - 1) throw new Error('최대 5,000개 품목까지 업로드할 수 있습니다.');
   const rows = [], errors = [], seen = new Set();
   sheet.eachRow((excelRow, rowNumber) => {
-    if (rowNumber < 4 || INPUT_COLUMNS.every(({col}) => blank(excelRow.getCell(col).value))) return;
+    if (rowNumber < firstDataRow || INPUT_COLUMNS.every(({col}) => blank(excelRow.getCell(col).value))) return;
     const row = {};
     const start = errors.length;
     for (const {key, col} of INPUT_COLUMNS) {
@@ -154,8 +158,16 @@ export async function readStatementWorkbook(buffer, projectName) {
   return { rows, errors, totals };
 }
 export async function downloadStatement(projectName, rows = []) {
-  const workbook = await createStatementWorkbook(projectName, rows);
-  const buffer = await workbook.xlsx.writeBuffer();
+  let buffer;
+  if(rows.length){
+    const workbook=await createStatementWorkbook(projectName,rows);
+    buffer=await workbook.xlsx.writeBuffer();
+  }else{
+    const {default:templateUrl}=await import('../assets/laborStatementTemplate.xlsx?url');
+    const response=await fetch(templateUrl);
+    if(!response.ok)throw new Error('기준 양식을 불러오지 못했습니다. 다시 시도해 주세요.');
+    buffer=await prepareStatementTemplate(await response.arrayBuffer(),projectName);
+  }
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
   link.href = url;
