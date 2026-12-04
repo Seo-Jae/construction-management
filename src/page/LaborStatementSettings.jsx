@@ -6,7 +6,7 @@ import sheetCss from '../components/laborSheetEditor.css?inline';
 import { UI_FONT_FAMILY } from '../theme';
 import { Alert, Box, Button, CircularProgress, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { supabase } from '../supabaseClient';
-import { downloadStatement, readStatementWorkbook, totalsFor } from '../utils/laborStatementExcel';
+import { downloadStatement, totalsFor } from '../utils/laborStatementExcel';
 
 const money = value => Number(value || 0).toLocaleString('ko-KR');
 const errorText = error => {
@@ -26,7 +26,6 @@ export default function LaborStatementSettings({ projectName, canManage }) {
   const [notice, setNotice] = useState('');
   const [popup, setPopup] = useState(null);
   const [loadingRows, setLoadingRows] = useState(false);
-  const fileInput = useRef(null);
   const popupWindow = useRef(null);
   const draftRevision = useRef(0);
   const mounted = useRef(true);
@@ -72,18 +71,6 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     setBusy(true); setError('');
     try { await downloadStatement(projectName, current ? savedRows : []); }
     catch (downloadError) { if (mounted.current) setError(errorText(downloadError)); }
-    finally { if (mounted.current) setBusy(false); }
-  }
-  async function upload(event) {
-    const file = event.target.files?.[0]; event.target.value = '';
-    if (!file) return;
-    setPreview(null); setNotice(''); setError(''); setBusy(true);
-    try {
-      if (!/\.xlsx$/i.test(file.name)) throw new Error('배포 양식으로 작성한 .xlsx 파일을 선택해 주세요.');
-      if (file.size > 10 * 1024 * 1024) throw new Error('10MB 이하 파일을 업로드해 주세요.');
-      const parsed = await readStatementWorkbook(await file.arrayBuffer(), projectName);
-      if (mounted.current) { setPreview(parsed); setFileName(file.name); }
-    } catch (uploadError) { if (mounted.current) setError(errorText(uploadError)); }
     finally { if (mounted.current) setBusy(false); }
   }
   async function apply() {
@@ -133,6 +120,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     });
     if(saveError)throw saveError;
     draftRevision.current=data.revision;
+    setPreview(null);
   };
   const closeSheet = () => {
     const win = popup?.window;
@@ -145,9 +133,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Button variant="outlined" disabled={locked} onClick={() => download()}>양식 다운로드</Button>
-          <Button variant="outlined" disabled={locked || !canManage} onClick={() => fileInput.current?.click()}>엑셀 업로드</Button>
-          <Button variant="contained" disabled={busy || loadingRows || Boolean(preview?.errors.length)} onClick={openSheet}>내역서 열기 ↗</Button>
+          <Button variant="contained" disabled={busy || loadingRows || Boolean(preview?.errors.length)} onClick={openSheet}>내역서작성 ↗</Button>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {busy && <CircularProgress size={20} />}
@@ -155,7 +141,6 @@ export default function LaborStatementSettings({ projectName, canManage }) {
           <Button variant="contained" color="success" disabled={locked || !ready || !canManage || !preview || Boolean(preview.errors.length)} onClick={apply}>시스템 적용</Button>
         </Box>
       </Box>
-      <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload} />
     </Paper>
     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
     {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}

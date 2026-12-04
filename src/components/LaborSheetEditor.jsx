@@ -4,7 +4,7 @@ import { cellStyle, formatCell } from '../utils/laborSheetFormatting';
 import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook } from '../utils/laborStatementExcel';
+import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement } from '../utils/laborStatementExcel';
 import { bounds, copyCells, emptyRow, isAmount, parseTsv, pasteCells } from '../utils/laborSheetGrid';
 
 const widths = COLUMNS.map(([key]) => key === 'specification' ? 260 : key === 'item_name' ? 180 : key === 'note' ? 180 : 110);
@@ -16,7 +16,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [closing,setClosing]=useState(false);
   const [showNote,setShowNote]=useState(false);
   const clipboard=useRef(null);
+  const fileInput=useRef(null);
+  const [importNotice,setImportNotice]=useState('');
   const evaluated=useMemo(()=>evaluateSheet(rows),[rows]);
+  const unclassifiedCount=useMemo(()=>rows.filter(row=>row.item_name&&standardIssues(row,{complete:true}).length).length,[rows]);
   const [anchor,setAnchor]=useState({r:0,c:0});
   const [end,setEnd]=useState({r:0,c:0});
   const [editing,setEditing]=useState(null);
@@ -46,6 +49,27 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     element.addEventListener('wheel',wheel,{passive:false});
     return ()=>element.removeEventListener('wheel',wheel);
   },[busy]);
+  async function downloadTemplate(){
+    setBusy(true);setErrors([]);
+    try{await downloadStatement(projectName,[],popup.document);}catch(error){setErrors([error.message]);}finally{setBusy(false);}
+  }
+  async function upload(event){
+    const file=event.target.files?.[0];event.target.value='';
+    if(!file||!canManage||busy)return;
+    setBusy(true);setErrors([]);setImportNotice('');
+    try{
+      if(!/\.xlsx$/i.test(file.name))throw Error('배포 양식으로 작성한 .xlsx 파일을 선택해 주세요.');
+      if(file.size>10*1024*1024)throw Error('10MB 이하 파일을 업로드해 주세요.');
+      const parsed=await readStatementWorkbook(await file.arrayBuffer(),projectName,{forEditor:true});
+      if(parsed.errors.length){setErrors(parsed.errors.slice(0,20));return;}
+      if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
+      if(change(parsed.rows)){
+        skipBlur.current=true;setEditing(null);setShowNote(false);setPickerSearch('');clipboard.current=null;
+        setAnchor({r:0,c:0});setEnd({r:0,c:0});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
+        setImportNotice(parsed.rows.length+'개 품목 불러옴');
+      }
+    }catch(error){setErrors([error.message]);}finally{setBusy(false);}
+  }
   function snapshot(currentRows=rows){return {schema:1,rows:currentRows,zoom};}
   async function save(){
     setBusy(true);setErrors([]);
@@ -144,7 +168,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   function close() {if(dirty){setClosing(true);return;}onClose();}
   return <div className="sheet-app" onKeyDownCapture={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(canManage&&!busy)save();}}}>
-    <header className="sheet-title"><div><strong>계약·실행내역</strong><span>{projectName}</span></div><span>{dirty?'저장하지 않은 변경사항':savedAt?'저장됨 · '+savedAt:'편집 문서'}</span></header>
+    <header className="sheet-title"><div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span><div className="sheet-title-actions"><button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button><button disabled={!canManage||busy||Boolean(editing)} onClick={()=>fileInput.current?.click()}>엑셀 업로드</button><input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/></div></div><span>{dirty?'저장하지 않은 변경사항':savedAt?'저장됨 · '+savedAt:'편집 문서'}</span></header>
     <div className="sheet-toolbar">
       <button disabled={!canManage||busy||rows.length>=MAX_ROWS} onClick={()=>change([...rows,...Array.from({length:Math.min(20,MAX_ROWS-rows.length)},emptyRow)])}>＋ 행 추가</button>
       <button disabled={!canManage||busy} onClick={removeRows}>선택 행 삭제</button>
@@ -153,6 +177,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <span className="spacer" /><span className="sheet-save-hint">문서 저장과 시스템 적용은 별도입니다</span><button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button><button onClick={close} disabled={busy}>닫기</button>
       <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'검토 중…':'검토 반영'}</button>
     </div>
+    {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
     <LaborSheetFormatting meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} onFormat={format} onNote={()=>setShowNote(value=>!value)} />
     {showNote&&<div className="sheet-note-editor"><b>{letters[end.c]}{end.r+1} 메모</b><textarea aria-label="셀 메모" maxLength={2000} disabled={!canManage||busy} value={rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.note||''} onChange={event=>note(event.target.value)} placeholder="이 셀에 남길 메모"/><button onClick={()=>setShowNote(false)}>접기</button></div>}
     <div className="sheet-formula"><span className="sheet-address">{letters[end.c]}{end.r+1}</span><span>fx</span><input className="sheet-value" aria-label="수식 입력줄" placeholder="값 또는 =SUM(J1:J5) 등 수식 입력" disabled={!canManage||busy||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)} value={editing?.value??rows[end.r]?.[COLUMNS[end.c][0]]??''} onChange={event=>{skipBlur.current=false;setEditing({r:end.r,c:end.c,value:event.target.value,source:'bar'});}} onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();commitEdit();}else if(event.key==='Escape'){skipBlur.current=true;setEditing(null);viewport.current.focus();}}}/></div>

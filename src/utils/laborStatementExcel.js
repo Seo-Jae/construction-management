@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 
 export const SHEET = '계약·실행내역';
 export const MARKER = 'WOOKLIM_LABOR_STATEMENT_V1';
+export const ITEMS_MARKER = 'WOOKLIM_LABOR_ITEMS_V2';
 export const MAX_ROWS = 5000;
 export const COLUMNS = [
   ['location', '공사위치'], ['composition', '공종구성'], ['process', '공종'],
@@ -109,41 +110,49 @@ export async function createStatementWorkbook(projectName, rows = []) {
   });
   return workbook;
 }
-export async function readStatementWorkbook(buffer, projectName) {
+export async function readStatementWorkbook(buffer, projectName, { forEditor = false } = {}) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   const sheet = workbook.getWorksheet(SHEET);
-  if (!sheet || sheet.getCell('A1').value !== MARKER) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
+  if (!sheet || ![MARKER,ITEMS_MARKER].includes(sheet.getCell('A1').value)) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
   if (sheet.getCell('B1').value !== projectName) throw new Error('현재 선택한 현장과 엑셀 양식의 현장이 다릅니다.');
+  const itemsOnly=sheet.getCell('A1').value===ITEMS_MARKER;
   const oldHeaders=COLUMNS.every(([,label],i)=>sheet.getCell(3,i+1).value===label);
   const top=['공사위치','공종구성','공종','복합공정','복합공정','복합공정','품명','규격','단위','계약 수량','계약 단가','계약 단가','계약 단가','계약 금액','실행 수량','실행 단가','실행 단가','실행 단가','실행 금액','비고'];
   const bottom=['공사위치','공종구성','공종','A','B','C','품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액','비고'];
   const groupedHeaders=top.every((label,i)=>sheet.getCell(3,i+1).value===label)&&bottom.every((label,i)=>sheet.getCell(4,i+1).value===label);
-  if(!oldHeaders&&!groupedHeaders)throw new Error('양식의 열 제목이 변경되었습니다. 새 양식을 다운로드해 주세요.');
-  const firstDataRow=groupedHeaders?5:4;
+  const itemHeaders=top.slice(6,19).every((label,i)=>sheet.getCell(3,i+1).value===label)&&bottom.slice(6,19).every((label,i)=>sheet.getCell(4,i+1).value===label);
+  if(itemsOnly?!itemHeaders:(!oldHeaders&&!groupedHeaders))throw new Error('양식의 열 제목이 변경되었습니다. 새 양식을 다운로드해 주세요.');
+  if(itemsOnly&&!forEditor)throw new Error('내역서작성에서 업로드 후 공사위치와 공종을 지정해 주세요.');
+  const firstDataRow=itemsOnly||groupedHeaders?5:4;
+  const inputColumns=itemsOnly?INPUT_COLUMNS.filter(({col})=>col>=7&&col<=19).map(({key,col})=>({key,col:col-6})):INPUT_COLUMNS;
   if (sheet.rowCount > MAX_ROWS + firstDataRow - 1) throw new Error('최대 5,000개 품목까지 업로드할 수 있습니다.');
   const rows = [], errors = [], seen = new Set();
   sheet.eachRow((excelRow, rowNumber) => {
-    if (rowNumber < firstDataRow || INPUT_COLUMNS.every(({col}) => blank(excelRow.getCell(col).value))) return;
-    const row = {};
+    if (rowNumber < firstDataRow) return;
+    let outsideColumns=false;
+    if(itemsOnly)excelRow.eachCell((cell,col)=>{if(col>13&&!blank(cell.value))outsideColumns=true;});
+    if(!outsideColumns&&inputColumns.every(({col})=>blank(excelRow.getCell(col).value)))return;
+    const row = Object.fromEntries(COLUMNS.map(([key])=>[key,'']));
     const start = errors.length;
-    for (const {key, col} of INPUT_COLUMNS) {
+    if(outsideColumns)errors.push(rowNumber+'행: 작성 양식의 품명~실행 금액 13개 열만 입력해 주세요.');
+    for (const {key, col} of inputColumns) {
       try {
         row[key] = NUMBER_KEYS.includes(key) ? numberCell(excelRow.getCell(col).value) : textCell(excelRow.getCell(col).value);
         if (typeof row[key] === 'string' && row[key].length > 1000) throw new Error('문자는 1,000자 이하로 입력해 주세요.');
-      } catch (error) { errors.push(rowNumber + '행 ' + COLUMNS[col - 1][1] + ': ' + error.message); }
+      } catch (error) { errors.push(rowNumber + '행 ' + COLUMNS.find(([name])=>name===key)[1] + ': ' + error.message); }
     }
     for (const key of Object.keys(STANDARD_FIELDS)) row[key] = canonicalStandard(key, row[key]);
     errors.push(...standardIssues(row).map(issue => rowNumber + '행: ' + issue.message));
-    for (const key of ['location', 'item_name', 'unit']) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
+    for (const key of (itemsOnly?['item_name','unit']:['location', 'item_name', 'unit'])) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
     const composite = [row.process_a, row.process_b, row.process_c].filter(Boolean);
-    if (row.composition === '단독') {
+    if (!itemsOnly && row.composition === '단독') {
       if (!row.process || composite.length) errors.push(rowNumber + '행: 단독 공종은 공종만 입력하고 복합공종은 비워 주세요.');
-    } else if (row.composition === '복합') {
+    } else if (!itemsOnly && row.composition === '복합') {
       if (row.process || composite.length < 2 || new Set(composite).size !== composite.length) errors.push(rowNumber + '행: 복합 공종은 서로 다른 공종 2~3개를 복합공종 열에 입력하고 공종 열은 비워 주세요.');
-    } else errors.push(rowNumber + '행: 공종구성은 단독 또는 복합이어야 합니다.');
+    } else if(!itemsOnly) errors.push(rowNumber + '행: 공종구성은 단독 또는 복합이어야 합니다.');
     const identity = JSON.stringify([row.location, row.composition, row.process, ...composite.sort(), row.item_name, row.specification, row.unit]);
-    if (seen.has(identity)) errors.push(rowNumber + '행: 중복 품목입니다.');
+    if (!itemsOnly && seen.has(identity)) errors.push(rowNumber + '행: 중복 품목입니다.');
     seen.add(identity);
     if (errors.length === start) {
       try {
@@ -155,9 +164,9 @@ export async function readStatementWorkbook(buffer, projectName) {
   });
   if (!rows.length && !errors.length) throw new Error('작성한 품목이 없습니다.');
   const totals = totalsFor(rows);
-  return { rows, errors, totals };
+  return { rows, errors, totals, classificationRequired: itemsOnly };
 }
-export async function downloadStatement(projectName, rows = []) {
+export async function downloadStatement(projectName, rows = [], targetDocument = document) {
   let buffer;
   if(rows.length){
     const workbook=await createStatementWorkbook(projectName,rows);
@@ -169,7 +178,7 @@ export async function downloadStatement(projectName, rows = []) {
     buffer=await prepareStatementTemplate(await response.arrayBuffer(),projectName);
   }
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const link = document.createElement('a');
+  const link = targetDocument.createElement('a');
   link.href = url;
   link.download = projectName.replace(/[\\/:*?"<>|]/g, '_') + '_계약실행내역_' + (rows.length ? '저장내역' : '작성양식') + '.xlsx';
   link.click();
