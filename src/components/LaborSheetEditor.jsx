@@ -35,6 +35,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
   const [redo,setRedo]=useState([]);
   const viewport=useRef(null);
   const dragging=useRef(false);
+  const skipBlur=useRef(false);
   const range=bounds(anchor,end);
   const start=Math.max(0,Math.floor(top/28)-5);
   const stop=Math.min(rows.length,start+65);
@@ -71,10 +72,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
   }
   function beginEdit(value) {
     if(!canManage||busy||isAmount(end.c))return;
+    skipBlur.current=false;
     setEditing({r:end.r,c:end.c,value:value??String(rows[end.r][COLUMNS[end.c][0]]??'')});
   }
   function commitEdit(dr=0,dc=0) {
     if(!editing)return;
+    skipBlur.current=true;
     change(pasteCells(rows,editing,[[editing.value]]));setEditing(null);
     move(editing.r+dr,editing.c+dc);
   }
@@ -135,9 +138,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
                 className={[c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onMouseDown={event=>{if(edit)return;event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current)setEnd({r,c});}}
-                onDoubleClick={()=>{if(canManage&&!busy&&!isAmount(c))setEditing({r,c,value:String(row[key]??'')});}}>
+                onDoubleClick={()=>{if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
                 {edit?<input autoFocus aria-label={letters[c]+(r+1)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
-                  onBlur={()=>commitEdit()} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
+                  onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
                   : typeof row[key]==='number'?row[key].toLocaleString('ko-KR',{maximumFractionDigits:4}):row[key]}
               </td>;
             })}</tr>;})}
