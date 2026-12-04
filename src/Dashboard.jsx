@@ -1,3 +1,4 @@
+import LaborStatementSettings from './page/LaborStatementSettings.jsx';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
 import { dailyReportSuggestions, workerAutocompleteCommitValue } from './utils/dailyReportSuggestions.js';
 import { applyWorkerBulkEdit, duplicateWorkerRows } from './utils/workerRowEditing.js';
@@ -86,9 +87,6 @@ import ScaleAwareAutocompletePopper from './components/ScaleAwareAutocompletePop
 import MaterialInputStatus from './page/MaterialInputStatus.jsx';
 import UnitPriceAnalysis from './page/UnitPriceAnalysis.jsx';
 import LaborContractManagement from './page/LaborContractManagement.jsx';
-import MonthlyLaborManagement from './page/MonthlyLaborManagement.jsx';
-import WorkerMasterManagement from './page/WorkerMasterManagement.jsx';
-import LaborCostManagement from './page/LaborCostManagement.jsx';
 import ProgressClaimManagement from './page/ProgressClaimManagement.jsx';
 import ContractItemProcessMapping from './page/ContractItemProcessMapping.jsx';
 import AdminDashboard from './page/AdminDashboard.jsx';
@@ -356,10 +354,8 @@ const viewTitles = {
   'payment-claim': '기성 내역서 작성',
   'payment-contract-mapping': '계약 품목 공정 연결',
   'payment-sales-status': '매입·매출 현황',
-  'labor-monthly': '월별 노임 작성',
-  'labor-worker-master': '근로자 정보 관리',
+  'labor-statement-settings': '내역서 연동 및 설정',
   'labor-contract': '근로계약서 작성',
-  'labor-cost': '공정별 노임 작성',
   'report-weekly': '주간 업무 보고',
   'report-expense-resolution': '지출결의서 작성',
   'report-approval': '품의 보고',
@@ -375,6 +371,7 @@ const viewTitles = {
 };
 
 const VIEW_PERMISSION_KEYS = {
+  'labor-statement-settings': 'labor.cost.view',
   'admin-dashboard': 'construction.dashboard.view',
   main: 'common.main.view',
   'organization-chart': 'common.organization.view',
@@ -401,10 +398,7 @@ const VIEW_PERMISSION_KEYS = {
   'payment-claim': 'claim.statement.view',
   'payment-contract-mapping': 'claim.process_link.view',
   'payment-sales-status': 'claim.sales.view',
-  'labor-monthly': 'labor.cost.view',
-  'labor-worker-master': 'labor.worker_master.manage',
   'labor-contract': 'labor.contract.view',
-  'labor-cost': 'labor.cost.view',
   'report-weekly': 'report.weekly.view',
   'report-expense-resolution': 'report.expense.view',
   'report-approval': 'report.proposal.view',
@@ -4607,24 +4601,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               />
             )}
 
-          {currentView ===
-            'labor-monthly' &&
-            activeProjectName && (
-              <MonthlyLaborManagement
+          {currentView === 'labor-statement-settings' && activeProjectName &&
+            canAccessView('labor-statement-settings', activeProjectName) && (
+              <LaborStatementSettings
+                key={activeProjectName + ':' + user?.id}
                 projectName={activeProjectName}
-              />
-            )}
-
-          {currentView ===
-            'labor-worker-master' && (
-              <WorkerMasterManagement
-                canManage={Boolean(
-                  isSuperAdmin ||
-                    hasPermission(
-                      'labor.worker_master.manage',
-                      '',
-                    ) === true
-                )}
+                canManage={Boolean(isSuperAdmin || hasPermission('labor.statement.manage', activeProjectName) === true)}
               />
             )}
 
@@ -4634,17 +4616,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               <LaborContractManagement
                 projectName={activeProjectName}
                 userProfile={activeUserProfile}
-              />
-            )}
-
-          {currentView ===
-            'labor-cost' &&
-            activeProjectName && (
-              <LaborCostManagement
-                projectName={activeProjectName}
-                userProfile={activeUserProfile}
-                processOptions={activeProcessOptions}
-                buildingConfigs={buildingConfigs}
               />
             )}
 

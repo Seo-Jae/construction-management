@@ -90,20 +90,7 @@ const materialMenus = [
   },
 ];
 
-const laborMenus = [
-  {
-    value: 'labor-monthly',
-    label: '월별 노임 작성',
-  },
-  {
-    value: 'labor-worker-master',
-    label: '근로자 정보 관리',
-  },
-  {
-    value: 'labor-cost',
-    label: '공정별 노임 작성',
-  },
-];
+const laborMenus = [{ value: 'labor-statement-settings', label: '내역서 연동 및 설정' }];
 
 const paymentMenus = [
   {
