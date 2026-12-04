@@ -1,3 +1,4 @@
+import { STANDARD_FIELDS, canonicalStandard, standardIssues, LOCATION_STANDARDS, PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import ExcelJS from 'exceljs';
 
 export const SHEET = '계약·실행내역';
@@ -69,6 +70,12 @@ export async function createStatementWorkbook(projectName, rows = []) {
   ].forEach(row => help.addRow(row));
   help.getColumn(1).width = 20; help.getColumn(2).width = 110;
   help.eachRow(row => { row.height = 32; row.alignment = { vertical: 'middle', wrapText: true }; });
+  const standards = workbook.addWorksheet('당사 기준표');
+  standards.addRow(['공사위치 코드', '공사위치', '', '공종코드', '공종명', '', '공종구성']);
+  for (let i = 0; i < PROCESS_STANDARDS.length; i++) standards.addRow([LOCATION_STANDARDS[i]?.code || '', LOCATION_STANDARDS[i]?.label || '', '', PROCESS_STANDARDS[i].code, PROCESS_STANDARDS[i].label, '', ['단독','복합'][i] || '']);
+  [1,2,4,5,7].forEach(c => { standards.getColumn(c).width = c === 5 ? 26 : 20; });
+  workbook.definedNames.add("'당사 기준표'!$A$2:$A$7", 'LaborLocations');
+  workbook.definedNames.add("'당사 기준표'!$D$2:$D$21", 'LaborProcesses');
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', xSplit: 9, ySplit: 3 }] });
   sheet.getCell('A1').value = MARKER;
   sheet.getCell('B1').value = projectName;
@@ -86,6 +93,7 @@ export async function createStatementWorkbook(projectName, rows = []) {
     if (row) COLUMNS.forEach(([key], c) => { sheet.getCell(n, c + 1).value = row[key] ?? ''; });
     sheet.getCell(n, 14).value = { formula: 'IF(COUNT(J' + n + ':M' + n + ')=0,"",ROUND(J' + n + '*SUM(K' + n + ':M' + n + '),0))' };
     sheet.getCell(n, 19).value = { formula: 'IF(COUNT(O' + n + ':R' + n + ')=0,"",ROUND(O' + n + '*SUM(P' + n + ':R' + n + '),0))' };
+    for (const c of [1,3,4,5,6]) sheet.getCell(n,c).dataValidation = { type: 'list', allowBlank: true, formulae: [c === 1 ? 'LaborLocations' : 'LaborProcesses'], showErrorMessage: true, errorStyle: 'stop', errorTitle: '당사 기준표', error: '기준 목록의 코드만 입력할 수 있습니다.' };
     sheet.getCell(n, 2).dataValidation = { type: 'list', allowBlank: true, formulae: ['"단독,복합"'], showErrorMessage: true, error: '단독 또는 복합을 선택하세요.' };
     for (let c = 10; c <= 19; c++) {
       sheet.getCell(n, c).numFmt = [14, 19].includes(c) ? '#,##0' : '#,##0.####';
@@ -121,6 +129,8 @@ export async function readStatementWorkbook(buffer, projectName) {
         if (typeof row[key] === 'string' && row[key].length > 1000) throw new Error('문자는 1,000자 이하로 입력해 주세요.');
       } catch (error) { errors.push(rowNumber + '행 ' + COLUMNS[col - 1][1] + ': ' + error.message); }
     }
+    for (const key of Object.keys(STANDARD_FIELDS)) row[key] = canonicalStandard(key, row[key]);
+    errors.push(...standardIssues(row).map(issue => rowNumber + '행: ' + issue.message));
     for (const key of ['location', 'item_name', 'unit']) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
     const composite = [row.process_a, row.process_b, row.process_c].filter(Boolean);
     if (row.composition === '단독') {

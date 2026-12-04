@@ -1,3 +1,5 @@
+import LaborStandardsPanel from './LaborStandardsPanel';
+import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
 import { useEffect, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, NUMBER_KEYS, amountFor, createStatementWorkbook, readStatementWorkbook } from '../utils/laborStatementExcel';
 import { bounds, copyCells, emptyRow, isAmount, parseTsv, pasteCells } from '../utils/laborSheetGrid';
@@ -27,6 +29,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
   const [anchor,setAnchor]=useState({r:0,c:0});
   const [end,setEnd]=useState({r:0,c:0});
   const [editing,setEditing]=useState(null);
+  const [pickerSearch,setPickerSearch]=useState('');
   const [dirty,setDirty]=useState(false);
   const [errors,setErrors]=useState([]);
   const [busy,setBusy]=useState(false);
@@ -48,8 +51,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
   },[popup,dirty]);
   function change(next) {
     if(!canManage || busy) return;
+    next=normalizeStandardRows(next);
+    const violations=next.flatMap((row,r)=>standardIssues(row).map(issue=>(r+1)+'행: '+issue.message));
+    if(violations.length){setErrors(violations.slice(0,10));return false;}
     setUndo(history=>[...history.slice(-19),rows]);setRedo([]);
-    setRows(calculate(next));setDirty(true);setErrors([]);
+    setRows(calculate(next));setDirty(true);setErrors([]);return true;
   }
   function history(back) {
     const source=back?undo:redo;
@@ -72,13 +78,15 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
   }
   function beginEdit(value) {
     if(!canManage||busy||isAmount(end.c))return;
+    if(STANDARD_FIELDS[COLUMNS[end.c][0]]){setPickerSearch(value??'');popup.document.querySelector('.standards-search')?.focus();return;}
     skipBlur.current=false;
     setEditing({r:end.r,c:end.c,value:value??String(rows[end.r][COLUMNS[end.c][0]]??'')});
   }
   function commitEdit(dr=0,dc=0) {
     if(!editing)return;
     skipBlur.current=true;
-    change(pasteCells(rows,editing,[[editing.value]]));setEditing(null);
+    try { change(pasteCells(rows,editing,[[editing.value]])); } catch(error) { setErrors([error.message]); }
+    setEditing(null);
     move(editing.r+dr,editing.c+dc);
   }
   function keyDown(event) {
@@ -106,6 +114,17 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
     } catch(error){setErrors([error.message]);}
     finally{setBusy(false);}
   }
+  function selectStandard(code) {
+    const key=COLUMNS[end.c][0];
+    const next=rows.map((row,r)=>{
+      if(r<range.r0||r>range.r1)return row;
+      const value={...row,[key]:code};
+      if(code&&!value.composition&&key==='process')value.composition='단독';
+      if(code&&!value.composition&&key.startsWith('process_'))value.composition='복합';
+      return value;
+    });
+    if(change(next)) { setPickerSearch(''); viewport.current.focus({preventScroll:true}); }
+  }
   function close() {if(dirty&&!popup.confirm('작성 중인 변경사항을 버리고 닫을까요?'))return;setDirty(false);onClose();}
   return <div className="sheet-app">
     <header className="sheet-title"><div><strong>계약·실행내역</strong><span>{projectName}</span></div><span>시험모델 {dirty?'· 수정 중':''}</span></header>
@@ -119,6 +138,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
     </div>
     <div className="sheet-formula"><span className="sheet-address">{letters[end.c]}{end.r+1}</span><span>fx</span><span className="sheet-value">{editing?.value??rows[end.r]?.[COLUMNS[end.c][0]]??''}</span></div>
     {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}
+    <div className="sheet-workspace">
     <div ref={viewport} className="sheet-scroll" tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rows.length} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(editing)return;event.preventDefault();event.clipboardData.setData('text/plain',copyCells(rows,range));}}
@@ -135,10 +155,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
               const selected=r>=range.r0&&r<=range.r1&&c>=range.c0&&c<=range.c1;
               const edit=editing?.r===r&&editing?.c===c;
               return <td key={key} role="gridcell" aria-selected={selected}
-                className={[c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
-                onMouseDown={event=>{if(edit)return;event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
+                title={STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label}
+                className={[STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
+                onMouseDown={event=>{if(edit)return;setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current)setEnd({r,c});}}
-                onDoubleClick={()=>{if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
+                onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
                 {edit?<input autoFocus aria-label={letters[c]+(r+1)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
                   : typeof row[key]==='number'?row[key].toLocaleString('ko-KR',{maximumFractionDigits:4}):row[key]}
@@ -146,6 +167,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
             })}</tr>;})}
           {stop<rows.length&&<tr className="pad"><td colSpan={21} style={{height:(rows.length-stop)*28}}/></tr>}
         </tbody></table>
+    </div>
+    <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={letters[end.c]+(end.r+1)}
+      selectionCount={range.r1-range.r0+1} canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}
+      query={pickerSearch} onQuery={setPickerSearch} />
     </div>
     <footer className="sheet-footer"><span className="sheet-tab">계약·실행내역</span><span>{canManage?'편집 가능':'읽기 전용'} · {range.r1-range.r0+1}행 × {range.c1-range.c0+1}열 선택</span></footer>
   </div>;

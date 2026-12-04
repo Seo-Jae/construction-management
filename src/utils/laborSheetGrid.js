@@ -1,3 +1,4 @@
+import { normalizeStandardRows, standardIssues } from '../config/laborStatementStandards.js';
 import { COLUMNS, MAX_ROWS } from './laborStatementExcel.js';
 export const isAmount = col => COLUMNS[col][0].endsWith('_amount');
 export const emptyRow = () => Object.fromEntries(COLUMNS.map(([key]) => [key, '']));
@@ -26,7 +27,10 @@ export function pasteCells(rows, start, matrix) {
   matrix.forEach((row,r)=>row.forEach((value,c)=>{
     if (!isAmount(start.c+c)) next[start.r+r][COLUMNS[start.c+c][0]]=value;
   }));
-  return next;
+  const normalized=normalizeStandardRows(next);
+  const errors=normalized.flatMap((row,r)=>r>=start.r&&r<start.r+matrix.length?standardIssues(row).map(issue=>(r+1)+'행: '+issue.message):[]);
+  if(errors.length)throw new Error(errors.slice(0,5).join('\n'));
+  return normalized;
 }
 export function copyCells(rows, range) {
   const escape = value => /[\t\n\r"]/.test(String(value ?? '')) ? '"' + String(value ?? '').replaceAll('"','""') + '"' : String(value ?? '');
