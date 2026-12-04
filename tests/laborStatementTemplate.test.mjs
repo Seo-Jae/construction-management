@@ -53,6 +53,11 @@ const classified=result.rows.map(row=>({...row,location:'L01',composition:'단�
 fill(6);result=await read();assert.equal(result.rows.length,2);assert.deepEqual(result.errors,[]); // Location/process will distinguish identical items later.
 const duplicated=result.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));review=await createStatementWorkbook(project,duplicated);assert.ok((await readStatementWorkbook(await review.xlsx.writeBuffer(),project)).errors.some(e=>e.includes('중복')));
 sheet.getCell('D5').value='-1';assert.ok((await read()).errors.length);sheet.getCell('D5').value=2.5;
+for(const [input,expected] of [[3636.3636363636365,3636.3636],[1727.2727272727275,1727.2727],[3615.396825396825,3615.3968],[1048.6000000000001,1048.6],['1,234.56785',1234.5679],[0.0000001,0],[1e12,1e12]]) {
+  sheet.getCell('E5').value=input;const parsed=await read();assert.deepEqual(parsed.errors,[]);assert.equal(parsed.rows[0].contract_material,expected);
+  const evaluated=evaluateSheet([{...parsed.rows[0],contract_material:input}]);assert.deepEqual(evaluated.errors,[]);assert.equal(evaluated.rows[0].contract_amount,parsed.rows[0].contract_amount);
+}
+sheet.getCell('E5').value=100;
 sheet.getCell('N7').value='양식 외 입력';assert.ok((await read()).errors.some(e=>e.includes('13개 열')));sheet.getCell('N7').value=null;
 await assert.rejects(()=>readStatementWorkbook(prepared,'다른현장',{forEditor:true}),/현장/);
 sheet.getCell('E4').value='변경된 제목';await assert.rejects(read,/열 제목/);

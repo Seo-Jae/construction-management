@@ -30,15 +30,20 @@ function numberCell(value) {
   if (blank(value) || (typeof value === 'string' && value.trim() === '')) return '';
   if (typeof value !== 'number' && typeof value !== 'string') throw new Error('수식 대신 숫자 값으로 붙여넣어 주세요.');
   const raw = String(value).trim();
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,4})?$/.test(raw)) throw new Error('0 이상의 숫자(소수점 최대 4자리)를 입력해 주세요.');
+  if (typeof value === 'string' && !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(raw)) throw new Error('0 이상의 숫자를 입력해 주세요.');
   const n = Number(raw.replaceAll(',', ''));
-  if (!Number.isFinite(n) || n > 1e12) throw new Error('입력 범위를 초과했습니다.');
-  return n;
+  if (!Number.isFinite(n) || n < 0 || n > 1e12) throw new Error('0 이상, 허용 범위 이내의 숫자를 입력해 주세요.');
+  // Excel stores calculated prices at full precision, including binary floating-point tails.
+  // Normalize decimal digits before BigInt amount calculation and numeric(…,4) storage.
+  if (n < 0.0001) return n >= 0.00005 ? 0.0001 : 0;
+  const [whole, fraction = ''] = (typeof value === 'number' ? String(n) : raw.replaceAll(',', '')).split('.');
+  const scaled = BigInt(whole) * 10000n + BigInt(fraction.slice(0,4).padEnd(4,'0')) + (Number(fraction[4] || 0) >= 5 ? 1n : 0n);
+  return Number(scaled) / 10000;
 }
 // 소수점 4자리까지의 값을 정수로 변환해 원 단위 반올림 오차를 방지합니다.
 export function amountFor(row, prefix) {
   const scaled = key => {
-    const [whole, fraction = ''] = String(blank(row[key]) ? 0 : row[key]).split('.');
+    const [whole, fraction = ''] = String(numberCell(row[key]) || 0).split('.');
     return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0'));
   };
   const product = scaled(prefix + '_quantity') * (scaled(prefix + '_material') + scaled(prefix + '_labor') + scaled(prefix + '_expense'));
@@ -63,7 +68,7 @@ export async function createStatementWorkbook(projectName, rows = []) {
     ['작성 순서', '계약·실행내역 시트의 4행부터 작성 → 저장 → 업로드 → 검토 → 시스템 적용'],
     ['기준', 'C.계약,실행,집행 시트의 공사위치·공종·계약 및 실행 구조를 사용합니다.'],
     ['공종', '단독: 공종 필수, 복합공종은 비움 / 복합: 공종은 비우고 서로 다른 복합공종 2~3개 입력'],
-    ['숫자', '수량·단가는 공란 또는 0 허용. 계약 없이 실행만 작성 가능. 소수점 4자리까지. 수식은 값으로 붙여넣기.'],
+    ['숫자', '수량·단가는 공란 또는 0 허용. 계약 없이 실행만 작성 가능. 소수점 4자리로 반올림. 수식은 값으로 붙여넣기.'],
     ['금액', '계약·실행 금액은 수량 × (재료비+노무비+경비), 원 단위 반올림. 업로드 시 재계산.'],
     ['주의', '1~3행과 시트명은 변경하지 마세요. 다른 현장 양식은 업로드할 수 없습니다.'],
     ['중복', '공사위치·공종구성·공종·복합공종·품명·규격·단위가 모두 같은 품목은 한 행으로 합쳐 주세요.'],
