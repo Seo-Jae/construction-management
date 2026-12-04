@@ -71,7 +71,7 @@ export async function createStatementWorkbook(projectName, rows = []) {
     ['숫자', '수량·단가는 공란 또는 0 허용. 계약 없이 실행만 작성 가능. 소수점 4자리로 반올림. 수식은 값으로 붙여넣기.'],
     ['금액', '계약·실행 금액은 수량 × (재료비+노무비+경비), 원 단위 반올림. 업로드 시 재계산.'],
     ['주의', '1~3행과 시트명은 변경하지 마세요. 다른 현장 양식은 업로드할 수 없습니다.'],
-    ['중복', '공사위치·공종구성·공종·복합공종·품명·규격·단위가 모두 같은 품목은 한 행으로 합쳐 주세요.'],
+    ['중복', '같은 품목도 여러 행으로 작성할 수 있습니다. 각 행의 수량·단가와 순서를 유지합니다.'],
     ['적용', '전체 내역을 새 버전으로 저장합니다. 이전 버전은 보존하며 기존 노임 자료를 삭제하지 않습니다.'],
     ['범위', '최대 5,000개 품목. 집행·기성·근로자 정보는 이번 양식에 포함하지 않습니다.'],
   ].forEach(row => help.addRow(row));
@@ -136,7 +136,7 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
   const firstDataRow=itemsOnly||groupedHeaders?5:4;
   const inputColumns=itemsOnly?INPUT_COLUMNS.filter(({col})=>col>=7&&col<=19).map(({key,col})=>({key,col:col-6})):INPUT_COLUMNS;
   if (sheet.rowCount > MAX_ROWS + firstDataRow - 1) throw new Error('최대 5,000개 품목까지 업로드할 수 있습니다.');
-  const rows = [], errors = [], seen = new Set();
+  const rows = [], errors = [];
   sheet.eachRow((excelRow, rowNumber) => {
     if (rowNumber < firstDataRow) return;
     let outsideColumns=false;
@@ -160,9 +160,6 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
     } else if (!itemsOnly && row.composition === '복합') {
       if (row.process || composite.length < 2 || new Set(composite).size !== composite.length) errors.push(rowNumber + '행: 복합 공종은 서로 다른 공종 2~3개를 복합공종 열에 입력하고 공종 열은 비워 주세요.');
     } else if(!itemsOnly) errors.push(rowNumber + '행: 공종구성은 단독 또는 복합이어야 합니다.');
-    const identity = JSON.stringify([row.location, row.composition, row.process, ...composite.sort(), row.item_name, row.specification, row.unit]);
-    if (!itemsOnly && seen.has(identity)) errors.push(rowNumber + '행: 중복 품목입니다.');
-    seen.add(identity);
     if (errors.length === start) {
       try {
         if (!forEditor) for (const key of NUMBER_KEYS) if (blank(row[key])) row[key] = 0;

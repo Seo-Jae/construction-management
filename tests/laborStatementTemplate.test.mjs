@@ -51,7 +51,7 @@ await assert.rejects(()=>readStatementWorkbook(prepared,project),/공사위치/)
 let review=await createStatementWorkbook(project,result.rows);assert.ok((await readStatementWorkbook(await review.xlsx.writeBuffer(),project)).errors.some(e=>e.includes('공사위치')));
 const classified=result.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));review=await createStatementWorkbook(project,classified);assert.deepEqual((await readStatementWorkbook(await review.xlsx.writeBuffer(),project)).errors,[]);
 fill(6);result=await read();assert.equal(result.rows.length,2);assert.deepEqual(result.errors,[]); // Location/process will distinguish identical items later.
-const duplicated=result.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));review=await createStatementWorkbook(project,duplicated);assert.ok((await readStatementWorkbook(await review.xlsx.writeBuffer(),project)).errors.some(e=>e.includes('중복')));
+const duplicated=result.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));review=await createStatementWorkbook(project,duplicated);const repeated=await readStatementWorkbook(await review.xlsx.writeBuffer(),project);assert.deepEqual(repeated.errors,[]);assert.equal(repeated.rows.length,2);assert.equal(repeated.totals.contract,750);assert.equal(repeated.totals.execution,600);
 sheet.getCell('D5').value='-1';assert.ok((await read()).errors.length);sheet.getCell('D5').value=2.5;
 for(const [input,expected] of [[3636.3636363636365,3636.3636],[1727.2727272727275,1727.2727],[3615.396825396825,3615.3968],[1048.6000000000001,1048.6],['1,234.56785',1234.5679],[0.0000001,0],[1e12,1e12]]) {
   sheet.getCell('E5').value=input;const parsed=await read();assert.deepEqual(parsed.errors,[]);assert.equal(parsed.rows[0].contract_material,expected);
@@ -62,4 +62,4 @@ sheet.getCell('N7').value='양식 외 입력';assert.ok((await read()).errors.so
 await assert.rejects(()=>readStatementWorkbook(prepared,'다른현장',{forEditor:true}),/현장/);
 sheet.getCell('E4').value='변경된 제목';await assert.rejects(read,/열 제목/);
 assert.equal(COLUMNS.length,20);
-console.log('PASS: 13-column template, preserved widths and styles, 1098 shifted formulas, editor-only import, unclassified draft restore, completed review, duplicates deferred until classification, numeric and project/header validation');
+console.log('PASS: 13-column template, preserved widths and styles, 1098 shifted formulas, editor-only import, unclassified draft restore, completed review, repeated rows retained after classification, numeric and project/header validation');
