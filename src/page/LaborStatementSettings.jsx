@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography } from '@mui/material';
+import { createPortal } from 'react-dom';
+import LaborSheetEditor from '../components/LaborSheetEditor';
+import sheetCss from '../components/laborSheetEditor.css?inline';
+import { UI_FONT_FAMILY } from '../theme';
+import { Alert, Box, Button, CircularProgress, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { supabase } from '../supabaseClient';
-import { COLUMNS, downloadStatement, readStatementWorkbook, totalsFor } from '../utils/laborStatementExcel';
+import { downloadStatement, readStatementWorkbook, totalsFor } from '../utils/laborStatementExcel';
 
 const money = value => Number(value || 0).toLocaleString('ko-KR');
 const errorText = error => {
@@ -19,8 +23,10 @@ export default function LaborStatementSettings({ projectName, canManage }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [page, setPage] = useState(0);
+  const [popup, setPopup] = useState(null);
+  const [loadingRows, setLoadingRows] = useState(false);
   const fileInput = useRef(null);
+  const popupWindow = useRef(null);
   const mounted = useRef(true);
   const loadingVersion = useRef(0);
   const rows = preview ? preview.rows : savedRows;
@@ -35,10 +41,10 @@ export default function LaborStatementSettings({ projectName, canManage }) {
         .eq('project_name', projectName).order('revision', { ascending: false });
       if (cancelled) return;
       if (loadError) { setError(errorText(loadError)); return; }
-      setVersions(data || []); setSelected(data?.[0]?.id || ''); setReady(true);
+      setVersions(data || []); setLoadingRows(Boolean(data?.length)); setSelected(data?.[0]?.id || ''); setReady(true);
     }
     load();
-    return () => { cancelled = true; mounted.current = false; };
+    return () => { cancelled = true; mounted.current = false; const win = popupWindow.current; setTimeout(() => { if (win && !win.closed) win.close(); }, 0); };
   }, [projectName]);
 
   useEffect(() => {
@@ -49,8 +55,16 @@ export default function LaborStatementSettings({ projectName, canManage }) {
         if (!mounted.current || request !== loadingVersion.current) return;
         if (loadError) setError(errorText(loadError));
         else setSavedRows(data.items);
+        setLoadingRows(false);
       });
   }, [selected, projectName]);
+
+
+  useEffect(() => {
+    if (!popup) return;
+    const timer = setInterval(() => { if (popup.window.closed) setPopup(null); }, 500);
+    return () => clearInterval(timer);
+  }, [popup]);
 
   async function download(current = false) {
     setBusy(true); setError('');
@@ -61,7 +75,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
   async function upload(event) {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
-    setPreview(null); setNotice(''); setError(''); setPage(0); setBusy(true);
+    setPreview(null); setNotice(''); setError(''); setBusy(true);
     try {
       if (!/\.xlsx$/i.test(file.name)) throw new Error('배포 양식으로 작성한 .xlsx 파일을 선택해 주세요.');
       if (file.size > 10 * 1024 * 1024) throw new Error('10MB 이하 파일을 업로드해 주세요.');
@@ -81,65 +95,73 @@ export default function LaborStatementSettings({ projectName, canManage }) {
       if (saveError) throw saveError;
       if (!mounted.current) return;
       setVersions(previous => [data, ...previous]);
-      setSavedRows(preview.rows); setSelected(data.id); setPreview(null); setPage(0);
+      setSavedRows(preview.rows); setSelected(data.id); setPreview(null);
       setNotice('계약·실행내역 ' + data.revision + '차 버전을 적용했습니다.');
     } catch (saveError) { if (mounted.current) setError(errorText(saveError)); }
     finally { if (mounted.current) setBusy(false); }
   }
-  return <Stack spacing={2} sx={{ p: { xs: 1, md: 2 }, minWidth: 0 }}>
-    <Typography variant="h5" fontWeight={700}>내역서 연동 및 설정</Typography>
-    <Typography color="text.secondary">{projectName} · 계약과 실행의 수량·재료비·노무비·경비를 관리합니다.</Typography>
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Stack spacing={2}>
-        <Typography fontWeight={700}>1. 양식 다운로드 → 2. 작성 파일 업로드 → 3. 검토 후 시스템 적용</Typography>
-        <Typography variant="body2">엑셀의 ‘C.계약,실행,집행’ 구조를 기준으로 작성합니다. 금액은 원 단위 반올림으로 다시 계산하며, 적용할 때 전체 내역을 새 버전으로 보존합니다.</Typography>
-        <Stack direction="row" gap={1} flexWrap="wrap">
-          <Button variant="outlined" disabled={busy} onClick={() => download()}>1. 작성 양식 다운로드</Button>
-          <Button variant="outlined" disabled={busy || !canManage} onClick={() => fileInput.current?.click()}>2. 작성 파일 업로드</Button>
-          <Button variant="contained" disabled={busy || !ready || !canManage || !preview || Boolean(preview.errors.length)} onClick={apply}>3. 시스템 적용</Button>
-          {busy && <CircularProgress size={24} />}
-        </Stack>
-        <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload} />
-        {!canManage && <Alert severity="info">이 현장 내역은 조회만 가능합니다.</Alert>}
-      </Stack>
+  const openSheet = () => {
+    if (popup && !popup.window.closed) { popup.window.focus(); return; }
+    const win = window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
+    if (!win) { setError('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
+    popupWindow.current = win;
+    win.document.title = projectName + ' · 계약·실행내역';
+    win.document.body.replaceChildren();
+    const style = win.document.createElement('style');
+    style.textContent = sheetCss + '\nbody{font-family:' + UI_FONT_FAMILY + ';}';
+    win.document.head.appendChild(style);
+    const container = win.document.createElement('div'); container.id = 'sheet-root';
+    win.document.body.appendChild(container);
+    setPopup({ window: win, container, rows: rows.map(row => ({ ...row })) });
+  };
+  const closeSheet = () => {
+    const win = popup?.window;
+    setPopup(null);
+    setTimeout(() => { if (win && !win.closed) win.close(); }, 0);
+  };
+  const locked = busy || Boolean(popup);
+  const selectedVersion = versions.find(version => version.id === selected);
+  return <Box sx={{ p: 2, fontSize: '12px' }}>
+    <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Button variant="outlined" disabled={locked} onClick={() => download()}>양식 다운로드</Button>
+          <Button variant="outlined" disabled={locked || !canManage} onClick={() => fileInput.current?.click()}>엑셀 업로드</Button>
+          <Button variant="contained" disabled={busy || loadingRows || Boolean(preview?.errors.length)} onClick={openSheet}>내역서 열기 ↗</Button>
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {busy && <CircularProgress size={20} />}
+          <Typography sx={{ fontSize: '12px', color: preview ? '#b45309' : '#64748b' }}>{preview ? '적용 대기' : selectedVersion ? selectedVersion.revision + '차 내역' : '등록 전'}</Typography>
+          <Button variant="contained" color="success" disabled={locked || !ready || !canManage || !preview || Boolean(preview.errors.length)} onClick={apply}>시스템 적용</Button>
+        </Box>
+      </Box>
+      <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload} />
     </Paper>
-    {error && <Alert severity="error">{error}</Alert>}
-    {notice && <Alert severity="success">{notice}</Alert>}
-    {preview && <Alert severity={preview.errors.length ? 'error' : 'info'}>
-      <Typography variant="body2">{fileName} · 정상 품목 {preview.rows.length}개 · 오류 {preview.errors.length}건</Typography>
-      {preview.errors.length ? <>
-        <Typography variant="body2">오류를 수정해 다시 업로드해 주세요. 오류가 있으면 전체 적용을 차단합니다.</Typography>
-        <Box sx={{ maxHeight: 220, overflow: 'auto' }}>{preview.errors.map((message, i) => <Typography key={i} variant="body2">{message}</Typography>)}</Box>
-      </> : <Typography variant="body2">아래 미리보기를 확인한 뒤 ‘시스템 적용’을 누르세요. 아직 저장되지 않았습니다.</Typography>}
-      <Button size="small" disabled={busy} onClick={() => { setPreview(null); setPage(0); }}>업로드 취소</Button>
-    </Alert>}
-    <Stack direction="row" gap={2} flexWrap="wrap" alignItems="center">
-      <TextField select label="적용 이력" size="small" value={selected} disabled={busy || Boolean(preview) || !versions.length} sx={{ minWidth: 300 }} onChange={event => { setSavedRows([]); setSelected(event.target.value); setPage(0); }}>
-        {!versions.length && <MenuItem value="">저장된 내역 없음</MenuItem>}
-        {versions.map((version, i) => <MenuItem key={version.id} value={version.id}>{version.revision}차 {i === 0 ? '(현재 적용)' : '(이전 내역)'} · {new Date(version.created_at).toLocaleString('ko-KR')}</MenuItem>)}
-      </TextField>
-      <Button disabled={busy || Boolean(preview) || !savedRows.length} onClick={() => download(true)}>선택 내역 다운로드</Button>
-    </Stack>
-    <Stack direction="row" gap={3} flexWrap="wrap">
-      <Typography>품목 <b>{rows.length}개</b></Typography>
-      <Typography>계약 <b>{money(totals.contract)}원</b></Typography>
-      <Typography>실행 <b>{money(totals.execution)}원</b></Typography>
-      <Typography>계약·실행 차액 <b>{money(totals.contract - totals.execution)}원</b></Typography>
-    </Stack>
-    <Paper variant="outlined">
-      <TableContainer sx={{ maxHeight: 560 }}>
-        <Table stickyHeader size="small" sx={{ minWidth: 2500 }}>
-          <TableHead><TableRow><TableCell>번호</TableCell>{COLUMNS.map(([key, label]) => <TableCell key={key} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{label}</TableCell>)}</TableRow></TableHead>
-          <TableBody>
-            {rows.slice(page * 50, (page + 1) * 50).map((row, index) => <TableRow key={page * 50 + index}>
-              <TableCell>{page * 50 + index + 1}</TableCell>
-              {COLUMNS.map(([key]) => <TableCell key={key} align={typeof row[key] === 'number' ? 'right' : 'left'} sx={{ minWidth: key === 'specification' ? 200 : 80 }}>{typeof row[key] === 'number' ? money(row[key]) : row[key]}</TableCell>)}
-            </TableRow>)}
-            {!rows.length && <TableRow><TableCell colSpan={21}>양식을 다운로드해 작성한 뒤 업로드해 주세요.</TableCell></TableRow>}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination component="div" count={rows.length} page={page} rowsPerPage={50} rowsPerPageOptions={[50]} onPageChange={(_event, next) => setPage(next)} labelDisplayedRows={({from, to, count}) => from + '–' + to + ' / ' + count} />
+    {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+    {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, gap: 1.5, mb: 2 }}>
+      {[['품목', rows.length.toLocaleString('ko-KR'), '개'], ['계약금액', money(totals.contract), '원'], ['실행금액', money(totals.execution), '원'], ['계약·실행 차액', money(totals.contract - totals.execution), '원']].map(([label, value, unit]) =>
+        <Paper key={label} variant="outlined" sx={{ px: 2, py: 1.5 }}>
+          <Typography sx={{ color: '#64748b', fontSize: '12px', mb: 0.75 }}>{label}</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}><Typography sx={{ fontSize: '18px', fontWeight: 700 }}>{value}</Typography><Typography sx={{ fontSize: '12px', color: '#64748b' }}>{unit}</Typography></Box>
+        </Paper>)}
+    </Box>
+    <Paper variant="outlined" sx={{ p: 1.5 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
+        <TextField select label="적용 이력" size="small" value={selected} disabled={locked || Boolean(preview) || !versions.length} sx={{ minWidth: 300 }}
+          onChange={event => { setSavedRows([]); setLoadingRows(true); setSelected(event.target.value); }}>
+          {!versions.length && <MenuItem value="">저장된 내역 없음</MenuItem>}
+          {versions.map((version, i) => <MenuItem key={version.id} value={version.id}>{version.revision}차 {i === 0 ? '(현재 적용)' : ''} · {new Date(version.created_at).toLocaleString('ko-KR')}</MenuItem>)}
+        </TextField>
+        <Button disabled={locked || loadingRows || Boolean(preview) || !savedRows.length} onClick={() => download(true)}>내역 다운로드</Button>
+      </Box>
+      {preview && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+        <Typography sx={{ fontSize: '12px', flex: 1 }}>{fileName} · {preview.rows.length}개 품목{preview.errors.length ? ' · 오류 ' + preview.errors.length + '건' : ''}</Typography>
+        <Button size="small" disabled={locked} onClick={() => setPreview(null)}>취소</Button>
+      </Box>}
+      {!!preview?.errors.length && <Alert severity="error" sx={{ mt: 1, maxHeight: 180, overflow: 'auto' }}>{preview.errors.map((message, i) => <div key={i}>{message}</div>)}</Alert>}
     </Paper>
-  </Stack>;
+    {popup && createPortal(<LaborSheetEditor popup={popup.window} projectName={projectName} initialRows={popup.rows} canManage={canManage}
+      onAccept={result => { setPreview(result); setFileName('내역서_팝업편집.xlsx'); setNotice(''); setError(''); }} onClose={closeSheet} />, popup.container)}
+  </Box>;
 }
