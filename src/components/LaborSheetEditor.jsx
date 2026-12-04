@@ -36,12 +36,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const viewport=useRef(null);
   const dragging=useRef(false);
   const skipBlur=useRef(false);
+  const approvedClose=useRef(false);
   const range=bounds(anchor,end);
   const start=Math.max(0,Math.floor(top/(36*zoom/100))-5);
   const stop=Math.min(rows.length,start+Math.ceil(popup.innerHeight/(36*zoom/100))+12);
 
   useEffect(()=>{
-    const warn=event=>{if(dirty){event.preventDefault();event.returnValue='';}};
+    const warn=event=>{if(dirty&&!approvedClose.current){event.preventDefault();event.returnValue='';}};
     const release=()=>{dragging.current=false;};
     popup.addEventListener('beforeunload',warn); popup.addEventListener('mouseup',release);
     return ()=>{popup.removeEventListener('beforeunload',warn);popup.removeEventListener('mouseup',release);};
@@ -180,7 +181,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const workbook=await createStatementWorkbook(projectName,evaluated.rows);
       const result=await readStatementWorkbook(await workbook.xlsx.writeBuffer(),projectName);
       if(result.errors.length){setErrors(result.errors);return;}
-      const editor=snapshot();await onSave(editor);onAccept({...result,editor});setDirty(false);onClose();
+      const editor=snapshot();await onSave(editor);onAccept({...result,editor});setDirty(false);finishClose();
     } catch(error){setErrors([error.message]);}
     finally{setBusy(false);}
   }
@@ -195,7 +196,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     });
     if(change(next)) { setPickerSearch(''); viewport.current.focus({preventScroll:true}); }
   }
-  function close() {if(dirty){setClosing(true);return;}onClose();}
+  function finishClose() {
+    // React state/effect cleanup may run after window.close(). Bypass the stale
+    // beforeunload guard synchronously only after save or explicit discard.
+    approvedClose.current=true;
+    onClose();
+  }
+  function close() {if(dirty){setClosing(true);return;}finishClose();}
   return <div className="sheet-app" onKeyDownCapture={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(canManage&&!busy)save();}}}>
     <header className="sheet-title"><div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span><div className="sheet-title-actions"><button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button><button disabled={!canManage||busy||Boolean(editing)} onClick={()=>fileInput.current?.click()}>엑셀 업로드</button><input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/></div></div><span>{dirty?'저장하지 않은 변경사항':savedAt?'저장됨 · '+savedAt:'편집 문서'}</span></header>
     <div className="sheet-toolbar">
@@ -252,6 +259,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
     <footer className="sheet-footer"><span className="sheet-tab">계약·실행내역</span><span>{canManage?'편집 가능':'읽기 전용'} · {range.r1-range.r0+1}행 × {range.c1-range.c0+1}열 선택</span><label className="sheet-zoom">배율 <input aria-label="팝업 배율" disabled={busy} type="range" min="50" max="150" step="10" value={zoom} onChange={event=>{setZoom(Number(event.target.value));setDirty(true);}}/><button disabled={busy} onClick={()=>{setZoom(100);setDirty(true);}}>{zoom}%</button></label></footer>
-    {closing&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="편집 문서 저장"><h3>변경 내용을 저장할까요?</h3><p>수식·서식·메모를 보관합니다. 시스템에는 아직 적용되지 않습니다.</p><button disabled={busy} onClick={async()=>{if(await save())onClose();}}>저장 후 닫기</button><button disabled={busy} onClick={()=>{setDirty(false);onClose();}}>저장하지 않고 닫기</button><button disabled={busy} onClick={()=>setClosing(false)}>취소</button>{errors.length>0&&<p role="alert">{errors[0]}</p>}</div></div>}
+    {closing&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="편집 문서 저장"><h3>변경 내용을 저장할까요?</h3><p>수식·서식·메모를 보관합니다. 시스템에는 아직 적용되지 않습니다.</p><button disabled={busy} onClick={async()=>{if(await save())finishClose();}}>저장 후 닫기</button><button disabled={busy} onClick={()=>{setDirty(false);finishClose();}}>저장하지 않고 닫기</button><button disabled={busy} onClick={()=>setClosing(false)}>취소</button>{errors.length>0&&<p role="alert">{errors[0]}</p>}</div></div>}
   </div>;
 }
