@@ -1,0 +1,24 @@
+import { COLUMNS, MAX_ROWS } from './laborStatementExcel.js';
+import { normalizeStandardRows, standardIssues } from '../config/laborStatementStandards.js';
+export function restoreSheetSnapshot(snapshot) {
+  if(snapshot?.schema!==1||!Array.isArray(snapshot.rows)||!snapshot.rows.length||snapshot.rows.length>MAX_ROWS)throw Error('저장 문서 형식을 확인해 주세요.');
+  const rows=normalizeStandardRows(snapshot.rows.map(row=>{
+    if(!row||typeof row!=='object'||Array.isArray(row))throw Error('저장된 행 형식이 올바르지 않습니다.');
+    const next={_cells:{}};
+    for(const [key] of COLUMNS){
+      const value=row[key]??'';
+      if(!['string','number'].includes(typeof value)||String(value).length>1000)throw Error('저장된 셀 형식이 올바르지 않습니다.');
+      next[key]=value;
+      const meta=row._cells?.[key];
+      if(meta&&typeof meta==='object'&&!Array.isArray(meta)){
+        next._cells[key]={};
+        for(const field of ['font','fontSize','bold','italic','underline','color','fill','align','numberFormat','note']){
+          if(['string','number','boolean'].includes(typeof meta[field]))next._cells[key][field]=typeof meta[field]==='string'?meta[field].slice(0,field==='note'?2000:100):meta[field];
+        }
+      }
+    }
+    return next;
+  }));
+  if(rows.some(row=>standardIssues(row).length))throw Error('저장 문서에 기준표 밖의 값이 있습니다.');
+  return {schema:1,rows,zoom:Number.isFinite(snapshot.zoom)?Math.max(50,Math.min(150,snapshot.zoom)):100};
+}

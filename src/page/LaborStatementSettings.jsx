@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
 import LaborSheetEditor from '../components/LaborSheetEditor';
 import sheetCss from '../components/laborSheetEditor.css?inline';
 import { UI_FONT_FAMILY } from '../theme';
@@ -27,6 +28,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
   const [loadingRows, setLoadingRows] = useState(false);
   const fileInput = useRef(null);
   const popupWindow = useRef(null);
+  const draftRevision = useRef(0);
   const mounted = useRef(true);
   const loadingVersion = useRef(0);
   const rows = preview ? preview.rows : savedRows;
@@ -88,9 +90,9 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     if (!canManage || !ready || !preview || preview.errors.length || busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const { data, error: saveError } = await supabase.rpc('apply_labor_statement_v1', {
+      const { data, error: saveError } = await supabase.rpc('apply_labor_statement_v2', {
         p_project: projectName, p_source_file: fileName, p_items: preview.rows,
-        p_expected_id: versions[0]?.id || null,
+        p_expected_id: versions[0]?.id || null, p_editor: preview.editor || null,
       });
       if (saveError) throw saveError;
       if (!mounted.current) return;
@@ -100,7 +102,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     } catch (saveError) { if (mounted.current) setError(errorText(saveError)); }
     finally { if (mounted.current) setBusy(false); }
   }
-  const openSheet = () => {
+  const openSheet = async () => {
     if (popup && !popup.window.closed) { popup.window.focus(); return; }
     const win = window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
     if (!win) { setError('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
@@ -112,7 +114,25 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     win.document.head.appendChild(style);
     const container = win.document.createElement('div'); container.id = 'sheet-root';
     win.document.body.appendChild(container);
-    setPopup({ window: win, container, rows: rows.map(row => ({ ...row })) });
+    setBusy(true);setError('');
+    try {
+      const context=selected||'initial';
+      const {data,error:loadError}=await supabase.from('labor_sheet_drafts').select('snapshot,revision').eq('project_name',projectName).eq('context_key',context).maybeSingle();
+      if(loadError)throw loadError;
+      if(!mounted.current||win.closed)return;
+      draftRevision.current=data?.revision||0;
+      const snapshot=preview?(preview.editor||null):(data?.snapshot||null);
+      setPopup({window:win,container,context,snapshot:snapshot?restoreSheetSnapshot(snapshot):null,rows:rows.map(row=>({...row}))});
+    } catch(loadError){setError(errorText(loadError));win.close();}
+    finally{if(mounted.current)setBusy(false);}
+
+  };
+  const saveSheet = async snapshot => {
+    const {data,error:saveError}=await supabase.rpc('save_labor_sheet_draft_v1',{
+      p_project:projectName,p_context:popup.context,p_snapshot:snapshot,p_expected_revision:draftRevision.current,
+    });
+    if(saveError)throw saveError;
+    draftRevision.current=data.revision;
   };
   const closeSheet = () => {
     const win = popup?.window;
@@ -161,7 +181,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
       </Box>}
       {!!preview?.errors.length && <Alert severity="error" sx={{ mt: 1, maxHeight: 180, overflow: 'auto' }}>{preview.errors.map((message, i) => <div key={i}>{message}</div>)}</Alert>}
     </Paper>
-    {popup && createPortal(<LaborSheetEditor popup={popup.window} projectName={projectName} initialRows={popup.rows} canManage={canManage}
+    {popup && createPortal(<LaborSheetEditor popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
       onAccept={result => { setPreview(result); setFileName('내역서_팝업편집.xlsx'); setNotice(''); setError(''); }} onClose={closeSheet} />, popup.container)}
   </Box>;
 }
