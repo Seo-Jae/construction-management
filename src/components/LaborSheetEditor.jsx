@@ -12,6 +12,9 @@ const letters = COLUMNS.map((_,i)=>String.fromCharCode(65+i));
 export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
+  const [classificationCollapsed,setClassificationCollapsed]=useState(false);
+  const firstColumn=classificationCollapsed?6:0;
+  const visibleColumns=COLUMNS.map(([key,label],c)=>({key,label,c})).slice(firstColumn);
   const [savedAt,setSavedAt]=useState('');
   const [closing,setClosing]=useState(false);
   const [showNote,setShowNote]=useState(false);
@@ -65,7 +68,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
       if(change(parsed.rows)){
         skipBlur.current=true;setEditing(null);setShowNote(false);setPickerSearch('');clipboard.current=null;
-        setAnchor({r:0,c:0});setEnd({r:0,c:0});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
+        setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
         setImportNotice(parsed.rows.length+'개 품목 불러옴');
       }
     }catch(error){setErrors([error.message]);}finally{setBusy(false);}
@@ -102,19 +105,28 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(!source.length || !canManage || busy) return;
     (back?setRedo:setUndo)(previous=>[...previous.slice(-19),rows]);
     setRows(source.at(-1)); (back?setUndo:setRedo)(source.slice(0,-1));setDirty(true);setEditing(null);
-    setAnchor({r:0,c:0});setEnd({r:0,c:0});setTop(0);viewport.current.scrollTop=0;viewport.current.focus();
+    setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.focus();
   }
   function move(r,c,extend=false) {
-    const next={r:Math.max(0,Math.min(rows.length-1,r)),c:Math.max(0,Math.min(19,c))};
+    const next={r:Math.max(0,Math.min(rows.length-1,r)),c:Math.max(firstColumn,Math.min(19,c))};
     if(!extend)setAnchor(next);setEnd(next);
     const scroller=viewport.current;
     const visibleHeight=scroller.clientHeight-82*zoom/100;
     if(next.r*36*zoom/100<scroller.scrollTop)scroller.scrollTop=next.r*36*zoom/100;
     else if((next.r+1)*36*zoom/100>scroller.scrollTop+visibleHeight)scroller.scrollTop=(next.r+1)*36*zoom/100-visibleHeight;
-    const left=(48+widths.slice(0,next.c).reduce((a,b)=>a+b,0))*zoom/100;
+    const left=(48+widths.slice(firstColumn,next.c).reduce((a,b)=>a+b,0))*zoom/100;
     if(left<scroller.scrollLeft+48*zoom/100)scroller.scrollLeft=left-48*zoom/100;
     else if(left+widths[next.c]*zoom/100>scroller.scrollLeft+scroller.clientWidth)scroller.scrollLeft=left+widths[next.c]*zoom/100-scroller.clientWidth;
     scroller.focus({preventScroll:true});
+  }
+  function toggleClassification(collapsed) {
+    if(busy||editing||collapsed===classificationCollapsed)return;
+    setClassificationCollapsed(collapsed);
+    // Keep hidden classification cells out of selections and keyboard edits.
+    const selected={r:end.r,c:collapsed?Math.max(6,end.c):end.c};
+    setAnchor(selected);setEnd(selected);setPickerSearch('');setShowNote(false);
+    dragging.current=false;viewport.current.scrollLeft=0;
+    viewport.current.focus({preventScroll:true});
   }
   function beginEdit(value) {
     if(!canManage||busy||isAmount(end.c))return;
@@ -134,7 +146,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const ctrl=event.ctrlKey||event.metaKey;
     if(ctrl&&event.key.toLowerCase()==='z'){event.preventDefault();history(!event.shiftKey);return;}
     if(ctrl&&event.key.toLowerCase()==='y'){event.preventDefault();history(false);return;}
-    if(ctrl&&event.key.toLowerCase()==='a'){event.preventDefault();setAnchor({r:0,c:0});setEnd({r:rows.length-1,c:19});return;}
+    if(ctrl&&event.key.toLowerCase()==='a'){event.preventDefault();setAnchor({r:0,c:firstColumn});setEnd({r:rows.length-1,c:19});return;}
     const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],Tab:[0,event.shiftKey?-1:1],Enter:[event.shiftKey?-1:1,0]}[event.key];
     if(delta){event.preventDefault();move(end.r+delta[0],end.c+delta[1],event.shiftKey&&event.key.startsWith('Arrow'));return;}
     if(event.key==='F2'){event.preventDefault();beginEdit();return;}
@@ -182,19 +194,25 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     {showNote&&<div className="sheet-note-editor"><b>{letters[end.c]}{end.r+1} 메모</b><textarea aria-label="셀 메모" maxLength={2000} disabled={!canManage||busy} value={rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.note||''} onChange={event=>note(event.target.value)} placeholder="이 셀에 남길 메모"/><button onClick={()=>setShowNote(false)}>접기</button></div>}
     <div className="sheet-formula"><span className="sheet-address">{letters[end.c]}{end.r+1}</span><span>fx</span><input className="sheet-value" aria-label="수식 입력줄" placeholder="값 또는 =SUM(J1:J5) 등 수식 입력" disabled={!canManage||busy||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)} value={editing?.value??rows[end.r]?.[COLUMNS[end.c][0]]??''} onChange={event=>{skipBlur.current=false;setEditing({r:end.r,c:end.c,value:event.target.value,source:'bar'});}} onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();commitEdit();}else if(event.key==='Escape'){skipBlur.current=true;setEditing(null);viewport.current.focus();}}}/></div>
     {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}
+    <div className="sheet-outline" role="group" aria-label="A~F열 그룹">
+      <div className="sheet-outline-levels"><button disabled={busy||Boolean(editing)} aria-label="1단계: A~F열 접기" aria-pressed={classificationCollapsed} onClick={()=>toggleClassification(true)}>1</button><button disabled={busy||Boolean(editing)} aria-label="2단계: A~F열 펼치기" aria-pressed={!classificationCollapsed} onClick={()=>toggleClassification(false)}>2</button></div>
+      <span className="sheet-outline-line" style={{width:classificationCollapsed?24:Math.min(660*zoom/100,660)}} />
+      <button className="sheet-outline-toggle" disabled={busy||Boolean(editing)} aria-label={classificationCollapsed?'A~F열 펼치기':'A~F열 접기'} aria-expanded={!classificationCollapsed} onClick={()=>toggleClassification(!classificationCollapsed)}>{classificationCollapsed?'+':'−'}</button>
+      <span>A~F · 공사위치·공종</span>
+    </div>
     <div className="sheet-workspace">
     <div ref={viewport} className="sheet-scroll" tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rows.length} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(editing)return;event.preventDefault();const text=copyCells(rows,range);clipboard.current={text,r:range.r0,c:range.c0};event.clipboardData.setData('text/plain',text);}}
       onPaste={event=>{if(editing||!canManage||busy)return;event.preventDefault();try{const text=event.clipboardData.getData('text/plain');let matrix=parseTsv(text);if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));}catch(error){setErrors([error.message]);}}}>
-      <table className="sheet-table" style={{zoom:zoom/100}}><colgroup><col style={{width:48}}/>{widths.map((width,i)=><col key={i} style={{width}}/>)}</colgroup>
-        <thead><tr><th className="row-number"/>{letters.map(letter=><th key={letter}>{letter}</th>)}</tr>
-          <tr><th className="row-number"/><th colSpan={9}>품목 정보</th><th className="contract" colSpan={5}>계약내역</th><th className="execution" colSpan={5}>실행내역</th><th>비고</th></tr>
-          <tr><th className="row-number">번호</th>{COLUMNS.map(([key,label],c)=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}</tr>
+      <table className="sheet-table" style={{zoom:zoom/100}}><colgroup><col style={{width:48}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}</colgroup>
+        <thead><tr><th className="row-number"/>{visibleColumns.map(({c})=><th key={c}>{letters[c]}</th>)}</tr>
+          <tr><th className="row-number"/><th colSpan={9-firstColumn}>품목 정보</th><th className="contract" colSpan={5}>계약내역</th><th className="execution" colSpan={5}>실행내역</th><th>비고</th></tr>
+          <tr><th className="row-number">번호</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}</tr>
         </thead><tbody>
-          {start>0&&<tr className="pad"><td colSpan={21} style={{height:start*36}}/></tr>}
+          {start>0&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:start*36}}/></tr>}
           {rows.slice(start,stop).map((row,index)=>{const r=start+index;return <tr key={r}><th className="row-number">{r+1}</th>
-            {COLUMNS.map(([key],c)=>{
+            {visibleColumns.map(({key,c})=>{
               const active=end.r===r&&end.c===c;
               const selected=r>=range.r0&&r<=range.r1&&c>=range.c0&&c<=range.c1;
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
@@ -209,7 +227,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                   : formatCell(evaluated.rows[r]?.[key],row._cells?.[key])}
               </td>;
             })}</tr>;})}
-          {stop<rows.length&&<tr className="pad"><td colSpan={21} style={{height:(rows.length-stop)*36}}/></tr>}
+          {stop<rows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:(rows.length-stop)*36}}/></tr>}
         </tbody></table>
     </div>
     {STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={letters[end.c]+(end.r+1)}
