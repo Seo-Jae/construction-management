@@ -168,9 +168,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, canM
           {stop<rows.length&&<tr className="pad"><td colSpan={21} style={{height:(rows.length-stop)*28}}/></tr>}
         </tbody></table>
     </div>
-    <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={letters[end.c]+(end.r+1)}
+    {STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={letters[end.c]+(end.r+1)}
       selectionCount={range.r1-range.r0+1} canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}
-      query={pickerSearch} onQuery={setPickerSearch} />
+      query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
     <footer className="sheet-footer"><span className="sheet-tab">계약·실행내역</span><span>{canManage?'편집 가능':'읽기 전용'} · {range.r1-range.r0+1}행 × {range.c1-range.c0+1}열 선택</span></footer>
   </div>;
