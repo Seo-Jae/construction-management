@@ -3,7 +3,7 @@ import LaborSheetFormatting from './LaborSheetFormatting';
 import { cellStyle, formatCell } from '../utils/laborSheetFormatting';
 import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement } from '../utils/laborStatementExcel';
 import { bounds, copyCells, emptyRow, isAmount, parseTsv, pasteCells } from '../utils/laborSheetGrid';
 
@@ -52,6 +52,23 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     element.addEventListener('wheel',wheel,{passive:false});
     return ()=>element.removeEventListener('wheel',wheel);
   },[busy]);
+  useLayoutEffect(()=>{
+    const fit=()=>{
+      const spans=Array.from(viewport.current?.querySelectorAll('.sheet-cell-text')||[]);
+      // Reset, measure, then apply together: avoid a layout pass per cell while scrolling.
+      spans.forEach(span=>{span.style.fontSize='';});
+      const sizes=spans.map(span=>{
+        const available=span.parentElement.getBoundingClientRect().width;
+        const actual=span.getBoundingClientRect().width;
+        const base=parseFloat(popup.getComputedStyle(span).fontSize);
+        return actual>available&&available>0?base*(available/actual)*0.98:null;
+      });
+      spans.forEach((span,i)=>{if(sizes[i]!==null)span.style.fontSize=sizes[i]+'px';});
+    };
+    fit();
+    popup.document.fonts?.addEventListener('loadingdone',fit);
+    return ()=>popup.document.fonts?.removeEventListener('loadingdone',fit);
+  },[rows,start,stop,zoom,classificationCollapsed,editing,popup]);
   async function downloadTemplate(){
     setBusy(true);setErrors([]);
     try{await downloadStatement(projectName,[],popup.document);}catch(error){setErrors([error.message]);}finally{setBusy(false);}
@@ -205,7 +222,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(editing)return;event.preventDefault();const text=copyCells(rows,range);clipboard.current={text,r:range.r0,c:range.c0};event.clipboardData.setData('text/plain',text);}}
       onPaste={event=>{if(editing||!canManage||busy)return;event.preventDefault();try{const text=event.clipboardData.getData('text/plain');let matrix=parseTsv(text);if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));}catch(error){setErrors([error.message]);}}}>
-      <table className="sheet-table" style={{zoom:zoom/100}}><colgroup><col style={{width:48}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}</colgroup>
+      <table className="sheet-table" style={{zoom:zoom/100,width:48+visibleColumns.reduce((sum,{c})=>sum+widths[c],0)}}><colgroup><col style={{width:48}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}</colgroup>
         <thead><tr><th className="row-number"/>{visibleColumns.map(({c})=><th key={c}>{letters[c]}</th>)}</tr>
           <tr><th className="row-number"/><th colSpan={9-firstColumn}>품목 정보</th><th className="contract" colSpan={5}>계약내역</th><th className="execution" colSpan={5}>실행내역</th><th>비고</th></tr>
           <tr><th className="row-number">번호</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}</tr>
@@ -217,14 +234,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               const selected=r>=range.r0&&r<=range.r1&&c>=range.c0&&c<=range.c1;
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
               return <td key={key} role="gridcell" aria-selected={selected}
-                style={cellStyle(row._cells?.[key])} title={[row._cells?.[key]?.note,STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
+                style={cellStyle(row._cells?.[key])} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key]),row._cells?.[key]?.note,STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
                 className={[row._cells?.[key]?.note?'has-note':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onMouseDown={event=>{if(edit)return;setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
                 {edit?<input autoFocus aria-label={letters[c]+(r+1)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
-                  : formatCell(evaluated.rows[r]?.[key],row._cells?.[key])}
+                  : <span className="sheet-cell-content"><span className="sheet-cell-text">{formatCell(evaluated.rows[r]?.[key],row._cells?.[key])}</span></span>}
               </td>;
             })}</tr>;})}
           {stop<rows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:(rows.length-stop)*36}}/></tr>}
