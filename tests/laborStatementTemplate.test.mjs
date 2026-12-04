@@ -1,3 +1,5 @@
+import vm from 'node:vm';
+import {evaluateSheet} from '../src/utils/laborSheetFormula.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import ExcelJS from 'exceljs';
@@ -27,6 +29,18 @@ assert.equal(sheet.getCell('A1').value,ITEMS_MARKER);assert.equal(sheet.getCell(
 assert.deepEqual(Array.from({length:13},(_,i)=>sheet.getCell(4,i+1).value),['품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액']);
 assert.deepEqual(sheet.columns.map(c=>c.width),[26,63.625,4.625,9,11.375,11.375,11.375,12.625,9,11.375,11.375,11.375,12.625]);
 for(let r=5;r<=553;r++)for(const [col,q,a,b] of [['H','D','E','G'],['M','I','J','L']])assert.equal(sheet.getCell(col+r).formula,'IF(COUNT('+q+r+':'+b+r+')=0,"",ROUND('+q+r+'*SUM('+a+r+':'+b+r+'),0))');
+// File bytes created by a popup window have different ArrayBuffer constructors.
+const foreign=vm.runInNewContext('new Uint8Array(bytes).buffer',{bytes:[...prepared]});
+assert.equal(foreign instanceof ArrayBuffer,false);
+
+const partial=new ExcelJS.Workbook();await partial.xlsx.load(prepared);const ps=partial.getWorksheet('계약·실행내역');
+for(const [r,values] of [[5,['내부실행','', 'm2',null,null,null,null,null,2,100,null,0]], [6,['무금액','','m2',0,0,null,null]], [7,['전액공란','','m2']]])values.forEach((v,i)=>{if(i!==7&&i!==12)ps.getCell(r,i+1).value=v;});
+const partialBytes=await partial.xlsx.writeBuffer();
+const cross=vm.runInNewContext('new Uint8Array(bytes).buffer',{bytes:[...partialBytes]});
+const imported=await readStatementWorkbook(cross,project,{forEditor:true});assert.deepEqual(imported.errors,[]);assert.equal(imported.rows.length,3);assert.equal(imported.rows[0].contract_quantity,'');assert.equal(imported.rows[0].execution_labor,'');assert.equal(imported.rows[0].execution_amount,200);assert.equal(imported.rows[1].contract_quantity,0);
+const calculated=evaluateSheet(imported.rows);assert.deepEqual(calculated.errors,[]);assert.equal(calculated.rows[0].execution_amount,200);assert.equal(calculated.rows[0].contract_amount,'');assert.equal(calculated.rows[1].contract_amount,0);
+const completed=calculated.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));
+const reviewBook=await createStatementWorkbook(project,completed);const reviewed=await readStatementWorkbook(await reviewBook.xlsx.writeBuffer(),project);assert.deepEqual(reviewed.errors,[]);assert.equal(reviewed.rows[0].contract_quantity,0);assert.equal(reviewed.totals.contract,0);assert.equal(reviewed.totals.execution,200);
 const row=['시험품목','규격','m2',2.5,100,50,0,'',2,100,50,0,''];
 const fill=r=>row.forEach((value,c)=>{if(c!==7&&c!==12)sheet.getCell(r,c+1).value=value;});fill(5);
 const read=async()=>readStatementWorkbook(await wb.xlsx.writeBuffer(),project,{forEditor:true});

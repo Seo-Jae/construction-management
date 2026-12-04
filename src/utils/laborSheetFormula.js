@@ -92,9 +92,9 @@ export function evaluateSheet(rows) {
     try {
       const key=COLUMNS[c][0], raw=rows[r][key];let value=raw??'';
       if(key.endsWith('_amount')) {
-        const prefix=key.split('_')[0],start=c-4,input={};let complete=true;
-        for(let i=start;i<c;i++){const v=cell(r,i);if(v===''||!/^\d+(\.\d{1,4})?$/.test(String(v).replaceAll(',','')))complete=false;input[COLUMNS[i][0]]=numeric(v);}
-        value=complete?amountFor(input,prefix):'';
+        const prefix=key.split('_')[0],start=c-4,input={};let complete=true,hasInput=false;
+        for(let i=start;i<c;i++){const v=cell(r,i);if(v!==''&&v!=null){hasInput=true;if(!/^\d+(\.\d{1,4})?$/.test(String(v).replaceAll(',','')))complete=false;}input[COLUMNS[i][0]]=numeric(v);}
+        value=complete&&hasInput?amountFor(input,prefix):'';
       } else if(isFormula(raw))value=evalNode(parse(raw));
       if(Array.isArray(value)||typeof value==='boolean')value=Array.isArray(value)?(()=>{throw Error('#VALUE!');})():Number(value);
       if(typeof value==='number'&&!Number.isFinite(value))throw Error('#NUM!');

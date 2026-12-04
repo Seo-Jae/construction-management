@@ -27,7 +27,7 @@ function textCell(value) {
   return String(value ?? '').trim();
 }
 function numberCell(value) {
-  if (blank(value)) throw new Error('숫자를 입력해 주세요. 금액이 없으면 0을 입력합니다.');
+  if (blank(value) || (typeof value === 'string' && value.trim() === '')) return '';
   if (typeof value !== 'number' && typeof value !== 'string') throw new Error('수식 대신 숫자 값으로 붙여넣어 주세요.');
   const raw = String(value).trim();
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,4})?$/.test(raw)) throw new Error('0 이상의 숫자(소수점 최대 4자리)를 입력해 주세요.');
@@ -38,7 +38,7 @@ function numberCell(value) {
 // 소수점 4자리까지의 값을 정수로 변환해 원 단위 반올림 오차를 방지합니다.
 export function amountFor(row, prefix) {
   const scaled = key => {
-    const [whole, fraction = ''] = String(row[key]).split('.');
+    const [whole, fraction = ''] = String(blank(row[key]) ? 0 : row[key]).split('.');
     return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0'));
   };
   const product = scaled(prefix + '_quantity') * (scaled(prefix + '_material') + scaled(prefix + '_labor') + scaled(prefix + '_expense'));
@@ -63,7 +63,7 @@ export async function createStatementWorkbook(projectName, rows = []) {
     ['작성 순서', '계약·실행내역 시트의 4행부터 작성 → 저장 → 업로드 → 검토 → 시스템 적용'],
     ['기준', 'C.계약,실행,집행 시트의 공사위치·공종·계약 및 실행 구조를 사용합니다.'],
     ['공종', '단독: 공종 필수, 복합공종은 비움 / 복합: 공종은 비우고 서로 다른 복합공종 2~3개 입력'],
-    ['숫자', '수량·단가 8개 항목 필수. 없는 비용은 0. 소수점 4자리까지. 수식은 값으로 붙여넣기.'],
+    ['숫자', '수량·단가는 공란 또는 0 허용. 계약 없이 실행만 작성 가능. 소수점 4자리까지. 수식은 값으로 붙여넣기.'],
     ['금액', '계약·실행 금액은 수량 × (재료비+노무비+경비), 원 단위 반올림. 업로드 시 재계산.'],
     ['주의', '1~3행과 시트명은 변경하지 마세요. 다른 현장 양식은 업로드할 수 없습니다.'],
     ['중복', '공사위치·공종구성·공종·복합공종·품명·규격·단위가 모두 같은 품목은 한 행으로 합쳐 주세요.'],
@@ -112,7 +112,11 @@ export async function createStatementWorkbook(projectName, rows = []) {
 }
 export async function readStatementWorkbook(buffer, projectName, { forEditor = false } = {}) {
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+  // Popup File.arrayBuffer() belongs to another window; JSZip uses instanceof.
+  const data = ArrayBuffer.isView(buffer)
+    ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    : new Uint8Array(buffer);
+  await workbook.xlsx.load(data);
   const sheet = workbook.getWorksheet(SHEET);
   if (!sheet || ![MARKER,ITEMS_MARKER].includes(sheet.getCell('A1').value)) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
   if (sheet.getCell('B1').value !== projectName) throw new Error('현재 선택한 현장과 엑셀 양식의 현장이 다릅니다.');
@@ -156,6 +160,7 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
     seen.add(identity);
     if (errors.length === start) {
       try {
+        if (!forEditor) for (const key of NUMBER_KEYS) if (blank(row[key])) row[key] = 0;
         row.contract_amount = amountFor(row, 'contract');
         row.execution_amount = amountFor(row, 'execution');
         rows.push(row);
