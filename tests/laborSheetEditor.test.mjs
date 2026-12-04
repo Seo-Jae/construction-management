@@ -40,3 +40,9 @@ assert.throws(()=>restoreSheetSnapshot({schema:1,rows:[row({location:'L99'})]}))
 assert.throws(()=>pasteCells(source,{r:0,c:0},[['=1+1']]));
 assert.equal(pasteCells(source,{r:0,c:9},[['=SUM(K1:M1)']])[0].contract_quantity,'=SUM(K1:M1)');
 console.log('PASS: arithmetic, references, functions, cycle/error limits, paste shifts, row deletion, snapshot metadata, formula-to-system value validation');
+
+// Typed/pasted numeric strings share uploaded-number display without changing text columns.
+for(const [input,expected] of [['1248000','1,248,000'],['2000000','2,000,000'],['8400000','8,400,000'],['1,248,000','1,248,000'],['0','0'],['',''],['#VALUE!','#VALUE!'],['12,34','12,34']])assert.equal(formatCell(input,{},true),expected);
+assert.equal(formatCell('00123',{},false),'00123');
+assert.equal(formatCell('1248000',{numberFormat:'decimal'},true),'1,248,000.00');
+assert.equal(formatCell('0.25',{numberFormat:'percent'},true),'25%');

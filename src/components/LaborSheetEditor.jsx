@@ -241,14 +241,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               const selected=r>=range.r0&&r<=range.r1&&c>=range.c0&&c<=range.c1;
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
               return <td key={key} role="gridcell" aria-selected={selected}
-                style={cellStyle(row._cells?.[key])} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key]),row._cells?.[key]?.note,STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
+                style={cellStyle(row._cells?.[key])} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.note,STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
                 className={[row._cells?.[key]?.note?'has-note':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onMouseDown={event=>{if(edit)return;setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
                 {edit?<input autoFocus aria-label={letters[c]+(r+1)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
-                  : <span className="sheet-cell-content"><span className="sheet-cell-text">{formatCell(evaluated.rows[r]?.[key],row._cells?.[key])}</span></span>}
+                  : <span className="sheet-cell-content"><span className="sheet-cell-text">{formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18)}</span></span>}
               </td>;
             })}</tr>;})}
           {stop<rows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:(rows.length-stop)*36}}/></tr>}

@@ -4,7 +4,7 @@ import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
 import LaborSheetEditor from '../components/LaborSheetEditor';
 import sheetCss from '../components/laborSheetEditor.css?inline';
 import { UI_FONT_FAMILY } from '../theme';
-import { Alert, Box, Button, CircularProgress, MenuItem, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, MenuItem, Paper, TextField, Typography, Snackbar, Fade } from '@mui/material';
 import { supabase } from '../supabaseClient';
 import { downloadStatement, totalsFor } from '../utils/laborStatementExcel';
 
@@ -143,7 +143,11 @@ export default function LaborStatementSettings({ projectName, canManage }) {
       </Box>
     </Paper>
     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-    {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
+    <Snackbar open={Boolean(notice)} autoHideDuration={3000} anchorOrigin={{vertical:'top',horizontal:'center'}} TransitionComponent={Fade} transitionDuration={{enter:220,exit:500}}
+      onClose={(_event,reason)=>{if(reason!=='clickaway')setNotice('');}}
+      sx={{top:'72px !important',zIndex:theme=>theme.zIndex.snackbar+10,'& .MuiAlert-root':{width:'max-content',minWidth:{xs:280,sm:420},maxWidth:'min(920px, calc(100vw - 32px))',boxShadow:'0 12px 30px rgba(15, 23, 42, 0.22)'}}}>
+      <Alert severity="success" variant="filled" onClose={()=>setNotice('')}>{notice}</Alert>
+    </Snackbar>
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, gap: 1.5, mb: 2 }}>
       {[['품목', rows.length.toLocaleString('ko-KR'), '개'], ['계약금액', money(totals.contract), '원'], ['실행금액', money(totals.execution), '원'], ['계약·실행 차액', money(totals.contract - totals.execution), '원']].map(([label, value, unit]) =>
         <Paper key={label} variant="outlined" sx={{ px: 2, py: 1.5 }}>
