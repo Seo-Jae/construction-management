@@ -10,6 +10,18 @@ const original=await JSZip.loadAsync(bytes), project='테스트 & <현장>';
 const prepared=await prepareStatementTemplate(bytes,project),zip=await JSZip.loadAsync(prepared);
 for(const name of Object.keys(original.files).filter(name=>!original.files[name].dir&&!['xl/worksheets/sheet1.xml','xl/worksheets/sheet3.xml'].includes(name)))assert.equal(await zip.file(name).async('string'),await original.file(name).async('string'),name);
 assert.equal(zip.file('xl/worksheets/sheet2.xml'),null);
+// Excel validates extended-property vector lengths even when sheet parsers accept them.
+const appXml=await zip.file('docProps/app.xml').async('string');
+for(const vector of appXml.matchAll(/<vt:vector size="(\d+)" baseType="([^"]+)">([\s\S]*?)<\/vt:vector>/g)) {
+  const children=[...vector[3].matchAll(new RegExp('<vt:'+vector[2]+'(?:>| )','g'))];
+  assert.equal(children.length,Number(vector[1]),'Extended-property vector size');
+}
+const titles=appXml.match(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/)[0];
+const names=[...titles.matchAll(/<vt:lpstr>(.*?)<\/vt:lpstr>/g)].map(m=>m[1]);
+const workbookXml=await zip.file('xl/workbook.xml').async('string');
+assert.deepEqual(names,[...workbookXml.matchAll(/<sheet name="([^"]+)"/g)].map(m=>m[1]));
+assert.doesNotMatch(appXml,/LaborLocations|LaborProcesses/);
+
 const wb=new ExcelJS.Workbook();await wb.xlsx.load(prepared);const sheet=wb.getWorksheet('계약·실행내역');
 assert.equal(sheet.getCell('A1').value,ITEMS_MARKER);assert.equal(sheet.getCell('B1').value,project);assert.equal(wb.getWorksheet('작성안내').getCell('B2').value,project);assert.equal(sheet.views[0].ySplit,4);assert.equal(sheet.views[0].zoomScale,70);assert.equal(sheet.columnCount,13);assert.equal(wb.getWorksheet('당사 기준표'),undefined);
 assert.deepEqual(Array.from({length:13},(_,i)=>sheet.getCell(4,i+1).value),['품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액']);
