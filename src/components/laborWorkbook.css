@@ -80,3 +80,12 @@
 .lw-template .lw-row-number{background:#f1f1f1!important;color:#666!important;text-align:center;font-size:11px;font-weight:400;border-right:1px solid #bbb;min-width:44px}.lw-template .lw-title-numbers{position:relative;padding:0!important}.lw-title-numbers>div{min-height:20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:center}.lw-template .lw-header .lw-row-number{left:0;z-index:6}
 
 .lw-building .lw-map-row-number{min-width:36px;width:36px;background:#f1f1f1;color:#666;font-size:11px;font-weight:400;text-align:center}.lw-building thead th{background:#f1f1f1;color:#666;font-size:11px;font-weight:400;height:22px}
+
+/* Keep a native input focused before the first Korean composition begins. */
+.lw-template td:has(>.lw-cell-input){position:relative}
+.lw-template input.lw-ime-ready{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:100%;padding:0;border:0}
+.lw-template-ledger .lw-current-heading{border:3px solid #d32f2f!important}
+.lw-template-ledger .lw-current-current{border-left:3px solid #d32f2f!important;border-right:2px solid #d32f2f!important}
+.lw-template-ledger .lw-current-currentAmount{border-right:3px solid #d32f2f!important}
+.lw-template-ledger tbody tr:last-child .lw-current-current,.lw-template-ledger tbody tr:last-child .lw-current-currentAmount{border-bottom:3px solid #d32f2f!important}
+@media screen{.lw-construction-paper{width:max-content;min-width:100%}.lw-buildings{width:max-content;flex-wrap:nowrap;align-items:flex-end}.lw-building{flex:none}}

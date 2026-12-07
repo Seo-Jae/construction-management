@@ -47,7 +47,7 @@ export function ledgerRows(state) {
     const input=state.ledger[item.id]||{}, rate=n(item.execution_labor), quantity=n(item.execution_quantity);
     const previous=n(input.previous), current=n(input.current), cumulative=previous+current;
     const previousAmount=input.previousAmount==null?previous*rate:n(input.previousAmount);
-    return {...item,quantity,rate,budget:trunc(quantity*rate),previous,previousAmount,current,currentAmount:current*rate,cumulative,cumulativeAmount:previousAmount+current*rate,remaining:quantity-cumulative,remainingAmount:trunc(quantity*rate)-previousAmount-current*rate};
+    return {...item,_hasCurrentInput:input.current!=null&&String(input.current).trim()!=='',quantity,rate,budget:trunc(quantity*rate),previous,previousAmount,current,currentAmount:current*rate,cumulative,cumulativeAmount:previousAmount+current*rate,remaining:quantity-cumulative,remainingAmount:trunc(quantity*rate)-previousAmount-current*rate};
   });
 }
 // Match the original WorkerSearch VBA; explicit DB values always take priority.
