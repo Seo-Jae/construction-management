@@ -49,11 +49,19 @@ export function ledgerRows(state) {
     return {...item,quantity,rate,budget:trunc(quantity*rate),previous,previousAmount,current,currentAmount:current*rate,cumulative,cumulativeAmount:previousAmount+current*rate,remaining:quantity-cumulative,remainingAmount:trunc(quantity*rate)-previousAmount-current*rate};
   });
 }
+// Match the original WorkerSearch VBA; explicit DB values always take priority.
+export function workerDetails(worker) {
+  const text=value=>String(value??'').trim();
+  const digit=text(worker.residentId).replace(/\D/g,'')[6];
+  const nationality=text(worker.nationality)||(text(worker.visa)?'외국인':/[1-4]/.test(digit||'')?'내국인':/[5-8]/.test(digit||'')?'외국인':'');
+  const sameHolder=text(worker.name)&&text(worker.name).toLocaleLowerCase()===text(worker.holder).toLocaleLowerCase();
+  return {...worker,nationality,holderEnglish:text(worker.holderEnglish)||(sameHolder?text(worker.english):'')};
+}
 export function payrollRows(state) {
   const people=new Map(state.workers.map(row=>[row.id,row]));
   const rates=state.rates;
   return state.payroll.map(row=>{
-    const worker=people.get(row.workerId)||{};
+    const worker=workerDetails(people.get(row.workerId)||{});
     const days=Array.from({length:monthDays(state.month)},(_,i)=>n(row.days?.[i])).reduce((a,b)=>a+b,0);
     const rate=n(row.rate), gross=days*rate;
     const incomeRaw=trunc(Math.max(0,rate-n(rates.exempt))*days*n(rates.income),10);
@@ -64,7 +72,7 @@ export function payrollRows(state) {
     const health=value('health',days>=n(rates.insuranceDays)?trunc(gross*n(rates.health),10):0);
     const care=value('care',trunc(health*n(rates.care),10)),employment=value('employment',trunc(gross*n(rates.employment),10));
     const deduction=income+resident+pension+health+care+employment+n(row.meal)+n(row.construction);
-    return {...worker,...row,name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
+    return {...worker,...row,name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
   });
 }
 export function splitRows(state) {
