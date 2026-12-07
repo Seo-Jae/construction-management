@@ -1,0 +1,148 @@
+import {workbookView} from './laborWorkbookViews.js';
+import {workbookLayout,excelColumn} from './laborWorkbookLayout.js';
+import {patchSplitTemplate} from './laborWorkbookEntry.js';
+import {evaluateExpression,splitReference} from './workbookExpression.js';
+
+export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
+export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
+export function formulaEntries(state){return state.cellFormulas?.month===state.month?state.cellFormulas.entries||[]:[];}
+export function canonicalCell(sheet,row,key){
+  if(sheet==='split'&&/^(expenses|adjustments):/.test(String(row))){const i=row.indexOf(':');return {sheet:row.slice(0,i),row:row.slice(i+1),key:key==='process'?'category':key};}
+  return {sheet,row:String(row),key};
+}
+function inputSlot(state,sheet,row,key,create=false){
+  ({sheet,row,key}=canonicalCell(sheet,row,key));
+  const ensure=(obj,k)=>create?(obj[k]??={}):obj[k];
+  let object,field=key;
+  if(sheet.startsWith('construction:')){const item=state.units.find(r=>String(r.id)===row);field=sheet.split(':')[1];const group=key==='team'?'teams':'status';object=item&&(create?(item[group]??={}):item[group]);}
+  else if(sheet==='ledger')object=ensure(state.ledger,row);
+  else if(sheet==='split')object=ensure(state.split,row);
+  else if(sheet==='cost'){
+    if(key==='label')object=state.costLabels;
+    else if(['initial','changed'].includes(key)){state.costPlan||={initial:{},changed:{}};object=state.costPlan[key];}
+    else object=ensure(state.costs,key);
+    field=row;
+  }else if(sheet==='allocations'){
+    const item=state.basis.find(r=>String(r.id)===row);field=item?.['process_'+key.slice(-1)];object=ensure(state.allocations,row);
+  }else{
+    object=state[sheet]?.find?.(r=>String(r.id)===row);
+    if(sheet==='payroll'&&key.startsWith('day')){if(object){if(create)object.days||=[];object=object.days;}field=Number(key.slice(3));}
+    else if(sheet==='units'&&key.startsWith('P'))object=object&&(create?(object.quantities??={}):object.quantities);
+  }
+  return {object,field};
+}
+export function rawCell(state,sheet,row,key){const {object,field}=inputSlot(state,sheet,row,key);return object?.[field];}
+function put(state,sheet,row,key,value){const {object,field}=inputSlot(state,sheet,row,key,true);if(!object||field==null)throw Error('입력 셀을 찾을 수 없습니다.');object[field]=value;}
+export function cellFormula(state,sheet,row,key){const c=canonicalCell(sheet,row,key);return formulaEntries(state).find(f=>cellId(f.sheet,f.row,f.key)===cellId(c.sheet,c.row,c.key))?.expression;}
+export function withCellFormulas(state,sheet,rows){const index=new Map(formulaEntries(state).map(f=>[cellId(f.sheet,f.row,f.key),f.expression]));return rows.map(row=>({...row,_formulas:Object.fromEntries(Object.keys(row).map(key=>{const c=canonicalCell(sheet,row.id,key);return [key,index.get(cellId(c.sheet,c.row,c.key))];}).filter(([,v])=>v))}));}
+
+export function sheetCells(state,sheet){
+  const view=workbookView(state,sheet,workbookMonths(state));
+  const layout=workbookLayout(sheet,view.columns,state.month),addresses=new Map(),bindings=new Map();
+  view.rows.forEach((row,i)=>layout.physicalColumns.forEach((p,c)=>p.columns.forEach((column,part)=>{
+    const address=excelColumn(c)+(layout.firstRow+i*(layout.pair?2:1)+part);
+    const binding={sheet,row:String(row.id),key:column.key,column,display:row,address};
+    addresses.set(address,binding);bindings.set(cellId(sheet,row.id,column.key),binding);
+  })));
+  return {view,layout,addresses,bindings};
+}
+
+// All formula results remain numeric in the business snapshot, so totals and the
+// server's month-close calculation use the same values. Expressions are separate.
+export function recalculateWorkbook(state){
+  if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
+  // Migrate arithmetic formulas saved by the earlier payroll implementation.
+  for(const row of state.payroll)for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction',...Array.from({length:31},(_,i)=>'day'+i)]){
+    const value=rawCell(state,'payroll',row.id,key);
+    if(typeof value==='string'&&value.startsWith('=')){
+      if(!cellFormula(state,'payroll',row.id,key))state.cellFormulas.entries.push({sheet:'payroll',row:String(row.id),key,expression:value});
+      put(state,'payroll',row.id,key,evaluateExpression(value));
+    }
+  }
+  const entries=formulaEntries(state);if(!entries.length)return state;
+  const formulas=new Map(entries.map(f=>[cellId(f.sheet,f.row,f.key),f])),done=new Set(),visiting=new Set(),layouts=new Map();
+  const sheets=['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments'];
+  const names=new Map([['1.내역서','ledger'],['2.일용노무비명세서','payroll'],['3.노임분할표','split'],['4.공종별집계표','process'],['5.매입매출투입현황','cost'],['근로자DB','workers'],['00.근로자DB','workers'],['노임분할표_경비','expenses'],['노임분할표_공제분','adjustments'],['복합공종 배분','allocations'],['00.골구도물량DB','units'],['00.특수층설정','specialFloors'],['00.시공팀DB','teams'],['00.노무지급작성','payments']]);
+  function layout(sheet){if(!layouts.has(sheet))layouts.set(sheet,sheetCells(state,sheet));return layouts.get(sheet);}
+  function resolveFormula(f){
+    const id=cellId(f.sheet,f.row,f.key);if(done.has(id))return rawCell(state,f.sheet,f.row,f.key);
+    if(visiting.has(id))throw Error('#CYCLE! 순환 참조입니다.');if(visiting.size>150)throw Error('#LIMIT!');
+    visiting.add(id);
+    try{const value=evaluateExpression(f.expression,(ref,specifiedSheet)=>{
+      const parsed=splitReference(ref),name=specifiedSheet||parsed.sheet,sheet=name?(names.get(name)||name):(f.context||f.sheet);
+      if(!sheets.includes(sheet))throw Error('#REF! 시트를 찾을 수 없습니다: '+sheet);
+      return read(sheet,parsed.address);
+    });
+      const binding=layout(f.sheet).bindings.get(id);
+      if(!binding||binding.display._placeholder)throw Error('#REF! 수식이 입력된 행이 삭제되었습니다.');
+      if(binding.column.min!=null&&value<binding.column.min)throw Error(binding.column.label+': '+binding.column.min+' 이상 입력하세요.');
+      put(state,f.sheet,f.row,f.key,value);done.add(id);return value;
+    }finally{visiting.delete(id);}
+  }
+  function dependencies(b){
+    const {sheet,row,key}=b;
+    const same=keys=>entries.filter(f=>f.sheet===sheet&&f.row===row&&(!keys||keys.includes(f.key)));
+    if(sheet==='payroll'){
+      const days=Array.from({length:31},(_,i)=>'day'+i),base=[...days,'rate'];
+      const dep={workDays:days,gross:base,income:base,resident:[...base,'income'],pension:base,health:base,care:[...base,'health'],employment:base,deduction:[...base,'income','resident','pension','health','care','employment','meal','construction'],net:[...base,'income','resident','pension','health','care','employment','meal','construction']};
+      return same(dep[key]||[]);
+    }
+    if(sheet==='ledger')return same(({previousAmount:['previous'],currentAmount:['current'],cumulative:['previous','current'],cumulativeAmount:['previous','previousAmount','current'],remaining:['previous','current'],remainingAmount:['previous','previousAmount','current']})[key]||[]);
+    if(sheet==='expenses'||sheet==='adjustments'||sheet==='payments')return same().filter(f=>f.key!==key);
+    if(sheet==='split'&&key==='amount')return entries.filter(f=>f.sheet==='payroll'&&f.row===row);
+    if(sheet==='split')return entries.filter(f=>(f.sheet==='payroll'&&(b.display._subtotal||f.row===row))||(f.sheet==='split'&&(b.display._subtotal||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&b.display._subtotal));
+    if(sheet==='process')return entries.filter(f=>['ledger','allocations','payroll','split','expenses','adjustments','payments'].includes(f.sheet));
+    if(sheet==='allocations')return same().filter(f=>f.key!==key);
+    if(sheet==='cost'){
+      const needed=new Set(),seen=new Set();let posted=false;
+      const groups={17:[5,16],20:[18,19],24:[21,23],29:[25,28],42:[30,41],45:[43,44]};
+      function collect(r,k){const token=cellId('cost',r,k);if(seen.has(token))return;seen.add(token);
+        if(k==='remaining'){collect(r,'changed');collect(r,'total');return;}
+        if(k==='total'){for(const m of workbookMonths(state))collect(r,m);return;}
+        if(Number(r)===49){for(const m of workbookMonths(state).filter(m=>m<=k))collect(48,m);return;}
+        const g=groups[r];if(g){for(let i=g[0];i<=g[1];i++)collect(i,k);return;}
+        if(Number(r)===46){for(const i of [20,24,29,42,45])collect(i,k);return;}
+        if(Number(r)===48){collect(5,k);collect(46,k);return;}
+        if(k===state.month&&[18,19,25,26,27,28].includes(Number(r)))posted=true;
+        else needed.add(token);
+      }
+      collect(row,key);
+      return entries.filter(f=>needed.has(cellId(f.sheet,f.row,f.key))||(posted&&['ledger','payroll','split','expenses','adjustments','payments'].includes(f.sheet)));
+    }
+    return [];
+  }
+  function read(sheet,address){
+    const b=layout(sheet).addresses.get(address);
+    // Empty/title/header cells and the lower half of a merged cell are blank.
+    if(!b)return 0;
+    const c=canonicalCell(sheet,b.row,b.key),id=cellId(c.sheet,c.row,c.key),f=formulas.get(id);
+    if(f)return resolveFormula(f);
+    const input=rawCell(state,c.sheet,c.row,c.key);
+    if(!b.column.readonly&&input!==undefined&&input!=='')return input;
+    for(const dependency of dependencies(b))resolveFormula(dependency);
+    const projection=sheet==='payroll'?{...state,payroll:state.payroll.filter(r=>String(r.id)===b.row)}:state;
+    const row=workbookView(projection,sheet,workbookMonths(state),{template:sheet!=='payroll'}).rows.find(r=>String(r.id)===b.row);
+    const value=row?.[b.key];return value??0;
+  }
+  for(const f of entries)resolveFormula(f);
+  return state;
+}
+
+export function patchWorkbookCells(state,sheet,changes){
+  if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
+  const createdRows=new Map(),numericKeys=new Set(workbookView(state,sheet,workbookMonths(state)).columns.filter(c=>c.numeric).map(c=>c.key));
+  for(const change of changes){let {id:row,key,value}=change;if(createdRows.has(row))row=createdRows.get(row);
+    if(sheet==='split'&&String(row).startsWith('__blank:')){
+      const source=row.split(':')[1],before=new Set(state[source]?.map(r=>r.id));
+      patchSplitTemplate(state,[{id:row,key,value:typeof value==='string'&&value.startsWith('=')?0:value}]);
+      const created=state[source]?.find(r=>!before.has(r.id));if(!created)continue;const original=row;row=source+':'+created.id;createdRows.set(original,row);
+    }
+    const c=canonicalCell(sheet,row,key),id=cellId(c.sheet,c.row,c.key);
+    state.cellFormulas.entries=state.cellFormulas.entries.filter(f=>cellId(f.sheet,f.row,f.key)!==id);
+    if(numericKeys.has(key)&&typeof value==='string'&&value.trim().startsWith('=')){
+      state.cellFormulas.entries.push({...c,context:sheet,expression:value.trim()});
+      if(typeof rawCell(state,c.sheet,c.row,c.key)!=='number')put(state,c.sheet,c.row,c.key,0);
+    }else put(state,c.sheet,c.row,c.key,value);
+  }
+  return recalculateWorkbook(state);
+}

@@ -1,6 +1,7 @@
+import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,formulaEntries} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
-import {patchSplitTemplate,insertPayrollWorkers} from '../utils/laborWorkbookEntry';
+import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
 import { useEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
@@ -32,7 +33,7 @@ export default function LaborWorkbookWorkspace(props) {
     if(document.error)throw document.error;if(months.error)throw months.error;if(draftList.error)throw draftList.error;if(cancelled)return;
     let next=document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version);
     if(next.schema!==1)throw Error('지원하지 않는 노임 문서입니다.');
-    stateRef.current=next;setState(next);setPersisted(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
+    next=recalculateWorkbook(clone(next));stateRef.current=next;setState(next);setPersisted(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
   }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
   useEffect(()=>{const warn=e=>{if(dirtyRef.current&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
@@ -40,26 +41,17 @@ export default function LaborWorkbookWorkspace(props) {
   const monthList=useMemo(()=>displayed?[...new Set([...Object.keys(displayed.costs),...Array.from({length:12},(_,i)=>displayed.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort():[],[displayed]);
   const viewId=sub||tab;
   const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList]);
-  const rows=view?.rows||[];
+  const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const dirtySet=value=>{dirtyRef.current=value;setDirty(value);};
-  function edit(fn){if(!editable||!stateRef.current)return;try{const previous=stateRef.current,next=fn(clone(previous));setUndo(list=>[...list.slice(-19),previous]);setRedo([]);stateRef.current=next;setState(next);dirtySet(true);setError('');}catch(e){setError(e.message);}}
+  function edit(fn){if(!editable||!stateRef.current)return;try{const previous=stateRef.current,next=recalculateWorkbook(fn(clone(previous)));setUndo(list=>[...list.slice(-19),previous]);setRedo([]);stateRef.current=next;setState(next);dirtySet(true);setError('');}catch(e){setError(e.message);}}
   function restore(which){const list=which==='undo'?undo:redo;if(!list.length||!editable)return;const previous=stateRef.current,next=list.at(-1);if(which==='undo'){setUndo(list.slice(0,-1));setRedo(r=>[...r,previous]);}else{setRedo(list.slice(0,-1));setUndo(r=>[...r,previous]);}stateRef.current=next;setState(next);dirtySet(true);}
-  function patch(changes){edit(next=>{
-    if(viewId==='split')return patchSplitTemplate(next,changes);
-    for(const change of changes){const {id,key,value}=change;
-      if(viewId==='ledger'){next.ledger[id]={...next.ledger[id],[key]:value};}
-      else if(viewId==='allocations'){const item=next.basis.find(r=>r.id===id),code=item['process_'+key.slice(-1)];next.allocations[id]={...next.allocations[id],[code]:value};}
-      else if(viewId==='cost'){if(key==='label')next.costLabels[id]=value;else if(['initial','changed'].includes(key)){next.costPlan||={initial:{},changed:{}};next.costPlan[key][id]=value;}else next.costs[key]={...next.costs[key],[id]:value};}
-      else if(viewId.startsWith('construction:')){const item=next.units.find(r=>r.id===id);const field=key==='team'?'teams':'status';item[field]={...item[field],[process]:value};if(key==='status'&&Number(value)!==2)item.teams={...item.teams,[process]:''};}
-      else {const item=next[viewId].find(r=>r.id===id);if(viewId==='payroll'&&key.startsWith('day')){item.days=[...(item.days||[])];item.days[Number(key.slice(3))]=value;}else if(viewId==='units'&&key.startsWith('P'))item.quantities={...item.quantities,[key]:value};else item[key]=value;}
-    }return next;
-  });}
+  function patch(changes){const next=patchWorkbookCells(clone(stateRef.current),viewId,changes);edit(()=>next);}
   function add(count=1){if(viewId==='payroll'){setWorkerTarget('new');return;}edit(next=>{for(let i=0;i<Math.min(100,Number(count)||1);i++){let row={id:uid()};if(viewId==='payroll')row={...row,workerId:'',process:'',rate:'',days:[]};if(viewId==='units')row={...row,building:'',floor:'',unit:'',type:'',quantities:{},status:{},teams:{}};if(viewId==='teams')row={...row,process,name:'',color:'#2563eb'};if(viewId==='payments')row={...row,process,team:'',name:'',quantity:'',amount:'',cut:1};next[viewId].push(row);}return next;});}
   function remove(id){edit(next=>{
     if(viewId==='workers'&&next.payroll.some(r=>r.workerId===id))throw Error('일용명세서에 사용 중인 근로자입니다. 명세서 행을 먼저 삭제하세요.');
     if(viewId==='teams'&&(next.payments.some(r=>r.team===id)||next.units.some(u=>Object.values(u.teams||{}).includes(id))))throw Error('시공 또는 지급내역에 사용 중인 팀입니다. 배정을 먼저 해제하세요.');
     if(viewId==='units'&&Object.values(next.units.find(u=>u.id===id)?.status||{}).some(v=>n(v)!==0))throw Error('시공이 기록된 세대는 삭제할 수 없습니다.');
-    next[viewId]=next[viewId].filter(r=>r.id!==id);return next;
+    next[viewId]=next[viewId].filter(r=>r.id!==id);if(next.cellFormulas)next.cellFormulas.entries=formulaEntries(next).filter(f=>!(f.sheet===viewId&&String(f.row)===String(id)));return next;
   });}
   async function saveWorkspace(){
     if(!stateRef.current)throw Error('노임 문서를 아직 불러오지 못했습니다.');
@@ -81,13 +73,13 @@ export default function LaborWorkbookWorkspace(props) {
     const previous=stateRef.current.month;
     const {data,error:failure}=await supabase.rpc('switch_labor_workbook_month_v1',{p_project:projectName,p_month:month,p_expected_revision:revision.current});
     if(failure)throw failure;
-    stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
+    data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
     setDrafts(list=>[...list.filter(row=>row.month!==previous),{month:previous}]);
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');
   }
   const monthNavigation=displayed&&<LaborMonthNavigation month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>;
-  async function closeMonth(){sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);await saveAll();const issues=validateWorkbook(stateRef.current,{closing:true});if(issues.length)throw Error(issues.join('\n'));const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(stateRef.current)});if(failure)throw failure;stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');}
+  async function closeMonth(){sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);await saveAll();const issues=validateWorkbook(stateRef.current,{closing:true});if(issues.length)throw Error(issues.join('\n'));const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(stateRef.current)});if(failure)throw failure;data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');}
   async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
   function go(next){setTab(next);setSub('');setError('');}
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','teams','payments'].includes(viewId);

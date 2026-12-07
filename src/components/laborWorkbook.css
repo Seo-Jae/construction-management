@@ -76,3 +76,7 @@
 
 /* Draw each person's top boundary as well, including empty placeholder pairs. */
 .lw-template-payroll tbody .lw-worker-start>td,.lw-template-payroll tbody .lw-worker-start>th{border-top:var(--lw-border-width,1px) solid #888}
+
+.lw-template .lw-row-number{background:#f1f1f1!important;color:#666!important;text-align:center;font-size:11px;font-weight:400;border-right:1px solid #bbb;min-width:44px}.lw-template .lw-title-numbers{position:relative;padding:0!important}.lw-title-numbers>div{min-height:20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:center}.lw-template .lw-header .lw-row-number{left:0;z-index:6}
+
+.lw-building .lw-map-row-number{min-width:36px;width:36px;background:#f1f1f1;color:#666;font-size:11px;font-weight:400;text-align:center}.lw-building thead th{background:#f1f1f1;color:#666;font-size:11px;font-weight:400;height:22px}

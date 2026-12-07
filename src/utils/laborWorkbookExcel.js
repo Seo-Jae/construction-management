@@ -1,3 +1,5 @@
+import {formulaEntries,sheetCells,canonicalCell,rawCell} from './laborWorkbookCells.js';
+import {translateExpression,splitReference} from './workbookExpression.js';
 import {dayTone} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
@@ -75,6 +77,22 @@ export function createLaborWorkbook(state,project){
   sheetFor(workbook,'00.노무지급DB',[{key:'month',label:'작성월'},...views.payments.columns],views.payments.rows.map(r=>({...r,month:state.month})));
   for(const {sheet,columns,rows} of Object.values(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
     const id=Object.keys(views).find(key=>views[key].sheet===sheet),meta=state.formats?.[`${id}:${row.id}:${column.key}`];if(!meta)continue;const cell=sheet.getCell(i+5,j+1);if(meta.note)cell.note=meta.note;cell.font={...cell.font,...(meta.fontSize?{size:meta.fontSize}:{}),...(meta.font&&meta.font!=='기본 글꼴'?{name:meta.font}:{}),bold:!!meta.bold,italic:!!meta.italic,underline:!!meta.underline,...(meta.color?{color:{argb:'FF'+meta.color.slice(1)}}:{})};if(meta.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+meta.fill.slice(1)}};
+  }
+  // Preserve user formulas and remap physical on-screen addresses to report cells.
+  const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));names.set('근로자DB','workers');
+  for(const entry of formulaEntries(state)){
+    const target=views[entry.sheet];if(!target)continue;
+    const rowIndex=target.rows.findIndex(r=>String(r.id)===entry.row);if(rowIndex<0)continue;
+    const expression=translateExpression(entry.expression,refText=>{
+      const parsed=splitReference(refText),sheet=parsed.sheet?(names.get(parsed.sheet)||parsed.sheet):(entry.context||entry.sheet);
+      if(!geometry.has(sheet))geometry.set(sheet,sheetCells(state,sheet));
+      const binding=geometry.get(sheet).addresses.get(parsed.address);if(!binding)return '0';
+      const cell=canonicalCell(sheet,binding.row,binding.key),v=views[cell.sheet];if(!v)return '0';
+      const ri=v.rows.findIndex(r=>String(r.id)===cell.row),ci=v.columns.findIndex(c=>c.key===cell.key);if(ri<0||ci<0)return '0';
+      const absColumn=/\$[A-Z]/i.test(refText),absRow=/\$\d/.test(refText);
+      return "'"+v.name+"'!"+(absColumn?'$':'')+letter(ci+1)+(absRow?'$':'')+(ri+5);
+    });
+    formula(entry.sheet,entry.key,rowIndex+5,expression,rawCell(state,entry.sheet,entry.row,entry.key));
   }
   return workbook;
 }
