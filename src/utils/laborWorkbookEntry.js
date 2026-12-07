@@ -1,0 +1,42 @@
+import {payrollRows,splitRows,otherPayout,splitTotals,uid} from './laborWorkbook.js';
+import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
+
+export function payrollTemplateRows(state){
+  const rows=payrollRows(state);
+  return [...rows,...Array.from({length:Math.max(1,20-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))];
+}
+export function splitTemplateRows(state){
+  const labor=splitRows(state).map(r=>({...r,process:PROCESS_STANDARDS.find(p=>p.code===r.process)?.label||r.process,_source:'split',_sourceId:r.id}));
+  const padding=Array.from({length:Math.max(0,20-labor.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,_source:'split'}));
+  const total=splitTotals(state);
+  const section=(id,label)=>({id,_heading:label,_readonly:true});
+  const subtotal=(id,label,value)=>({id,process:label,payout:value,_readonly:true,_subtotal:true});
+  const other=(kind,count)=>{
+    const rows=state[kind].map(r=>({...r,id:kind+':'+r.id,_source:kind,_sourceId:r.id,process:r.category,payout:otherPayout(r)}));
+    return [...rows,...Array.from({length:Math.max(1,count-rows.length)},(_,i)=>({id:'__blank:'+kind+':'+i,_source:kind,_placeholder:true}))];
+  };
+  return [section('__labor','[ 노 임 ]'),...labor,...padding,subtotal('__laborTotal','노임 소계',total.labor),section('__expenses','[ 경 비 ]'),...other('expenses',20),subtotal('__expenseTotal','경비 소계',total.expenses),subtotal('__combined','노임 + 경비 합계',total.labor+total.expenses),section('__adjustments','[ 공 제 분 ]'),...other('adjustments',10),subtotal('__adjustmentTotal','공제 소계',total.adjustments),subtotal('__payout','최종 지급합계',total.total)];
+}
+export function patchSplitTemplate(state,changes){
+  // Resolve all display IDs before inserting rows: placeholder IDs must not shift mid-paste.
+  const rows=new Map(splitTemplateRows(state).map(r=>[r.id,r])),created=new Map();
+  for(const {id,key,value} of changes){
+    const row=rows.get(id);if(!row||row._readonly)continue;
+    if(row._source==='split'){if(!row._placeholder&&['lodging','meal','construction','note'].includes(key))state.split[row._sourceId]={...state.split[row._sourceId],[key]:value};continue;}
+    if(!['process','name','phone','english','residentId','bank','holder','account','amount','lodging','meal','construction','note'].includes(key))continue;
+    let item=row._sourceId?state[row._source].find(r=>r.id===row._sourceId):created.get(id);
+    if(!item){if(value===''||value==null)continue;item={id:uid()};state[row._source].push(item);created.set(id,item);moveFormats(state,'split',id,row._source+':'+item.id);}
+    item[key==='process'?'category':key]=value;
+  }
+  return state;
+}
+export function insertPayrollWorkers(state,workerIds,targetId){
+  const people=new Map(state.workers.map(w=>[w.id,w]));
+  const target=state.payroll.find(r=>r.id===targetId);
+  const ids=[...new Set(workerIds)];
+  if(!ids.length)throw Error('근로자를 선택하세요.');
+  for(const id of ids){if(!people.has(id))throw Error('등록된 근로자를 선택하세요.');if(state.payroll.some(r=>r.workerId===id&&r.id!==targetId))throw Error(people.get(id).name+': 이미 이번 달 명세서에 등록되어 있습니다.');}
+  ids.forEach((id,i)=>{const worker=people.get(id);const process=PROCESS_STANDARDS.find(p=>p.code===worker.job||p.label===worker.job)?.code||'';if(i===0&&target){target.workerId=id;if(!target.process)target.process=process;}else {const row={id:uid(),workerId:id,process,rate:'',days:[]};state.payroll.push(row);if(i===0&&targetId?.startsWith('__blank:'))for(const sheet of ['payroll','split'])moveFormats(state,sheet,targetId,row.id);}});
+  return state;
+}
+function moveFormats(state,sheet,from,to){const prefix=sheet+':'+from+':';for(const key of Object.keys(state.formats||{}))if(key.startsWith(prefix)){state.formats[sheet+':'+to+':'+key.slice(prefix.length)]=state.formats[key];delete state.formats[key];}}

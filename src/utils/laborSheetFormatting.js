@@ -1,7 +1,7 @@
 export const FONTS=['기본 글꼴','맑은 고딕','돋움','굴림','바탕','궁서','Arial','Calibri'];
 export const FONT_SIZES=[8,9,10,11,12,14,16,18,20,22,24,28,32,36,48,72];
 export const FORMAT_FIELDS=['font','fontSize','bold','italic','underline','strike','color','fill','align','vertical','wrap','shrink','indent','border','numberFormat','decimals','condition','threshold','conditionFill','note'];
-export const NUMBER_FORMATS=[['','일반'],['number','숫자'],['currency','통화'],['accounting','회계'],['date','날짜'],['time','시간'],['percent','백분율'],['fraction','분수'],['scientific','지수'],['text','텍스트']];
+export const NUMBER_FORMATS=[['','일반'],['number','숫자'],['comma','쉼표'],['currency','통화'],['accounting','회계'],['date','날짜'],['time','시간'],['percent','백분율'],['fraction','분수'],['scientific','지수'],['text','텍스트']];
 export const EMPTY_FORMAT=Object.fromEntries(FORMAT_FIELDS.filter(k=>k!=='note').map(k=>[k,'']));
 export function copyFormat(meta={}){return {...EMPTY_FORMAT,...Object.fromEntries(FORMAT_FIELDS.filter(k=>k!=='note'&&meta[k]!==undefined).map(k=>[k,meta[k]]))};}
 export function cellContentStyle(meta={}){return {display:'flex',alignItems:meta.vertical==='top'?'flex-start':meta.vertical==='bottom'?'flex-end':'center',justifyContent:meta.align==='center'?'center':meta.align==='right'?'flex-end':meta.align==='left'?'flex-start':undefined,paddingLeft:Math.max(0,Math.min(8,Number(meta.indent)||0))*8,whiteSpace:meta.wrap?'normal':'nowrap'};}
@@ -28,6 +28,7 @@ export function formatCell(value,meta={},numericColumn=false) {
   if(kind==='scientific')return value.toExponential(precision??2).replace('e','E');
   if(kind==='fraction'){const abs=Math.abs(value),whole=Math.floor(abs),part=abs-whole;let den=1,num=0,error=part;for(let d=1;d<=100;d++){const n=Math.round(part*d),diff=Math.abs(part-n/d);if(diff<error){den=d;num=n;error=diff;}}return (value<0?'-':'')+(num===den?String(whole+1):!num?String(whole):(whole?whole+' ':'')+num+'/'+den);}
   const digits=precision??(kind==='decimal'||kind==='number'?2:0);
+  if(kind==='comma')return value===0?'-':value.toLocaleString('ko-KR',{minimumFractionDigits:precision??0,maximumFractionDigits:precision??4});
   if(kind==='percent')return (value*100).toLocaleString('ko-KR',{minimumFractionDigits:precision??0,maximumFractionDigits:precision??2})+'%';
   if(kind==='currency')return value.toLocaleString('ko-KR',{style:'currency',currency:'KRW',minimumFractionDigits:digits,maximumFractionDigits:digits});
   if(kind==='accounting')return value===0?'₩   −':'₩   '+(value<0?'(':'')+Math.abs(value).toLocaleString('ko-KR',{minimumFractionDigits:digits,maximumFractionDigits:digits})+(value<0?')':'');

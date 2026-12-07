@@ -19,7 +19,7 @@ async function download(workbook,name,document){const bytes=await workbook.xlsx.
 export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
-  for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months);const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
+  for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
   const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
   const formula=(id,key,row,expression,result)=>{views[id].sheet.getCell(ref(id,key,row)).value={formula:expression,result:result??0};};
   const cross=(id,key,row)=>`'${views[id].name}'!${ref(id,key,row)}`;
