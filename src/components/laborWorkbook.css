@@ -88,4 +88,4 @@
 .lw-template-ledger .lw-current-current{border-left:3px solid #d32f2f!important;border-right:2px solid #d32f2f!important}
 .lw-template-ledger .lw-current-currentAmount{border-right:3px solid #d32f2f!important}
 .lw-template-ledger tbody tr:last-child .lw-current-current,.lw-template-ledger tbody tr:last-child .lw-current-currentAmount{border-bottom:3px solid #d32f2f!important}
-@media screen{.lw-construction-paper{width:max-content;min-width:100%}.lw-buildings{width:max-content;flex-wrap:nowrap;align-items:flex-end}.lw-building{flex:none}}
+@media screen{.lw-construction-paper{width:100%;min-width:1100px}.lw-buildings{width:max-content;flex-wrap:nowrap;align-items:flex-start}.lw-building{flex:none}}
