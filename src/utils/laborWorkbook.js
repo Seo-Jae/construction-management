@@ -72,7 +72,7 @@ export function payrollRows(state) {
     const health=value('health',days>=n(rates.insuranceDays)?trunc(gross*n(rates.health),10):0);
     const care=value('care',trunc(health*n(rates.care),10)),employment=value('employment',trunc(gross*n(rates.employment),10));
     const deduction=income+resident+pension+health+care+employment+n(row.meal)+n(row.construction);
-    return {...worker,...row,name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
+    return {...worker,...row,process:PROCESS_STANDARDS.find(p=>p.code===row.process)?.label||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
   });
 }
 export function splitRows(state) {
@@ -149,11 +149,8 @@ export function validateWorkbook(state,{closing=false}={}) {
   for(const row of [...state.expenses,...state.adjustments])attempt(()=>{for(const key of ['amount','lodging','meal','construction'])if(n(row[key])<0)throw Error('분할표의 금액과 공제는 0 이상이어야 합니다.');if(otherPayout(row)<0)throw Error('분할표의 지급금액이 음수입니다.');});
   attempt(()=>{for(const r of splitRows(state))if(r.payout<0)throw Error('노임분할표의 공제액이 총 노임보다 큽니다.');});
   for(const worker of state.workers){if(!worker.name?.trim())errors.push('근로자 성명을 입력하세요.');if(ids.has(worker.id))errors.push('근로자 ID가 중복되었습니다.');ids.add(worker.id);}
-  const payrollPeople=new Set();
   for(const row of state.payroll)attempt(()=>{
     if(!people.has(row.workerId))throw Error('일용명세서의 근로자를 등록된 명단에서 선택하세요.');
-    if(payrollPeople.has(row.workerId))throw Error('같은 근로자가 일용명세서에 중복 등록되었습니다.');payrollPeople.add(row.workerId);
-    if(row.process&&!processes.has(row.process))throw Error('일용명세서의 공종을 기준표에서 선택하세요.');
     for(let i=0;i<31;i++){if(n(row.days?.[i])<0)throw Error('공수는 0 이상이어야 합니다.');if(i>=monthDays(state.month)&&n(row.days?.[i]))throw Error('해당 월에 없는 날짜의 출역값이 있습니다.');}
     for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction'])if(n(row[key])<0)throw Error('일당과 공제액은 0 이상이어야 합니다.');
   });

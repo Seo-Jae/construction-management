@@ -3,7 +3,7 @@ import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 
 export function payrollTemplateRows(state){
   const rows=payrollRows(state);
-  return [...rows,...Array.from({length:Math.max(1,20-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))];
+  return [...rows,...Array.from({length:Math.max(1,200-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))];
 }
 export function splitTemplateRows(state){
   const labor=splitRows(state).map(r=>({...r,process:PROCESS_STANDARDS.find(p=>p.code===r.process)?.label||r.process,_source:'split',_sourceId:r.id}));
@@ -35,8 +35,8 @@ export function insertPayrollWorkers(state,workerIds,targetId){
   const target=state.payroll.find(r=>r.id===targetId);
   const ids=[...new Set(workerIds)];
   if(!ids.length)throw Error('근로자를 선택하세요.');
-  for(const id of ids){if(!people.has(id))throw Error('등록된 근로자를 선택하세요.');if(state.payroll.some(r=>r.workerId===id&&r.id!==targetId))throw Error(people.get(id).name+': 이미 이번 달 명세서에 등록되어 있습니다.');}
-  ids.forEach((id,i)=>{const worker=people.get(id);const process=PROCESS_STANDARDS.find(p=>p.code===worker.job||p.label===worker.job)?.code||'';if(i===0&&target){target.workerId=id;if(!target.process)target.process=process;}else {const row={id:uid(),workerId:id,process,rate:'',days:[]};state.payroll.push(row);if(i===0&&targetId?.startsWith('__blank:'))for(const sheet of ['payroll','split'])moveFormats(state,sheet,targetId,row.id);}});
+  for(const id of ids){if(!people.has(id))throw Error('등록된 근로자를 선택하세요.');}
+  ids.forEach((id,i)=>{const worker=people.get(id);const process=PROCESS_STANDARDS.find(p=>p.code===worker.job||p.label===worker.job)?.label||worker.job||'';if(i===0&&target){target.workerId=id;if(!target.process)target.process=process;}else {const row={id:uid(),workerId:id,process,rate:'',days:[]};state.payroll.push(row);if(i===0&&targetId?.startsWith('__blank:'))for(const sheet of ['payroll','split'])moveFormats(state,sheet,targetId,row.id);}});
   return state;
 }
 function moveFormats(state,sheet,from,to){const prefix=sheet+':'+from+':';for(const key of Object.keys(state.formats||{}))if(key.startsWith(prefix)){state.formats[sheet+':'+to+':'+key.slice(prefix.length)]=state.formats[key];delete state.formats[key];}}

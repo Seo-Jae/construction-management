@@ -74,7 +74,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canEdit(selected,col)){e.preventDefault();startEdit(selected,col,e.key);}
     }}>
       <div className="lw-paper-layout" style={{zoom:scale}}><div>
-      <table className={'lw-table lw-template lw-template-'+id} style={{width:totalWidth,'--lw-border-width':Math.max(1,1/scale)+'px','--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px'}}><colgroup><col style={{width:44}}/>{physical.map((p,i)=><col key={i} style={{width:p.width}}/>)}</colgroup>
+      <table className={'lw-table lw-template lw-template-'+id} style={{width:totalWidth,'--lw-border-width':Math.max(1,Math.ceil(1/scale))+'px','--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px'}}><colgroup><col style={{width:44}}/>{physical.map((p,i)=><col key={i} style={{width:p.width}}/>)}</colgroup>
         <thead>
           <tr className="lw-letters"><th></th>{physical.map((p,i)=><th key={i}>{excelColumn(i+(id==='ledger'&&collapsed?6:0))}</th>)}</tr>
           <tr className="lw-document-title"><th></th><td colSpan={physical.length}><h2>{layout.title||id}</h2><div><span>현장명 : {projectName}</span><span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</td></tr>
@@ -82,7 +82,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         </thead>
         <tbody ref={body}>
           {start>0&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:start*rowHeight}}/></tr>}
-          {visible.map((row,i)=>{const ri=start+i;if(row._heading)return <tr key={row.id} className="lw-section-row"><th/><td colSpan={physical.length} style={{height:rowHeight}}>{row._heading}</td></tr>;return <Fragment key={row.id}><tr className={row._subtotal?'lw-subtotal-row':''}><th rowSpan={layout.pair?2:1}>{row._subtotal?'':id==='split'?rows.slice(0,ri+1).filter(r=>!r._heading&&!r._subtotal&&r._source===row._source).length:ri+1}</th>{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}</tr>{layout.pair&&<tr>{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}</tr>}</Fragment>;})}
+          {visible.map((row,i)=>{const ri=start+i;if(row._heading)return <tr key={row.id} className="lw-section-row"><th/><td colSpan={physical.length} style={{height:rowHeight}}>{row._heading}</td></tr>;return <Fragment key={row.id}><tr className={id==='payroll'?'lw-worker-start':row._subtotal?'lw-subtotal-row':''}><th rowSpan={layout.pair?2:1}>{row._subtotal?'':id==='split'?rows.slice(0,ri+1).filter(r=>!r._heading&&!r._subtotal&&r._source===row._source).length:ri+1}</th>{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}</tr>{layout.pair&&<tr>{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:(filtered.length-end)*rowHeight}}/></tr>}
           {!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th>{i+1}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
         </tbody>

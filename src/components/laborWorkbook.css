@@ -73,3 +73,6 @@
 .lw-template-payroll .lw-header th.day-saturday{color:#1565c0}
 .lw-template-payroll .lw-header th.day-sunday{color:#d32f2f}
 .lw-template-payroll .lw-header th.day-unavailable{color:#aaa;background:#f3f3f3}
+
+/* Draw each person's top boundary as well, including empty placeholder pairs. */
+.lw-template-payroll tbody .lw-worker-start>td,.lw-template-payroll tbody .lw-worker-start>th{border-top:var(--lw-border-width,1px) solid #888}
