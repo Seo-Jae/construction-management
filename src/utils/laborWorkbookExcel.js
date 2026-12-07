@@ -59,7 +59,12 @@ export function createLaborWorkbook(state,project){
   }
   for(const [i,item] of views.cost.rows.entries()){const r=i+5;formula('cost','total',r,item.id===49?ref('cost',months.at(-1),r):`SUM(${ref('cost',months[0],r)}:${ref('cost',months.at(-1),r)})`,item.total);if(item.id!==49)formula('cost','remaining',r,`${ref('cost','changed',r)}-${ref('cost','total',r)}`,item.remaining);}
   const statusColumns=[{key:'building',label:'동'},{key:'unit',label:'호'},...PROCESS_STANDARDS.map(p=>({key:p.code,label:p.code,numeric:true}))];
-  sheetFor(workbook,'6.공종별시공현황',statusColumns,state.units.map(u=>({...u,...u.status})),`${project} · ${state.month} · 0 미시공 / 1 전월시공 / 2 금월시공`);
+  const source=state.systemConstruction?.month===state.month?state.systemConstruction:null;
+  if(source){
+    const labels={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
+    const sourceRows=source.processes.flatMap(process=>(source.rowsByProcess[process]||[]).map(row=>({...row,process,status:labels[row.status],quantity:row.quantity??'물량 미등록'})));
+    sheetFor(workbook,'6.공종별시공현황',[{key:'process',label:'공정'},{key:'building',label:'동'},{key:'unit',label:'호'},{key:'unitType',label:'타입'},{key:'quantity',label:'물량',numeric:true},{key:'measurementUnit',label:'단위'},{key:'status',label:'시공현황'},{key:'date',label:'완료일',width:145}],sourceRows,`${project} · ${state.month} · 시스템 시공자료`);
+  }else sheetFor(workbook,'6.공종별시공현황',statusColumns,state.units.map(u=>({...u,...u.status})),`${project} · ${state.month} · 0 미시공 / 1 전월시공 / 2 금월시공`);
   sheetFor(workbook,'00.골구도시공DB',statusColumns,state.units.map(u=>({...u,...u.status})));
   const assignments=state.units.flatMap(u=>Object.entries(u.teams||{}).filter(([,t])=>t).map(([process,team])=>({month:state.month,process,building:u.building,unit:u.unit,team:state.teams.find(t=>t.id===team)?.name||team})));
   sheetFor(workbook,'00.팀배정DB',['month','process','building','unit','team'].map((key,i)=>({key,label:['작성월','공종','동','호','팀'][i]})),assignments);

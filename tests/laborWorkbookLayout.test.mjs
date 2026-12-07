@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {constructionPeriod,buildConstructionSource,readConstructionSource} from '../src/utils/laborConstructionSource.js';
+import {blankWorkbook} from '../src/utils/laborWorkbook.js';
+import {workbookView} from '../src/utils/laborWorkbookViews.js';
+import {workbookLayout} from '../src/utils/laborWorkbookLayout.js';
+test('system completion uses the selected accounting month and never guesses missing dates',()=>{
+ assert.equal(constructionPeriod('작업완료','2026-01-31','2026-02'),'previous');
+ assert.equal(constructionPeriod('작업완료','2026-02-28','2026-02'),'current');
+ assert.equal(constructionPeriod('작업완료','2026-03-01','2026-02'),'future');
+ assert.equal(constructionPeriod('작업완료',null,'2026-02'),'undated');
+ assert.equal(constructionPeriod('작업중','2026-02-01','2026-02'),'working');
+});
+test('construction source preserves canonical household keys and missing quantities',()=>{
+ const data=buildConstructionSource({buildingConfigs:{'101':{floors:2,unitsPerFloor:2}},documents:[],progress:[{building:'101',unit:'101',process_type:'단열',status:'작업완료',completion_date:'2026-02-01'}],month:'2026-02'});
+ assert.equal(data.rowsByProcess.단열.length,4);
+ assert.equal(data.rowsByProcess.단열[0].status,'current');
+ assert.equal(data.rowsByProcess.단열[1].status,'pending');
+ assert.equal(data.rowsByProcess.단열[0].quantity,null);
+ assert.equal(data.quantityConfigured,false);
+});
+test('read scopes both source queries and reads beyond the server row cap',async()=>{
+ const calls=[];const client={from(table){let q={select(){return q},eq(k,v){calls.push([table,k,v]);return q},in(){return Promise.resolve({data:[]})},order(){return q},range(a,b){calls.push([a,b]);return Promise.resolve({data:Array.from({length:a===0?1000:1},(_,i)=>({building:'101',unit:String(a+i),process_type:'단열'}))})}};return q}};
+ await readConstructionSource(client,'target',{},'2026-02');
+ assert.ok(calls.some(c=>c[0]===1000&&c[1]===1999));
+ assert.equal(calls.filter(c=>c[1]==='project_name'&&c[2]==='target').length,3);
+});
+test('paired payroll keeps every daily and deduction binding and blocks nonexistent dates',()=>{
+ const state=blankWorkbook('2026-02'),view=workbookView(state,'payroll');const layout=workbookLayout('payroll',view.columns,state.month);
+ const keys=layout.physicalColumns.flatMap(p=>p.keys);
+ for(let i=0;i<31;i++)assert.ok(keys.includes('day'+i));
+ for(const k of ['income','resident','pension','health','care','employment','meal','construction'])assert.ok(keys.includes(k));
+ assert.equal(view.columns.find(c=>c.key==='day28').readonly,true);
+ assert.equal(layout.physicalColumns.find(p=>p.keys.includes('income')).keys[1],'resident');
+});
+import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
+test('download contains linked system progress and distinguishes unknown quantity',()=>{
+ const state=blankWorkbook('2026-02');state.systemConstruction=buildConstructionSource({buildingConfigs:{'101':{floors:1,unitsPerFloor:1}},documents:[],progress:[{building:'101',unit:'101',process_type:'단열',status:'작업완료',completion_date:'2026-02-01'}],month:state.month});
+ const sheet=createLaborWorkbook(state,'test').getWorksheet('6.공종별시공현황');assert.equal(sheet.getCell('A5').value,'단열');assert.equal(sheet.getCell('E5').value,'물량 미등록');assert.equal(sheet.getCell('G5').value,'금월시공');
+});

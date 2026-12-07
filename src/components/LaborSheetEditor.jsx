@@ -1,5 +1,5 @@
 import { evaluateSheet, isFormula, shiftFormula, deleteFormulaRows } from '../utils/laborSheetFormula';
-import LaborSheetFormatting from './LaborSheetFormatting';
+import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import { cellStyle, formatCell } from '../utils/laborSheetFormatting';
 import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
@@ -239,7 +239,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
     </div>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborSheetFormatting meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} onFormat={format} onNote={()=>setShowNote(value=>!value)} />
+    <LaborWorkbookRibbon meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} readonly={!canManage||busy} canSelect={Boolean(rows[end.r])} onFormat={format} onNote={()=>setShowNote(value=>!value)} onAdd={count=>change([...rows,...Array.from({length:Math.min(count,MAX_ROWS-rows.length)},emptyRow)])} onRemove={removeRows}
+      onCopy={async()=>{try{const text=copyCells(rows,range);clipboard.current={text,r:range.r0,c:range.c0};await popup.navigator.clipboard.writeText(text);}catch{setErrors(['Ctrl+C로 복사해 주세요.']);}}}
+      onPaste={async()=>{try{const text=await popup.navigator.clipboard.readText();let matrix=parseTsv(text);if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));}catch(error){setErrors([error.message]);}}}
+      onClear={()=>change(pasteCells(rows,{r:range.r0,c:range.c0},Array.from({length:range.r1-range.r0+1},()=>Array(range.c1-range.c0+1).fill(''))))}
+      onFill={()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
+      onFormula={()=>popup.document.querySelector('.sheet-value')?.focus()} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(48+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
+
     {showNote&&<div className="sheet-note-editor"><b>{letters[end.c]}{end.r+1} 메모</b><textarea aria-label="셀 메모" maxLength={2000} disabled={!canManage||busy} value={rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.note||''} onChange={event=>note(event.target.value)} placeholder="이 셀에 남길 메모"/><button onClick={()=>setShowNote(false)}>접기</button></div>}
     <div className="sheet-formula"><span className="sheet-address">{letters[end.c]}{end.r+1}</span><span>fx</span><input className="sheet-value" aria-label="수식 입력줄" placeholder="값 또는 =SUM(J1:J5) 등 수식 입력" disabled={!canManage||busy||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)} value={editing?.value??rows[end.r]?.[COLUMNS[end.c][0]]??''} onChange={event=>{skipBlur.current=false;setEditing({r:end.r,c:end.c,value:event.target.value,source:'bar'});}} onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();commitEdit();}else if(event.key==='Escape'){skipBlur.current=true;setEditing(null);viewport.current.focus();}}}/></div>
     {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}

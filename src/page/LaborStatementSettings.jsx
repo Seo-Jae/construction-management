@@ -13,7 +13,7 @@ const errorText = error => {
   return error?.message || '처리 중 오류가 발생했습니다.';
 };
 
-export default function LaborStatementSettings({ projectName, canManage, launchRequest }) {
+export default function LaborStatementSettings({ projectName, canManage, launchRequest, buildingConfigs }) {
   const [versions, setVersions] = useState([]);
   const [selected, setSelected] = useState('');
   const [savedRows, setSavedRows] = useState([]);
@@ -146,7 +146,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
       <Typography sx={{fontSize:12,color:'#64748b'}}>{busy?'내역서를 불러오는 중입니다.':popup?'계약·실행내역 작성 창이 열려 있습니다.':'계약·실행내역 작성 창을 열어 작업하세요.'}</Typography>
       <Button variant="contained" disabled={!ready||loadingRows||busy} onClick={()=>openSheet() }>{popup?'작성 창으로 이동':'내역서작성 ↗'}</Button>
     </Box>
-    {popup&&createPortal(<LaborWorkbookWorkspace popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
+    {popup&&createPortal(<LaborWorkbookWorkspace buildingConfigs={buildingConfigs} popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
       versions={versions} onReadVersion={readVersion} onAccept={apply} onClose={closeSheet}/>,popup.container)}
   </Box>;
 }

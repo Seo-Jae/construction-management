@@ -1,0 +1,36 @@
+// Screen geometry follows the supplied XLSM; bindings keep the saved document schema.
+export const excelColumn = index => { let s=''; for(let n=index+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s; };
+export function workbookLayout(id, columns, month, collapsed=false) {
+  const byKey=new Map(columns.map(c=>[c.key,c]));
+  const physical=(keys,width)=>({keys:Array.isArray(keys)?keys:[keys],width});
+  const h=(label,span=1,rows=1,tone='')=>({label,span,rows,tone});
+  let physicalColumns=columns.map(c=>physical(c.key,c.width||110)),headers=null,firstRow=4,title='',rowHeight=28,pair=false;
+  if(id==='ledger'){
+    title='노 임 내 역 서';
+    physicalColumns=columns.map((c,i)=>physical(c.key,i<6?76:i===6?205:i===7?451:i===8?48:c.key.toLowerCase().includes('amount')||c.key==='budget'?120:94));
+    headers=[[h('①공사구분'),h('②공종구성'),h('③공종구분'),h('④복합공종',3),h('품명',1,2),h('규격',1,2),h('단위',1,2),h('계약내역',3,1,'blue'),h('전회기성',2),h('금회기성',2,1,'yellow'),h('누계기성',2,1,'green'),h('잔여기성',2)],
+      [h('담당 작성'),h('담당 작성'),h('당사 기준표'),h('A'),h('B'),h('C'),h('수량'),h('단가'),h('금액'),h('수량'),h('금액'),h('수량',1,1,'yellow'),h('금액',1,1,'yellow'),h('수량',1,1,'green'),h('금액',1,1,'green'),h('수량'),h('금액')]];
+    if(collapsed){physicalColumns=physicalColumns.slice(6);headers=[headers[0].slice(4),headers[1].slice(6)];}
+  }else if(id==='payroll'){
+    title='일용노무비지급명세서';pair=true;rowHeight=32;firstRow=5;
+    physicalColumns=[physical('process',90),physical(['workerId','english'],140),physical(['nationality','visa'],80),physical(['residentId','phone'],145),physical('bank',95),physical(['holder','holderEnglish'],135),physical('account',160),...Array.from({length:31},(_,i)=>physical('day'+i,38)),physical('workDays',65),physical('rate',100),physical('gross',125),physical(['income','resident'],105),physical(['pension','health'],105),physical(['care','employment'],105),physical(['meal','construction'],100),physical('deduction',120),physical('net',125)];
+    headers=[[h('직 종',1,2),h('성 명',1,2),h('내/외국인',1,2),h('주민등록번호'),h('인적사항',3),h(month.replace('-','년 ')+'월',31),h('합 계',1,2),h('노무비',2),h('소득세'),h('국민연금'),h('장기요양보험료'),h('식대공제'),h('공제액',1,2),h('수령액',1,2)],
+      [h('연락처'),h('은행명'),h('예금주'),h('계좌번호'),...Array.from({length:31},(_,i)=>h(String(i+1))),h('단 가'),h('총 액'),h('주민세'),h('건강보험료'),h('고용보험료'),h('시공공제')]];
+  }else if(['split','expenses','adjustments'].includes(id)){
+    title=`( ${month.replace('-','. ')} )월 노임분할표`;firstRow=8;rowHeight=26;
+    const keys=[id==='split'?'process':'category','name','phone','english','residentId','bank','holder','account','amount','lodging','meal','construction','payout','note'];
+    physicalColumns=keys.map((k,i)=>physical(k,[100,100,135,130,155,95,115,175,120,100,100,100,125,165][i]));
+    headers=[[h('공종',1,2),h('이름',1,2),h('연락처',1,2),h('영문',1,2),h('송금자료',4),h('금액',1,2),h('공제내역',3),h('지급금액',1,2),h('비고',1,2)],[h('주민번호'),h('은행명'),h('예금주'),h('계좌번호'),h('(숙박)공제'),h('(식대)공제'),h('(시공)공제')]];
+  }else if(id==='process'){
+    title='공종별 노무비 집계표';firstRow=8;rowHeight=26;
+    physicalColumns=columns.map(c=>physical(c.key,c.key==='label'?180:c.key==='code'?85:130));
+    headers=[[h('공종코드',1,2),h('공종명',1,2),h('노무비 현황',3),h('예산 대비 현황',4)],[h('계약금액'),h('실행예산'),h('누계 집행액'),h('계약·실행 차액'),h('실행잔액'),h('집행률'),h('집행상태')]];
+  }else if(id==='cost'){
+    title='매 입 · 매 출 투 입 현 황';firstRow=5;rowHeight=26;
+    const months=columns.filter(c=>/^\d{4}-\d{2}$/.test(c.key));
+    const years=[];for(const c of months){const year=c.key.slice(0,4);if(years.at(-1)?.label===year+'년')years.at(-1).span++;else years.push(h(year+'년'));}
+    headers=[[h('구분',1,2),h('항목',1,2),h('최초계약',1,2),h('변경계약',1,2),...years,h('누계',1,2),h('잔여기성\n(변경계약 기준)',1,2)],[...months.map(c=>h(Number(c.key.slice(5))+'월'))]];
+  }
+  if(!headers)headers=[physicalColumns.map(p=>h(byKey.get(p.keys[0])?.label||''))];
+  return {physicalColumns:physicalColumns.map(p=>({...p,columns:p.keys.map(key=>byKey.get(key)||{key,label:key,readonly:true})})),headers,firstRow,title,rowHeight,pair};
+}

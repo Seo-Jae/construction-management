@@ -4609,6 +4609,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'labor-statement-settings' && activeProjectName &&
             canAccessView('labor-statement-settings', activeProjectName) && (
               <LaborStatementSettings
+                buildingConfigs={buildingConfigs}
                 key={activeProjectName + ':' + user?.id}
                 projectName={activeProjectName}
                 launchRequest={laborSheetLaunch}
