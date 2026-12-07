@@ -1,3 +1,4 @@
+import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 
 // The original XLSM's six business sheets, rewritten without executing VBA.
@@ -5,7 +6,7 @@ import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 export const uid = () => globalThis.crypto.randomUUID();
 export const n = value => {
   if (value === '' || value == null) return 0;
-  const result = Number(String(value).replaceAll(',', ''));
+  const result = typeof value==='string'&&value.trim().startsWith('=')?evaluateNumericExpression(value.trim()):Number(String(value).replaceAll(',', ''));
   if (!Number.isFinite(result) || Math.abs(result) > 1e15) throw Error('유효한 숫자를 입력해 주세요.');
   return result;
 };
@@ -72,7 +73,7 @@ export function payrollRows(state) {
     const health=value('health',days>=n(rates.insuranceDays)?trunc(gross*n(rates.health),10):0);
     const care=value('care',trunc(health*n(rates.care),10)),employment=value('employment',trunc(gross*n(rates.employment),10));
     const deduction=income+resident+pension+health+care+employment+n(row.meal)+n(row.construction);
-    return {...worker,...row,process:PROCESS_STANDARDS.find(p=>p.code===row.process)?.label||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
+    return {...worker,...row,_inputs:row,process:PROCESS_STANDARDS.find(p=>p.code===row.process)?.label||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
   });
 }
 export function splitRows(state) {
