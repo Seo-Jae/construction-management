@@ -4,48 +4,48 @@ import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
 import LaborSheetEditor from '../components/LaborSheetEditor';
 import sheetCss from '../components/laborSheetEditor.css?inline';
 import { UI_FONT_FAMILY } from '../theme';
-import { Alert, Box, Button, CircularProgress, MenuItem, Paper, TextField, Typography, Snackbar, Fade } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { supabase } from '../supabaseClient';
-import { downloadStatement, totalsFor } from '../utils/laborStatementExcel';
 
-const money = value => Number(value || 0).toLocaleString('ko-KR');
 const errorText = error => {
   if (['42P01', 'PGRST205', 'PGRST202'].includes(error?.code)) return '내역서 저장 기능의 DB 설정이 아직 적용되지 않았습니다. 관리자에게 설정 적용을 요청해 주세요.';
   return error?.message || '처리 중 오류가 발생했습니다.';
 };
 
-export default function LaborStatementSettings({ projectName, canManage }) {
+export default function LaborStatementSettings({ projectName, canManage, launchRequest }) {
   const [versions, setVersions] = useState([]);
   const [selected, setSelected] = useState('');
   const [savedRows, setSavedRows] = useState([]);
-  const [preview, setPreview] = useState(null);
-  const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [popup, setPopup] = useState(null);
   const [loadingRows, setLoadingRows] = useState(false);
   const popupWindow = useRef(null);
   const draftRevision = useRef(0);
   const mounted = useRef(true);
   const loadingVersion = useRef(0);
-  const rows = preview ? preview.rows : savedRows;
-  const totals = totalsFor(rows);
+  const opening=useRef(false);
+  const launched=useRef(null);
 
   useEffect(() => {
     mounted.current = true;
     let cancelled = false;
+    const reserved=launchRequest?.window;
+    if(reserved&&!reserved.closed) {
+      popupWindow.current=reserved;
+      if(!reserved.document.getElementById('sheet-root'))reserved.document.body.textContent='Loading...';
+    }
     async function load() {
       const { data, error: loadError } = await supabase.from('labor_statement_versions')
         .select('id,revision,source_file,created_at,item_count,contract_total,execution_total')
         .eq('project_name', projectName).order('revision', { ascending: false });
       if (cancelled) return;
-      if (loadError) { setError(errorText(loadError)); return; }
+      if (loadError) { setError(errorText(loadError));if(reserved&&!reserved.closed)reserved.close();return; }
       setVersions(data || []); setLoadingRows(Boolean(data?.length)); setSelected(data?.[0]?.id || ''); setReady(true);
     }
     load();
-    return () => { cancelled = true; mounted.current = false; const win = popupWindow.current; setTimeout(() => { if (win && !win.closed) win.close(); }, 0); };
+    return () => { cancelled = true; mounted.current = false; const win = popupWindow.current; setTimeout(() => { if (!mounted.current && win && !win.closed) win.close(); }, 0); };
   }, [projectName]);
 
   useEffect(() => {
@@ -54,7 +54,7 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     supabase.from('labor_statement_versions').select('items').eq('project_name', projectName).eq('id', selected).single()
       .then(({ data, error: loadError }) => {
         if (!mounted.current || request !== loadingVersion.current) return;
-        if (loadError) setError(errorText(loadError));
+        if (loadError) {setError(errorText(loadError));setReady(false);const win=popupWindow.current;if(win&&!win.closed)win.close();}
         else setSavedRows(data.items);
         setLoadingRows(false);
       });
@@ -67,36 +67,39 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     return () => clearInterval(timer);
   }, [popup]);
 
-  async function download(current = false) {
-    setBusy(true); setError('');
-    try { await downloadStatement(projectName, current ? savedRows : []); }
-    catch (downloadError) { if (mounted.current) setError(errorText(downloadError)); }
-    finally { if (mounted.current) setBusy(false); }
-  }
-  async function apply() {
-    if (!canManage || !ready || !preview || preview.errors.length || busy) return;
-    setBusy(true); setError(''); setNotice('');
+  async function apply(result) {
+    if (!canManage || !ready || result.errors.length || busy) throw Error('현재 내역을 적용할 수 없습니다.');
+    setBusy(true);setError('');
     try {
-      const { data, error: saveError } = await supabase.rpc('apply_labor_statement_v2', {
-        p_project: projectName, p_source_file: fileName, p_items: preview.rows,
-        p_expected_id: versions[0]?.id || null, p_editor: preview.editor || null,
+      const {data,error:saveError}=await supabase.rpc('apply_labor_statement_v2',{
+        p_project:projectName,p_source_file:'내역서_팝업편집.xlsx',p_items:result.rows,
+        p_expected_id:versions[0]?.id||null,p_editor:result.editor,
       });
-      if (saveError) throw saveError;
-      if (!mounted.current) return;
-      setVersions(previous => [data, ...previous]);
-      setSavedRows(preview.rows); setSelected(data.id); setPreview(null);
-      setNotice('계약·실행내역 ' + data.revision + '차 버전을 적용했습니다.');
-    } catch (saveError) { if (mounted.current) setError(errorText(saveError)); }
-    finally { if (mounted.current) setBusy(false); }
+      if(saveError)throw saveError;
+      if(!mounted.current)return data;
+      draftRevision.current=1;
+      setVersions(previous=>[data,...previous]);setSavedRows(result.rows);setSelected(data.id);
+      setPopup(previous=>previous?{...previous,context:data.id}:previous);
+      return data;
+    } finally {if(mounted.current)setBusy(false);}
   }
-  const openSheet = async () => {
+  async function readVersion(id) {
+    const {data,error:loadError}=await supabase.from('labor_statement_versions').select('items').eq('project_name',projectName).eq('id',id).single();
+    if(loadError)throw loadError;
+    return data.items;
+  }
+  const openSheet = async (requestedWindow) => {
     if (popup && !popup.window.closed) { popup.window.focus(); return; }
-    const win = window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
+    if(opening.current)return;
+    const win = requestedWindow&&!requestedWindow.closed?requestedWindow:window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
     if (!win) { setError('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
+    opening.current=true;
     popupWindow.current = win;
     win.document.title = projectName + ' · 계약·실행내역';
     win.document.body.replaceChildren();
+    win.document.head.querySelector('[data-labor-sheet-style]')?.remove();
     const style = win.document.createElement('style');
+    style.dataset.laborSheetStyle='true';
     style.textContent = sheetCss + '\nbody{font-family:' + UI_FONT_FAMILY + ';}';
     win.document.head.appendChild(style);
     const container = win.document.createElement('div'); container.id = 'sheet-root';
@@ -108,10 +111,10 @@ export default function LaborStatementSettings({ projectName, canManage }) {
       if(loadError)throw loadError;
       if(!mounted.current||win.closed)return;
       draftRevision.current=data?.revision||0;
-      const snapshot=preview?(preview.editor||null):(data?.snapshot||null);
-      setPopup({window:win,container,context,snapshot:snapshot?restoreSheetSnapshot(snapshot):null,rows:rows.map(row=>({...row}))});
+      const snapshot=data?.snapshot||null;
+      setPopup({window:win,container,context,snapshot:snapshot?restoreSheetSnapshot(snapshot):null,rows:savedRows.map(row=>({...row}))});
     } catch(loadError){setError(errorText(loadError));win.close();}
-    finally{if(mounted.current)setBusy(false);}
+    finally{opening.current=false;if(mounted.current)setBusy(false);}
 
   };
   const saveSheet = async snapshot => {
@@ -120,57 +123,29 @@ export default function LaborStatementSettings({ projectName, canManage }) {
     });
     if(saveError)throw saveError;
     draftRevision.current=data.revision;
-    setPreview(null);
+
   };
   const closeSheet = () => {
     const win = popup?.window;
     setPopup(null);
     setTimeout(() => { if (win && !win.closed) win.close(); }, 0);
   };
-  const locked = busy || Boolean(popup);
-  const selectedVersion = versions.find(version => version.id === selected);
-  return <Box sx={{ p: 2, fontSize: '12px' }}>
-    <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Button variant="contained" disabled={busy || loadingRows || Boolean(preview?.errors.length)} onClick={openSheet}>내역서작성 ↗</Button>
-        </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          {busy && <CircularProgress size={20} />}
-          <Typography sx={{ fontSize: '12px', color: preview ? '#b45309' : '#64748b' }}>{preview ? '적용 대기' : selectedVersion ? selectedVersion.revision + '차 내역' : '등록 전'}</Typography>
-          <Button variant="contained" color="success" disabled={locked || !ready || !canManage || !preview || Boolean(preview.errors.length)} onClick={apply}>시스템 적용</Button>
-        </Box>
-      </Box>
-    </Paper>
-    {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-    <Snackbar open={Boolean(notice)} autoHideDuration={3000} anchorOrigin={{vertical:'top',horizontal:'center'}} TransitionComponent={Fade} transitionDuration={{enter:220,exit:500}}
-      onClose={(_event,reason)=>{if(reason!=='clickaway')setNotice('');}}
-      sx={{top:'72px !important',zIndex:theme=>theme.zIndex.snackbar+10,'& .MuiAlert-root':{width:'max-content',minWidth:{xs:280,sm:420},maxWidth:'min(920px, calc(100vw - 32px))',boxShadow:'0 12px 30px rgba(15, 23, 42, 0.22)'}}}>
-      <Alert severity="success" variant="filled" onClose={()=>setNotice('')}>{notice}</Alert>
-    </Snackbar>
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, gap: 1.5, mb: 2 }}>
-      {[['품목', rows.length.toLocaleString('ko-KR'), '개'], ['계약금액', money(totals.contract), '원'], ['실행금액', money(totals.execution), '원'], ['계약·실행 차액', money(totals.contract - totals.execution), '원']].map(([label, value, unit]) =>
-        <Paper key={label} variant="outlined" sx={{ px: 2, py: 1.5 }}>
-          <Typography sx={{ color: '#64748b', fontSize: '12px', mb: 0.75 }}>{label}</Typography>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}><Typography sx={{ fontSize: '18px', fontWeight: 700 }}>{value}</Typography><Typography sx={{ fontSize: '12px', color: '#64748b' }}>{unit}</Typography></Box>
-        </Paper>)}
+  useEffect(()=>{
+    if(!ready||loadingRows)return;
+    const token=launchRequest||'initial';
+    if(launched.current===token)return;
+    launched.current=token;
+    if(launchRequest?.window?.closed)return;
+    openSheet(launchRequest?.window);
+  },[ready,loadingRows,launchRequest]);
+  return <Box sx={{p:2,fontSize:'12px'}}>
+    {error&&<Alert severity="error" sx={{mb:2}}>{error}</Alert>}
+    <Box sx={{display:'flex',alignItems:'center',gap:2}}>
+      {busy&&<CircularProgress size={20}/>}
+      <Typography sx={{fontSize:12,color:'#64748b'}}>{busy?'내역서를 불러오는 중입니다.':popup?'계약·실행내역 작성 창이 열려 있습니다.':'계약·실행내역 작성 창을 열어 작업하세요.'}</Typography>
+      <Button variant="contained" disabled={!ready||loadingRows||busy} onClick={()=>openSheet() }>{popup?'작성 창으로 이동':'내역서작성 ↗'}</Button>
     </Box>
-    <Paper variant="outlined" sx={{ p: 1.5 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
-        <TextField select label="적용 이력" size="small" value={selected} disabled={locked || Boolean(preview) || !versions.length} sx={{ minWidth: 300 }}
-          onChange={event => { setSavedRows([]); setLoadingRows(true); setSelected(event.target.value); }}>
-          {!versions.length && <MenuItem value="">저장된 내역 없음</MenuItem>}
-          {versions.map((version, i) => <MenuItem key={version.id} value={version.id}>{version.revision}차 {i === 0 ? '(현재 적용)' : ''} · {new Date(version.created_at).toLocaleString('ko-KR')}</MenuItem>)}
-        </TextField>
-        <Button disabled={locked || loadingRows || Boolean(preview) || !savedRows.length} onClick={() => download(true)}>내역 다운로드</Button>
-      </Box>
-      {preview && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-        <Typography sx={{ fontSize: '12px', flex: 1 }}>{fileName} · {preview.rows.length}개 품목{preview.errors.length ? ' · 오류 ' + preview.errors.length + '건' : ''}</Typography>
-        <Button size="small" disabled={locked} onClick={() => setPreview(null)}>취소</Button>
-      </Box>}
-      {!!preview?.errors.length && <Alert severity="error" sx={{ mt: 1, maxHeight: 180, overflow: 'auto' }}>{preview.errors.map((message, i) => <div key={i}>{message}</div>)}</Alert>}
-    </Paper>
-    {popup && createPortal(<LaborSheetEditor popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
-      onAccept={result => { setPreview(result); setFileName('내역서_팝업편집.xlsx'); setNotice(''); setError(''); }} onClose={closeSheet} />, popup.container)}
+    {popup&&createPortal(<LaborSheetEditor popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
+      versions={versions} onReadVersion={readVersion} onAccept={apply} onClose={closeSheet}/>,popup.container)}
   </Box>;
 }

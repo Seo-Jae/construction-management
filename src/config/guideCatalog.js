@@ -44,7 +44,7 @@ export const GUIDE_GROUPS = [
     { id: 'payment-sales-status', label: '매입·매출 현황', systemPreparing: true },
   ] },
   { id: 'labor-group', label: '노임 관리', items: [
-    { id: 'labor-statement-settings', label: '내역서 연동 및 설정' },
+    { id: 'labor-statement-settings', label: '계약·실행내역' },
   ] },
   { id: 'report-group', label: '업무 보고 관리', items: [
     { id: 'report-weekly', label: '주간 업무 보고' },

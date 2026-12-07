@@ -354,7 +354,7 @@ const viewTitles = {
   'payment-claim': '기성 내역서 작성',
   'payment-contract-mapping': '계약 품목 공정 연결',
   'payment-sales-status': '매입·매출 현황',
-  'labor-statement-settings': '내역서 연동 및 설정',
+  'labor-statement-settings': '계약·실행내역',
   'labor-contract': '근로계약서 작성',
   'report-weekly': '주간 업무 보고',
   'report-expense-resolution': '지출결의서 작성',
@@ -1574,6 +1574,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     }
   };
 
+  const [laborSheetLaunch,setLaborSheetLaunch]=useState(null);
   const handleSidebarViewChange = (nextView) => {
     if (
       ['user-management', 'project-management', 'guide'].includes(nextView) &&
@@ -1615,6 +1616,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       setSelectedProjectName(restoreProjectName);
     }
 
+    if(nextView==='labor-statement-settings') {
+      const win=window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
+      setLaborSheetLaunch({window:win,sequence:Date.now()});
+    }
     setCurrentView(nextView);
   };
 
@@ -4606,6 +4611,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               <LaborStatementSettings
                 key={activeProjectName + ':' + user?.id}
                 projectName={activeProjectName}
+                launchRequest={laborSheetLaunch}
                 canManage={Boolean(isSuperAdmin || hasPermission('labor.statement.manage', activeProjectName) === true)}
               />
             )}

@@ -9,13 +9,17 @@ import { bounds, copyCells, emptyRow, isAmount, parseTsv, pasteCells } from '../
 
 const widths = COLUMNS.map(([key]) => key === 'specification' ? 260 : key === 'item_name' ? 180 : key === 'note' ? 180 : 110);
 const letters = COLUMNS.map((_,i)=>String.fromCharCode(65+i));
-export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, versions=[], onReadVersion }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
   const [classificationCollapsed,setClassificationCollapsed]=useState(false);
   const firstColumn=classificationCollapsed?6:0;
   const visibleColumns=COLUMNS.map(([key,label],c)=>({key,label,c})).slice(firstColumn);
   const [savedAt,setSavedAt]=useState('');
+  const [showHistory,setShowHistory]=useState(false);
+  const [historyView,setHistoryView]=useState(null);
+  const [toast,setToast]=useState('');
+  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),3000);return ()=>clearTimeout(timer);},[toast]);
   const [closing,setClosing]=useState(false);
   const [showNote,setShowNote]=useState(false);
   const clipboard=useRef(null);
@@ -174,6 +178,26 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     }
     if(event.key.length===1&&!ctrl&&!event.altKey){event.preventDefault();beginEdit(event.key);}
   }
+  async function inspectVersion(version,download=false) {
+    setBusy(true);setErrors([]);
+    try {
+      const items=await onReadVersion(version.id);
+      if(download)await downloadStatement(projectName,items,popup.document);
+      else setHistoryView({version,items});
+    } catch(error){setErrors([error.message]);}
+    finally{setBusy(false);}
+  }
+  const summary=useMemo(()=>{
+    if(evaluated.errors.length)return null;
+    const sums={contract:0,execution:0};
+    for(const row of evaluated.rows)for(const key of ['contract','execution']) {
+      const n=Number(row[key+'_amount']||0);
+      if(!Number.isFinite(n))return null;
+      sums[key]+=n;
+      if(!Number.isSafeInteger(sums[key]))return null;
+    }
+    return sums;
+  },[evaluated]);
   async function accept() {
     setBusy(true);setErrors([]);
     try {
@@ -181,7 +205,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const workbook=await createStatementWorkbook(projectName,evaluated.rows);
       const result=await readStatementWorkbook(await workbook.xlsx.writeBuffer(),projectName);
       if(result.errors.length){setErrors(result.errors);return;}
-      const editor=snapshot();await onSave(editor);onAccept({...result,editor});setDirty(false);finishClose();
+      const editor=snapshot();const applied=await onAccept({...result,editor});setDirty(false);setSavedAt(new Date().toLocaleTimeString('ko-KR'));setToast('계약·실행내역 '+applied.revision+'차 버전을 적용했습니다.');
     } catch(error){setErrors([error.message]);}
     finally{setBusy(false);}
   }
@@ -210,8 +234,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <button disabled={!canManage||busy} onClick={removeRows}>선택 행 삭제</button>
       <button disabled={!undo.length||busy} onClick={()=>history(true)}>↶ 실행 취소</button>
       <button disabled={!redo.length||busy} onClick={()=>history(false)}>↷ 다시 실행</button>
-      <span className="spacer" /><span className="sheet-save-hint">문서 저장과 시스템 적용은 별도입니다</span><button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button><button onClick={close} disabled={busy}>닫기</button>
-      <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'검토 중…':'검토 반영'}</button>
+      <button disabled={busy||Boolean(editing)} onClick={()=>setShowHistory(true)}>적용 이력</button><span className="spacer" /><span className="sheet-save-hint">문서 저장은 작성 중 보관 · 시스템 적용은 확정 반영</span><button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button><button onClick={close} disabled={busy}>닫기</button>
+      <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
     </div>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
     <LaborSheetFormatting meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} onFormat={format} onNote={()=>setShowNote(value=>!value)} />
@@ -258,6 +282,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       selectionCount={range.r1-range.r0+1} canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}
       query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
+    <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
+    {toast&&<div className="sheet-toast" role="status">✓ {toast}<button aria-label="알림 닫기" onClick={()=>setToast('')}>×</button></div>}
+    {showHistory&&<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
+      <div className="sheet-history-body">{historyView?<table><thead><tr><th>번호</th>{COLUMNS.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{historyView.items.map((row,i)=><tr key={i}><td>{i+1}</td>{COLUMNS.map(([key],c)=><td key={key}>{formatCell(row[key],{},c>=9&&c<=18)}</td>)}</tr>)}</tbody></table>:<table><thead><tr><th>버전</th><th>적용일시</th><th>품목</th><th>계약금액</th><th>실행금액</th><th>확인</th></tr></thead><tbody>{versions.map((v,i)=><tr key={v.id}><td>{v.revision}차 {i===0?'(현재 적용)':''}</td><td>{new Date(v.created_at).toLocaleString('ko-KR')}</td><td>{v.item_count}</td><td>{Number(v.contract_total).toLocaleString('ko-KR')}원</td><td>{Number(v.execution_total).toLocaleString('ko-KR')}원</td><td><button disabled={busy} onClick={()=>inspectVersion(v)}>내역 보기</button> <button disabled={busy} onClick={()=>inspectVersion(v,true)}>다운로드</button></td></tr>)}</tbody></table>}{!versions.length&&<p>적용 이력이 없습니다.</p>}</div>
+      {errors.length>0&&<div className="sheet-error" role="alert">{errors[0]}</div>}
+    </section></div>}
     <footer className="sheet-footer"><span className="sheet-tab">계약·실행내역</span><span>{canManage?'편집 가능':'읽기 전용'} · {range.r1-range.r0+1}행 × {range.c1-range.c0+1}열 선택</span><label className="sheet-zoom">배율 <input aria-label="팝업 배율" disabled={busy} type="range" min="50" max="150" step="10" value={zoom} onChange={event=>{setZoom(Number(event.target.value));setDirty(true);}}/><button disabled={busy} onClick={()=>{setZoom(100);setDirty(true);}}>{zoom}%</button></label></footer>
     {closing&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="편집 문서 저장"><h3>변경 내용을 저장할까요?</h3><p>수식·서식·메모를 보관합니다. 시스템에는 아직 적용되지 않습니다.</p><button disabled={busy} onClick={async()=>{if(await save())finishClose();}}>저장 후 닫기</button><button disabled={busy} onClick={()=>{setDirty(false);finishClose();}}>저장하지 않고 닫기</button><button disabled={busy} onClick={()=>setClosing(false)}>취소</button>{errors.length>0&&<p role="alert">{errors[0]}</p>}</div></div>}
   </div>;

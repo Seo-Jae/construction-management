@@ -90,7 +90,7 @@ const materialMenus = [
   },
 ];
 
-const laborMenus = [{ value: 'labor-statement-settings', label: '내역서 연동 및 설정' }];
+const laborMenus = [{ value: 'labor-statement-settings', label: '계약·실행내역' }];
 
 const paymentMenus = [
   {
