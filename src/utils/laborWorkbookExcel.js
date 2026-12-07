@@ -1,0 +1,88 @@
+import ExcelJS from 'exceljs';
+import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
+import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
+import { uid,monthDays,n,COST_POSTED } from './laborWorkbook.js';
+
+const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
+function sheetFor(workbook,name,columns,rows,title){
+  const sheet=workbook.addWorksheet(name,{views:[{state:'frozen',ySplit:4}]});
+  sheet.columns=columns.map(c=>({key:c.key,width:Math.max(9,(c.width||120)/7)}));
+  sheet.mergeCells(1,1,1,columns.length);sheet.getCell(1,1).value=title||name;sheet.getRow(1).height=26;sheet.getCell(1,1).font={name:'맑은 고딕',size:14,bold:true};
+  sheet.getRow(4).values=columns.map(c=>c.label);sheet.getRow(4).height=30;
+  rows.forEach((row,i)=>{const r=sheet.getRow(i+5);r.height=22;columns.forEach((c,j)=>{const cell=r.getCell(j+1);cell.value=row[c.key]??null;cell.numFmt=c.numeric?(c.percent?'0.00%':'#,##0.####'):'@';cell.font={name:'맑은 고딕',size:10,color:{argb:c.readonly?'FF475569':'FF172033'}};cell.alignment={vertical:'middle',shrinkToFit:true,horizontal:c.numeric?'right':'left'};cell.border={top:{style:'thin',color:{argb:'FFCBD5E1'}},left:{style:'thin',color:{argb:'FFCBD5E1'}},bottom:{style:'thin',color:{argb:'FFCBD5E1'}},right:{style:'thin',color:{argb:'FFCBD5E1'}}};});});
+  sheet.getRow(4).eachCell(cell=>{cell.font={name:'맑은 고딕',size:10,bold:true,color:{argb:'FF17334E'}};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEDF2F7'}};cell.alignment={vertical:'middle',horizontal:'center',wrapText:true};});
+  sheet.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:4'};
+  sheet.autoFilter={from:{row:4,column:1},to:{row:Math.max(4,rows.length+4),column:columns.length}};
+  return sheet;
+}
+async function download(workbook,name,document){const bytes=await workbook.xlsx.writeBuffer(),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+export function createLaborWorkbook(state,project){
+  const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
+  const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
+  for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months);const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
+  const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
+  const formula=(id,key,row,expression,result)=>{views[id].sheet.getCell(ref(id,key,row)).value={formula:expression,result:result??0};};
+  const cross=(id,key,row)=>`'${views[id].name}'!${ref(id,key,row)}`;
+  for(const [i,item] of views.ledger.rows.entries()){const r=i+5,c=k=>ref('ledger',k,r);for(const [key,f] of Object.entries({budget:`TRUNC(${c('quantity')}*${c('rate')},0)`,currentAmount:`${c('current')}*${c('rate')}`,cumulative:`${c('previous')}+${c('current')}`,cumulativeAmount:`${c('previousAmount')}+${c('currentAmount')}`,remaining:`${c('quantity')}-${c('cumulative')}`,remainingAmount:`${c('budget')}-${c('cumulativeAmount')}`}))formula('ledger',key,r,f,item[key]);}
+  const rates=workbook.addWorksheet('계산기준');rates.state='hidden';Object.entries(state.rates).forEach(([key,value],i)=>{rates.getCell(i+1,1).value=key;rates.getCell(i+1,2).value=n(value);});
+  const rateRef=k=>`'계산기준'!$B$${Object.keys(state.rates).indexOf(k)+1}`;
+  for(const [i,item] of views.payroll.rows.entries()){
+    const r=i+5,c=k=>ref('payroll',k,r),raw=state.payroll[i];
+    const income=`ROUNDDOWN(MAX(0,${c('rate')}-${rateRef('exempt')})*${c('workDays')}*${rateRef('income')},-1)`;
+    const fs={workDays:`SUM(${c('day0')}:${c('day'+(monthDays(state.month)-1))})`,gross:`${c('workDays')}*${c('rate')}`,income:`IF(${income}>${rateRef('minIncome')},${income},0)`,resident:`ROUNDDOWN(${c('income')}*${rateRef('resident')},-1)`,pension:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${c('gross')}*${rateRef('pension')},-1),0)`,health:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${c('gross')}*${rateRef('health')},-1),0)`,care:`ROUNDDOWN(${c('health')}*${rateRef('care')},-1)`,employment:`ROUNDDOWN(${c('gross')}*${rateRef('employment')},-1)`,deduction:`SUM(${c('income')}:${c('construction')})`,net:`${c('gross')}-${c('deduction')}`};
+    for(const [key,f] of Object.entries(fs))if(!['income','resident','pension','health','care','employment'].includes(key)||raw[key]===''||raw[key]==null)formula('payroll',key,r,f,item[key]);
+    views.payroll.sheet.getCell(c('workerId')).value=item.name;
+  }
+  for(const [i,item] of views.split.rows.entries()){const r=i+5;for(const key of ['name','english','phone','residentId','bank','holder','account','process']){const source=key==='name'?'workerId':key;if(views.payroll.columns.some(c=>c.key===source))formula('split',key,r,cross('payroll',source,r),item[key]);}formula('split','amount',r,cross('payroll','gross',r),item.amount);formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);}
+  for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
+  const allocations=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true}],[],project);allocations.state='hidden';
+  let ar=5;const byProcess={};
+  for(const [i,item] of state.basis.entries()){
+    const codes=item.composition==='복합'?[item.process_a,item.process_b,item.process_c].filter(Boolean):[item.process].filter(Boolean),assigned=state.allocations[item.id]||{},total=codes.reduce((v,c)=>v+n(assigned[c]),0),valid=codes.length===1||Math.abs(total-n(item.execution_labor))<0.00001;
+    if(!valid)continue;
+    for(const code of codes){const share=codes.length===1?1:n(item.execution_labor)?n(assigned[code])/n(item.execution_labor):0;allocations.getRow(ar).values=[item.id,code,n(item.contract_quantity)*n(item.contract_labor)*share,n(item.execution_quantity)*n(item.execution_labor)*share,{formula:`${cross('ledger','cumulativeAmount',i+5)}*${share}`,result:views.ledger.rows[i].cumulativeAmount*share}];(byProcess[code]??=[]).push(ar++);}
+  }
+  for(const [i,item] of views.process.rows.entries()){const r=i+5;for(const [key,c] of [['contract','C'],['budget','D'],['spent','E']])formula('process',key,r,byProcess[item.code]?.length?'SUM('+byProcess[item.code].map(row=>`'연동기준'!${c}${row}`).join(',')+')':'0',item[key]);const c=k=>ref('process',k,r);for(const [key,f] of Object.entries({difference:`${c('contract')}-${c('budget')}`,remaining:`${c('budget')}-${c('spent')}`,ratio:`IF(${c('budget')}=0,"",${c('spent')}/${c('budget')})`}))formula('process',key,r,f,item[key]??'');}
+  const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';
+  const cr=id=>views.cost.rows.findIndex(r=>r.id===id)+5;
+  for(const [i,item] of views.cost.rows.entries())for(const month of ['initial','changed',...months]){const r=i+5,c=id=>ref('cost',month,cr(id));let f;
+    const ranges={17:[5,16],20:[18,19],24:[21,23],29:[25,28],42:[30,41],45:[43,44]};
+    if(ranges[item.id]){const [a,b]=ranges[item.id];f=`SUM(${c(a)}:${c(b)})`;}
+    if(item.id===46)f=[20,24,29,42,45].map(c).join('+');if(item.id===48)f=`${c(5)}-${c(46)}`;
+    if(item.id===49&&months.includes(month)){const mi=months.indexOf(month);f=mi?`${ref('cost',months[mi-1],r)}+${c(48)}`:c(48);}
+    if(month===state.month&&COST_POSTED.has(item.id)){
+      if(item.id>=25){const category={25:'지게차',26:'숙소',27:'생수',28:'렌탈'}[item.id];const refs=views.expenses.rows.flatMap((e,j)=>e.category===category?[cross('expenses','payout',j+5)]:[]);f=refs.length?refs.join('+'):'0';}
+      if(item.id===19){const refs=state.basis.flatMap((b,j)=>b.item_name.replaceAll(' ','')==='식대'?[cross('ledger','currentAmount',j+5)]:[]);f=`(${refs.join('+')||'0'})-${c(27)}`;}
+      if(item.id===18)f=`${sumRef('split','payout')}-${sumRef('adjustments','payout')}-${c(19)}`;
+    }
+    if(f)formula('cost',month,r,f,item[month]);
+  }
+  for(const [i,item] of views.cost.rows.entries()){const r=i+5;formula('cost','total',r,item.id===49?ref('cost',months.at(-1),r):`SUM(${ref('cost',months[0],r)}:${ref('cost',months.at(-1),r)})`,item.total);if(item.id!==49)formula('cost','remaining',r,`${ref('cost','changed',r)}-${ref('cost','total',r)}`,item.remaining);}
+  const statusColumns=[{key:'building',label:'동'},{key:'unit',label:'호'},...PROCESS_STANDARDS.map(p=>({key:p.code,label:p.code,numeric:true}))];
+  sheetFor(workbook,'6.공종별시공현황',statusColumns,state.units.map(u=>({...u,...u.status})),`${project} · ${state.month} · 0 미시공 / 1 전월시공 / 2 금월시공`);
+  sheetFor(workbook,'00.골구도시공DB',statusColumns,state.units.map(u=>({...u,...u.status})));
+  const assignments=state.units.flatMap(u=>Object.entries(u.teams||{}).filter(([,t])=>t).map(([process,team])=>({month:state.month,process,building:u.building,unit:u.unit,team:state.teams.find(t=>t.id===team)?.name||team})));
+  sheetFor(workbook,'00.팀배정DB',['month','process','building','unit','team'].map((key,i)=>({key,label:['작성월','공종','동','호','팀'][i]})),assignments);
+  sheetFor(workbook,'00.노무지급DB',[{key:'month',label:'작성월'},...views.payments.columns],views.payments.rows.map(r=>({...r,month:state.month})));
+  for(const {sheet,columns,rows} of Object.values(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
+    const id=Object.keys(views).find(key=>views[key].sheet===sheet),meta=state.formats?.[`${id}:${row.id}:${column.key}`];if(!meta)continue;const cell=sheet.getCell(i+5,j+1);if(meta.note)cell.note=meta.note;cell.font={...cell.font,...(meta.fontSize?{size:meta.fontSize}:{}),...(meta.font&&meta.font!=='기본 글꼴'?{name:meta.font}:{}),bold:!!meta.bold,italic:!!meta.italic,underline:!!meta.underline,...(meta.color?{color:{argb:'FF'+meta.color.slice(1)}}:{})};if(meta.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+meta.fill.slice(1)}};
+  }
+  return workbook;
+}
+export const downloadLaborWorkbook=(state,project,document)=>download(createLaborWorkbook(state,project),`${project}_${state.month}_노임문서.xlsx`,document);
+export function createLaborInput(kind){const workbook=new ExcelJS.Workbook();const columns=kind==='workers'?WORKER_COLUMNS:workbookView({units:[]},'units').columns;const sheet=sheetFor(workbook,kind==='workers'?'근로자':'물량',columns,Array.from({length:100},()=>({})),kind==='workers'?'근로자 등록 양식':'동·호별 공종 물량 입력 양식');sheet.getCell('A2').value=kind==='workers'?'주민번호·계좌번호는 텍스트로 입력하세요.':'공종별 물량을 입력하세요. 시공상태·팀·이력은 업로드하지 않습니다.';return workbook;}
+export const downloadLaborInput=(kind,document)=>download(createLaborInput(kind),kind==='workers'?'근로자_등록양식.xlsx':'골구도_물량양식.xlsx',document);
+export async function readLaborInput(file,kind){
+  if(!['workers','units'].includes(kind))throw Error('이 화면에서는 업로드할 수 없습니다.');
+  if(file.size>15*1024*1024)throw Error('15MB 이하의 파일을 업로드하세요.');
+  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(await file.arrayBuffer()));
+  const sheet=workbook.getWorksheet(kind==='workers'?'근로자':'물량');if(!sheet)throw Error('시스템에서 내려받은 '+(kind==='workers'?'근로자':'물량')+' 양식을 사용하세요.');
+  const columns=kind==='workers'?WORKER_COLUMNS:workbookView({units:[]},'units').columns;
+  columns.forEach((c,i)=>{if(sheet.getCell(4,i+1).text!==c.label)throw Error('양식의 열 이름이나 순서를 변경하지 마세요: '+c.label);});
+  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
+  const rows=[];for(let r=5;r<=sheet.rowCount;r++){const row={id:uid()};let any=false;columns.forEach((c,i)=>{const cell=sheet.getCell(r,i+1);let value=cell.value;if(cell.formula){if(cell.result===undefined)throw Error(r+'행: 수식 계산 결과가 없습니다. 엑셀에서 저장한 뒤 업로드하세요.');value=cell.result;}if(value&&typeof value==='object')throw Error(r+'행: 텍스트 또는 숫자만 입력하세요.');if(value!=null&&value!=='')any=true;row[c.key]=c.numeric&&value!=null&&value!==''?n(value):value==null?'':String(value);});if(!any)continue;
+    if(kind==='workers'&&!row.name.trim())throw Error(r+'행: 성명이 없습니다.');
+    if(kind==='units'){if(!row.building||!row.unit)throw Error(r+'행: 동과 호를 입력하세요.');row.quantities=Object.fromEntries(PROCESS_STANDARDS.map(p=>[p.code,row[p.code]]));row.status={};row.teams={};PROCESS_STANDARDS.forEach(p=>delete row[p.code]);}
+    rows.push(row);
+  }return rows;
+}

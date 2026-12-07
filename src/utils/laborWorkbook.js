@@ -1,0 +1,180 @@
+import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
+
+// The original XLSM's six business sheets, rewritten without executing VBA.
+// Historical payroll, people, teams and construction records are intentionally not seeded.
+export const uid = () => globalThis.crypto.randomUUID();
+export const n = value => {
+  if (value === '' || value == null) return 0;
+  const result = Number(String(value).replaceAll(',', ''));
+  if (!Number.isFinite(result) || Math.abs(result) > 1e15) throw Error('유효한 숫자를 입력해 주세요.');
+  return result;
+};
+export const sum = (rows, key) => rows.reduce((total, row) => total + n(row[key]), 0);
+export const trunc = (value, unit = 1) => Math.trunc((value + Math.sign(value) * 1e-8) / unit) * unit;
+export const monthDays = month => new Date(Number(month.slice(0,4)), Number(month.slice(5)), 0).getDate();
+export const nextMonth = month => { const d = new Date(Number(month.slice(0,4)), Number(month.slice(5)), 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
+export const currentMonth = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
+export const DEFAULT_RATES = {exempt:150000,income:0.027,minIncome:1000,resident:0.1,pension:0.045,health:0.0343,care:0.1152,employment:0.008,insuranceDays:8};
+export const COST_LINES = [
+  [5,'직접비_A','직접비'],[6,'간접비','안전관리비'],[7,'간접비','고용보험료'],[8,'간접비','국민연금'],[9,'간접비','건강보험료'],[10,'간접비','노인장기요양보험료'],[11,'간접비','매입부가세'],[12,'간접비','건설기계대금지급보증'],[13,'간접비','퇴직공제부금'],[14,'간접비','일반관리비 및 이윤 / 제잡비'],[15,'간접비','보증보험수수료'],[16,'간접비','환경관리비'],[17,'합계','총 공사비'],
+  [18,'노무비','순수 작업노임'],[19,'노무비','식대'],[20,'소계','노무비 소계'],[21,'자재비','건자재 및 각종 (VAT 별도)'],[22,'자재비','안전관리비 환불'],[23,'자재비','기타 자재비'],[24,'소계','자재비 소계'],[25,'경비','지게차'],[26,'경비','숙소'],[27,'경비','생수'],[28,'경비','렌탈'],[29,'소계','경비 소계'],
+  ...Array.from({length:12},(_,i)=>[30+i,'외주비',`외주 ${i+1}`]),[42,'소계','외주비 소계'],[43,'기타','기타 1'],[44,'기타','기타 2'],[45,'소계','기타 소계'],[46,'합계','총 투입비_B'],[48,'차액','기성대비투입비 (A-B)'],[49,'누계','누계 차액'],
+];
+export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
+export const COST_POSTED = new Set([18,19,25,26,27,28]);
+export function blankWorkbook(month = currentMonth()) {
+  return {schema:1,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
+}
+export function contractBasis(rows) {
+  const counts = new Map();
+  return rows.map(row=>{
+    const identity=JSON.stringify([row.location,row.item_name,row.specification,row.unit]);
+    const occurrence=(counts.get(identity)||0)+1;counts.set(identity,occurrence);
+    return {...row,id:identity+'#'+occurrence};
+  });
+}
+export function syncBasis(state, rows, version) {
+  const basis=contractBasis(rows), ids=new Set(basis.map(row=>row.id));
+  const lost=state.basis.filter(row=>!ids.has(row.id)&&Object.values(state.ledger[row.id]||{}).some(value=>n(value)!==0));
+  if(lost.length)throw Error('기성 입력이 있는 '+lost.length+'개 품목이 변경되거나 삭제되었습니다. 해당 품목의 기성을 먼저 정리해 주세요.');
+  const contractTotal=basis.reduce((total,row)=>total+(row.contract_amount==null?n(row.contract_quantity)*(n(row.contract_material)+n(row.contract_labor)+n(row.contract_expense)):n(row.contract_amount)),0);
+  const costPlan={initial:{5:contractTotal,...state.costPlan?.initial},changed:{...state.costPlan?.changed,5:contractTotal}};
+  return {...state,basis,basisVersion:version,costPlan};
+}
+export function ledgerRows(state) {
+  return state.basis.map(item=>{
+    const input=state.ledger[item.id]||{}, rate=n(item.execution_labor), quantity=n(item.execution_quantity);
+    const previous=n(input.previous), current=n(input.current), cumulative=previous+current;
+    const previousAmount=input.previousAmount==null?previous*rate:n(input.previousAmount);
+    return {...item,quantity,rate,budget:trunc(quantity*rate),previous,previousAmount,current,currentAmount:current*rate,cumulative,cumulativeAmount:previousAmount+current*rate,remaining:quantity-cumulative,remainingAmount:trunc(quantity*rate)-previousAmount-current*rate};
+  });
+}
+export function payrollRows(state) {
+  const people=new Map(state.workers.map(row=>[row.id,row]));
+  const rates=state.rates;
+  return state.payroll.map(row=>{
+    const worker=people.get(row.workerId)||{};
+    const days=Array.from({length:monthDays(state.month)},(_,i)=>n(row.days?.[i])).reduce((a,b)=>a+b,0);
+    const rate=n(row.rate), gross=days*rate;
+    const incomeRaw=trunc(Math.max(0,rate-n(rates.exempt))*days*n(rates.income),10);
+    const autoIncome=incomeRaw>n(rates.minIncome)?incomeRaw:0;
+    const value=(key,auto)=>row[key]===''||row[key]==null?auto:n(row[key]);
+    const income=value('income',autoIncome),resident=value('resident',trunc(income*n(rates.resident),10));
+    const pension=value('pension',days>=n(rates.insuranceDays)?trunc(gross*n(rates.pension),10):0);
+    const health=value('health',days>=n(rates.insuranceDays)?trunc(gross*n(rates.health),10):0);
+    const care=value('care',trunc(health*n(rates.care),10)),employment=value('employment',trunc(gross*n(rates.employment),10));
+    const deduction=income+resident+pension+health+care+employment+n(row.meal)+n(row.construction);
+    return {...worker,...row,name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
+  });
+}
+export function splitRows(state) {
+  return payrollRows(state).map(row=>{
+    const input=state.split[row.id]||{};
+    return {...row,...input,amount:row.gross,payout:row.gross-n(input.lodging)-n(input.meal)-n(input.construction)};
+  });
+}
+export const otherPayout = row => n(row.amount)-n(row.lodging)-n(row.meal)-n(row.construction);
+export function splitTotals(state) {
+  const rows=splitRows(state), labor=sum(rows,'payout'), expenses=state.expenses.reduce((v,r)=>v+otherPayout(r),0),adjustments=state.adjustments.reduce((v,r)=>v+otherPayout(r),0);
+  return {labor,expenses,adjustments,total:labor+expenses-adjustments,gross:sum(rows,'amount')};
+}
+export function processRows(state) {
+  const result=PROCESS_STANDARDS.map(p=>({...p,contract:0,budget:0,spent:0,unallocated:0}));
+  const index=new Map(result.map(row=>[row.code,row]));
+  for(const row of ledgerRows(state)) {
+    const codes=row.composition==='복합'?[row.process_a,row.process_b,row.process_c].filter(Boolean):[row.process].filter(Boolean);
+    const assigned=state.allocations[row.id]||{};
+    const total=codes.reduce((v,code)=>v+n(assigned[code]),0);
+    if(codes.length>1&&Math.abs(total-row.rate)>0.00001){for(const code of codes)if(index.has(code))index.get(code).unallocated++;continue;}
+    for(const code of codes) {
+      const target=index.get(code);if(!target)continue;
+      const share=codes.length===1?1:row.rate===0?0:n(assigned[code])/row.rate;
+      target.contract+=n(row.contract_quantity)*n(row.contract_labor)*share;
+      target.budget+=row.quantity*row.rate*share;
+      target.spent+=row.cumulativeAmount*share;
+    }
+  }
+  return result.map(row=>({...row,difference:row.contract-row.budget,remaining:row.budget-row.spent,ratio:row.budget?row.spent/row.budget:null,status:row.unallocated?'복합공종 배분 필요':!row.budget?(row.spent?'예산 외 집행':'미배정'):!row.spent?'미집행':row.spent>row.budget?'초과집행':row.spent===row.budget?'예산소진':'집행중'}));
+}
+export function paymentResult(row) {
+  const hasQuantity=row.quantity!==''&&row.quantity!=null, hasAmount=row.amount!==''&&row.amount!=null;
+  const rate=n(row.rate), cut=n(row.cut)||1;
+  if(![1,10,100,1000,10000].includes(cut))throw Error('절사단위는 1, 10, 100, 1000, 10000 중 선택하세요.');
+  if(hasQuantity&&hasAmount)throw Error('수량과 금액 중 하나만 입력하세요.');
+  const gross=hasAmount?n(row.amount):hasQuantity?trunc(n(row.quantity)*rate,cut):0;
+  return {...row,settled:hasQuantity?n(row.quantity):rate>0?gross/rate:null,gross,net:gross+n(row.extra)-n(row.deduction)};
+}
+export function constructionRows(state, process) {
+  return state.units.map(unit=>({...unit,quantity:n(unit.quantities?.[process]),status:n(unit.status?.[process]),team:unit.teams?.[process]||''}));
+}
+export function constructionSummary(state,process) {
+  const rows=constructionRows(state,process);
+  const total=sum(rows,'quantity'),previous=sum(rows.filter(r=>r.status===1),'quantity'),current=sum(rows.filter(r=>r.status===2),'quantity');
+  return {total,previous,current,remaining:total-previous-current};
+}
+export function costPosting(state) {
+  const split=splitTotals(state), types={지게차:25,숙소:26,생수:27,렌탈:28};
+  const posting={18:0,19:0,25:0,26:0,27:0,28:0};
+  for(const row of state.expenses){const key=types[row.category];if(!key&&otherPayout(row))throw Error('경비의 분류를 지게차·숙소·생수·렌탈 중 선택해 주세요.');if(key)posting[key]+=otherPayout(row);}
+  const meal=ledgerRows(state).filter(r=>r.item_name.replaceAll(' ','')==='식대').reduce((v,r)=>v+r.currentAmount,0);
+  posting[19]=meal-posting[27];posting[18]=split.labor-split.adjustments-posting[19];
+  if(posting[19]<-0.000001)throw Error('금회 식대가 생수 경비보다 작습니다. 내역서의 식대를 확인하세요.');
+  return posting;
+}
+export function costRows(state, months, archiveCosts={}) {
+  const posting=costPosting(state), all={...archiveCosts,...state.costs};
+  const monthMap={};
+  for(const month of months){const values={...(all[month]||{}),...(month===state.month?posting:{})};const add=(start,end)=>Array.from({length:end-start+1},(_,i)=>n(values[start+i])).reduce((a,b)=>a+b,0);
+    values[17]=add(5,16);values[20]=add(18,19);values[24]=add(21,23);values[29]=add(25,28);values[42]=add(30,41);values[45]=add(43,44);values[46]=values[20]+values[24]+values[29]+values[42]+values[45];values[48]=n(values[5])-values[46];monthMap[month]=values;
+  }
+  let cumulative=0;for(const month of months){cumulative+=monthMap[month][48];monthMap[month][49]=cumulative;}
+  const plans={};for(const key of ['initial','changed']){const v={...(state.costPlan?.[key]||{})};for(const [target,start,end] of [[17,5,16],[20,18,19],[24,21,23],[29,25,28],[42,30,41],[45,43,44]])v[target]=Array.from({length:end-start+1},(_,i)=>n(v[start+i])).reduce((a,b)=>a+b,0);v[46]=[20,24,29,42,45].reduce((a,k)=>a+n(v[k]),0);v[48]=n(v[5])-v[46];plans[key]=v;}
+  return COST_LINES.map(([id,group,label])=>{const total=id===49?cumulative:months.reduce((v,m)=>v+n(monthMap[m][id]),0);return {id,group,label:state.costLabels[id]||label,initial:plans.initial[id]??'',changed:plans.changed[id]??'',...Object.fromEntries(months.map(m=>[m,monthMap[m][id]??''])),total,remaining:id===49?'':n(plans.changed[id])-total};});
+}
+export function validateWorkbook(state,{closing=false}={}) {
+  const errors=[];const attempt=fn=>{try{fn();}catch(e){errors.push(e.message);}};
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(state.month||''))errors.push('작성월을 확인하세요.');
+  const ids=new Set(), people=new Set(state.workers.map(w=>w.id)), processes=new Set(PROCESS_STANDARDS.map(p=>p.code));
+  attempt(()=>{for(const [key,value] of Object.entries(state.rates))if(n(value)<0)throw Error('공제율 설정은 음수일 수 없습니다: '+key);});
+  for(const row of state.teams){if(!row.name?.trim()||!processes.has(row.process))errors.push('시공팀의 공종과 팀명을 입력하세요.');if(row.color&&!/^#[0-9a-f]{6}$/i.test(row.color))errors.push('시공팀 색상을 목록에서 선택하세요.');}
+  for(const [id,values] of Object.entries(state.ledger))attempt(()=>{for(const value of Object.values(values))if(n(value)<0)throw Error('기성수량과 전회금액은 음수일 수 없습니다.');if(!state.basis.some(r=>r.id===id)&&Object.values(values).some(v=>n(v)))throw Error('기성의 연결 품목을 찾을 수 없습니다.');});
+  for(const row of [...state.expenses,...state.adjustments])attempt(()=>{for(const key of ['amount','lodging','meal','construction'])if(n(row[key])<0)throw Error('분할표의 금액과 공제는 0 이상이어야 합니다.');if(otherPayout(row)<0)throw Error('분할표의 지급금액이 음수입니다.');});
+  attempt(()=>{for(const r of splitRows(state))if(r.payout<0)throw Error('노임분할표의 공제액이 총 노임보다 큽니다.');});
+  for(const worker of state.workers){if(!worker.name?.trim())errors.push('근로자 성명을 입력하세요.');if(ids.has(worker.id))errors.push('근로자 ID가 중복되었습니다.');ids.add(worker.id);}
+  const payrollPeople=new Set();
+  for(const row of state.payroll)attempt(()=>{
+    if(!people.has(row.workerId))throw Error('일용명세서의 근로자를 등록된 명단에서 선택하세요.');
+    if(payrollPeople.has(row.workerId))throw Error('같은 근로자가 일용명세서에 중복 등록되었습니다.');payrollPeople.add(row.workerId);
+    if(row.process&&!processes.has(row.process))throw Error('일용명세서의 공종을 기준표에서 선택하세요.');
+    for(let i=0;i<31;i++){if(n(row.days?.[i])<0)throw Error('공수는 0 이상이어야 합니다.');if(i>=monthDays(state.month)&&n(row.days?.[i]))throw Error('해당 월에 없는 날짜의 출역값이 있습니다.');}
+    for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction'])if(n(row[key])<0)throw Error('일당과 공제액은 0 이상이어야 합니다.');
+  });
+  attempt(()=>{for(const r of payrollRows(state)){if(closing&&r.workDays>0&&n(r.rate)<=0)errors.push(r.name+': 출역이 있으나 일당이 없습니다.');if(r.net<0)errors.push(r.name+': 공제액이 총 노임보다 큽니다.');}});
+  for(const row of state.payments)attempt(()=>{
+    if(!row.name?.trim()||!processes.has(row.process))throw Error('노무지급 작성의 성명과 공종을 입력하세요.');
+    const q=row.quantity!==''&&row.quantity!=null,a=row.amount!==''&&row.amount!=null;
+    if(q===a)throw Error('노무지급 작성은 수량 또는 금액 중 하나만 입력하세요.');
+    if(q&&(n(row.rate)<=0||!row.unit))throw Error('수량으로 지급할 때는 단위와 양수 단가가 필요합니다.');
+    for(const key of ['quantity','amount','rate','extra','deduction'])if(n(row[key])<0)throw Error('노무지급 금액과 수량은 음수일 수 없습니다.');
+    if(row.team&&!state.teams.some(t=>t.id===row.team&&t.process===row.process))throw Error('노무지급의 시공팀이 해당 공종에 없습니다.');
+    if(paymentResult(row).net<0)throw Error('노무지급액이 음수입니다.');
+  });
+  const unitIds=new Set();for(const unit of state.units)attempt(()=>{if(!unit.building||!unit.unit)throw Error('물량DB에 동과 호를 입력하세요.');const key=unit.building+'|'+unit.unit;if(unitIds.has(key))throw Error('동·호가 중복되었습니다: '+key);unitIds.add(key);for(const code of processes){if(n(unit.quantities?.[code])<0)throw Error('세대 물량은 0 이상이어야 합니다.');if(![0,1,2].includes(n(unit.status?.[code])))throw Error('시공상태가 올바르지 않습니다.');const team=unit.teams?.[code];if(team&&!state.teams.some(t=>t.id===team&&t.process===code))throw Error('세대에 등록되지 않은 시공팀이 지정되었습니다.');}});
+  if(closing)attempt(()=>{
+    const ledger=ledgerRows(state),split=splitTotals(state);
+    if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
+    if(!state.payroll.length&&!state.expenses.length&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
+    if(Math.abs(sum(ledger,'currentAmount')-split.total)>0.000001)errors.push('내역서 금회금액과 노임분할표 지급합계가 일치하지 않습니다.');
+    if(processRows(state).some(r=>r.unallocated))errors.push('복합공종의 노무비 배분을 완료해 주세요.');
+    for(const row of ledger){if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');if(row.remaining< -0.00001)errors.push(row.item_name+': 누계수량이 실행수량을 초과합니다.');}
+    costPosting(state);
+  });
+  return [...new Set(errors)];
+}
+export function rollover(state) {
+  const issues=validateWorkbook(state,{closing:true});if(issues.length)throw Error(issues.join('\n'));
+  const ledger=Object.fromEntries(ledgerRows(state).map(r=>[r.id,{previous:r.cumulative,previousAmount:r.cumulativeAmount,current:''}]));
+  const used=new Set(state.payroll.map(r=>r.workerId));
+  const workers=state.workers.map(w=>used.has(w.id)?{...w,firstMonth:w.firstMonth||state.month,lastMonth:state.month,recordCount:n(w.recordCount)+1}:w);
+  return {...state,workers,month:nextMonth(state.month),ledger,payroll:state.payroll.map(r=>({id:r.id,workerId:r.workerId,process:r.process,rate:r.rate,days:[]})),split:{},expenses:[],adjustments:[],payments:[],units:state.units.map(u=>({...u,status:Object.fromEntries(Object.entries(u.status||{}).map(([k,v])=>[k,v===2?1:v]))})),costs:{...state.costs,[state.month]:{...state.costs[state.month],...costPosting(state)}}};
+}

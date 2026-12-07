@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
-import LaborSheetEditor from '../components/LaborSheetEditor';
+import LaborWorkbookWorkspace from '../components/LaborWorkbookWorkspace';
 import sheetCss from '../components/laborSheetEditor.css?inline';
+import workbookCss from '../components/laborWorkbook.css?inline';
 import { UI_FONT_FAMILY } from '../theme';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { supabase } from '../supabaseClient';
@@ -100,7 +101,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
     win.document.head.querySelector('[data-labor-sheet-style]')?.remove();
     const style = win.document.createElement('style');
     style.dataset.laborSheetStyle='true';
-    style.textContent = sheetCss + '\nbody{font-family:' + UI_FONT_FAMILY + ';}';
+    style.textContent = sheetCss + workbookCss + '\nbody{font-family:' + UI_FONT_FAMILY + ';}';
     win.document.head.appendChild(style);
     const container = win.document.createElement('div'); container.id = 'sheet-root';
     win.document.body.appendChild(container);
@@ -145,7 +146,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
       <Typography sx={{fontSize:12,color:'#64748b'}}>{busy?'내역서를 불러오는 중입니다.':popup?'계약·실행내역 작성 창이 열려 있습니다.':'계약·실행내역 작성 창을 열어 작업하세요.'}</Typography>
       <Button variant="contained" disabled={!ready||loadingRows||busy} onClick={()=>openSheet() }>{popup?'작성 창으로 이동':'내역서작성 ↗'}</Button>
     </Box>
-    {popup&&createPortal(<LaborSheetEditor popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
+    {popup&&createPortal(<LaborWorkbookWorkspace popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
       versions={versions} onReadVersion={readVersion} onAccept={apply} onClose={closeSheet}/>,popup.container)}
   </Box>;
 }
