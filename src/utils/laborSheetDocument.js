@@ -1,4 +1,5 @@
 import { COLUMNS, MAX_ROWS } from './laborStatementExcel.js';
+import { FORMAT_FIELDS } from './laborSheetFormatting.js';
 import { normalizeStandardRows, standardIssues } from '../config/laborStatementStandards.js';
 export function restoreSheetSnapshot(snapshot) {
   if(snapshot?.schema!==1||!Array.isArray(snapshot.rows)||!snapshot.rows.length||snapshot.rows.length>MAX_ROWS)throw Error('저장 문서 형식을 확인해 주세요.');
@@ -12,7 +13,7 @@ export function restoreSheetSnapshot(snapshot) {
       const meta=row._cells?.[key];
       if(meta&&typeof meta==='object'&&!Array.isArray(meta)){
         next._cells[key]={};
-        for(const field of ['font','fontSize','bold','italic','underline','color','fill','align','numberFormat','note']){
+        for(const field of FORMAT_FIELDS){
           if(['string','number','boolean'].includes(typeof meta[field]))next._cells[key][field]=typeof meta[field]==='string'?meta[field].slice(0,field==='note'?2000:100):meta[field];
         }
       }

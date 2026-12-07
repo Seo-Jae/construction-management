@@ -1,18 +1,61 @@
 import {useState} from 'react';
-import LaborSheetFormatting from './LaborSheetFormatting';
+import {FONTS,FONT_SIZES,NUMBER_FORMATS,EMPTY_FORMAT,copyFormat} from '../utils/laborSheetFormatting';
+import ContentPaste from '@mui/icons-material/ContentPaste';
+import ContentCut from '@mui/icons-material/ContentCut';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import FormatPaint from '@mui/icons-material/FormatPaint';
+import FormatAlignLeft from '@mui/icons-material/FormatAlignLeft';
+import FormatAlignCenter from '@mui/icons-material/FormatAlignCenter';
+import FormatAlignRight from '@mui/icons-material/FormatAlignRight';
+import VerticalAlignTop from '@mui/icons-material/VerticalAlignTop';
+import VerticalAlignCenter from '@mui/icons-material/VerticalAlignCenter';
+import VerticalAlignBottom from '@mui/icons-material/VerticalAlignBottom';
+import WrapText from '@mui/icons-material/WrapText';
+import FormatIndentDecrease from '@mui/icons-material/FormatIndentDecrease';
+import FormatIndentIncrease from '@mui/icons-material/FormatIndentIncrease';
+import BorderAll from '@mui/icons-material/BorderAll';
+import FormatColorFill from '@mui/icons-material/FormatColorFill';
+import FormatColorText from '@mui/icons-material/FormatColorText';
+import PostAdd from '@mui/icons-material/PostAdd';
+import DeleteOutline from '@mui/icons-material/DeleteOutlined';
+import Search from '@mui/icons-material/Search';
+import AutoSum from '@mui/icons-material/Functions';
+import ArrowDownward from '@mui/icons-material/ArrowDownward';
+import Backspace from '@mui/icons-material/Backspace';
 const TABS=['홈','삽입','페이지 레이아웃','수식','데이터','검토','보기'];
-export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onPaste,onClear,onFill,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onRefresh,readonly=false}){
-  const [tab,setTab]=useState('홈'),[fold,setFold]=useState(false);
-  const group=(name,children)=><div className="lw-ribbon-group"><div>{children}</div><small>{name}</small></div>;
+const STYLES=[['표준','#ffffff','#172033'],['나쁨','#ffc7ce','#9c0006'],['보통','#ffeb9c','#9c6500'],['좋음','#c6efce','#006100'],['경고문','#ffffff','#ff0000'],['계산','#f2f2f2','#e26b0a'],['메모','#ffffcc','#172033'],['설명 텍스트','#ffffff','#808080']];
+export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onRefresh,readonly=false}){
+  const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
+  const [tab,setTab]=useState('홈'),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
+  const group=(name,children,cls='')=><div className={'lw-ribbon-group '+cls}><div>{children}</div><small>{name}</small></div>;
+  const button=(label,icon,action,off=disabled,pressed,cls='')=><button type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={off} onClick={action} className={cls}>{icon}</button>;
+  const labeled=(label,Icon,action,off=disabled,cls='')=>button(label,<><Icon/><span>{label}</span></>,action,off,undefined,cls);
+  const decimals=delta=>onFormat({decimals:Math.max(0,Math.min(10,(Number.isInteger(meta.decimals)?meta.decimals:['decimal','number'].includes(meta.numberFormat)?2:0)+delta))});
+  const sizeStep=delta=>onFormat({fontSize:FONT_SIZES[Math.max(0,Math.min(FONT_SIZES.length-1,FONT_SIZES.indexOf(meta.fontSize||12)+delta))]});
   return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/><button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
     {!fold&&<div className="lw-ribbon-body">
-      {tab==='홈'&&<>{group('클립보드',<><button disabled={!onPaste||disabled} onClick={onPaste}>▣<br/>붙여넣기</button><button disabled={!canSelect||!onCopy} onClick={onCopy}>복사</button></>)}{group('글꼴 · 맞춤 · 표시 형식',<LaborSheetFormatting meta={meta} disabled={disabled} onFormat={onFormat} onNote={onNote}/>)}{group('편집',<><button disabled={!onFill||disabled} onClick={onFill}>아래로 채우기</button><button disabled={!onClear||disabled} onClick={onClear}>내용 지우기</button></>)}</>}
+      {tab==='홈'&&<>
+        {group('클립보드',<div className="xl-row">{labeled('붙여넣기',ContentPaste,onPaste,!onPaste||disabled,'xl-large xl-paste')}<div className="xl-stack">{labeled('잘라내기',ContentCut,onCut,!onCut||disabled)}{labeled('복사',ContentCopy,onCopy,!canSelect||!onCopy)}{button('서식 복사',<><FormatPaint/><span>서식 복사</span></>,()=>onPaint?.(painting?null:copyFormat(meta)),!onPaint||disabled,painting)}</div></div>)}
+        {group('글꼴',<><div className="xl-row"><select className="xl-font" aria-label="글꼴" disabled={disabled} value={meta.font||'기본 글꼴'} onChange={e=>onFormat({font:e.target.value})}>{FONTS.map(f=><option key={f}>{f}</option>)}</select><select className="xl-size" aria-label="글씨 크기" disabled={disabled} value={meta.fontSize||12} onChange={e=>onFormat({fontSize:Number(e.target.value)})}>{FONT_SIZES.map(s=><option key={s}>{s}</option>)}</select>{button('글꼴 크기 늘림',<b style={{fontSize:17}}>가⌃</b>,()=>sizeStep(1))}{button('글꼴 크기 줄임','가⌄',()=>sizeStep(-1))}</div><div className="xl-row">
+          {[['bold','굵게',<b key="b">가</b>],['italic','기울임',<em key="i">가</em>],['underline','밑줄',<u key="u">가</u>],['strike','취소선',<s key="s">가</s>]].map(([k,label,icon])=><span key={k}>{button(label,icon,()=>onFormat({[k]:!meta[k]}),disabled,!!meta[k])}</span>)}<i/>
+          <label className="xl-border" title="테두리"><BorderAll/><select aria-label="테두리" disabled={disabled} value={meta.border||''} onChange={e=>onFormat({border:e.target.value})}><option value="">기본 테두리</option><option value="all">모든 테두리</option><option value="bottom">아래쪽 테두리</option><option value="double">아래쪽 이중 테두리</option><option value="none">테두리 없음</option></select></label>
+          <label className="xl-color" title="채우기 색"><FormatColorFill/><span style={{background:meta.fill||'#ffff00'}}/><input type="color" aria-label="채우기 색" disabled={disabled} value={meta.fill||'#ffff00'} onChange={e=>onFormat({fill:e.target.value})}/></label><label className="xl-color" title="글꼴 색"><FormatColorText/><span style={{background:meta.color||'#ff0000'}}/><input type="color" aria-label="글자색" disabled={disabled} value={meta.color||'#ff0000'} onChange={e=>onFormat({color:e.target.value})}/></label>
+        </div></>,'xl-font-group')}
+        {group('맞춤',<><div className="xl-row">{[['top','위쪽 맞춤',VerticalAlignTop],['middle','가운데 맞춤',VerticalAlignCenter],['bottom','아래쪽 맞춤',VerticalAlignBottom]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({vertical:value}),disabled,(meta.vertical||'middle')===value)}</span>)}<i/>{button('자동 줄 바꿈',<><WrapText/><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}</div><div className="xl-row">{[['left','왼쪽 맞춤',FormatAlignLeft],['center','가운데 정렬',FormatAlignCenter],['right','오른쪽 맞춤',FormatAlignRight]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({align:value}),disabled,meta.align===value)}</span>)}<i/>{button('내어쓰기',<FormatIndentDecrease/>,()=>onFormat({indent:Math.max(0,(meta.indent||0)-1)}))}{button('들여쓰기',<FormatIndentIncrease/>,()=>onFormat({indent:Math.min(8,(meta.indent||0)+1)}))}{button('셀에 맞춤','셀에 맞춤',()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}</div></>)}
+        {group('표시 형식',<><select aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''} onChange={e=>onFormat({numberFormat:e.target.value,decimals:''})}>{NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><div className="xl-row">{button('회계 표시 형식','₩ ▾',()=>onFormat({numberFormat:'accounting',decimals:0}))}{button('백분율 스타일','%',()=>onFormat({numberFormat:'percent',decimals:0}))}{button('쉼표 스타일',',',()=>onFormat({numberFormat:'integer',decimals:0}))}<i/>{button('자릿수 늘림','← .0',()=>decimals(1))}{button('자릿수 줄임','.0 →',()=>decimals(-1))}</div></>,'xl-number-group')}
+        {group('스타일',<div className="xl-row"><button disabled={disabled} className="xl-large" onClick={()=>setConditional(!conditional)}><BorderAll/><span>조건부</span><span>서식 ▾</span></button><div className="xl-styles">{STYLES.map(([name,fill,color])=><button key={name} disabled={disabled} style={{background:fill,color}} onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}</div></div>)}
+        {group('셀',<div className="xl-row">{labeled('삽입',PostAdd,()=>onAdd?.(1),!onAdd||readonly,'xl-large')}{labeled('삭제',DeleteOutline,onRemove,!onRemove||!canSelect||readonly,'xl-large')}{labeled('메모',PostAdd,onNote,!canSelect,'xl-large')}</div>)}
+        {group('편집',<div className="xl-row"><div className="xl-stack">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled)}{labeled('아래로 채우기',ArrowDownward,onFill,!onFill||disabled)}{labeled('내용 지우기',Backspace,onClear,!onClear||disabled)}</div><div className="xl-stack">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch)}{button('서식 지우기','서식 지우기',()=>onFormat(EMPTY_FORMAT))}{onSort&&<select aria-label="정렬 및 필터" value="" onChange={e=>onSort(e.target.value)}><option value="">정렬 및 필터</option><option value="asc">오름차순</option><option value="desc">내림차순</option><option value="reset">원래 순서</option></select>}</div></div>)}
+      </>}
       {tab==='삽입'&&group('행',<><button disabled={!onAdd||readonly} onClick={()=>onAdd(1)}>행 삽입</button><button disabled={!onAdd||readonly} onClick={()=>onAdd(10)}>10행 추가</button><button disabled={!onRemove||!canSelect||readonly} onClick={onRemove}>선택 행 삭제</button></>)}
-      {tab==='페이지 레이아웃'&&group('인쇄',<><button disabled={!onPrint} onClick={onPrint}>인쇄 / PDF</button>{onPrint&&<span>가로 방향 · 선택한 시트 전체 인쇄</span>}</>)}
-      {tab==='수식'&&group('계산',<><button disabled={!onFormula} onClick={onFormula}>선택 셀 계산식 보기</button><span>입력 변경 시 연결된 시트를 자동 계산합니다.</span></>)}
-      {tab==='데이터'&&<>{onSearch&&group('찾기',<input aria-label="표 검색" placeholder="현재 시트에서 찾기" value={query} onChange={e=>onSearch(e.target.value)}/>)}{onRefresh&&group('연결',<button onClick={onRefresh}>시스템 자료 새로고침</button>)}</>}
+      {tab==='페이지 레이아웃'&&group('인쇄',<button disabled={!onPrint} onClick={onPrint}>인쇄 / PDF</button>)}
+      {tab==='수식'&&group('계산',<><button disabled={!onAutoSum||disabled} onClick={onAutoSum}>Σ 자동 합계</button><button disabled={!onFormula} onClick={onFormula}>계산식 입력줄</button><span>입력 변경 시 연결된 계산 결과를 자동 갱신합니다.</span></>)}
+      {tab==='데이터'&&<>{onSearch&&group('필터',<input aria-label="표 검색" placeholder="현재 시트에서 찾기" value={query} onChange={e=>onSearch(e.target.value)}/>)}{onRefresh&&group('연결',<button onClick={onRefresh}>시스템 자료 새로고침</button>)}</>}
       {tab==='검토'&&group('메모',<button disabled={!canSelect} onClick={onNote}>셀 메모 보기 / 편집</button>)}
       {tab==='보기'&&group('시트 보기',<><button aria-pressed={freeze} onClick={onFreeze} disabled={!onFreeze}>틀 고정 {freeze?'해제':''}</button><button aria-pressed={gridlines} onClick={onGridlines} disabled={!onGridlines}>눈금선</button><button onClick={onFit} disabled={!onFit}>화면 너비에 맞춤</button></>)}
     </div>}
+    {conditional&&<div className="xl-find"><b>조건부 서식</b><select aria-label="조건 종류" value={rule} onChange={e=>setRule(e.target.value)}><option value="gt">보다 큼</option><option value="lt">보다 작음</option><option value="eq">같음</option><option value="blank">빈 셀</option></select><input type="number" aria-label="조건 기준값" disabled={rule==='blank'} value={threshold} onChange={e=>setThreshold(e.target.value)}/><label>채우기 <input type="color" aria-label="조건부 채우기 색" value={ruleColor} onChange={e=>setRuleColor(e.target.value)}/></label><button disabled={disabled||(rule!=='blank'&&(threshold===''||!Number.isFinite(Number(threshold))))} onClick={()=>{onFormat({condition:rule,threshold:Number(threshold),conditionFill:ruleColor});setConditional(false);}}>선택 영역 적용</button><button disabled={disabled} onClick={()=>onFormat({condition:'',threshold:'',conditionFill:''})}>규칙 지우기</button><button onClick={()=>setConditional(false)}>닫기</button></div>}
+    {painting&&<div className="xl-find">서식을 적용할 셀을 클릭하세요.<button onClick={()=>onPaint(null)}>취소</button></div>}
+    {search&&<div className="xl-find"><Search/><input autoFocus aria-label="찾을 내용" value={find} onChange={e=>{setFind(e.target.value);if(onSearch&&!onFind)onSearch(e.target.value);}} onKeyDown={e=>{if(e.key==='Enter')onFind?.(find);if(e.key==='Escape')setSearch(false);}} placeholder="찾을 내용"/>{onFind&&<button onClick={()=>onFind(find)}>다음 찾기</button>}<button onClick={()=>{setSearch(false);if(onSearch&&!onFind)onSearch('');}}>닫기</button></div>}
   </div>;
 }

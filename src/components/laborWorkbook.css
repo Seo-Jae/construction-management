@@ -8,3 +8,43 @@
 .lw-template td.lw-frozen.has-note{position:sticky}
 /* Keep the source summary readable even on sites with many buildings. */
 .lw-construction-paper{width:100%;box-sizing:border-box}.lw-buildings{width:100%;flex-wrap:wrap;align-items:flex-start}.lw-construction-metrics>div{min-width:0}.lw-construction-legend{flex-wrap:wrap}
+
+/* Excel Home ribbon: compact two-row controls and named groups. */
+.lw-ribbon{background:#f3f3f3;color:#303030}
+.lw-ribbon .lw-ribbon-body{min-height:100px;padding:5px 8px 3px;gap:0;background:#f3f3f3;align-items:stretch}
+.lw-ribbon .lw-ribbon-group{padding:0 8px;min-width:0;flex-shrink:0;border-right:1px solid #c5c5c5;justify-content:space-between}
+.lw-ribbon .lw-ribbon-group>div{display:flex;flex-direction:column;gap:5px;justify-content:center;flex:1}
+.lw-ribbon .lw-ribbon-group>small{font-size:11px;text-align:center;color:#555;margin-top:5px;line-height:15px}
+.lw-ribbon .lw-ribbon-group button{border:1px solid transparent;background:transparent;border-radius:0;font-weight:400;height:25px;padding:2px 4px;display:inline-flex;align-items:center;justify-content:center;gap:4px;color:inherit;white-space:nowrap;font-size:12px}
+.lw-ribbon .lw-ribbon-group button:hover:not(:disabled){background:#e2e2e2;border-color:#bcbcbc}
+.lw-ribbon .lw-ribbon-group button[aria-pressed=true]{background:#d1d1d1;border-color:#a4a4a4}
+.lw-ribbon .lw-ribbon-group button:focus-visible,.lw-ribbon select:focus-visible{outline:2px solid #217346;outline-offset:-2px}
+.lw-ribbon .lw-ribbon-group svg{width:18px;height:18px;color:#727272}
+.lw-ribbon .lw-ribbon-group .xl-row{display:flex;flex-direction:row;align-items:center;gap:2px}
+.lw-ribbon .xl-stack{display:flex;flex-direction:column;gap:0}
+.lw-ribbon .xl-stack button{justify-content:flex-start;height:23px}
+.lw-ribbon .xl-row>i{height:20px;width:1px;background:#ccc;margin:0 3px}
+.lw-ribbon .lw-ribbon-group .xl-large{height:64px;flex-direction:column;gap:3px;padding:3px 6px}
+.lw-ribbon .xl-large svg{width:30px;height:30px}
+.lw-ribbon .xl-paste svg{color:#bda769}
+.lw-ribbon select{height:25px;border:1px solid #b6b6b6;border-radius:0;background:#fff;color:#303030;font:inherit;padding:1px 3px}
+.lw-ribbon .xl-font{width:130px}
+.lw-ribbon .xl-size{width:46px}
+.lw-ribbon .xl-number-group>div>select{width:170px}
+.lw-ribbon .xl-color{position:relative;display:flex;flex-direction:column;align-items:center;width:28px;height:26px;cursor:pointer}
+.lw-ribbon .xl-color>span{width:19px;height:4px}
+.lw-ribbon .xl-color input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.lw-ribbon .xl-border{display:flex;align-items:center}
+.lw-ribbon .xl-border select{width:23px;color:transparent;border:0;background:transparent}
+.lw-ribbon .xl-border option{color:#303030}
+.lw-ribbon .lw-ribbon-group .xl-styles{display:grid;grid-template-columns:repeat(4,70px);grid-template-rows:repeat(2,24px);gap:3px}
+.lw-ribbon .xl-styles button{border:1px solid #c1c1c1;justify-content:flex-start;padding-left:5px}
+.lw-ribbon .xl-find{display:flex;align-items:center;gap:8px;padding:5px 12px;background:#fffde7;border-top:1px solid #ddd;font-size:12px}
+.lw-ribbon .xl-find svg{width:18px;height:18px}
+.lw-ribbon .xl-find input{height:27px;border:1px solid #aaa;padding:4px}
+.sheet-cell-content{justify-content:inherit}
+.sheet-table td.number .sheet-cell-content{justify-content:flex-end}
+.sheet-cell-text{flex-shrink:0;max-height:100%}
+.lw-cell .lw-text{max-height:100%;overflow:hidden}
+
+@media (max-width:1600px){.lw-ribbon .lw-ribbon-group{padding-left:5px;padding-right:5px}.lw-ribbon .lw-ribbon-group .xl-styles{grid-template-columns:repeat(2,70px);grid-template-rows:repeat(4,18px);gap:2px}.lw-ribbon .xl-styles button{height:18px;font-size:11px}.lw-ribbon .xl-font{width:112px}}
