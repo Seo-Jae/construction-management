@@ -1,3 +1,4 @@
+import {dayTone} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
@@ -20,6 +21,7 @@ export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
+  for(let day=1;day<=31;day++){const column=views.payroll.columns.findIndex(c=>c.key==='day'+(day-1))+1;const cell=views.payroll.sheet.getCell(4,column),tone=dayTone(state.month,day);if(tone)cell.font={...cell.font,color:{argb:tone==='day-saturday'?'FF1565C0':tone==='day-sunday'?'FFD32F2F':'FFAAAAAA'}};}
   const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
   const formula=(id,key,row,expression,result)=>{views[id].sheet.getCell(ref(id,key,row)).value={formula:expression,result:result??0};};
   const cross=(id,key,row)=>`'${views[id].name}'!${ref(id,key,row)}`;

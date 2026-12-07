@@ -64,3 +64,12 @@
 .lw-worker-form label{display:flex;flex-direction:column;gap:6px;color:#475569}.lw-worker-form input,.lw-worker-form select{height:34px}
 .lw-template .lw-section-row td{background:#e5eee9;font-weight:700;color:#205d40;text-align:left;border-top:1px solid #7a9685}
 .lw-template .lw-subtotal-row td{background:#edf3f9!important;font-weight:700;border-top:1px solid #90a5b7}
+
+/* Keep paired-row boundaries visible even at fractional spreadsheet zoom. */
+.lw-template-payroll th,.lw-template-payroll td{border-right-width:var(--lw-border-width,1px);border-bottom-width:var(--lw-border-width,1px)}
+.lw-template-payroll .lw-header th{border-top:var(--lw-border-width,1px) solid #888}
+.lw-template-payroll .lw-header th:first-child,.lw-template-payroll tbody th{border-left:var(--lw-border-width,1px) solid #888}
+.lw-template-payroll tbody th{border-bottom-color:#888}
+.lw-template-payroll .lw-header th.day-saturday{color:#1565c0}
+.lw-template-payroll .lw-header th.day-sunday{color:#d32f2f}
+.lw-template-payroll .lw-header th.day-unavailable{color:#aaa;background:#f3f3f3}
