@@ -19,11 +19,11 @@ test('construction source preserves canonical household keys and missing quantit
  assert.equal(data.rowsByProcess.단열[0].quantity,null);
  assert.equal(data.quantityConfigured,false);
 });
-test('read scopes both source queries and reads beyond the server row cap',async()=>{
+test('read scopes all source queries and reads beyond the server row cap',async()=>{
  const calls=[];const client={from(table){let q={select(){return q},eq(k,v){calls.push([table,k,v]);return q},in(){return Promise.resolve({data:[]})},order(){return q},range(a,b){calls.push([a,b]);return Promise.resolve({data:Array.from({length:a===0?1000:1},(_,i)=>({building:'101',unit:String(a+i),process_type:'단열'}))})}};return q}};
  await readConstructionSource(client,'target',{},'2026-02');
  assert.ok(calls.some(c=>c[0]===1000&&c[1]===1999));
- assert.equal(calls.filter(c=>c[1]==='project_name'&&c[2]==='target').length,3);
+ for(const [table,count] of [['option_status_documents',1],['unit_progress',2],['labor_unit_quantities',2]])assert.equal(calls.filter(c=>c[0]===table&&c[1]==='project_name'&&c[2]==='target').length,count);
 });
 test('paired payroll keeps every daily and deduction binding and blocks nonexistent dates',()=>{
  const state=blankWorkbook('2026-02'),view=workbookView(state,'payroll');const layout=workbookLayout('payroll',view.columns,state.month);
