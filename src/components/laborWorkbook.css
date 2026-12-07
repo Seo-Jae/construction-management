@@ -6,3 +6,5 @@
 @media print{.lw-ribbon,.lw-tabs,.lw-selection-status,.lw-outline,.lw-construction-tools,.lw-source-detail,.sheet-title,.sheet-toolbar,.lw-subtabs,.sheet-formula,.sheet-footer{display:none!important}.lw-workspace,.lw-main,.lw-grid,.lw-grid-scroll,.lw-construction-sheet,.lw-construction-scroll{height:auto!important;overflow:visible!important;display:block!important;max-height:none!important}.lw-paper-layout,.lw-construction-paper{zoom:.55!important}.lw-template{zoom:1!important}.lw-template .lw-letters{display:none}.lw-template thead{display:table-header-group}.lw-template th,.lw-template td{position:static!important}.lw-template tr{break-inside:avoid}.lw-buildings{flex-wrap:wrap}.lw-construction-paper{min-width:0;width:auto}.lw-building{break-inside:avoid}@page{size:A3 landscape;margin:8mm}}
 
 .lw-template td.lw-frozen.has-note{position:sticky}
+/* Keep the source summary readable even on sites with many buildings. */
+.lw-construction-paper{width:100%;box-sizing:border-box}.lw-buildings{width:100%;flex-wrap:wrap;align-items:flex-start}.lw-construction-metrics>div{min-width:0}.lw-construction-legend{flex-wrap:wrap}
