@@ -79,7 +79,7 @@ export function payrollRows(state) {
 export function splitRows(state) {
   return payrollRows(state).map(row=>{
     const input=state.split[row.id]||{};
-    return {...row,...input,amount:row.gross,payout:row.gross-n(input.lodging)-n(input.meal)-n(input.construction)};
+    return {...row,...input,_inputs:undefined,amount:row.gross,payout:row.gross-n(input.lodging)-n(input.meal)-n(input.construction)};
   });
 }
 export const otherPayout = row => n(row.amount)-n(row.lodging)-n(row.meal)-n(row.construction);
