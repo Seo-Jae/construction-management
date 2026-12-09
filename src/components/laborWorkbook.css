@@ -184,3 +184,4 @@
 @media print{.lw-team-append,.lw-team-filter-menu,.lw-team-filter-button{display:none!important}}
 
 @media screen and (max-width:1050px){.lw-construction-tools{flex-wrap:wrap}.lw-construction-batch{position:static;transform:none;flex-basis:100%;margin-inline:auto}}
+.lw-team-append .lw-append-button-position{position:sticky;left:44px;text-align:center}
