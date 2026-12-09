@@ -113,3 +113,16 @@
 .lw-map-popover header,.lw-map-popover label{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lw-map-popover select{min-width:0;max-width:70%}
 @media print{.lw-map-popover,.lw-map-column-strip{display:none}}
+
+@media screen {
+  .lw-template-payroll thead th { position: static; }
+  .lw-template-payroll.lw-payroll-frozen thead { position: sticky; top: 0; z-index: 7; }
+  .lw-template-payroll.lw-payroll-frozen thead .lw-row-number,
+  .lw-template-payroll.lw-payroll-frozen .lw-letters th:first-child,
+  .lw-template-payroll.lw-payroll-frozen .lw-letters th:nth-child(2),
+  .lw-template-payroll.lw-payroll-frozen .lw-document-title + .lw-header th:nth-child(2) {
+    position: sticky; left: 0; z-index: 2;
+  }
+  .lw-template-payroll.lw-payroll-frozen .lw-letters th:nth-child(2),
+  .lw-template-payroll.lw-payroll-frozen thead .lw-header th:nth-child(2) { left: 44px; }
+}

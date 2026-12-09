@@ -44,19 +44,98 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(c.numeric&&value!==''){const result=n(value);if(c.min!=null&&result<c.min)throw Error(c.label+': '+c.min+' 이상 입력하세요.');return result;}
     return String(value).slice(0,2000);
   }
-  function move(dr,dc,event){if(!active||!filtered.length)return;const r=Math.max(0,Math.min(filtered.length-1,rowIndex.get(active.id)+dr)),c=Math.max(0,Math.min(all.length-1,columnIndex.get(active.key)+dc));select(filtered[r],all[c],event);const top=(headerHeight+r*rowHeight)*scale,view=container.current;if(view&&(top<view.scrollTop+headerHeight*scale||top+rowHeight*scale>view.scrollTop+view.clientHeight))view.scrollTop=Math.max(0,top-headerHeight*scale);popup.requestAnimationFrame(()=>{container.current?.querySelector('[data-active="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});});}
+  function move(dr,dc,event,{jump=false}={}){
+    if(!active||!filtered.length)return;
+    let row=rowIndex.get(active.id),column=columnIndex.get(active.key);
+    if(row==null||column==null)return;
+    const clamp=(value,max)=>Math.max(0,Math.min(max-1,value));
+    const inside=(r,c)=>r>=0&&r<filtered.length&&c>=0&&c<all.length;
+    const filled=(r,c)=>rawValue(filtered[r],all[c].key)!=='';
+    if(layout.pair&&dr&&!jump){
+      const group=physical.find(item=>item.keys.includes(active.key));
+      const half=group.keys.indexOf(active.key);
+      const position=clamp(row*2+half+dr+(group.keys.length===1&&dr>0?1:0),filtered.length*2);
+      row=Math.floor(position/2);
+      column=columnIndex.get(group.keys[position%2]||group.keys[0]);
+    }else if(jump&&inside(row+dr,column+dc)){
+      const inBlock=filled(row,column)&&filled(row+dr,column+dc);
+      while(inside(row+dr,column+dc)){
+        if(inBlock&&!filled(row+dr,column+dc))break;
+        row+=dr;
+        column+=dc;
+        if(!inBlock&&filled(row,column))break;
+      }
+    }else{
+      row=clamp(row+dr,filtered.length);
+      if(dc&&event?.key?.startsWith('Arrow')){
+        const index=physical.findIndex(group=>group.keys.includes(active.key));
+        const current=physical[index],target=physical[clamp(index+dc,physical.length)];
+        column=columnIndex.get(target.keys[Math.min(current.keys.indexOf(active.key),target.keys.length-1)]);
+      }else column=clamp(column+dc,all.length);
+    }
+    select(filtered[row],all[column],event);
+    const top=(headerHeight+row*rowHeight)*scale,view=container.current;
+    if(view&&(top<view.scrollTop+headerHeight*scale||top+rowHeight*scale>view.scrollTop+view.clientHeight))view.scrollTop=Math.max(0,top-headerHeight*scale);
+    popup.requestAnimationFrame(()=>container.current?.querySelector('[data-active="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+  }
   function commit(nextMove){if(!editing||committing.current||composing.current)return;try{const c=all.find(c=>c.key===editing.key);const value=converted(editing.value,c);committing.current=true;onPatch([{id:editing.id,key:c.key,value}]);setEditing(null);setError('');if(nextMove)move(nextMove[0],nextMove[1]);container.current?.focus();}catch(e){setError(e.message);}}
   function selection(){if(!active||!rowIndex.has(active.id))return [];const a=anchor&&rowIndex.has(anchor.id)&&columnIndex.has(anchor.key)?anchor:active;return [Math.min(rowIndex.get(a.id),rowIndex.get(active.id)),Math.max(rowIndex.get(a.id),rowIndex.get(active.id)),Math.min(columnIndex.get(a.key),columnIndex.get(active.key)),Math.max(columnIndex.get(a.key),columnIndex.get(active.key))];}
-  function pasteText(text){if(!active||!editable)return;try{const table=parseTsv(text),r=rowIndex.get(active.id),c=columnIndex.get(active.key);if(table.length+r>filtered.length)throw Error('붙여넣을 행을 먼저 추가해 주세요. 삽입 메뉴에서 여러 행을 추가할 수 있습니다.');const patches=[];table.forEach((values,ri)=>values.forEach((value,ci)=>{const row=filtered[r+ri],column=all[c+ci];if(!column)throw Error('붙여넣을 열 범위를 초과했습니다.');if(canEdit(row,column))patches.push({id:row.id,key:column.key,value:converted(value,column)});}));onPatch(patches);setError('');}catch(e){setError(e.message);}}
-  function selectedText(){const range=selection();if(!range.length)return '';const [r0,r1,c0,c1]=range;return filtered.slice(r0,r1+1).map(r=>all.slice(c0,c1+1).map(c=>'"'+String(rawValue(r,c.key)).replaceAll('"','""')+'"').join('\t')).join('\n');}
+  function physicalPosition(cell){
+    const column=physical.findIndex(group=>group.keys.includes(cell.key));
+    return {row:rowIndex.get(cell.id)*2+physical[column].keys.indexOf(cell.key),column};
+  }
+  function pairedRange(){
+    if(!layout.pair||!selection().length)return null;
+    const a=physicalPosition(anchor&&rowIndex.has(anchor.id)&&columnIndex.has(anchor.key)?anchor:active);
+    const b=physicalPosition(active);
+    return [Math.min(a.row,b.row),Math.max(a.row,b.row),Math.min(a.column,b.column),Math.max(a.column,b.column)];
+  }
+  function eachPairedCell(bounds,visit){
+    const [top,bottom,left,right]=bounds;
+    for(let r=top;r<=bottom;r++){
+      for(let c=left;c<=right;c++)visit(filtered[Math.floor(r/2)],physical[c]?.columns[r%2],r-top,c-left);
+    }
+  }
+  function pasteText(text){if(!active||!editable)return;try{const table=parseTsv(text);
+    if(layout.pair){
+      const start=physicalPosition(active),width=Math.max(...table.map(row=>row.length));
+      if(start.row+table.length>filtered.length*2||start.column+width>physical.length)throw Error('붙여넣을 범위를 초과했습니다.');
+      const patches=[];
+      eachPairedCell([start.row,start.row+table.length-1,start.column,start.column+width-1],(row,c,r,i)=>{
+        if(i<table[r].length&&canEdit(row,c))patches.push({id:row.id,key:c.key,value:converted(table[r][i],c)});
+      });
+      if(patches.length)onPatch(patches);
+      setError('');
+      return;
+    }
+    const r=rowIndex.get(active.id),c=columnIndex.get(active.key);if(table.length+r>filtered.length)throw Error('붙여넣을 행을 먼저 추가해 주세요. 삽입 메뉴에서 여러 행을 추가할 수 있습니다.');const patches=[];table.forEach((values,ri)=>values.forEach((value,ci)=>{const row=filtered[r+ri],column=all[c+ci];if(!column)throw Error('붙여넣을 열 범위를 초과했습니다.');if(canEdit(row,column))patches.push({id:row.id,key:column.key,value:converted(value,column)});}));onPatch(patches);setError('');}catch(e){setError(e.message);}}
+  function selectedText(){
+    const bounds=pairedRange();
+    if(bounds){
+      const output=[];
+      eachPairedCell(bounds,(row,c,r)=>{(output[r]??=[]).push('"'+String(c?rawValue(row,c.key):'').replaceAll('"','""')+'"');});
+      return output.map(row=>row.join('\t')).join('\n');
+    }
+    const range=selection();if(!range.length)return '';const [r0,r1,c0,c1]=range;return filtered.slice(r0,r1+1).map(r=>all.slice(c0,c1+1).map(c=>'"'+String(rawValue(r,c.key)).replaceAll('"','""')+'"').join('\t')).join('\n');}
   function applyChanges(changes){try{onPatch(changes);setError('');}catch(e){setError(e.message);}}
-  function clear(){const range=selection();if(!range.length)return;const [r0,r1,c0,c1]=range;applyChanges(filtered.slice(r0,r1+1).flatMap(row=>all.slice(c0,c1+1).filter(c=>canEdit(row,c)).map(c=>({id:row.id,key:c.key,value:''}))));}
+  function clear(){
+    const bounds=pairedRange();
+    if(bounds){
+      const changes=[];
+      eachPairedCell(bounds,(row,c)=>{if(canEdit(row,c))changes.push({id:row.id,key:c.key,value:''});});
+      if(changes.length)applyChanges(changes);
+      return;
+    }
+    const range=selection();if(!range.length)return;const [r0,r1,c0,c1]=range;applyChanges(filtered.slice(r0,r1+1).flatMap(row=>all.slice(c0,c1+1).filter(c=>canEdit(row,c)).map(c=>({id:row.id,key:c.key,value:''}))));}
   function fill(){const range=selection();if(!range.length)return;const [r0,r1,c0,c1]=range;applyChanges(filtered.slice(r0+1,r1+1).flatMap(row=>all.slice(c0,c1+1).filter(c=>canEdit(row,c)).map(c=>({id:row.id,key:c.key,value:typeof rawValue(filtered[r0],c.key)==='string'&&rawValue(filtered[r0],c.key).startsWith('=')?shiftExpression(rawValue(filtered[r0],c.key),(rowIndex.get(row.id)-r0)*(layout.pair?2:1),0):rawValue(filtered[r0],c.key)}))));}
   function format(patch){const range=selection();if(!range.length)return;const [r0,r1,c0,c1]=range;onFormat(filtered.slice(r0,r1+1).flatMap(row=>all.slice(c0,c1+1).map(c=>{const k=`${id}:${row.id}:${c.key}`;return {key:k,value:{...formats[k],...patch}};})));}
-  const range=selection(),letter=active?physical.findIndex(p=>p.keys.includes(active.key)):-1;
+  const range=selection(),paired=pairedRange(),letter=active?physical.findIndex(p=>p.keys.includes(active.key)):-1;
   const address=active?excelColumn(Math.max(0,letter)+(id==='ledger'&&collapsed?6:0))+(Math.max(0,rows.findIndex(r=>r.id===active.id))*(layout.pair?2:1)+layout.firstRow+(layout.pair&&physical[letter]?.keys.indexOf(active.key)===1?1:0)):'';
   const status=(()=>{if(!range.length)return '';const [r0,r1,c0,c1]=range;const numbers=filtered.slice(r0,r1+1).flatMap(r=>all.slice(c0,c1+1).filter(c=>c.numeric&&r[c.key]!==''&&r[c.key]!=null).map(c=>n(r[c.key]))).filter(Number.isFinite);return numbers.length?'개수 '+numbers.length+'   합계 '+formatCell(numbers.reduce((a,b)=>a+b,0))+'   평균 '+formatCell(numbers.reduce((a,b)=>a+b,0)/numbers.length):'';})();
-  function renderCell(row,c,ri,pi){const cellKey=`${id}:${row.id}:${c.key}`,style={...(id==='payroll'&&pi<7?{align:'center'}:{}),...formats[cellKey]},isActive=active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const isSelected=range.length&&ri>=range[0]&&ri<=range[1]&&ci>=range[2]&&ci<=range[3];const label=c.options?.find(o=>String(o.value)===String(row[c.key]))?.label??formatCell(c.numeric&&String(row[c.key]).startsWith('=')?n(row[c.key]):row[c.key]??'',{...(c.percent?{numberFormat:'percent'}:{}),...style,...(id==='process'&&c.numeric&&!c.percent?{decimals:0}: {})},c.numeric);const font=style.font&&style.font!=='기본 글꼴'?style.font:'맑은 고딕',size=style.fontSize||12;
+  function renderCell(row,c,ri,pi){const cellKey=`${id}:${row.id}:${c.key}`,style={...(id==='payroll'&&pi<7?{align:'center'}:{}),...formats[cellKey]},isActive=active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const physicalRow=ri*2+physical[pi].keys.indexOf(c.key);
+    const physicalEnd=physicalRow+(physical[pi].keys.length===1?1:0);
+    const isSelected=paired?physicalEnd>=paired[0]&&physicalRow<=paired[1]&&pi>=paired[2]&&pi<=paired[3]
+      :range.length&&ri>=range[0]&&ri<=range[1]&&ci>=range[2]&&ci<=range[3];const label=c.options?.find(o=>String(o.value)===String(row[c.key]))?.label??formatCell(c.numeric&&String(row[c.key]).startsWith('=')?n(row[c.key]):row[c.key]??'',{...(c.percent?{numberFormat:'percent'}:{}),...style,...(id==='process'&&c.numeric&&!c.percent?{decimals:0}: {})},c.numeric);const font=style.font&&style.font!=='기본 글꼴'?style.font:'맑은 고딕',size=style.fontSize||12;
     return <td key={c.key} data-active={isActive||undefined} data-cell={address&&isActive?address:undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',pi===0&&freeze?'lw-frozen':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')} style={{...cellStyle(style,row[c.key]),...(id==='ledger'&&row._hasCurrentInput?{backgroundColor:'#fff0f0'}:{}),height:layout.rowHeight*(layout.pair&&physical[pi].keys.length===1?2:1)}} title={String(label)+(style.note?'\n메모: '+style.note:'')} onMouseDown={e=>{if(!isEditing){e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=excelColumn(pi+(id==='ledger'&&collapsed?6:0))+(layout.firstRow+rows.findIndex(r=>r.id===row.id)*(layout.pair?2:1)+(layout.pair?physical[pi].keys.indexOf(c.key):0));setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus();select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active)select(row,c,{shiftKey:true});}} onDoubleClick={()=>startEdit(row,c)}>
       {c.options&&isEditing?<select autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<input autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current){e.stopPropagation();return;}if(!isEditing)return;e.stopPropagation();if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();commit(e.key==='Enter'?[e.shiftKey?-1:1,0]:[0,e.shiftKey?-1:1]);}if(e.key==='Escape'){committing.current=true;setEditing(null);container.current?.focus();}}}/>}
@@ -75,14 +154,25 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(e.key==='Escape')setPaint(null);
       if((e.ctrlKey||e.metaKey)&&['b','i','u'].includes(e.key.toLowerCase())&&editable){e.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[e.key.toLowerCase()];format({[k]:!meta[k]});return;}
       if((e.ctrlKey||e.metaKey)&&e.key==='a'){e.preventDefault();if(filtered.length){setAnchor({id:filtered[0].id,key:all[0].key});setActive({id:filtered.at(-1).id,key:all.at(-1).key});}return;}
-      if(e.key==='Enter'||e.key==='F2'){e.preventDefault();startEdit(selected,col);}
-      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab'].includes(e.key)){e.preventDefault();move(e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0,e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:e.key==='Tab'?(e.shiftKey?-1:1):0,e);}
+      if(e.key==='F2'){e.preventDefault();startEdit(selected,col);return;}
+      if(e.key==='Enter'||e.key==='Tab'){
+        e.preventDefault();
+        const step=e.shiftKey?-1:1;
+        move(e.key==='Enter'?step:0,e.key==='Tab'?step:0);
+        return;
+      }
+      const arrows={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+      if(arrows[e.key]){
+        e.preventDefault();
+        move(...arrows[e.key],e,{jump:e.ctrlKey||e.metaKey});
+        return;
+      }
       if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();clear();}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();fill();}
       if(e.target.tagName!=='INPUT'&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canEdit(selected,col)){e.preventDefault();startEdit(selected,col,e.key);}
     }}>
       <div className="lw-paper-layout" style={{zoom:scale}}><div>
-      <table className={'lw-table lw-template lw-template-'+id} style={{width:totalWidth,'--lw-border-width':Math.max(1,Math.ceil(1/scale))+'px','--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px'}}><colgroup><col style={{width:44}}/>{physical.map((p,i)=><col key={i} style={{width:p.width}}/>)}</colgroup>
+      <table className={'lw-table lw-template lw-template-'+id+(id==='payroll'&&freeze?' lw-payroll-frozen':'')} style={{width:totalWidth,'--lw-border-width':Math.max(1,Math.ceil(1/scale))+'px','--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px'}}><colgroup><col style={{width:44}}/>{physical.map((p,i)=><col key={i} style={{width:p.width}}/>)}</colgroup>
         <thead>
           <tr className="lw-letters"><th></th>{physical.map((p,i)=><th key={i} >{excelColumn(i+(id==='ledger'&&collapsed?6:0))}</th>)}</tr>
           <tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:layout.firstRow-layout.headers.length-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length}><h2>{layout.title||id}</h2><div><span>현장명 : {projectName}</span><span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</td></tr>
