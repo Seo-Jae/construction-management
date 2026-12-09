@@ -12,8 +12,6 @@ import ContentPaste from '@mui/icons-material/ContentPaste';
 import ContentCut from '@mui/icons-material/ContentCut';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import FormatPaint from '@mui/icons-material/FormatPaint';
-import WrapText from '@mui/icons-material/WrapText';
-import FitScreen from '@mui/icons-material/FitScreenOutlined';
 import BorderAll from '@mui/icons-material/BorderAll';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import FormatColorText from '@mui/icons-material/FormatColorText';
@@ -60,9 +58,9 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
               <span className="lw-align-glyph lw-indent-glyph" data-direction={direction} aria-hidden="true"><i/><i/><i/><span/></span>,
               ()=>onFormat({indent:Math.max(0,Math.min(8,(Number(meta.indent)||0)+delta))}))}</span>)}
           </div>
-          <div className="lw-align-text">
-            {button('자동 줄 바꿈',<><WrapText/><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
-            {button('셀에 맞춤',<><FitScreen/><span>셀에 맞춤</span></>,()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}
+          <div className="lw-align-text lw-align-options">
+            {button('자동 줄 바꿈',<><span className="lw-align-glyph lw-wrap-glyph" aria-hidden="true"><i/><span/></span><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
+            {button('셀에 맞춤',<><span className="lw-align-glyph lw-fit-glyph" aria-hidden="true"><span><i/><i/></span></span><span>셀에 맞춤</span></>,()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}
           </div>
         </div>,'lw-align-group')}
         {group('표시 형식',<><select aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''} onChange={e=>onFormat({numberFormat:e.target.value,decimals:''})}>{NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><div className="xl-row">{button('회계 표시 형식','₩ ▾',()=>onFormat({numberFormat:'accounting',decimals:0}))}{button('백분율 스타일','%',()=>onFormat({numberFormat:'percent',decimals:0}))}{button('쉼표 스타일',',',()=>onFormat({numberFormat:'comma',decimals:''}))}<i/>{button('자릿수 늘림','← .0',()=>decimals(1))}{button('자릿수 줄임','.0 →',()=>decimals(-1))}</div></>,'xl-number-group')}

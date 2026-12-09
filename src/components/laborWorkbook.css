@@ -396,13 +396,50 @@
   padding-left:6px;
 }
 .lw-ribbon .lw-align-group .lw-align-text button {
+  width:100%;
   justify-content:flex-start;
   gap:5px;
+  padding-inline:4px;
   align-self:center;
 }
-.lw-align-text button svg {
+.lw-align-text button span {color:inherit}
+.lw-align-text .lw-align-glyph {
+  position:relative;
   flex:none;
+  justify-content:center;
 }
-.lw-align-text button span {
-  color:inherit;
+.lw-wrap-glyph > i {
+  position:absolute;
+  top:3px;
+  left:0;
 }
+.lw-wrap-glyph > span {
+  position:absolute;
+  top:6px;
+  right:0;
+  width:10px;
+  height:6px;
+  border:1px solid currentColor;
+  border-left:0;
+  border-radius:0 3px 3px 0;
+}
+.lw-wrap-glyph > span::after {
+  content:'';
+  position:absolute;
+  left:0;
+  bottom:-2px;
+  width:4px;
+  height:4px;
+  border-bottom:1px solid currentColor;
+  border-left:1px solid currentColor;
+  transform:rotate(45deg);
+}
+.lw-fit-glyph > span {
+  display:grid;
+  align-content:center;
+  gap:2px;
+  height:10px;
+  padding-inline:2px;
+  border:1px solid currentColor;
+}
+.lw-fit-glyph i:last-child {width:70%}
