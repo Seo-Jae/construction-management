@@ -26,8 +26,6 @@ export default function LaborWorkbookWorkspace(props) {
   const [state,setState]=useState(null),[tab,setTab]=useState('contract'),[sub,setSub]=useState(''),[process,setProcess]=useState('P01');
   const [busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [drafts,setDrafts]=useState([]);
-  const [teamName,setTeamName]=useState('');
-  const teamNameInput=useRef(null);
   const [archives,setArchives]=useState([]),[history,setHistory]=useState(null),[historyMonth,setHistoryMonth]=useState(''),[undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
   const sourceRef=useRef(null);
   const constructionRequest=useRef(null);
@@ -104,26 +102,21 @@ export default function LaborWorkbookWorkspace(props) {
       edit(()=>next);
     }catch(error){setError(error.message);}
   }
-  function addConstructionTeam(event){
-    event.preventDefault();
+  function addConstructionTeam(previous){
     if(!editable)return;
-    const name=teamName.trim();
-    if(!name||!PROCESS_OPTIONS.some(option=>option.value===process))return;
-    const existing=stateRef.current.teams.filter(team=>team.process===process);
-    if(existing.some(team=>team.name.trim()===name)){
-      setError('이 공종에 같은 이름의 시공팀이 이미 있습니다.');
-      teamNameInput.current?.focus();
-      return;
-    }
+    const processCode=previous?.process||process;
+    if(!PROCESS_OPTIONS.some(option=>option.value===processCode))return;
+    const current=stateRef.current;
     const colors=['#2563eb','#16a34a','#d97706','#9333ea','#db2777','#0891b2'];
+    const existing=current.teams.filter(team=>team.process===processCode);
     const color=colors.find(value=>!existing.some(team=>team.color===value))||colors[existing.length%colors.length];
+    const id=uid();
     edit(next=>{
-      next.teams.push({id:uid(),process,name,color});
+      const index=next.teams.findIndex(team=>team.id===previous?.id);
+      next.teams.splice(index<0?next.teams.length:index+1,0,{id,process:processCode,name:'',color});
       return next;
     });
-    setTeamName('');
-    teamNameInput.current?.focus();
-    setToast('시공팀을 추가했습니다. 문서 저장을 누르면 확정됩니다.');
+    return id;
   }
   function add(count=1){if(viewId==='payroll'){setWorkerTarget('new');return;}edit(next=>{for(let i=0;i<Math.min(100,Number(count)||1);i++){let row={id:uid()};if(viewId==='payroll')row={...row,workerId:'',process:'',rate:'',days:[]};if(viewId==='units')row={...row,building:'',floor:'',unit:'',type:'',quantities:{},status:{},teams:{}};if(viewId==='payments')row={...row,process,team:'',name:'',quantity:'',amount:'',cut:1};next[viewId].push(row);}return next;});}
   function remove(id){edit(next=>{
@@ -176,13 +169,6 @@ export default function LaborWorkbookWorkspace(props) {
       {tab==='process'&&<div className="lw-subtabs"><button onClick={()=>setSub('')}>공종별집계</button><button onClick={()=>setSub('allocations')}>복합공종 노무비 배분</button><span>{processRows(displayed).some(r=>r.unallocated)?'배분되지 않은 복합공종은 집계에서 제외됩니다. 배분을 완료해 주세요.':''}</span></div>}
       {tab==='workers'&&<div className="lw-subtabs"><button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button><button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button></div>}
       {tab==='construction'&&<div className="lw-subtabs"><button className={!sub?'active':''} onClick={()=>setSub('')}>시스템 시공현황</button><button className={sub==='payments'?'active':''} onClick={()=>setSub('payments')}>노무지급 작성</button><button className={sub==='teams'?'active':''} onClick={()=>setSub('teams')}>시공팀 관리</button></div>}
-      {viewId==='teams'&&editable&&<form className="lw-subtabs lw-team-add" onSubmit={addConstructionTeam} aria-label="시공팀 추가">
-        <label>공종 <select value={process} onChange={event=>setProcess(event.target.value)}>
-          {PROCESS_OPTIONS.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
-        </select></label>
-        <input ref={teamNameInput} aria-label="추가할 시공팀 이름" placeholder="팀 이름" maxLength={120} value={teamName} onChange={event=>setTeamName(event.target.value)}/>
-        <button type="submit" disabled={!teamName.trim()}>팀 추가</button>
-      </form>}
       {tab==='construction'&&!sub&&<LaborConstructionSheet projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} editable={editable}
         onManageTeams={process=>{setProcess(constructionPaymentProcess(process));setSub('teams');}}
@@ -220,7 +206,7 @@ export default function LaborWorkbookWorkspace(props) {
           setSub('payments');
         }} popup={popup} zoom={displayed.zoom} onZoom={value=>edit(next=>({...next,zoom:value}))}/>}
       {(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
-      {view&&<LaborWorkbookGrid key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={displayed.zoom} onZoom={value=>edit(next=>({...next,zoom:value}))} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
+      {view&&<LaborWorkbookGrid key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendTeam={viewId==='teams'?addConstructionTeam:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={displayed.zoom} onZoom={value=>edit(next=>({...next,zoom:value}))} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
       <footer className="sheet-footer"><span>{history?'마감본 · 읽기 전용':''}</span><label className="sheet-zoom">배율 <input type="range" min="30" max="150" step="5" disabled={!editable} value={displayed.zoom} onChange={e=>edit(next=>({...next,zoom:Number(e.target.value)}))}/>{displayed.zoom}%</label></footer>
       <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
     </section>}

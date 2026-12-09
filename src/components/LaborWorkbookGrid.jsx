@@ -15,13 +15,18 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendTeam,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction}) {
   const [collapsed,setCollapsed]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[note,setNote]=useState(false),[freeze,setFreeze]=useState(true),[gridlines,setGridlines]=useState(true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [paint,setPaint]=useState(null),[sort,setSort]=useState(null);
+  const [columnFilters,setColumnFilters]=useState({}),[filterMenu,setFilterMenu]=useState(null);
+  const [newTeamId,setNewTeamId]=useState(null);
   const container=useRef(null),body=useRef(null),formula=useRef(null),committing=useRef(false),composing=useRef(false);
   const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
   const physical=layout.physicalColumns,all=useMemo(()=>physical.flatMap(p=>p.columns),[physical]);
-  const filtered=useMemo(()=>{const result=query?rows.filter(row=>all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase()))):rows;if(!sort)return result;const numeric=all.find(c=>c.key===sort.key)?.numeric;return [...result].sort((a,b)=>(numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));},[rows,all,query,sort]);
+  const filtered=useMemo(()=>{const filters=Object.entries(columnFilters);
+    const result=query||filters.length?rows.filter(row=>
+      (!query||all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase())))
+      &&filters.every(([key,values])=>values.includes(String(row[key]??'')))):rows;if(!sort)return result;const numeric=all.find(c=>c.key===sort.key)?.numeric;return [...result].sort((a,b)=>(numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));},[rows,all,query,sort,columnFilters]);
   const rowMap=useMemo(()=>new Map(rows.map(r=>[r.id,r])),[rows]);
   const rowIndex=useMemo(()=>new Map(filtered.map((r,i)=>[r.id,i])),[filtered]);
   const columnIndex=useMemo(()=>new Map(all.map((c,i)=>[c.key,i])),[all]);
@@ -35,6 +40,51 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   useLayoutEffect(()=>{const observer=new popup.ResizeObserver(entries=>setHeight(entries[0].contentRect.height));if(container.current)observer.observe(container.current);return()=>observer.disconnect();},[popup]);
   useEffect(()=>{const before=()=>flushSync(()=>setPrinting(true)),after=()=>setPrinting(false);popup.addEventListener('beforeprint',before);popup.addEventListener('afterprint',after);return()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};},[popup]);
   useLayoutEffect(()=>{const input=container.current?.querySelector('input.lw-ime-ready');if(!editing&&input&&input.ownerDocument.activeElement!==input)input.focus({preventScroll:true});},[active,editing===null]);
+  useLayoutEffect(()=>{
+    if(!newTeamId)return;
+    const index=rowIndex.get(newTeamId);
+    if(index==null)return;
+    const next={id:newTeamId,key:'name'};
+    setActive(next);
+    setAnchor(next);
+    const scroller=container.current;
+    const top=(headerHeight+index*rowHeight)*scale;
+    if(scroller&&top+rowHeight*scale>scroller.scrollTop+scroller.clientHeight)scroller.scrollTop=Math.max(0,top-headerHeight*scale);
+    setNewTeamId(null);
+  },[newTeamId,rowIndex,headerHeight,rowHeight,scale]);
+  function appendTeam(){
+    const id=onAppendTeam?.(filtered.at(-1)||rows.at(-1));
+    if(!id)return;
+    setColumnFilters({});
+    setFilterMenu(null);
+    setQuery('');
+    setSort(null);
+    setNewTeamId(id);
+  }
+  function openFilter(event,column){
+    if(filterMenu?.column.key===column.key){setFilterMenu(null);return;}
+    const box=event.currentTarget.getBoundingClientRect();
+    const label=value=>column.options?.find(option=>String(option.value)===value)?.label||(value||'(빈 셀)');
+    const values=[...new Set(rows.map(row=>String(row[column.key]??'')))].sort((a,b)=>label(a).localeCompare(label(b),'ko',{numeric:true}));
+    setFilterMenu({
+      column,values,label,checked:columnFilters[column.key]||values,
+      left:Math.max(4,Math.min(box.left,popup.innerWidth-252)),
+      top:Math.max(4,Math.min(box.bottom+2,popup.innerHeight-315)),
+    });
+  }
+  function applyFilter(clear=false){
+    const {column,values,checked}=filterMenu;
+    setColumnFilters(previous=>{
+      const next={...previous};
+      if(clear||checked.length===values.length)delete next[column.key];
+      else next[column.key]=checked;
+      return next;
+    });
+    setActive(null);
+    setAnchor(null);
+    setFilterMenu(null);
+    if(container.current)container.current.scrollTop=0;
+  }
   function printSheet(){flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());}
   function select(row,c,event){if(!row||!c)return;if(paint&&editable){const k=id+':'+row.id+':'+c.key;onFormat([{key:k,value:{...formats[k],...paint}}]);setPaint(null);}setActive({id:row.id,key:c.key});if(!event?.shiftKey)setAnchor({id:row.id,key:c.key});setNote(false);}
   function startEdit(row,c,value,source='cell'){if(source==='cell'&&onCellAction?.(row,c))return;if(row&&c&&canEdit(row,c)){committing.current=false;setEditing({id:row.id,key:c.key,source,value:value??rawValue(row,c.key)});}}
@@ -149,7 +199,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     <div className="sheet-formula"><span className="sheet-address">{address||'A1'}</span><span>fx</span><input ref={formula} aria-label="선택 셀 값 또는 계산식" readOnly={!selected||!col||!canEdit(selected,col)} value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'} onChange={e=>startEdit(selected,col,e.target.value,'bar')} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();commit();}}} onBlur={()=>commit()}/>{col?.formula&&<span className="lw-formula-caption" title={col.formula}>{col.formula}</span>}</div>
     {id==='ledger'&&<div className="lw-outline"><button aria-label="A~F열 접기" onClick={()=>{setCollapsed(true);setActive(null);}}>1</button><button aria-label="A~F열 펼치기" onClick={()=>{setCollapsed(false);setActive(null);}}>2</button><button onClick={()=>{setCollapsed(v=>!v);setActive(null);}}>{collapsed?'＋':'−'}</button><span>A~F · 공사위치·공종</span></div>}
     {error&&<div className="sheet-error" role="alert">{error}</div>}
-    <div ref={container} className={'lw-grid-scroll '+(!gridlines?'lw-no-grid':'')} tabIndex={0} onScroll={e=>setScrollTop(e.currentTarget.scrollTop)} onKeyDown={e=>{
+    <div ref={container} className={'lw-grid-scroll '+(!gridlines?'lw-no-grid':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
       if(editing||!active||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
       if(e.key==='Escape')setPaint(null);
       if((e.ctrlKey||e.metaKey)&&['b','i','u'].includes(e.key.toLowerCase())&&editable){e.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[e.key.toLowerCase()];format({[k]:!meta[k]});return;}
@@ -175,17 +225,33 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       <table className={'lw-table lw-template lw-template-'+id+(id==='payroll'&&freeze?' lw-payroll-frozen':'')} style={{width:totalWidth,'--lw-border-width':Math.max(1,Math.ceil(1/scale))+'px','--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px'}}><colgroup><col style={{width:44}}/>{physical.map((p,i)=><col key={i} style={{width:p.width}}/>)}</colgroup>
         <thead>
           <tr className="lw-letters"><th></th>{physical.map((p,i)=><th key={i} >{excelColumn(i+(id==='ledger'&&collapsed?6:0))}</th>)}</tr>
-          <tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:layout.firstRow-layout.headers.length-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length}><h2>{layout.title||id}</h2><div><span>현장명 : {projectName}</span><span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</td></tr>
-          {layout.headers.map((cells,i)=><tr key={i} className="lw-header" style={{'--header-top':(24+i*28)+'px'}}><th className="lw-row-number">{layout.firstRow-layout.headers.length+i}</th>{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={c.tone}>{c.label}</th>)}</tr>)}
+          <tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:layout.firstRow-layout.headers.length-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length}><h2>{layout.title||(id==='teams'?'시공팀 관리':id)}</h2><div><span>현장명 : {projectName}</span><span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</td></tr>
+          {layout.headers.map((cells,i)=><tr key={i} className="lw-header" style={{'--header-top':(24+i*28)+'px'}}><th className="lw-row-number">{layout.firstRow-layout.headers.length+i}</th>{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={c.tone}>{c.label}{id==='teams'&&<button type="button" className="lw-team-filter-button"
+            aria-label={c.label+' 필터'} aria-expanded={filterMenu?.column.key===physical[j].keys[0]}
+            data-filtered={Boolean(columnFilters[physical[j].keys[0]])}
+            onClick={event=>openFilter(event,physical[j].columns[0])}>▾</button>}</th>)}</tr>)}
         </thead>
         <tbody ref={body}>
           {start>0&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:start*rowHeight}}/></tr>}
           {visible.map((row,i)=>{const ri=start+i,sourceIndex=rows.findIndex(r=>r.id===row.id);if(row._heading)return <tr key={row.id} className="lw-section-row"><th className="lw-row-number">{layout.firstRow+sourceIndex}</th><td colSpan={physical.length} style={{height:rowHeight}}>{row._heading}</td></tr>;return <Fragment key={row.id}><tr className={id==='payroll'?'lw-worker-start':row._subtotal?'lw-subtotal-row':''}><th className="lw-row-number">{layout.firstRow+sourceIndex*(layout.pair?2:1)}</th>{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}</tr>{layout.pair&&<tr><th className="lw-row-number">{layout.firstRow+sourceIndex*2+1}</th>{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:(filtered.length-end)*rowHeight}}/></tr>}
-          {!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
+          {id!=='teams'&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
+          {id==='teams'&&editable&&onAppendTeam&&<tr className="lw-team-append"><th/><td colSpan={physical.length}><button type="button" aria-label="시공팀 행 추가" onClick={appendTeam}>+</button></td></tr>}
         </tbody>
         {footer&&<tfoot><tr><th>합계</th><td colSpan={physical.length}>{footer}</td></tr></tfoot>}
       </table></div>{sidePanel}</div>
-    </div><div className="lw-selection-status"><span>{id==='payroll'?filtered.length.toLocaleString()+'명 · '+(filtered.length*2).toLocaleString()+'행':filtered.length.toLocaleString()+'행'} {active?address+' 선택':'준비'} {query?' · 검색 결과':''}</span><span>{status}</span>{onAdd&&<button disabled={!editable} onClick={()=>onAdd(1)}>＋ 행 추가</button>}</div>
+    </div>
+    {filterMenu&&<div className="lw-team-filter-menu" role="dialog" aria-label={filterMenu.column.label+' 필터'} style={{left:filterMenu.left,top:filterMenu.top}}
+      onKeyDown={event=>{if(event.key==='Escape')setFilterMenu(null);}}>
+      <strong>{filterMenu.column.label} 필터</strong>
+      <div className="lw-team-filter-values">
+        <label><input type="checkbox" checked={filterMenu.values.length===filterMenu.checked.length}
+          onChange={event=>setFilterMenu({...filterMenu,checked:event.target.checked?filterMenu.values:[]})}/>(모두 선택)</label>
+        {filterMenu.values.map(value=><label key={value}><input type="checkbox" checked={filterMenu.checked.includes(value)}
+          onChange={event=>setFilterMenu({...filterMenu,checked:event.target.checked?[...filterMenu.checked,value]:filterMenu.checked.filter(item=>item!==value)})}/>{filterMenu.label(value)}</label>)}
+      </div>
+      <footer><button onClick={()=>applyFilter(true)}>필터 해제</button><button onClick={()=>setFilterMenu(null)}>취소</button><button onClick={()=>applyFilter()}>적용</button></footer>
+    </div>}
+    <div className="lw-selection-status"><span>{id==='payroll'?filtered.length.toLocaleString()+'명 · '+(filtered.length*2).toLocaleString()+'행':filtered.length.toLocaleString()+'행'} {active?address+' 선택':'준비'} {query?' · 검색 결과':''}</span><span>{status}</span>{onAdd&&<button disabled={!editable} onClick={()=>onAdd(1)}>＋ 행 추가</button>}</div>
   </div>;
 }

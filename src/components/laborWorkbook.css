@@ -169,3 +169,13 @@
 .lw-process-options{max-height:45vh;overflow:auto}
 .lw-process-options .lw-process-order-target{background:#e1f1e8}
 @media print{.lw-process-popover{display:none!important}}
+
+.lw-template-teams .lw-team-filter-button{float:right;padding:0 5px;min-height:19px;border:1px solid #bfc9c2;border-radius:2px;background:#fff;color:#33483c}
+.lw-template-teams .lw-team-filter-button[data-filtered=true]{background:#d6efdf;border-color:#217346;color:#185735}
+.lw-template-teams .lw-team-append td,.lw-template-teams .lw-team-append th{border:0;background:white;text-align:center;padding:5px}
+.lw-team-append button{border:1px solid #a9bfb1;border-radius:4px;background:#f2f8f4;color:#217346;font-size:18px;line-height:22px;min-width:34px}
+.lw-team-filter-menu{position:fixed;z-index:25;box-sizing:border-box;width:246px;padding:10px;background:#fff;border:1px solid #bac9c0;border-radius:4px;box-shadow:0 5px 15px #0002;font-size:12px}
+.lw-team-filter-values{max-height:min(205px,40vh);overflow:auto;margin:8px 0;border:1px solid #d6e0da}
+.lw-team-filter-values label{display:flex;align-items:center;gap:5px;padding:3px 6px}
+.lw-team-filter-menu footer{display:flex;justify-content:flex-end;gap:5px}
+@media print{.lw-team-append,.lw-team-filter-menu,.lw-team-filter-button{display:none!important}}
