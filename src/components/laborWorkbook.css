@@ -107,16 +107,28 @@
 @media print{.lw-map-popover,.lw-map-column-strip{display:none}}
 
 @media screen {
-  .lw-template-payroll thead th { position: static; }
-  .lw-template-payroll.lw-payroll-frozen thead { position: sticky; top: 0; z-index: 7; }
-  .lw-template-payroll.lw-payroll-frozen thead .lw-row-number,
-  .lw-template-payroll.lw-payroll-frozen .lw-letters th:first-child,
-  .lw-template-payroll.lw-payroll-frozen .lw-letters th:nth-child(2),
-  .lw-template-payroll.lw-payroll-frozen .lw-document-title + .lw-header th:nth-child(2) {
-    position: sticky; left: 0; z-index: 2;
+  /* Freeze the heading band as one block. Individual cells pin only horizontally. */
+  .lw-workspace .lw-template > thead > tr > th,
+  .lw-workspace .sheet-table > thead > tr > th {
+    position:static;top:auto;left:auto;
   }
-  .lw-template-payroll.lw-payroll-frozen .lw-letters th:nth-child(2),
-  .lw-template-payroll.lw-payroll-frozen thead .lw-header th:nth-child(2) { left: 44px; }
+  .lw-workspace .lw-template.lw-grid-frozen > thead,
+  .lw-workspace .sheet-table > thead {
+    position:sticky;top:0;z-index:7;background:white;
+  }
+  .lw-workspace .lw-template > thead > tr > :is(.lw-row-number,.lw-grid-corner),
+  .lw-workspace .sheet-table > thead > tr > .row-number {
+    position:sticky;left:0;z-index:3;
+  }
+  .lw-workspace .lw-template.lw-grid-frozen > thead > tr > .lw-grid-first-heading {
+    position:sticky;left:44px;z-index:2;
+  }
+  .lw-template .lw-document-title td{padding-inline:0;overflow:visible}
+  .lw-template.lw-grid-frozen .lw-document-title .lw-sheet-title-content{
+    position:sticky;left:44px;width:var(--lw-title-width);max-width:100%;
+  }
+  .lw-template .lw-document-title .lw-sheet-title-content{display:block;padding-inline:6px}
+  .lw-sheet-title-content>div{display:flex;justify-content:space-between}
 }
 
 .lw-construction-grid{width:max-content;min-width:100%;background:#fff}
