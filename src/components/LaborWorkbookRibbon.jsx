@@ -18,8 +18,6 @@ import FormatColorText from '@mui/icons-material/FormatColorText';
 import PostAdd from '@mui/icons-material/PostAdd';
 import Search from '@mui/icons-material/Search';
 import AutoSum from '@mui/icons-material/Functions';
-import ArrowDownward from '@mui/icons-material/ArrowDownward';
-import Backspace from '@mui/icons-material/Backspace';
 const TABS=['홈','삽입','페이지 레이아웃','수식','데이터','검토','보기'];
 const ALIGNMENT_ROWS=[
   ['vertical','세로 맞춤',[['top','위쪽 맞춤'],['middle','가운데 맞춤'],['bottom','아래쪽 맞춤']]],
@@ -102,7 +100,24 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
             <><span className="lw-ribbon-glyph lw-cell-glyph" data-shape={shape} aria-hidden="true"><span/></span><span>{label}</span></>,
             action,off)}</span>)}
         </div>)}
-        {group('편집',<div className="xl-row"><div className="xl-stack">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled)}{labeled('아래로 채우기',ArrowDownward,onFill,!onFill||disabled)}{labeled('내용 지우기',Backspace,onClear,!onClear||disabled)}</div><div className="xl-stack">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch)}{button('서식 지우기','서식 지우기',()=>onFormat(EMPTY_FORMAT))}{onSort&&<select aria-label="정렬 및 필터" value="" onChange={e=>onSort(e.target.value)}><option value="">정렬 및 필터</option><option value="asc">오름차순</option><option value="desc">내림차순</option><option value="reset">원래 순서</option></select>}</div></div>)}
+        {group('편집',<div className="lw-edit-tools lw-ribbon-compact" role="group" aria-label="시트 편집">
+          {[
+            ['자동 합계','sum',onAutoSum,!onAutoSum||disabled],
+            ['찾기','find',()=>setSearch(value=>!value),!onFind&&!onSearch],
+            ['아래로 채우기','fill',onFill,!onFill||disabled],
+            ['서식 지우기','erase',()=>onFormat(EMPTY_FORMAT),disabled],
+            ['내용 지우기','clear',onClear,!onClear||disabled],
+          ].map(([label,shape,action,off])=><span key={shape}>{button(label,
+            <><span className="lw-ribbon-glyph lw-edit-glyph" data-shape={shape} aria-hidden="true">
+              {shape==='sum'?'Σ':<span className={shape==='fill'?'lw-ribbon-arrow':undefined}/>}
+            </span><span>{label}</span></>,action,off)}</span>)}
+          {onSort&&<label className="lw-edit-select">
+            <span className="lw-ribbon-glyph lw-edit-glyph" data-shape="filter" aria-hidden="true"><i/><i/><i/></span>
+            <select aria-label="정렬 및 필터" value="" onChange={e=>onSort(e.target.value)}>
+              <option value="">정렬 및 필터</option><option value="asc">오름차순</option><option value="desc">내림차순</option><option value="reset">원래 순서</option>
+            </select>
+          </label>}
+        </div>)}
       </>}
       {tab==='삽입'&&<>{group('행',<div className="xl-row">{labeled('행 추가',PostAdd,()=>onAdd(1),!onAdd||readonly,'xl-large')}{onAddMultiple&&labeled('10행 추가',PostAdd,()=>onAddMultiple(10),readonly,'xl-large')}</div>)}{group('메모',labeled('셀 메모',StickyNote,onNote,!canSelect,'xl-large'))}</>}
       {tab==='페이지 레이아웃'&&<>{group('시트 크기',<div className="xl-row">{labeled('행 높이',Tune,()=>onDimensions('rows'),!onDimensions||!canSelect,'xl-large')}{labeled('열 너비',Tune,()=>onDimensions('columns'),!onDimensions||!canSelect,'xl-large')}</div>)}{onPrint&&group('출력',labeled('인쇄 / PDF',Print,onPrint,false,'xl-large'))}</>}
