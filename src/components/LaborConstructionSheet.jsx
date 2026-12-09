@@ -60,12 +60,15 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setSelected({unit,left:Math.max(8,left),top:Math.max(8,Math.min(rect.top,popup.innerHeight-235)),width});
   }
   useEffect(()=>{
-    if(!selected)return;
-    const dismiss=event=>{if(event.type==='resize'||event.key==='Escape')setSelected(null);};
+    if(!selected&&!multiple)return;
+    const dismiss=event=>{
+      if(event.key==='Escape')resetBatch();
+      if(event.type==='resize')setSelected(null);
+    };
     popup.addEventListener('keydown',dismiss);
     popup.addEventListener('resize',dismiss);
     return()=>{popup.removeEventListener('keydown',dismiss);popup.removeEventListener('resize',dismiss);};
-  },[popup,selected]);
+  },[popup,selected,multiple]);
   const ordered=useMemo(()=>{
     const available=data?.processes||[];
     const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
@@ -163,8 +166,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {editable&&<button aria-pressed={multiple} disabled={!selectable} onClick={()=>{if(multiple)resetBatch();else{setSelected(null);setMultiple(true);}}}>여러 세대 선택</button>}
       <span>{busy?(data?'저장본 표시 중 · 최신 자료 확인 중…':'시스템 자료 불러오는 중…'):history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
     </div>
-    {selectable&&multiple&&<div className="lw-construction-batch" aria-label="시공팀 일괄 배정">
-      {multiple&&<>
+    {selectable&&multiple&&<aside className="lw-construction-batch" role="dialog" aria-label="시공팀 일괄 배정">
         <span role="status">{picked.size.toLocaleString('ko-KR')}세대 선택</span>
         <button disabled={!picked.size} onClick={clearBatch}>선택 해제</button>
         <label>시공팀 <select value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
@@ -172,10 +174,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
           <option value="unassigned">배정 해제</option>
         </select></label>
-        <button disabled={!picked.size||!batchTeam} onClick={applyTeam}>일괄 적용</button>
+        <button className="lw-batch-apply" disabled={!picked.size||!batchTeam} onClick={applyTeam}>일괄 적용</button>
+        <button onClick={resetBatch}>취소</button>
         {!teamOptions.length&&<button onClick={()=>onManageTeams(actual)}>시공팀 등록</button>}
-      </>}
-    </div>}
+    </aside>}
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
@@ -216,7 +218,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                       const team=unit&&teamsById.get(assignments?.[constructionAssignmentKey(unit,actual)]);
                       const address=excelColumn(group.start+cell.visualStart)+(index+5);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
-                        {cell.type==='piloti'?<span>필로티</span>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
+                        {cell.type==='piloti'?<svg className="lw-piloti-cross" role="img" aria-label="필로티" viewBox="0 0 100 100" preserveAspectRatio="none">
+                          <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
+                        </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
                           aria-expanded={multiple?undefined:selected?.unit.id===unit.id}
                           aria-pressed={multiple?picked.has(unit.id):undefined}
                           onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>{team&&<i className="lw-team-mark" aria-hidden="true" style={{backgroundColor:team.color||'#217346'}}/>}{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</button>:null}

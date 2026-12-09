@@ -154,9 +154,11 @@
   .lw-construction-grid thead td>div,.lw-construction-grid thead h2{position:sticky;left:36px;width:min(calc(100vw - 65px),100%);box-sizing:border-box}
 }
 
-.lw-construction-batch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 12px;background:#f6f8f7;border-bottom:1px solid #d9e3dc;font-size:12px;flex-shrink:0}
-.lw-construction-batch button[aria-pressed=true]{background:#e1f1e8;border-color:#217346;color:#185735}
+.lw-construction-batch{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:26;box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:#eaf6fd;border:1px solid #8cc7eb;border-radius:5px;box-shadow:0 3px 10px #0002;font-size:12px}
 .lw-construction-batch select{max-width:220px}
+.lw-construction-batch .lw-batch-apply:not(:disabled){background:#087cae;border-color:#087cae;color:white}
+.lw-construction-grid .lw-piloti{position:relative;background:white}
+.lw-construction-grid .lw-piloti-cross{display:block;position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#788492;stroke-width:1;pointer-events:none}
 .lw-construction-grid .lw-construction-unit button.lw-unit-picked{outline:2px solid #217346;outline-offset:-2px;background:#d8eee2!important;color:#143f2c}
 @media print{.lw-construction-batch{display:none!important}}
 .lw-construction-unit .lw-team-mark{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
