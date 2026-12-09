@@ -134,14 +134,26 @@ export default function LaborWorkbookWorkspace(props) {
       {tab==='construction'&&!sub&&<LaborConstructionSheet projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:undefined} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} editable={editable}
         onManageTeams={process=>{setProcess(constructionPaymentProcess(process));setSub('teams');}}
-        onAssign={(unit,process,team)=>edit(next=>{
-          next.constructionTeams??={};
-          const key=constructionAssignmentKey(unit,process);
-          if(next.payments.some(row=>row.sourceUnit===key&&row.team!==team))throw Error('이 세대의 지급 행을 먼저 삭제하거나 시공팀을 맞춰 주세요.');
-          if(team)next.constructionTeams[key]=team;
-          else delete next.constructionTeams[key];
-          return next;
-        })}
+        onAssign={(units,process,team)=>{
+          const current=stateRef.current;
+          if(!editable||!units.length)return false;
+          if(team&&!current.teams.some(item=>item.id===team&&item.process===constructionPaymentProcess(process)))return false;
+          const keys=new Set(units.map(unit=>constructionAssignmentKey(unit,process)));
+          if(current.payments.some(row=>keys.has(row.sourceUnit)&&row.team!==team)){
+            setError('이미 지급 행이 있는 세대의 배정은 해당 지급 행을 먼저 정리해 주세요. 선택한 세대는 모두 기존 배정을 유지합니다.');
+            return false;
+          }
+          edit(next=>{
+            next.constructionTeams??={};
+            for(const key of keys){
+              if(team)next.constructionTeams[key]=team;
+              else delete next.constructionTeams[key];
+            }
+            return next;
+          });
+          setToast(`${keys.size}세대 시공팀 ${team?'지정':'해제'} · 문서 저장으로 확정`);
+          return true;
+        }}
         onPayment={(unit,process,teamId)=>{
           const sourceUnit=constructionAssignmentKey(unit,process);
           const team=displayed.teams.find(item=>item.id===teamId&&item.process===constructionPaymentProcess(process));

@@ -153,3 +153,10 @@
   .lw-construction-grid .lw-construction-first-column{position:sticky;left:36px;z-index:2}
   .lw-construction-grid thead td>div,.lw-construction-grid thead h2{position:sticky;left:36px;width:min(calc(100vw - 65px),100%);box-sizing:border-box}
 }
+
+.lw-construction-batch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 12px;background:#f6f8f7;border-bottom:1px solid #d9e3dc;font-size:12px;flex-shrink:0}
+.lw-construction-batch button[aria-pressed=true]{background:#e1f1e8;border-color:#217346;color:#185735}
+.lw-construction-batch select{max-width:220px}
+.lw-construction-grid .lw-construction-unit button.lw-unit-picked{outline:2px solid #217346;outline-offset:-2px;background:#d8eee2!important;color:#143f2c}
+@media print{.lw-construction-batch{display:none!important}}
+.lw-construction-unit .lw-team-mark{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
