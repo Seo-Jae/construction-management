@@ -279,3 +279,11 @@
 
 .lw-contract-append button {position:sticky;left:min(44vw,560px);min-width:34px;padding:0 8px;color:#176387;font-size:17px}
 @media print {.lw-contract-append{display:none!important}}
+
+@media screen {
+  .lw-workspace .sheet-table > thead > tr:first-child > th:not(.row-number),
+  .lw-workspace .lw-template > thead > .lw-letters > th:not(.lw-grid-corner):not(.lw-grid-first-heading),
+  .lw-workspace .lw-template:not(.lw-grid-frozen) > thead > .lw-letters > .lw-grid-first-heading {
+    position:relative;
+  }
+}
