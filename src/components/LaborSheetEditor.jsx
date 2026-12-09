@@ -1,5 +1,6 @@
 import { evaluateSheet, isFormula, shiftFormula, deleteFormulaRows } from '../utils/laborSheetFormula';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
+import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {DimensionEditor,SizeHandle,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import LaborStandardsPanel from './LaborStandardsPanel';
@@ -259,6 +260,34 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   function close() {if(dirty||additionalDirty){setClosing(true);return;}finishClose();}
   useEffect(()=>{onController?.({save,close,dirty,busy});});
+  const insertionMeta=rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{};
+  const canInsert=canManage&&!busy&&!editing&&Boolean(rows[end.r]);
+  const canWrite=canInsert&&!isAmount(end.c)&&!STANDARD_FIELDS[COLUMNS[end.c][0]];
+  const insertTools={
+    current:insertionMeta.inserted,address:letters[end.c]+(end.r+1),canChange:canInsert,
+    canWriteFormula:canWrite&&end.c>=9&&end.c<=18,canWriteText:canWrite&&(end.c<9||end.c>18),
+    readRange:()=>({
+      overLimit:range.r1-range.r0>=MAX_INSERT_ROWS||range.c1-range.c0>=MAX_INSERT_COLUMNS,
+      headers:COLUMNS.slice(range.c0,Math.min(range.c1+1,range.c0+MAX_INSERT_COLUMNS)).map(([,label])=>label),
+      rows:evaluated.rows.slice(range.r0,Math.min(range.r1+1,range.r0+MAX_INSERT_ROWS)).map(row=>
+        COLUMNS.slice(range.c0,Math.min(range.c1+1,range.c0+MAX_INSERT_COLUMNS)).map(([key])=>row[key]??'')),
+    }),
+    validAddress(value){const position=parseInsertAddress(value);return Boolean(position&&position.column<COLUMNS.length&&position.row<=rows.length);},
+    jump(value){
+      const position=parseInsertAddress(value);
+      if(!this.validAddress(value))return;
+      if(position.column<firstColumn){setClassificationCollapsed(false);viewport.current.scrollLeft=0;}
+      move(position.row-1,position.column);
+      if(position.column<firstColumn){const next={r:position.row-1,c:position.column};setAnchor(next);setEnd(next);}
+    },
+    writeValue(value){return canWrite&&change(pasteCells(rows,end,[[value]]));},
+    writeObject(inserted){
+      if(!canInsert)return false;
+      const existing=rows.flatMap(row=>Object.values(row._cells||{}).map(cell=>cell.inserted).filter(Boolean));
+      if(insertObjectBytes(existing,inserted,insertionMeta.inserted)>INSERT_OBJECT_LIMIT)throw Error('삽입 항목의 문서 용량 한도를 초과했습니다.');
+      return change(rows.map((row,index)=>index===end.r?{...row,_cells:{...row._cells,[COLUMNS[end.c][0]]:{...insertionMeta,inserted}}}:row));
+    },
+  };
   return <div className="sheet-app" onKeyDownCapture={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(canManage&&!busy)save();}}}>
     <header className="sheet-title"><div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span><div className="sheet-title-actions"><button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button><button disabled={!canManage||busy||Boolean(editing)} onClick={()=>fileInput.current?.click()}>엑셀 업로드</button><input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/></div></div><span>{dirty?'저장하지 않은 변경사항':savedAt?'저장됨 · '+savedAt:'편집 문서'}</span></header>
     <div className="sheet-toolbar">
@@ -266,7 +295,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
     </div>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborWorkbookRibbon onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={async()=>{try{await popup.navigator.clipboard.writeText(copyCells(rows,range));clipboard.current=null;change(pasteCells(rows,{r:range.r0,c:range.c0},Array.from({length:range.r1-range.r0+1},()=>Array(range.c1-range.c0+1).fill(''))));}catch{setErrors(['잘라내지 못했습니다. 클립보드 권한을 확인하세요.']);}}} meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(rows[end.r])} onFormat={format} onNote={()=>setShowNote(value=>!value)} onAdd={rows.length<MAX_ROWS?addRows:null} onAddMultiple={rows.length<MAX_ROWS?addRows:null} onRemove={removeRows}
+    <LaborWorkbookRibbon insertTools={insertTools} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={async()=>{try{await popup.navigator.clipboard.writeText(copyCells(rows,range));clipboard.current=null;change(pasteCells(rows,{r:range.r0,c:range.c0},Array.from({length:range.r1-range.r0+1},()=>Array(range.c1-range.c0+1).fill(''))));}catch{setErrors(['잘라내지 못했습니다. 클립보드 권한을 확인하세요.']);}}} meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(rows[end.r])} onFormat={format} onNote={()=>setShowNote(value=>!value)} onAdd={rows.length<MAX_ROWS?addRows:null} onAddMultiple={rows.length<MAX_ROWS?addRows:null} onRemove={removeRows}
       onCopy={async()=>{try{const text=copyCells(rows,range);clipboard.current={text,r:range.r0,c:range.c0};await popup.navigator.clipboard.writeText(text);}catch{setErrors(['Ctrl+C로 복사해 주세요.']);}}}
       onPaste={async()=>{try{const text=await popup.navigator.clipboard.readText();let matrix=parseTsv(text);if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));}catch(error){setErrors([error.message]);}}}
       onClear={()=>change(pasteCells(rows,{r:range.r0,c:range.c0},Array.from({length:range.r1-range.r0+1},()=>Array(range.c1-range.c0+1).fill(''))))}
@@ -300,8 +329,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
               const style=cellStyle(row._cells?.[key],evaluated.rows[r]?.[key]);
               return <td key={key} role="gridcell" aria-selected={selected}
-                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.note,STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
-                className={[row._cells?.[key]?.note?'has-note':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
+                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.note,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
+                className={[row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onMouseDown={event=>{if(edit)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
