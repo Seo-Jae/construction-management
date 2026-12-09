@@ -323,6 +323,33 @@
   grid-template-rows:repeat(2, 28px);
   row-gap:1px;
 }
+.lw-ribbon .lw-align-group .lw-vertical-align button {
+  width:22px;
+  height:24px;
+  min-height:24px;
+  padding:2px;
+  border-radius:2px;
+  color:#465463;
+}
+.lw-ribbon .lw-align-group .lw-vertical-align button[aria-pressed=true] {
+  background:#d5dde5;
+  border-color:#8e9ca9;
+  color:#243746;
+}
+.lw-vertical-glyph {
+  width:13px;
+  height:16px;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  color:inherit;
+}
+.lw-vertical-glyph[data-position=middle] {justify-content:center}
+.lw-vertical-glyph[data-position=bottom] {justify-content:flex-end}
+.lw-vertical-glyph i {
+  display:block;
+  border-top:1px solid currentColor;
+}
 .lw-align-tools .lw-align-indent {
   align-self:end;
   height:28px;

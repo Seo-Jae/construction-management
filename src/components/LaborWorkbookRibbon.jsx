@@ -15,9 +15,6 @@ import FormatPaint from '@mui/icons-material/FormatPaint';
 import FormatAlignLeft from '@mui/icons-material/FormatAlignLeft';
 import FormatAlignCenter from '@mui/icons-material/FormatAlignCenter';
 import FormatAlignRight from '@mui/icons-material/FormatAlignRight';
-import VerticalAlignTop from '@mui/icons-material/VerticalAlignTop';
-import VerticalAlignCenter from '@mui/icons-material/VerticalAlignCenter';
-import VerticalAlignBottom from '@mui/icons-material/VerticalAlignBottom';
 import WrapText from '@mui/icons-material/WrapText';
 import FitScreen from '@mui/icons-material/FitScreenOutlined';
 import FormatIndentDecrease from '@mui/icons-material/FormatIndentDecrease';
@@ -53,7 +50,13 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         </div></>,'xl-font-group')}
         {group('맞춤',<div className="lw-align-tools">
           <div className="lw-align-axis">
-            <div className="xl-row">{[['top','위쪽 맞춤',VerticalAlignTop],['middle','가운데 맞춤',VerticalAlignCenter],['bottom','아래쪽 맞춤',VerticalAlignBottom]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({vertical:value}),disabled,(meta.vertical||'middle')===value)}</span>)}</div>
+            <div className="xl-row lw-vertical-align" role="group" aria-label="세로 맞춤">
+              {[['top','위쪽 맞춤'],['middle','가운데 맞춤'],['bottom','아래쪽 맞춤']].map(([value,label])=>
+                <span key={value}>{button(label,
+                  <span className="lw-vertical-glyph" data-position={value} aria-hidden="true"><i/><i/><i/></span>,
+                  ()=>onFormat({vertical:value}),disabled,(meta.vertical||'middle')===value)}</span>
+              )}
+            </div>
             <div className="xl-row">{[['left','왼쪽 맞춤',FormatAlignLeft],['center','가운데 정렬',FormatAlignCenter],['right','오른쪽 맞춤',FormatAlignRight]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({align:value}),disabled,meta.align===value)}</span>)}</div>
           </div>
           <div className="lw-align-indent xl-row">
