@@ -848,3 +848,17 @@
   border-radius:1px;
 }
 .lw-print-glyph > span:last-child {inset:9px 3px auto;height:6px}
+
+.lw-formula-glyph {
+  flex:none;
+  justify-content:center;
+}
+.lw-formula-glyph > span {
+  display:grid;
+  place-items:center;
+  width:100%;
+  height:11px;
+  border:1px solid currentColor;
+  border-radius:1px;
+  font:italic 8px/1 Arial,sans-serif;
+}

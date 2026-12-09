@@ -3,13 +3,11 @@ import WorkbookColorMenu from './WorkbookColorMenu';
 import {FONTS,FONT_SIZES,NUMBER_FORMATS,EMPTY_FORMAT,copyFormat} from '../utils/laborSheetFormatting';
 import Undo from '@mui/icons-material/Undo';
 import Redo from '@mui/icons-material/Redo';
-import Tune from '@mui/icons-material/Tune';
 import ZoomIn from '@mui/icons-material/ZoomIn';
 import FilterAlt from '@mui/icons-material/FilterAltOutlined';
 import StickyNote from '@mui/icons-material/StickyNote2Outlined';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import Search from '@mui/icons-material/Search';
-import AutoSum from '@mui/icons-material/Functions';
 const TABS=['홈','삽입','페이지 레이아웃','수식','데이터','검토','보기'];
 const ALIGNMENT_ROWS=[
   ['vertical','세로 맞춤',[['top','위쪽 맞춤'],['middle','가운데 맞춤'],['bottom','아래쪽 맞춤']]],
@@ -25,7 +23,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
   const decimals=delta=>onFormat({decimals:Math.max(0,Math.min(10,(Number.isInteger(meta.decimals)?meta.decimals:['decimal','number'].includes(meta.numberFormat)?2:0)+delta))});
   const sizeStep=delta=>onFormat({fontSize:FONT_SIZES[Math.max(0,Math.min(FONT_SIZES.length-1,FONT_SIZES.indexOf(meta.fontSize||11)+delta))]});
   return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
-    {!fold&&<div className={'lw-ribbon-body'+(tab==='홈'?' lw-ribbon-home':['삽입','페이지 레이아웃'].includes(tab)?' lw-ribbon-single-row':'')}>
+    {!fold&&<div className={'lw-ribbon-body'+(tab==='홈'?' lw-ribbon-home':['삽입','페이지 레이아웃','수식'].includes(tab)?' lw-ribbon-single-row':'')}>
       {tab==='홈'&&<>
         {group('클립보드',<div className="lw-ribbon-paired lw-ribbon-compact" role="group" aria-label="클립보드 도구">
           {[
@@ -160,7 +158,10 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
           {button('인쇄 / PDF',<><span className="lw-ribbon-glyph lw-print-glyph" aria-hidden="true"><span/><span/><span/></span><span>인쇄 / PDF</span></>,onPrint,false)}
         </div>)}
       </>}
-      {tab==='수식'&&group('계산',<div className="xl-row">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled,'xl-large')}{labeled('수식 입력줄',Tune,onFormula,!onFormula,'xl-large')}</div>)}
+      {tab==='수식'&&group('계산',<div className="xl-row lw-ribbon-compact lw-inline-tools">
+        {button('자동 합계',<><span className="lw-ribbon-glyph lw-edit-glyph" data-shape="sum" aria-hidden="true">Σ</span><span>자동 합계</span></>,onAutoSum,!onAutoSum||disabled)}
+        {button('수식 입력줄',<><span className="lw-ribbon-glyph lw-formula-glyph" aria-hidden="true"><span>fx</span></span><span>수식 입력줄</span></>,onFormula,!onFormula)}
+      </div>)}
       {tab==='데이터'&&group('정렬 및 필터',<div className="xl-row">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch,'xl-large')}{onSort&&<div className="xl-stack">{labeled('오름차순',FilterAlt,()=>onSort('asc'),!canSelect)}{labeled('내림차순',FilterAlt,()=>onSort('desc'),!canSelect)}<button onClick={()=>onSort('reset')}>원래 순서</button></div>}{onSearch&&<input aria-label="표 검색" placeholder="현재 시트에서 찾기" value={query} onChange={e=>onSearch(e.target.value)}/>}</div>)}
       {tab==='검토'&&group('메모',labeled('셀 메모',StickyNote,onNote,!canSelect,'xl-large'))}
       {tab==='보기'&&<>{(onFreeze||onGridlines||onFormulaBar)&&group('표시',<div className="xl-stack">{onFreeze&&<label><input type="checkbox" checked={freeze} onChange={onFreeze}/> 틀 고정</label>}{onGridlines&&<label><input type="checkbox" checked={gridlines} onChange={onGridlines}/> 눈금선</label>}{onFormulaBar&&<label><input type="checkbox" checked={formulaBar} onChange={onFormulaBar}/> 수식 입력줄</label>}</div>)}{group('배율',<div className="xl-row">{labeled('100%',ZoomIn,onNormalZoom,!onNormalZoom,'xl-large')}{labeled('화면 너비에 맞춤',ZoomIn,onFit,!onFit,'xl-large')}</div>)}</>}
