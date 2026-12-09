@@ -19,6 +19,7 @@ import VerticalAlignTop from '@mui/icons-material/VerticalAlignTop';
 import VerticalAlignCenter from '@mui/icons-material/VerticalAlignCenter';
 import VerticalAlignBottom from '@mui/icons-material/VerticalAlignBottom';
 import WrapText from '@mui/icons-material/WrapText';
+import FitScreen from '@mui/icons-material/FitScreenOutlined';
 import FormatIndentDecrease from '@mui/icons-material/FormatIndentDecrease';
 import FormatIndentIncrease from '@mui/icons-material/FormatIndentIncrease';
 import BorderAll from '@mui/icons-material/BorderAll';
@@ -41,7 +42,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
   const decimals=delta=>onFormat({decimals:Math.max(0,Math.min(10,(Number.isInteger(meta.decimals)?meta.decimals:['decimal','number'].includes(meta.numberFormat)?2:0)+delta))});
   const sizeStep=delta=>onFormat({fontSize:FONT_SIZES[Math.max(0,Math.min(FONT_SIZES.length-1,FONT_SIZES.indexOf(meta.fontSize||11)+delta))]});
   return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
-    {!fold&&<div className="lw-ribbon-body">
+    {!fold&&<div className={tab==='홈'?'lw-ribbon-body lw-ribbon-home':'lw-ribbon-body'}>
       {tab==='홈'&&<>
         {group('클립보드',<div className="xl-row">{labeled('붙여넣기',ContentPaste,onPaste,!onPaste||disabled,'xl-large xl-paste')}<div className="xl-stack">{labeled('잘라내기',ContentCut,onCut,!onCut||disabled)}{labeled('복사',ContentCopy,onCopy,!canSelect||!onCopy)}{button('서식 복사',<><FormatPaint/><span>서식 복사</span></>,()=>onPaint?.(painting?null:copyFormat(meta)),!onPaint||disabled,painting)}</div></div>)}
         {group('글꼴',<><div className="xl-row"><select className="xl-font" aria-label="글꼴" disabled={disabled} value={!meta.font||meta.font==='기본 글꼴'?'맑은 고딕':meta.font} onChange={e=>onFormat({font:e.target.value})}>{FONTS.map(f=><option key={f}>{f}</option>)}</select><select className="xl-size" aria-label="글씨 크기" disabled={disabled} value={meta.fontSize||11} onChange={e=>onFormat({fontSize:Number(e.target.value)})}>{FONT_SIZES.map(s=><option key={s}>{s}</option>)}</select>{button('글꼴 크기 늘림',<b style={{fontSize:17}}>가⌃</b>,()=>sizeStep(1))}{button('글꼴 크기 줄임','가⌄',()=>sizeStep(-1))}</div><div className="xl-row">
@@ -50,7 +51,20 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
           <WorkbookColorMenu label="채우기 색" icon={<FormatColorFill/>} value={meta.fill} fallback="#ffff00" resetLabel="채우기 없음" disabled={disabled} onChange={fill=>onFormat({fill})}/>
           <WorkbookColorMenu label="글꼴 색" icon={<FormatColorText/>} value={meta.color} fallback="#ff0000" resetLabel="자동" disabled={disabled} onChange={color=>onFormat({color})}/>
         </div></>,'xl-font-group')}
-        {group('맞춤',<><div className="xl-row">{[['top','위쪽 맞춤',VerticalAlignTop],['middle','가운데 맞춤',VerticalAlignCenter],['bottom','아래쪽 맞춤',VerticalAlignBottom]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({vertical:value}),disabled,(meta.vertical||'middle')===value)}</span>)}<i/>{button('자동 줄 바꿈',<><WrapText/><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap,'lw-wrap-button')}</div><div className="xl-row">{[['left','왼쪽 맞춤',FormatAlignLeft],['center','가운데 정렬',FormatAlignCenter],['right','오른쪽 맞춤',FormatAlignRight]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({align:value}),disabled,meta.align===value)}</span>)}<i/>{button('내어쓰기',<FormatIndentDecrease/>,()=>onFormat({indent:Math.max(0,(meta.indent||0)-1)}))}{button('들여쓰기',<FormatIndentIncrease/>,()=>onFormat({indent:Math.min(8,(meta.indent||0)+1)}))}{button('셀에 맞춤','셀에 맞춤',()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}</div></>)}
+        {group('맞춤',<div className="lw-align-tools">
+          <div className="lw-align-axis">
+            <div className="xl-row">{[['top','위쪽 맞춤',VerticalAlignTop],['middle','가운데 맞춤',VerticalAlignCenter],['bottom','아래쪽 맞춤',VerticalAlignBottom]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({vertical:value}),disabled,(meta.vertical||'middle')===value)}</span>)}</div>
+            <div className="xl-row">{[['left','왼쪽 맞춤',FormatAlignLeft],['center','가운데 정렬',FormatAlignCenter],['right','오른쪽 맞춤',FormatAlignRight]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({align:value}),disabled,meta.align===value)}</span>)}</div>
+          </div>
+          <div className="lw-align-indent xl-row">
+            {button('내어쓰기',<FormatIndentDecrease/>,()=>onFormat({indent:Math.max(0,(meta.indent||0)-1)}))}
+            {button('들여쓰기',<FormatIndentIncrease/>,()=>onFormat({indent:Math.min(8,(meta.indent||0)+1)}))}
+          </div>
+          <div className="lw-align-text">
+            {button('자동 줄 바꿈',<><WrapText/><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
+            {button('셀에 맞춤',<><FitScreen/><span>셀에 맞춤</span></>,()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}
+          </div>
+        </div>,'lw-align-group')}
         {group('표시 형식',<><select aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''} onChange={e=>onFormat({numberFormat:e.target.value,decimals:''})}>{NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><div className="xl-row">{button('회계 표시 형식','₩ ▾',()=>onFormat({numberFormat:'accounting',decimals:0}))}{button('백분율 스타일','%',()=>onFormat({numberFormat:'percent',decimals:0}))}{button('쉼표 스타일',',',()=>onFormat({numberFormat:'comma',decimals:''}))}<i/>{button('자릿수 늘림','← .0',()=>decimals(1))}{button('자릿수 줄임','.0 →',()=>decimals(-1))}</div></>,'xl-number-group')}
         {group('스타일',<div className="xl-row"><button disabled={disabled} className="xl-large" onClick={()=>setConditional(!conditional)}><BorderAll/><span>조건부</span><span>서식 ▾</span></button><div className="xl-styles">{STYLES.map(([name,fill,color])=><button key={name} disabled={disabled} style={{background:fill,color}} onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}</div></div>)}
         {group('셀',<div className="xl-row">{labeled('삽입',PostAdd,()=>onAdd?.(1),!onAdd||readonly,'xl-large')}{labeled('삭제',DeleteOutline,onRemove,!onRemove||!canSelect||readonly,'xl-large')}{<div className="xl-stack">{labeled('행 높이',Tune,()=>onDimensions('rows'),!onDimensions||!canSelect)}{labeled('열 너비',Tune,()=>onDimensions('columns'),!onDimensions||!canSelect)}</div>}</div>)}

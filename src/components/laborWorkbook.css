@@ -221,9 +221,6 @@
 .lw-ribbon .lw-color-apply{display:flex;flex-direction:column;align-items:center;justify-content:center;width:25px}
 .lw-ribbon .lw-color-apply i{display:block;width:16px;height:3px;flex:none;margin:0;border:1px solid #0002}
 .lw-ribbon .lw-color-arrow{width:16px}
-.lw-ribbon .lw-wrap-button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-.lw-ribbon .lw-wrap-button svg{width:17px;height:17px;flex:none}
-.lw-ribbon .lw-wrap-button span{color:inherit;line-height:1}
 .lw-color-popup{position:fixed;z-index:110;width:270px;max-width:calc(100vw - 8px);padding:10px;background:#fff;border:1px solid #aab8c8;border-radius:6px;box-shadow:0 5px 18px #132b4729;color:#172033;font:12px '맑은 고딕',sans-serif}
 .lw-color-popup header{font-weight:700;padding:2px 0 8px}
 .lw-color-popup .lw-color-swatches{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
@@ -286,4 +283,64 @@
   .lw-workspace .lw-template:not(.lw-grid-frozen) > thead > .lw-letters > .lw-grid-first-heading {
     position:relative;
   }
+}
+
+/* Home commands share a compact baseline and a fixed two-row alignment group. */
+.lw-ribbon .lw-ribbon-home {
+  min-height:88px;
+  padding-block:4px 2px;
+}
+.lw-ribbon-home .lw-ribbon-group > small {
+  margin-top:2px;
+}
+.lw-ribbon-home .lw-ribbon-group .xl-stack button {
+  height:22px;
+  min-height:22px;
+}
+.lw-workspace .lw-ribbon-home .xl-stack select {
+  height:24px;
+  min-height:24px;
+}
+.lw-ribbon-home .lw-ribbon-group .xl-large {
+  height:58px;
+}
+.lw-ribbon-home .lw-ribbon-group .xl-styles {
+  grid-template-columns:repeat(4, minmax(62px, 1fr));
+  grid-template-rows:repeat(2, 22px);
+}
+.lw-ribbon-home .lw-ribbon-group .xl-styles button {
+  height:22px;
+  min-height:22px;
+}
+.lw-align-tools {
+  display:grid;
+  grid-template-columns:max-content max-content max-content;
+  align-items:stretch;
+  column-gap:6px;
+}
+.lw-align-axis, .lw-align-text {
+  display:grid;
+  grid-template-rows:repeat(2, 28px);
+  row-gap:1px;
+}
+.lw-align-tools .lw-align-indent {
+  align-self:end;
+  height:28px;
+  border-left:1px solid #ccd8e4;
+  padding-left:4px;
+}
+.lw-align-text {
+  border-left:1px solid #bbcbd9;
+  padding-left:6px;
+}
+.lw-ribbon .lw-align-group .lw-align-text button {
+  justify-content:flex-start;
+  gap:5px;
+  align-self:center;
+}
+.lw-align-text button svg {
+  flex:none;
+}
+.lw-align-text button span {
+  color:inherit;
 }
