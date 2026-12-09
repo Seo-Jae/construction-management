@@ -165,7 +165,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
       {editable&&<button aria-pressed={multiple} disabled={!selectable} onClick={()=>{if(multiple)resetBatch();else{setSelected(null);setMultiple(true);}}}>여러 세대 선택</button>}
       <span>{busy?(data?'저장본 표시 중 · 최신 자료 확인 중…':'시스템 자료 불러오는 중…'):history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
-    </div>
     {selectable&&multiple&&<aside className="lw-construction-batch" role="dialog" aria-label="시공팀 일괄 배정">
         <span role="status">{picked.size.toLocaleString('ko-KR')}세대 선택</span>
         <button disabled={!picked.size} onClick={clearBatch}>선택 해제</button>
@@ -178,6 +177,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         <button onClick={resetBatch}>취소</button>
         {!teamOptions.length&&<button onClick={()=>onManageTeams(actual)}>시공팀 등록</button>}
     </aside>}
+    </div>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
