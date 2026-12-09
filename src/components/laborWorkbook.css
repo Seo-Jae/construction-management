@@ -185,3 +185,5 @@
 
 @media screen and (max-width:1050px){.lw-construction-tools{flex-wrap:wrap}.lw-construction-batch{position:static;transform:none;flex-basis:100%;margin-inline:auto}}
 .lw-team-append .lw-append-button-position{position:sticky;left:44px;text-align:center}
+.lw-empty-row-toggle{margin-left:10px;padding:0 7px;min-height:18px;line-height:17px;font-size:11px;border:1px solid #a9c2b2;border-radius:3px;background:white;color:#215c3b}
+@media print{.lw-empty-row-toggle{display:none!important}}

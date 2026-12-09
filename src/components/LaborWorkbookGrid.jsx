@@ -9,6 +9,7 @@ import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 
 const rawValue=(row,key)=>row?._formulas?.[key]??row?._inputs?.[key]??row?.[key]??'';
 const widths=new Map();
+const SPLIT_SECTIONS={__labor:'split',__expenses:'expenses',__adjustments:'adjustments'};
 function fittedSize(text,width,size,font,popup){
   const key=font+'|'+size+'|'+text;
   let measured=widths.get(key);
@@ -18,6 +19,7 @@ function fittedSize(text,width,size,font,popup){
 export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction}) {
   const [collapsed,setCollapsed]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[note,setNote]=useState(false),[freeze,setFreeze]=useState(true),[gridlines,setGridlines]=useState(true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [paint,setPaint]=useState(null),[sort,setSort]=useState(null);
+  const [openSplitSections,setOpenSplitSections]=useState({});
   const [columnFilters,setColumnFilters]=useState({}),[filterMenu,setFilterMenu]=useState(null);
   const [newRowId,setNewRowId]=useState(null);
   const [viewportWidth,setViewportWidth]=useState(0);
@@ -25,10 +27,39 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const lastEnter=useRef(null);
   const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
   const physical=layout.physicalColumns,all=useMemo(()=>physical.flatMap(p=>p.columns),[physical]);
-  const filtered=useMemo(()=>{const filters=Object.entries(columnFilters);
-    const result=query||filters.length?rows.filter(row=>
-      (!query||all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase())))
-      &&filters.every(([key,values])=>values.includes(String(row[key]??'')))):rows;if(!sort)return result;const numeric=all.find(c=>c.key===sort.key)?.numeric;return [...result].sort((a,b)=>(numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));},[rows,all,query,sort,columnFilters]);
+  const emptySplit=useMemo(()=>{
+    const ids=new Set(),counts={};
+    if(id==='split')for(const row of rows){
+      if(!row._source||row._heading||row._subtotal)continue;
+      const hasInput=all.some(column=>{
+        const cellKey=`split:${row.id}:${column.key}`;
+        if(String(formats[cellKey]?.note??'').trim())return true;
+        if(column.key==='payout'&&!row._formulas?.payout)return false;
+        return String(rawValue(row,column.key)).trim()!=='';
+      });
+      if(hasInput)continue;
+      ids.add(row.id);
+      counts[row._source]=(counts[row._source]||0)+1;
+    }
+    return {ids,counts};
+  },[id,rows,all,formats]);
+  const filtered=useMemo(()=>{
+    const filters=Object.entries(columnFilters);
+    const result=rows.filter(row=>
+      (!emptySplit.ids.has(row.id)||openSplitSections[row._source])
+      &&(!query||all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase())))
+      &&filters.every(([key,values])=>values.includes(String(row[key]??''))));
+    if(!sort)return result;
+    const numeric=all.find(c=>c.key===sort.key)?.numeric;
+    return [...result].sort((a,b)=>(numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));
+  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections]);
+  function toggleEmptySplit(section){
+    if(openSplitSections[section]&&emptySplit.ids.has(active?.id)&&rowMap.get(active.id)?._source===section){
+      setActive(null);
+      setAnchor(null);
+    }
+    setOpenSplitSections(current=>({...current,[section]:!current[section]}));
+  }
   const rowMap=useMemo(()=>new Map(rows.map(r=>[r.id,r])),[rows]);
   const rowIndex=useMemo(()=>new Map(filtered.map((r,i)=>[r.id,i])),[filtered]);
   const columnIndex=useMemo(()=>new Map(all.map((c,i)=>[c.key,i])),[all]);
@@ -274,7 +305,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         </thead>
         <tbody ref={body}>
           {start>0&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:start*rowHeight}}/></tr>}
-          {visible.map((row,i)=>{const ri=start+i,sourceIndex=rows.findIndex(r=>r.id===row.id);if(row._heading)return <tr key={row.id} className="lw-section-row"><th className="lw-row-number">{layout.firstRow+sourceIndex}</th><td colSpan={physical.length} style={{height:rowHeight}}>{row._heading}</td></tr>;return <Fragment key={row.id}><tr className={id==='payroll'?'lw-worker-start':row._subtotal?'lw-subtotal-row':''}><th className="lw-row-number">{layout.firstRow+sourceIndex*(layout.pair?2:1)}</th>{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}</tr>{layout.pair&&<tr><th className="lw-row-number">{layout.firstRow+sourceIndex*2+1}</th>{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}</tr>}</Fragment>;})}
+          {visible.map((row,i)=>{const ri=start+i,sourceIndex=rows.findIndex(r=>r.id===row.id);if(row._heading)return <tr key={row.id} className="lw-section-row"><th className="lw-row-number">{layout.firstRow+sourceIndex}</th><td colSpan={physical.length} style={{height:rowHeight}}>{row._heading}{id==='split'&&emptySplit.counts[SPLIT_SECTIONS[row.id]]>0&&
+            <button type="button" className="lw-empty-row-toggle" aria-expanded={Boolean(openSplitSections[SPLIT_SECTIONS[row.id]])}
+              onClick={()=>toggleEmptySplit(SPLIT_SECTIONS[row.id])}>
+              {openSplitSections[SPLIT_SECTIONS[row.id]]?'빈 행 숨기기':`빈 행 ${emptySplit.counts[SPLIT_SECTIONS[row.id]]}개 펼치기`}
+            </button>}</td></tr>;return <Fragment key={row.id}><tr className={id==='payroll'?'lw-worker-start':row._subtotal?'lw-subtotal-row':''}><th className="lw-row-number">{layout.firstRow+sourceIndex*(layout.pair?2:1)}</th>{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}</tr>{layout.pair&&<tr><th className="lw-row-number">{layout.firstRow+sourceIndex*2+1}</th>{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:(filtered.length-end)*rowHeight}}/></tr>}
           {!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
           {editable&&onAppendRow&&<tr className="lw-team-append"><th/><td colSpan={physical.length}><div className="lw-append-button-position" style={{width:Math.max(42,Math.min(totalWidth-44,viewportWidth/scale-54))}}><button type="button" aria-label={id==='teams'?'시공팀 행 추가':'노무지급 행 추가'} onClick={appendRow}>+</button></div></td></tr>}
