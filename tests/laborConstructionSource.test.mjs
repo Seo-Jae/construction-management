@@ -15,11 +15,18 @@ test('stored applied quantities keep zero, missing, process-specific values and 
  assert.equal(result.rowsByProcess['2차몰딩'][0].measurementUnit,'M');
  assert.ok(result.quantityConfigured);
 });
-test('quantity read paginates and scopes every query to the selected project',async()=>{
- const calls=[];const quantities=Array.from({length:1001},(_,i)=>({...q('아트월',String(i+201),i),id:i}));
- const client={from(table){const filters={};const chain={select(){return chain},eq(key,value){filters[key]=value;return chain},in(){return chain},order(){return chain},range(start,end){calls.push({table,filters:{...filters},start,end});return Promise.resolve({data:table==='labor_unit_quantities'?quantities.slice(start,end+1):[]})},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};return chain}};
+test('quantity read batches subsequent pages and scopes every query to the selected project',async()=>{
+ const calls=[];let pending=0,peak=0;const quantities=Array.from({length:3001},(_,i)=>({...q('아트월',String(i+201),i),id:i}));
+ const client={from(table){const filters={};let withCount=false;const chain={select(_,options){withCount=options?.count==='exact';return chain},eq(key,value){filters[key]=value;return chain},in(){return chain},order(){return chain},range(start,end){calls.push({table,filters:{...filters},start,end});if(table!=='labor_unit_quantities')return Promise.resolve({data:[]});
+ pending++;
+ peak=Math.max(peak,pending);
+ return Promise.resolve().then(()=>{
+   pending--;
+   return {data:quantities.slice(start,end+1),count:withCount?quantities.length:null};
+ });},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};return chain}};
  const result=await readConstructionSource(client,'선택 현장',configs,'2025-07');
- assert.equal(calls.filter(c=>c.table==='labor_unit_quantities').length,2);
+ assert.equal(calls.filter(c=>c.table==='labor_unit_quantities').length,4);
+ assert.equal(peak,3);
  assert.ok(calls.every(c=>c.filters.project_name==='선택 현장'));
  assert.equal(result.rowsByProcess.아트월[0].quantity,0);
 });

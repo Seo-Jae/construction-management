@@ -32,8 +32,38 @@ export function buildConstructionSource({buildingConfigs,documents,progress,mont
 }
 export async function readConstructionSource(client,projectName,buildingConfigs,month){
   const docs=client.from('option_status_documents').select('option_category,unit_values,updated_at').eq('project_name',projectName).in('option_category',['insulation','selection','household_quantity']);
-  const read=async()=>{const rows=[];for(let offset=0;;offset+=1000){const result=await client.from('unit_progress').select('id,building,unit,process_type,status,completion_date').eq('project_name',projectName).order('id').range(offset,offset+999);if(result.error)throw result.error;rows.push(...result.data);if(result.data.length<1000)return rows;}};
-  const readQuantities=async()=>{const rows=[];for(let offset=0;;offset+=1000){const result=await client.from('labor_unit_quantities').select('id,process_type,building,unit,quantity').eq('project_name',projectName).order('id').range(offset,offset+999);if(result.error)throw result.error;rows.push(...result.data);if(result.data.length<1000)return rows;}};
-  const [documentResult,progress,unitQuantities]=await Promise.all([docs,read(),readQuantities()]);if(documentResult.error)throw documentResult.error;
+  async function readPages(table,columns){
+    const size=1000;
+    const page=(offset,count=false)=>{
+      const query=client.from(table);
+      return (count?query.select(columns,{count:'exact'}):query.select(columns))
+        .eq('project_name',projectName).order('id').range(offset,offset+size-1);
+    };
+    const first=await page(0,true);
+    if(first.error)throw first.error;
+    const rows=[...first.data];
+    if(rows.length<size)return rows;
+    if(Number.isInteger(first.count)){
+      for(let offset=size;offset<first.count;offset+=size*4){
+        const offsets=Array.from({length:4},(_,i)=>offset+i*size).filter(start=>start<first.count);
+        const results=await Promise.all(offsets.map(start=>page(start)));
+        for(const result of results){
+          if(result.error)throw result.error;
+          rows.push(...result.data);
+        }
+      }
+      return rows;
+    }
+    for(let offset=size;;offset+=size){
+      const result=await page(offset);
+      if(result.error)throw result.error;
+      rows.push(...result.data);
+      if(result.data.length<size)return rows;
+    }
+  }
+  const [documentResult,progress,unitQuantities]=await Promise.all([docs,
+    readPages('unit_progress','building,unit,process_type,status,completion_date'),
+    readPages('labor_unit_quantities','process_type,building,unit,quantity'),
+  ]);if(documentResult.error)throw documentResult.error;
   return buildConstructionSource({buildingConfigs,documents:documentResult.data||[],progress,month,unitQuantities});
 }

@@ -160,3 +160,21 @@
 .lw-construction-grid .lw-construction-unit button.lw-unit-picked{outline:2px solid #217346;outline-offset:-2px;background:#d8eee2!important;color:#143f2c}
 @media print{.lw-construction-batch{display:none!important}}
 .lw-construction-unit .lw-team-mark{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
+
+.lw-process-menu{position:relative}
+.lw-process-popover{position:absolute;top:100%;left:0;z-index:15;width:300px;max-width:90vw;background:white;border:1px solid #bac9c0;border-radius:5px;box-shadow:0 5px 14px #0002;padding:6px}
+.lw-process-popover header,.lw-process-options>div{display:flex;align-items:center;gap:6px;padding:3px}
+.lw-process-popover header{border-bottom:1px solid #ddd}
+.lw-process-popover header button:first-child,.lw-process-options>div button:nth-child(2){flex:1;text-align:left}
+.lw-process-options{max-height:45vh;overflow:auto}
+.lw-process-options .lw-process-order-target{background:#e1f1e8}
+.lw-monthly-construction{flex:1;min-height:0;overflow:auto;padding:12px}
+.lw-monthly-construction h2{font-size:16px;margin:0 0 10px}
+.lw-monthly-construction table{width:min(100%,760px);border-collapse:collapse;background:#fff;font-size:12px}
+.lw-monthly-construction :is(td,th){border:1px solid #d6e0da;padding:4px 8px;text-align:right}
+.lw-monthly-construction thead th{background:#eef4f0}
+.lw-monthly-construction :is(td,th):first-child{text-align:left}
+.lw-monthly-construction button{width:100%;text-align:left}
+.lw-monthly-construction button[aria-current=true]{background:#e1f1e8;color:#185735}
+.lw-monthly-construction-compact{flex:none;max-height:112px;padding:4px 12px}
+@media print{.lw-process-popover,.lw-monthly-construction-compact{display:none!important}}

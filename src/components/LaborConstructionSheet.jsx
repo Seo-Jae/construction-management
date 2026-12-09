@@ -8,6 +8,16 @@ const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3})
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
+  const [menuOpen,setMenuOpen]=useState(false);
+  const [preferences,setPreferences]=useState(()=>{
+    try{return JSON.parse(popup.localStorage.getItem('labor-construction-processes:'+projectName))||{};}
+    catch{return {};}
+  });
+  const [orderTarget,setOrderTarget]=useState('');
+  useEffect(()=>{
+    try{popup.localStorage.setItem('labor-construction-processes:'+projectName,JSON.stringify(preferences));}
+    catch{/* The list also works when browser storage is unavailable. */}
+  },[popup,projectName,preferences]);
   const anchor=useRef(null);
   function clearBatch(){
     setPicked(new Set());
@@ -53,13 +63,48 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     popup.addEventListener('resize',dismiss);
     return()=>{popup.removeEventListener('keydown',dismiss);popup.removeEventListener('resize',dismiss);};
   },[popup,selected]);
-  const actual=process||data?.processes?.[0]||'';
+  const ordered=useMemo(()=>{
+    const available=data?.processes||[];
+    const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
+    return [...new Set([...saved,...available])];
+  },[data,preferences.order]);
+  const hidden=Array.isArray(preferences.hidden)?preferences.hidden:EMPTY_ROWS;
+  const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
+  const actual=visibleProcesses.includes(process)?process:'';
+  function toggleProcess(name){
+    setPreferences(current=>({...current,hidden:hidden.includes(name)?hidden.filter(item=>item!==name):[...hidden,name]}));
+    if(actual===name)resetBatch();
+  }
+  function moveProcess(direction){
+    const index=ordered.indexOf(orderTarget),next=index+direction;
+    if(index<0||next<0||next>=ordered.length)return;
+    const order=[...ordered];
+    [order[index],order[next]]=[order[next],order[index]];
+    setPreferences(current=>({...current,order}));
+  }
+  function showProcess(name){
+    setProcess(name);
+    setMenuOpen(false);
+    resetBatch();
+  }
   const teamOptions=teams.filter(team=>team.process===constructionPaymentProcess(actual)&&team.name?.trim());
   const teamsById=useMemo(()=>new Map(teams.map(team=>[team.id,team])),[teams]);
   const assigned=selected?assignments?.[constructionAssignmentKey(selected.unit,actual)]||'':'';
   const rows=data?.rowsByProcess?.[actual]||EMPTY_ROWS;
-  const buildings=useMemo(()=>[...new Set(rows.map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[rows]);
-  const shown=useMemo(()=>rows.filter(r=>(!building||r.building===building)&&(!query||`${r.building} ${r.unit} ${r.unitType}`.includes(query))),[rows,building,query]);
+  const buildings=useMemo(()=>[...new Set((data?.rowsByProcess?.[ordered[0]]||EMPTY_ROWS).map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[data,ordered]);
+  const matchesFilters=row=>(!building||row.building===building)&&(!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query));
+  const shown=useMemo(()=>rows.filter(matchesFilters),[rows,building,query]);
+  const monthly=useMemo(()=>visibleProcesses.map(name=>{
+    let count=0,missing=0;
+    const totals=new Map();
+    for(const row of data?.rowsByProcess?.[name]||EMPTY_ROWS){
+      if(row.status!=='current'||!matchesFilters(row))continue;
+      count++;
+      if(row.quantity==null)missing++;
+      else totals.set(row.measurementUnit,(totals.get(row.measurementUnit)||0)+row.quantity);
+    }
+    return {name,count,missing,quantity:[...totals].map(([unit,total])=>amount(total)+(unit?' '+unit:'')).join(' + ')||'0'};
+  }),[data,visibleProcesses,building,query]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -107,9 +152,27 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
   const metrics=useMemo(()=>['all','previous','current','remaining'].map(kind=>{const chosen=rows.filter(r=>kind==='all'||kind==='remaining'?kind==='all'||!['previous','current'].includes(r.status):r.status===kind);const missing=chosen.filter(r=>r.quantity==null).length;return {count:chosen.length,quantity:chosen.reduce((t,r)=>t+(r.quantity??0),0),missing};}),[rows]);
-  return <div className="lw-construction-sheet"><LaborWorkbookRibbon readonly onRefresh={history?undefined:refreshSource} onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)}/><div className="lw-construction-tools"><label>공정선택 <select aria-label="시스템 공정 선택" value={actual} onChange={e=>{setProcess(e.target.value);resetBatch();}}>{data?.processes.map(p=><option key={p}>{p}</option>)}</select></label><select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select><span>{busy?'시스템 자료 불러오는 중…':history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span></div>
-    {selectable&&<div className="lw-construction-batch" aria-label="시공팀 일괄 배정">
-      <button aria-pressed={multiple} onClick={()=>{if(multiple)resetBatch();else{setSelected(null);setMultiple(true);}}}>여러 세대 선택</button>
+  return <div className="lw-construction-sheet"><LaborWorkbookRibbon readonly onRefresh={history?undefined:refreshSource} onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)}/><div className="lw-construction-tools">
+      <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
+        <button aria-expanded={menuOpen} disabled={!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'금월 전체'} ▾</button>
+        {menuOpen&&<div className="lw-process-popover" aria-label="공정표시 설정">
+          <header>
+            <button onClick={()=>showProcess('')}>금월 전체 보기</button>
+            <button aria-label="선택 공정 위로" disabled={ordered.indexOf(orderTarget)<=0} onClick={()=>moveProcess(-1)}>↑</button>
+            <button aria-label="선택 공정 아래로" disabled={!orderTarget||ordered.indexOf(orderTarget)>=ordered.length-1} onClick={()=>moveProcess(1)}>↓</button>
+          </header>
+          <div className="lw-process-options">{ordered.map(name=><div key={name} className={orderTarget===name?'lw-process-order-target':''}>
+            <input aria-label={name+' 표시'} type="checkbox" checked={!hidden.includes(name)} onChange={()=>{setOrderTarget(name);toggleProcess(name);}}/>
+            <button aria-pressed={orderTarget===name} onClick={()=>setOrderTarget(name)}>{name}</button>
+            <button disabled={hidden.includes(name)} aria-label={name+' 골구도 보기'} onClick={()=>showProcess(name)}>보기</button>
+          </div>)}</div>
+        </div>}
+      </div>
+      <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
+      {editable&&<button aria-pressed={multiple} disabled={!selectable} onClick={()=>{if(multiple)resetBatch();else{setSelected(null);setMultiple(true);}}}>여러 세대 선택</button>}
+      <span>{busy?'시스템 자료 불러오는 중…':history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
+    </div>
+    {selectable&&multiple&&<div className="lw-construction-batch" aria-label="시공팀 일괄 배정">
       {multiple&&<>
         <span role="status">{picked.size.toLocaleString('ko-KR')}세대 선택</span>
         <button disabled={!picked.size} onClick={clearBatch}>선택 해제</button>
@@ -124,7 +187,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>}
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
-    {data&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
+    {data&&<section className={'lw-monthly-construction'+(actual?' lw-monthly-construction-compact':'')} aria-label="공정별 금월 시공 물량">
+      {!actual&&<h2>{month.replace('-','년 ')}월 공정별 시공 물량</h2>}
+      {monthly.length?<table><thead><tr><th>공정</th><th>금월 완료 세대</th><th>금월 시공 물량</th></tr></thead><tbody>
+        {monthly.map(item=><tr key={item.name}><th scope="row"><button aria-current={actual===item.name?'true':undefined} onClick={()=>showProcess(item.name)}>{item.name}</button></th><td>{item.count.toLocaleString('ko-KR')}</td><td>{item.quantity}{item.missing>0&&` · 미등록 ${item.missing}세대`}</td></tr>)}
+      </tbody></table>:<div className="lw-empty">공정선택에서 표시할 공정을 체크해 주세요.</div>}
+    </section>}
+    {data&&actual&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
       <div className="lw-construction-grid" style={{zoom:zoom/100}}>
         <table aria-label="공종별 시공현황 골구도">
           <colgroup>
