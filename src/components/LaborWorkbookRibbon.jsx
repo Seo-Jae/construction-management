@@ -12,9 +12,7 @@ import ContentPaste from '@mui/icons-material/ContentPaste';
 import ContentCut from '@mui/icons-material/ContentCut';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import FormatPaint from '@mui/icons-material/FormatPaint';
-import BorderAll from '@mui/icons-material/BorderAll';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
-import FormatColorText from '@mui/icons-material/FormatColorText';
 import PostAdd from '@mui/icons-material/PostAdd';
 import Search from '@mui/icons-material/Search';
 import AutoSum from '@mui/icons-material/Functions';
@@ -36,12 +34,29 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
     {!fold&&<div className={tab==='홈'?'lw-ribbon-body lw-ribbon-home':'lw-ribbon-body'}>
       {tab==='홈'&&<>
         {group('클립보드',<div className="xl-row">{labeled('붙여넣기',ContentPaste,onPaste,!onPaste||disabled,'xl-large xl-paste')}<div className="xl-stack">{labeled('잘라내기',ContentCut,onCut,!onCut||disabled)}{labeled('복사',ContentCopy,onCopy,!canSelect||!onCopy)}{button('서식 복사',<><FormatPaint/><span>서식 복사</span></>,()=>onPaint?.(painting?null:copyFormat(meta)),!onPaint||disabled,painting)}</div></div>)}
-        {group('글꼴',<><div className="xl-row"><select className="xl-font" aria-label="글꼴" disabled={disabled} value={!meta.font||meta.font==='기본 글꼴'?'맑은 고딕':meta.font} onChange={e=>onFormat({font:e.target.value})}>{FONTS.map(f=><option key={f}>{f}</option>)}</select><select className="xl-size" aria-label="글씨 크기" disabled={disabled} value={meta.fontSize||11} onChange={e=>onFormat({fontSize:Number(e.target.value)})}>{FONT_SIZES.map(s=><option key={s}>{s}</option>)}</select>{button('글꼴 크기 늘림',<b style={{fontSize:17}}>가⌃</b>,()=>sizeStep(1))}{button('글꼴 크기 줄임','가⌄',()=>sizeStep(-1))}</div><div className="xl-row">
-          {[['bold','굵게',<b key="b">가</b>],['italic','기울임',<em key="i">가</em>],['underline','밑줄',<u key="u">가</u>],['strike','취소선',<s key="s">가</s>]].map(([k,label,icon])=><span key={k}>{button(label,icon,()=>onFormat({[k]:!meta[k]}),disabled,!!meta[k])}</span>)}<i/>
-          <label className="xl-border" title="테두리"><BorderAll/><select aria-label="테두리" disabled={disabled} value={meta.border||''} onChange={e=>onFormat({border:e.target.value})}><option value="">기본 테두리</option><option value="all">모든 테두리</option><option value="bottom">아래쪽 테두리</option><option value="double">아래쪽 이중 테두리</option><option value="none">테두리 없음</option></select></label>
-          <WorkbookColorMenu label="채우기 색" icon={<FormatColorFill/>} value={meta.fill} fallback="#ffff00" resetLabel="채우기 없음" disabled={disabled} onChange={fill=>onFormat({fill})}/>
-          <WorkbookColorMenu label="글꼴 색" icon={<FormatColorText/>} value={meta.color} fallback="#ff0000" resetLabel="자동" disabled={disabled} onChange={color=>onFormat({color})}/>
-        </div></>,'xl-font-group')}
+        {group('글꼴',<>
+          <div className="xl-row lw-ribbon-compact">
+            <select className="xl-font" aria-label="글꼴" disabled={disabled} value={!meta.font||meta.font==='기본 글꼴'?'맑은 고딕':meta.font}
+              onChange={e=>onFormat({font:e.target.value})}>{FONTS.map(f=><option key={f}>{f}</option>)}</select>
+            <select className="xl-size" aria-label="글씨 크기" disabled={disabled} value={meta.fontSize||11}
+              onChange={e=>onFormat({fontSize:Number(e.target.value)})}>{FONT_SIZES.map(s=><option key={s}>{s}</option>)}</select>
+            {button('글꼴 크기 늘림','가⌃',()=>sizeStep(1))}{button('글꼴 크기 줄임','가⌄',()=>sizeStep(-1))}
+          </div>
+          <div className="xl-row lw-ribbon-compact lw-font-tools" role="group" aria-label="글꼴 서식">
+            {[['bold','굵게',<b key="b">가</b>],['italic','기울임',<em key="i">가</em>],['underline','밑줄',<u key="u">가</u>],['strike','취소선',<s key="s">가</s>]].map(([key,label,icon])=>
+              <span key={key}>{button(label,<span className="lw-ribbon-glyph lw-font-glyph" aria-hidden="true">{icon}</span>,()=>onFormat({[key]:!meta[key]}),disabled,!!meta[key])}</span>)}
+            <label className="lw-border-control" title="테두리">
+              <span className="lw-ribbon-glyph lw-border-glyph" aria-hidden="true"><span className="lw-conditional-glyph"><i/><i/><i/><i/></span></span>
+              <select aria-label="테두리" disabled={disabled} value={meta.border||''} onChange={e=>onFormat({border:e.target.value})}>
+                <option value="">기본 테두리</option><option value="all">모든 테두리</option><option value="bottom">아래쪽 테두리</option><option value="double">아래쪽 이중 테두리</option><option value="none">테두리 없음</option>
+              </select>
+            </label>
+            <WorkbookColorMenu label="채우기 색" icon={<span className="lw-ribbon-glyph lw-fill-glyph" aria-hidden="true"><span/></span>}
+              value={meta.fill} fallback="#ffff00" resetLabel="채우기 없음" disabled={disabled} onChange={fill=>onFormat({fill})}/>
+            <WorkbookColorMenu label="글꼴 색" icon={<span className="lw-ribbon-glyph lw-font-glyph" aria-hidden="true">A</span>}
+              value={meta.color} fallback="#ff0000" resetLabel="자동" disabled={disabled} onChange={color=>onFormat({color})}/>
+          </div>
+        </>,'xl-font-group')}
         {group('맞춤',<div className="lw-align-tools">
           <div className="lw-align-axis">
             {ALIGNMENT_ROWS.map(([field,title,options])=><div key={field} className="xl-row lw-ribbon-compact" role="group" aria-label={title}>
