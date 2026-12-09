@@ -126,3 +126,30 @@
   .lw-template-payroll.lw-payroll-frozen .lw-letters th:nth-child(2),
   .lw-template-payroll.lw-payroll-frozen thead .lw-header th:nth-child(2) { left: 44px; }
 }
+
+.lw-construction-grid{width:max-content;min-width:100%;background:#fff}
+.lw-construction-grid table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;font-size:11px}
+.lw-construction-grid col{width:76px}
+.lw-construction-grid col.lw-map-index{width:36px}
+.lw-construction-grid col.lw-map-gap{width:25px}
+.lw-construction-grid td,.lw-construction-grid th{padding:0;box-sizing:border-box}
+.lw-construction-grid thead{background:white}
+.lw-construction-grid .lw-construction-row-index,.lw-construction-letters th{background:#f1f1f1;color:#555;font-weight:400;text-align:center;border:solid #ccc;border-width:0 1px 1px 0}
+.lw-construction-letters th{height:23px}
+.lw-construction-grid .lw-construction-sheet-title h2{font-size:19px;text-align:center;margin:8px 0}
+.lw-construction-grid .lw-construction-caption{margin:0;padding:4px 10px}
+.lw-construction-grid .lw-construction-metrics{margin:0;padding:4px 8px}
+.lw-construction-grid .lw-construction-metrics :is(b,strong,span){padding:3px 4px;font-size:inherit}
+.lw-construction-grid .lw-construction-legend{justify-content:flex-start;padding:4px 10px}
+.lw-construction-grid tbody tr,.lw-construction-grid tbody td{height:25px}
+.lw-construction-grid :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti){border:solid #aaa;border-width:0 1px 1px 0;text-align:center}
+.lw-construction-grid .lw-construction-floor{background:#edf2f6}
+.lw-construction-grid .lw-construction-unit button{display:block;width:100%;height:24px;min-height:0;border:0;border-radius:0;padding:0;font-size:11px;white-space:nowrap}
+.lw-construction-grid .lw-map-empty{border:0;background:white}
+.lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty){background:#e2e8f0;text-align:center;font-weight:700}
+@media screen{
+  .lw-construction-grid thead{position:sticky;top:0;z-index:4}
+  .lw-construction-grid .lw-construction-row-index{position:sticky;left:0;z-index:3}
+  .lw-construction-grid .lw-construction-first-column{position:sticky;left:36px;z-index:2}
+  .lw-construction-grid thead td>div,.lw-construction-grid thead h2{position:sticky;left:36px;width:min(calc(100vw - 65px),100%);box-sizing:border-box}
+}
