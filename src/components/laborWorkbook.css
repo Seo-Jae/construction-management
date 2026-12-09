@@ -280,11 +280,11 @@
 }
 
 /* Home commands share a compact baseline and a fixed two-row alignment group. */
-.lw-ribbon :is(.lw-ribbon-home, .lw-ribbon-insert) {
+.lw-ribbon :is(.lw-ribbon-home, .lw-ribbon-single-row) {
   min-height:88px;
   padding-block:4px 2px;
 }
-:is(.lw-ribbon-home, .lw-ribbon-insert) .lw-ribbon-group > small {
+:is(.lw-ribbon-home, .lw-ribbon-single-row) .lw-ribbon-group > small {
   margin-top:2px;
 }
 .lw-ribbon-home .lw-ribbon-group .xl-stack button {
@@ -491,13 +491,13 @@
   align-items:center;
   column-gap:2px;
 }
-.lw-ribbon .lw-ribbon-group :is(.lw-ribbon-paired, .lw-edit-tools, .lw-insert-tools) button {
+.lw-ribbon .lw-ribbon-group :is(.lw-ribbon-paired, .lw-edit-tools, .lw-inline-tools) button {
   width:100%;
   justify-content:flex-start;
   padding-inline:4px;
   gap:5px;
 }
-.lw-ribbon :is(.lw-ribbon-paired, .lw-edit-tools, .lw-insert-tools) button span {color:inherit}
+.lw-ribbon :is(.lw-ribbon-paired, .lw-edit-tools, .lw-inline-tools) button span {color:inherit}
 .lw-cell-glyph {
   flex:none;
   align-items:center;
@@ -816,7 +816,7 @@
   border:1px solid currentColor;
 }
 
-.lw-ribbon .lw-ribbon-group .lw-insert-tools button {width:auto}
+.lw-ribbon .lw-ribbon-group .lw-inline-tools button {width:auto}
 .lw-note-glyph {
   flex:none;
   justify-content:center;
@@ -832,3 +832,19 @@
   border-radius:1px;
 }
 .lw-note-glyph i:last-child {width:70%}
+
+.lw-print-glyph {
+  position:relative;
+  flex:none;
+}
+.lw-print-glyph > span {
+  position:absolute;
+  border:1px solid currentColor;
+}
+.lw-print-glyph > span:first-child {inset:1px 3px auto;height:5px}
+.lw-print-glyph > span:nth-child(2) {
+  inset:5px 0 auto;
+  height:7px;
+  border-radius:1px;
+}
+.lw-print-glyph > span:last-child {inset:9px 3px auto;height:6px}

@@ -7,7 +7,6 @@ import Tune from '@mui/icons-material/Tune';
 import ZoomIn from '@mui/icons-material/ZoomIn';
 import FilterAlt from '@mui/icons-material/FilterAltOutlined';
 import StickyNote from '@mui/icons-material/StickyNote2Outlined';
-import Print from '@mui/icons-material/PrintOutlined';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import Search from '@mui/icons-material/Search';
 import AutoSum from '@mui/icons-material/Functions';
@@ -26,7 +25,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
   const decimals=delta=>onFormat({decimals:Math.max(0,Math.min(10,(Number.isInteger(meta.decimals)?meta.decimals:['decimal','number'].includes(meta.numberFormat)?2:0)+delta))});
   const sizeStep=delta=>onFormat({fontSize:FONT_SIZES[Math.max(0,Math.min(FONT_SIZES.length-1,FONT_SIZES.indexOf(meta.fontSize||11)+delta))]});
   return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
-    {!fold&&<div className={'lw-ribbon-body'+(tab==='홈'?' lw-ribbon-home':tab==='삽입'?' lw-ribbon-insert':'')}>
+    {!fold&&<div className={'lw-ribbon-body'+(tab==='홈'?' lw-ribbon-home':['삽입','페이지 레이아웃'].includes(tab)?' lw-ribbon-single-row':'')}>
       {tab==='홈'&&<>
         {group('클립보드',<div className="lw-ribbon-paired lw-ribbon-compact" role="group" aria-label="클립보드 도구">
           {[
@@ -139,7 +138,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         </div>)}
       </>}
       {tab==='삽입'&&<>
-        {group('행',<div className="xl-row lw-ribbon-compact lw-insert-tools">
+        {group('행',<div className="xl-row lw-ribbon-compact lw-inline-tools">
           {[
             ['행 추가',()=>onAdd(1),!onAdd||readonly],
             ...(onAddMultiple?[['10행 추가',()=>onAddMultiple(10),readonly]]:[]),
@@ -147,11 +146,20 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
             <><span className="lw-ribbon-glyph lw-cell-glyph" data-shape="insert" aria-hidden="true"><span/></span><span>{label}</span></>,
             action,off)}</span>)}
         </div>)}
-        {group('메모',<div className="xl-row lw-ribbon-compact lw-insert-tools">
+        {group('메모',<div className="xl-row lw-ribbon-compact lw-inline-tools">
           {button('셀 메모',<><span className="lw-ribbon-glyph lw-note-glyph" aria-hidden="true"><span><i/><i/></span></span><span>셀 메모</span></>,onNote,!canSelect)}
         </div>)}
       </>}
-      {tab==='페이지 레이아웃'&&<>{group('시트 크기',<div className="xl-row">{labeled('행 높이',Tune,()=>onDimensions('rows'),!onDimensions||!canSelect,'xl-large')}{labeled('열 너비',Tune,()=>onDimensions('columns'),!onDimensions||!canSelect,'xl-large')}</div>)}{onPrint&&group('출력',labeled('인쇄 / PDF',Print,onPrint,false,'xl-large'))}</>}
+      {tab==='페이지 레이아웃'&&<>
+        {group('시트 크기',<div className="xl-row lw-ribbon-compact lw-inline-tools">
+          {[['행 높이','height','rows'],['열 너비','width','columns']].map(([label,shape,axis])=><span key={axis}>{button(label,
+            <><span className="lw-ribbon-glyph lw-cell-glyph" data-shape={shape} aria-hidden="true"><span/></span><span>{label}</span></>,
+            ()=>onDimensions(axis),!onDimensions||!canSelect)}</span>)}
+        </div>)}
+        {onPrint&&group('출력',<div className="xl-row lw-ribbon-compact lw-inline-tools">
+          {button('인쇄 / PDF',<><span className="lw-ribbon-glyph lw-print-glyph" aria-hidden="true"><span/><span/><span/></span><span>인쇄 / PDF</span></>,onPrint,false)}
+        </div>)}
+      </>}
       {tab==='수식'&&group('계산',<div className="xl-row">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled,'xl-large')}{labeled('수식 입력줄',Tune,onFormula,!onFormula,'xl-large')}</div>)}
       {tab==='데이터'&&group('정렬 및 필터',<div className="xl-row">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch,'xl-large')}{onSort&&<div className="xl-stack">{labeled('오름차순',FilterAlt,()=>onSort('asc'),!canSelect)}{labeled('내림차순',FilterAlt,()=>onSort('desc'),!canSelect)}<button onClick={()=>onSort('reset')}>원래 순서</button></div>}{onSearch&&<input aria-label="표 검색" placeholder="현재 시트에서 찾기" value={query} onChange={e=>onSearch(e.target.value)}/>}</div>)}
       {tab==='검토'&&group('메모',labeled('셀 메모',StickyNote,onNote,!canSelect,'xl-large'))}
