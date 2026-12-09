@@ -6,6 +6,7 @@ import { useEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
 import LaborConstructionSheet from './LaborConstructionSheet';
+import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
@@ -35,6 +36,8 @@ export default function LaborWorkbookWorkspace(props) {
   const [busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [drafts,setDrafts]=useState([]);
   const [archives,setArchives]=useState([]),[history,setHistory]=useState(null),[historyMonth,setHistoryMonth]=useState(''),[undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
+  const workspaceRef=useRef(null);
+  useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
   const sourceRef=useRef(null);
   const constructionRequest=useRef(null);
   const constructionRecords=useRef(null);
@@ -198,7 +201,7 @@ export default function LaborWorkbookWorkspace(props) {
   function go(next){setTab(next);setSub('');setError('');}
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','payments'].includes(viewId);
   let totals='';if(displayed){try{if(tab==='ledger')totals='금회 '+money(sum(ledgerRows(displayed),'currentAmount'))+'원 · 누계 '+money(sum(ledgerRows(displayed),'cumulativeAmount'))+'원';if(tab==='payroll')totals='총 노임 '+money(sum(payrollRows(displayed),'gross'))+'원 · 수령액 '+money(sum(payrollRows(displayed),'net'))+'원';if(tab==='split'){const v=splitTotals(displayed);totals='노임 '+money(v.labor)+' + 경비 '+money(v.expenses)+' − 공제분 '+money(v.adjustments)+' = 지급합계 '+money(v.total)+'원';}}catch(e){totals=e.message;}}
-  return <div className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
+  return <div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <nav className="lw-tabs" aria-label="노임 업무 시트">{TABS.map(([id,label])=><button key={id} className={tab===id?'active':''} disabled={id!=='contract'&&!state} onClick={()=>go(id)}>{label}</button>)}</nav>
     <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} monthNavigation={monthNavigation} onSave={saveBoth} onClose={finish} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
