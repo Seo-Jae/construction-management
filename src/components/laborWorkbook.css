@@ -862,3 +862,41 @@
   border-radius:1px;
   font:italic 8px/1 Arial,sans-serif;
 }
+
+.lw-sort-glyph, .lw-sort-reset-glyph {
+  position:relative;
+  flex:none;
+  justify-content:center;
+}
+.lw-sort-glyph i {width:7px}
+.lw-sort-glyph i:nth-child(2) {width:5px}
+.lw-sort-glyph i:last-of-type {width:3px}
+.lw-sort-glyph .lw-ribbon-arrow {
+  left:8px;
+  top:8px;
+  transform:rotate(90deg);
+}
+.lw-sort-glyph[data-direction=asc] .lw-ribbon-arrow {transform:rotate(-90deg)}
+.lw-sort-reset-glyph > span {
+  position:relative;
+  width:11px;
+  height:11px;
+  border:1px solid currentColor;
+  border-top-color:transparent;
+  border-radius:50%;
+}
+.lw-sort-reset-glyph > span::after {
+  content:'';
+  position:absolute;
+  top:0;
+  left:-1px;
+  width:4px;
+  height:4px;
+  border-top:1px solid currentColor;
+  border-left:1px solid currentColor;
+}
+.lw-workspace .lw-ribbon .lw-data-tools input {
+  height:24px;
+  min-height:24px;
+  font-size:12px;
+}
