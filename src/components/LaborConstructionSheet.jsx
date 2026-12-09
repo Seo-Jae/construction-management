@@ -53,13 +53,24 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}><div className="lw-construction-paper" style={{zoom:zoom/100}}>
-    <div className="lw-map-column-strip" aria-hidden="true">{groups.map((group,groupIndex)=><div key={group.name}>
-      <span/><span>{excelColumn(groups.slice(0,groupIndex).reduce((total,g)=>total+g.max+1,0))}</span>
-      {Array.from({length:group.max},(_,i)=><span key={i}>{excelColumn(groups.slice(0,groupIndex).reduce((total,g)=>total+g.max+1,0)+i+1)}</span>)}
-    </div>)}</div><h2>공종별 시공현황</h2><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div><div className="lw-construction-metrics">{metrics.map((m,i)=><div key={i}><b>{['전체물량','전월누계','금월시공','잔여물량'][i]}</b><strong>{m.missing?'물량 확인 필요':amount(m.quantity)}</strong><span>{m.count.toLocaleString()}세대{m.missing?` · 미등록 ${m.missing}세대`:''}</span></div>)}</div>
+    <div className="lw-map-column-strip" aria-hidden="true">
+      <span className="lw-map-corner"/>
+      {groups.map((group,index)=>{
+        const start=groups.slice(0,index).reduce((total,item)=>total+item.max+2,0);
+        return <div key={group.name}>
+          <span className="lw-map-floor-letter">{excelColumn(start)}</span>
+          {Array.from({length:group.max},(_,i)=><span key={i}>{excelColumn(start+i+1)}</span>)}
+          {index<groups.length-1&&<span className="lw-map-gap-letter">{excelColumn(start+group.max+1)}</span>}
+        </div>;
+      })}
+    </div><h2>공종별 시공현황</h2><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div><div className="lw-construction-metrics">{metrics.map((m,i)=><div key={i}><b>{['전체물량','전월누계','금월시공','잔여물량'][i]}</b><strong>{m.missing?'물량 확인 필요':amount(m.quantity)}</strong><span>{m.count.toLocaleString()}세대{m.missing?` · 미등록 ${m.missing}세대`:''}</span></div>)}</div>
     <div className="lw-construction-legend">{Object.entries(LABELS).map(([id,label])=><span key={id}><i className={'lw-state-'+id}/>{label}</span>)}</div>
     {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
-    <div className="lw-buildings">{groups.map((group,groupIndex)=><table className="lw-building" key={group.name}><caption>{group.name.replace(/동$/,'')}동</caption><colgroup><col className="lw-map-index"/><col className="lw-map-index"/>{Array.from({length:group.max},(_,i)=><col key={i}/>)}</colgroup><tbody>{group.floors.map(([floor,units],rowIndex)=><tr key={floor}><th className="lw-map-row-number">{groups.slice(0,groupIndex).reduce((n,g)=>n+g.floors.length,0)+rowIndex+1}</th><th>{floor}F</th>{units.map(cell=>{const unit=cell.record;return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?undefined:'lw-map-empty'}>{cell.type==='piloti'?<span>필로티</span>:unit?<button className={'lw-state-'+unit.status} aria-expanded={selected?.unit.id===unit.id} onClick={event=>selected?.unit.id===unit.id?setSelected(null):openUnit(event,unit)} title={`${unit.unit}호 · ${LABELS[unit.status]} · ${unit.date||'완료일 없음'}`}><span>{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</span></button>:null}</td>;})}</tr>)}</tbody></table>)}</div>
+    <div className="lw-buildings">
+      <div className="lw-map-row-strip" aria-hidden="true">
+        {Array.from({length:Math.max(0,...groups.map(group=>group.floors.length))},(_,i)=><span key={i}>{i+1}</span>)}
+      </div>
+      {groups.map(group=><table className="lw-building" key={group.name}><caption>{group.name.replace(/동$/,'')}동</caption><colgroup><col className="lw-map-index"/>{Array.from({length:group.max},(_,i)=><col key={i}/>)}</colgroup><tbody>{group.floors.map(([floor,units])=><tr key={floor}><th>{floor}F</th>{units.map(cell=>{const unit=cell.record;return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?undefined:'lw-map-empty'}>{cell.type==='piloti'?<span>필로티</span>:unit?<button className={'lw-state-'+unit.status} aria-expanded={selected?.unit.id===unit.id} onClick={event=>selected?.unit.id===unit.id?setSelected(null):openUnit(event,unit)} title={`${unit.unit}호 · ${LABELS[unit.status]} · ${unit.date||'완료일 없음'}`}><span>{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</span></button>:null}</td>;})}</tr>)}</tbody></table>)}</div>
     {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
     </div></div>}
     {selected&&<aside className="lw-map-popover" aria-label="세대 시공 정보" style={{left:selected.left,top:selected.top,width:selected.width}}>
