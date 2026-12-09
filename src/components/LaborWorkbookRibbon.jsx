@@ -82,7 +82,17 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
             )}
           </div>
         </>,'xl-number-group')}
-        {group('스타일',<div className="xl-row"><button disabled={disabled} className="xl-large" onClick={()=>setConditional(!conditional)}><BorderAll/><span>조건부</span><span>서식 ▾</span></button><div className="xl-styles">{STYLES.map(([name,fill,color])=><button key={name} disabled={disabled} style={{background:fill,color}} onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}</div></div>)}
+        {group('스타일',<div className="xl-row">
+          <button type="button" disabled={disabled} className="xl-large lw-conditional-button"
+            aria-label="조건부 서식" aria-expanded={conditional} onClick={()=>setConditional(value=>!value)}>
+            <span className="lw-ribbon-glyph" aria-hidden="true"><span className="lw-conditional-glyph"><i/><i/><i/><i/></span></span>
+            <span>조건부</span><span>서식 ▾</span>
+          </button>
+          <div className="xl-styles" role="group" aria-label="셀 스타일">
+            {STYLES.map(([name,fill,color])=><button type="button" key={name} disabled={disabled} style={{background:fill,color}}
+              onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}
+          </div>
+        </div>)}
         {group('셀',<div className="xl-row">{labeled('삽입',PostAdd,()=>onAdd?.(1),!onAdd||readonly,'xl-large')}{labeled('삭제',DeleteOutline,onRemove,!onRemove||!canSelect||readonly,'xl-large')}{<div className="xl-stack">{labeled('행 높이',Tune,()=>onDimensions('rows'),!onDimensions||!canSelect)}{labeled('열 너비',Tune,()=>onDimensions('columns'),!onDimensions||!canSelect)}</div>}</div>)}
         {group('편집',<div className="xl-row"><div className="xl-stack">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled)}{labeled('아래로 채우기',ArrowDownward,onFill,!onFill||disabled)}{labeled('내용 지우기',Backspace,onClear,!onClear||disabled)}</div><div className="xl-stack">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch)}{button('서식 지우기','서식 지우기',()=>onFormat(EMPTY_FORMAT))}{onSort&&<select aria-label="정렬 및 필터" value="" onChange={e=>onSort(e.target.value)}><option value="">정렬 및 필터</option><option value="asc">오름차순</option><option value="desc">내림차순</option><option value="reset">원래 순서</option></select>}</div></div>)}
       </>}
