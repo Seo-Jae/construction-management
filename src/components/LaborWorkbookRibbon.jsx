@@ -14,8 +14,6 @@ import ContentCopy from '@mui/icons-material/ContentCopy';
 import FormatPaint from '@mui/icons-material/FormatPaint';
 import WrapText from '@mui/icons-material/WrapText';
 import FitScreen from '@mui/icons-material/FitScreenOutlined';
-import FormatIndentDecrease from '@mui/icons-material/FormatIndentDecrease';
-import FormatIndentIncrease from '@mui/icons-material/FormatIndentIncrease';
 import BorderAll from '@mui/icons-material/BorderAll';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import FormatColorText from '@mui/icons-material/FormatColorText';
@@ -57,9 +55,10 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
                 ()=>onFormat({[field]:value}),disabled,(meta[field]||(field==='vertical'?'middle':undefined))===value)}</span>)}
             </div>)}
           </div>
-          <div className="lw-align-indent xl-row">
-            {button('내어쓰기',<FormatIndentDecrease/>,()=>onFormat({indent:Math.max(0,(meta.indent||0)-1)}))}
-            {button('들여쓰기',<FormatIndentIncrease/>,()=>onFormat({indent:Math.min(8,(meta.indent||0)+1)}))}
+          <div className="lw-align-indent xl-row lw-align-options" role="group" aria-label="들여쓰기 조절">
+            {[['내어쓰기','left',-1],['들여쓰기','right',1]].map(([label,direction,delta])=><span key={direction}>{button(label,
+              <span className="lw-align-glyph lw-indent-glyph" data-direction={direction} aria-hidden="true"><i/><i/><i/><span/></span>,
+              ()=>onFormat({indent:Math.max(0,Math.min(8,(Number(meta.indent)||0)+delta))}))}</span>)}
           </div>
           <div className="lw-align-text">
             {button('자동 줄 바꿈',<><WrapText/><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
