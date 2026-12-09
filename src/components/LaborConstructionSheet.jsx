@@ -4,6 +4,8 @@ import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
+const MAP_STATES=['previous','current','pending'];
+const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
@@ -196,7 +198,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td></tr>
             <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div></td></tr>
             <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}><div className="lw-construction-metrics">{metrics.map((m,i)=><div key={i}><b>{['전체물량','전월누계','금월시공','잔여물량'][i]}</b><strong>{m.missing?'물량 확인 필요':amount(m.quantity)}</strong><span>{m.count.toLocaleString()}세대{m.missing?` · 미등록 ${m.missing}세대`:''}</span></div>)}</div></td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}><div className="lw-construction-legend">{Object.entries(LABELS).map(([id,label])=><span key={id}><i className={'lw-state-'+id}/>{label}</span>)}</div></td></tr>
+            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}><div className="lw-construction-legend">{MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id}/>{LABELS[id]}</span>)}</div></td></tr>
           </thead>
           <tbody>
             {Array.from({length:maxFloor},(_,index)=>{
@@ -214,10 +216,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                       const team=unit&&teamsById.get(assignments?.[constructionAssignmentKey(unit,actual)]);
                       const address=excelColumn(group.start+cell.visualStart)+(index+5);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
-                        {cell.type==='piloti'?<span>필로티</span>:unit?<button className={'lw-state-'+unit.status+(picked.has(unit.id)?' lw-unit-picked':'')}
+                        {cell.type==='piloti'?<span>필로티</span>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
                           aria-expanded={multiple?undefined:selected?.unit.id===unit.id}
                           aria-pressed={multiple?picked.has(unit.id):undefined}
-                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[unit.status]} · ${unit.date||'완료일 없음'}`}>{team&&<i className="lw-team-mark" aria-hidden="true" style={{backgroundColor:team.color||'#217346'}}/>}{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</button>:null}
+                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>{team&&<i className="lw-team-mark" aria-hidden="true" style={{backgroundColor:team.color||'#217346'}}/>}{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</button>:null}
                       </td>;
                     }):<td colSpan={group.max} className="lw-map-empty"/>}
                   </Fragment>;
@@ -233,7 +235,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>}
     {selected&&<aside className="lw-map-popover" aria-label="세대 시공 정보" style={{left:selected.left,top:selected.top,width:selected.width}}>
       <header><strong>{selected.unit.building} {selected.unit.unit}호</strong><button aria-label="세대 정보 닫기" onClick={()=>setSelected(null)}>×</button></header>
-      <div>{selected.unit.unitType} · {LABELS[selected.unit.status]}</div>
+      <div>{selected.unit.unitType} · {LABELS[mapState(selected.unit.status)]}</div>
       <div>완료일 {selected.unit.date||'미등록'}</div>
       <div>물량 {selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit}</div>
       {constructionPaymentProcess(actual)&&<label>시공팀 <select value={assigned} disabled={!selectable||!teamOptions.length}

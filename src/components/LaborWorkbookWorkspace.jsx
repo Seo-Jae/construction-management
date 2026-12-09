@@ -18,6 +18,14 @@ const money=value=>n(value).toLocaleString('ko-KR',{maximumFractionDigits:4});
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
 const EMPTY_CONFIG={};
+const clampZoom=value=>Math.max(30,Math.min(150,Math.round(value/5)*5));
+const defaultSheetZoom=sheet=>sheet==='construction'?70:100;
+function readSheetZooms(popup,key){
+  try{
+    const values=JSON.parse(popup.localStorage.getItem(key));
+    return values&&typeof values==='object'&&!Array.isArray(values)?values:{};
+  }catch{return {};}
+}
 export default function LaborWorkbookWorkspace(props) {
   const {popup,projectName,canManage,versions,initialRows,onReadVersion,onSave,onClose,buildingConfigs=EMPTY_CONFIG}=props;
   const [initialSource]=useState(()=>({rows:initialRows,version:versions[0]?.id||null}));
@@ -83,6 +91,31 @@ export default function LaborWorkbookWorkspace(props) {
   const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
   const monthList=useMemo(()=>displayed?[...new Set([...Object.keys(displayed.costs),...Array.from({length:12},(_,i)=>displayed.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort():[],[displayed]);
   const viewId=sub||tab;
+  const zoomStorageKey='labor-sheet-zoom:'+projectName;
+  const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
+  const storedZoom=sheetZooms[viewId];
+  const sheetZoom=Number.isFinite(storedZoom)?clampZoom(storedZoom):defaultSheetZoom(viewId);
+  function changeSheetZoom(value){
+    setSheetZooms(current=>{
+      const previous=Number.isFinite(current[viewId])?current[viewId]:defaultSheetZoom(viewId);
+      return {...current,[viewId]:clampZoom(typeof value==='function'?value(previous):value)};
+    });
+  }
+  useEffect(()=>{
+    try{popup.localStorage.setItem(zoomStorageKey,JSON.stringify(sheetZooms));}
+    catch{/* In-session zoom remains available without browser storage. */}
+  },[popup,zoomStorageKey,sheetZooms]);
+  useEffect(()=>{
+    if(tab==='contract')return;
+    function zoomWithWheel(event){
+      if(!event.ctrlKey||!event.deltaY)return;
+      event.preventDefault();
+      changeSheetZoom(value=>value+(event.deltaY<0?5:-5));
+    }
+    popup.addEventListener('wheel',zoomWithWheel,{passive:false});
+    return()=>popup.removeEventListener('wheel',zoomWithWheel);
+  },[popup,tab,viewId]);
+
   const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList]);
   const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const dirtySet=value=>{dirtyRef.current=value;setDirty(value);};
@@ -204,10 +237,10 @@ export default function LaborWorkbookWorkspace(props) {
             });
           }else setToast('이 세대의 지급 행이 이미 있습니다.');
           setSub('payments');
-        }} popup={popup} zoom={displayed.zoom} onZoom={value=>edit(next=>({...next,zoom:value}))}/>}
+        }} popup={popup} zoom={sheetZoom} onZoom={changeSheetZoom}/>}
       {(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
-      {view&&<LaborWorkbookGrid key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendTeam={viewId==='teams'?addConstructionTeam:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={displayed.zoom} onZoom={value=>edit(next=>({...next,zoom:value}))} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
-      <footer className="sheet-footer"><span>{history?'마감본 · 읽기 전용':''}</span><label className="sheet-zoom">배율 <input type="range" min="30" max="150" step="5" disabled={!editable} value={displayed.zoom} onChange={e=>edit(next=>({...next,zoom:Number(e.target.value)}))}/>{displayed.zoom}%</label></footer>
+      {view&&<LaborWorkbookGrid key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendTeam={viewId==='teams'?addConstructionTeam:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
+      <footer className="sheet-footer"><span>{history?'마감본 · 읽기 전용':''}</span><label className="sheet-zoom">배율 <input type="range" min="30" max="150" step="5" value={sheetZoom} onChange={e=>changeSheetZoom(Number(e.target.value))}/>{sheetZoom}%</label></footer>
       <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
     </section>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
