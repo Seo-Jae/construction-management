@@ -8,10 +8,6 @@ import ZoomIn from '@mui/icons-material/ZoomIn';
 import FilterAlt from '@mui/icons-material/FilterAltOutlined';
 import StickyNote from '@mui/icons-material/StickyNote2Outlined';
 import Print from '@mui/icons-material/PrintOutlined';
-import ContentPaste from '@mui/icons-material/ContentPaste';
-import ContentCut from '@mui/icons-material/ContentCut';
-import ContentCopy from '@mui/icons-material/ContentCopy';
-import FormatPaint from '@mui/icons-material/FormatPaint';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import PostAdd from '@mui/icons-material/PostAdd';
 import Search from '@mui/icons-material/Search';
@@ -33,7 +29,16 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
   return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
     {!fold&&<div className={tab==='홈'?'lw-ribbon-body lw-ribbon-home':'lw-ribbon-body'}>
       {tab==='홈'&&<>
-        {group('클립보드',<div className="xl-row">{labeled('붙여넣기',ContentPaste,onPaste,!onPaste||disabled,'xl-large xl-paste')}<div className="xl-stack">{labeled('잘라내기',ContentCut,onCut,!onCut||disabled)}{labeled('복사',ContentCopy,onCopy,!canSelect||!onCopy)}{button('서식 복사',<><FormatPaint/><span>서식 복사</span></>,()=>onPaint?.(painting?null:copyFormat(meta)),!onPaint||disabled,painting)}</div></div>)}
+        {group('클립보드',<div className="lw-ribbon-paired lw-ribbon-compact" role="group" aria-label="클립보드 도구">
+          {[
+            ['붙여넣기','paste',onPaste,!onPaste||disabled],
+            ['잘라내기','cut',onCut,!onCut||disabled],
+            ['복사','copy',onCopy,!canSelect||!onCopy],
+            ['서식 복사','paint',()=>onPaint?.(painting?null:copyFormat(meta)),!onPaint||disabled,painting],
+          ].map(([label,shape,action,off,pressed])=><span key={shape}>{button(label,
+            <><span className="lw-ribbon-glyph lw-clipboard-glyph" data-shape={shape} aria-hidden="true"><span/><span/></span><span>{label}</span></>,
+            action,off,pressed)}</span>)}
+        </div>)}
         {group('글꼴',<>
           <div className="xl-row lw-ribbon-compact">
             <select className="xl-font" aria-label="글꼴" disabled={disabled} value={!meta.font||meta.font==='기본 글꼴'?'맑은 고딕':meta.font}
@@ -105,7 +110,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
               onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}
           </div>
         </div>)}
-        {group('셀',<div className="lw-cell-tools lw-ribbon-compact" role="group" aria-label="셀 편집">
+        {group('셀',<div className="lw-ribbon-paired lw-ribbon-compact" role="group" aria-label="셀 편집">
           {[
             ['삽입','insert',()=>onAdd(1),!onAdd||readonly],
             ['행 높이','height',()=>onDimensions('rows'),!onDimensions||!canSelect],

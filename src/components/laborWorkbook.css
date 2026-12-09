@@ -26,7 +26,6 @@
 .lw-ribbon .xl-row>i{height:20px;width:1px;background:#ccc;margin:0 3px}
 .lw-ribbon .lw-ribbon-group .xl-large{height:64px;flex-direction:column;gap:3px;padding:3px 6px}
 .lw-ribbon .xl-large svg{width:30px;height:30px}
-.lw-ribbon .xl-paste svg{color:#bda769}
 .lw-ribbon select{height:25px;border:1px solid #b6b6b6;border-radius:0;background:#fff;color:#303030;font:inherit;padding:1px 3px}
 .lw-ribbon .xl-font{width:130px}
 .lw-ribbon .xl-size{width:46px}
@@ -324,7 +323,7 @@
   column-gap:6px;
 }
 .lw-ribbon :is(.xl-font-group,.xl-number-group) > div {display:grid;align-content:center}
-.lw-align-axis, .lw-align-text, .lw-cell-tools, .lw-ribbon :is(.xl-font-group,.xl-number-group) > div {
+.lw-align-axis, .lw-align-text, .lw-ribbon-paired, .lw-ribbon :is(.xl-font-group,.xl-number-group) > div {
   display:grid;
   grid-template-rows:repeat(2, 28px);
   row-gap:1px;
@@ -486,19 +485,19 @@
 }
 .lw-fit-glyph i:last-child {width:70%}
 
-:is(.lw-cell-tools, .lw-edit-tools) {
+:is(.lw-ribbon-paired, .lw-edit-tools) {
   display:grid;
   grid-template-columns:repeat(2, max-content);
   align-items:center;
   column-gap:2px;
 }
-.lw-ribbon .lw-ribbon-group :is(.lw-cell-tools, .lw-edit-tools) button {
+.lw-ribbon .lw-ribbon-group :is(.lw-ribbon-paired, .lw-edit-tools) button {
   width:100%;
   justify-content:flex-start;
   padding-inline:4px;
   gap:5px;
 }
-.lw-ribbon :is(.lw-cell-tools, .lw-edit-tools) button span {color:inherit}
+.lw-ribbon :is(.lw-ribbon-paired, .lw-edit-tools) button span {color:inherit}
 .lw-cell-glyph {
   flex:none;
   align-items:center;
@@ -747,4 +746,72 @@
   border-bottom:1px solid currentColor;
   transform:rotate(45deg);
   pointer-events:none;
+}
+
+.lw-clipboard-glyph {
+  position:relative;
+  flex:none;
+}
+.lw-clipboard-glyph > span {position:absolute}
+.lw-clipboard-glyph[data-shape=paste] > span:first-child {
+  inset:4px 1px 1px;
+  border:1px solid currentColor;
+  border-radius:1px;
+}
+.lw-clipboard-glyph[data-shape=paste] > span:last-child {
+  left:3px;
+  right:3px;
+  top:2px;
+  height:3px;
+  border:1px solid currentColor;
+  border-radius:1px;
+}
+.lw-clipboard-glyph[data-shape=copy] > span:first-child {
+  inset:2px 3px 3px 1px;
+  border-top:1px solid currentColor;
+  border-left:1px solid currentColor;
+}
+.lw-clipboard-glyph[data-shape=copy] > span:last-child {
+  inset:5px 1px 1px 4px;
+  border:1px solid currentColor;
+}
+.lw-clipboard-glyph[data-shape=cut] > span {
+  bottom:2px;
+  width:5px;
+  height:5px;
+  border:1px solid currentColor;
+  border-radius:50%;
+}
+.lw-clipboard-glyph[data-shape=cut] > span:first-child {left:0}
+.lw-clipboard-glyph[data-shape=cut] > span:last-child {right:0}
+.lw-clipboard-glyph[data-shape=cut] > span::before {
+  content:'';
+  position:absolute;
+  top:-7px;
+  height:8px;
+  border-left:1px solid currentColor;
+  transform-origin:bottom;
+}
+.lw-clipboard-glyph[data-shape=cut] > span:first-child::before {left:2px;transform:rotate(37deg)}
+.lw-clipboard-glyph[data-shape=cut] > span:last-child::before {right:2px;transform:rotate(-37deg)}
+.lw-clipboard-glyph[data-shape=paint] > span:first-child {
+  inset:2px 3px auto 0;
+  height:5px;
+  border:1px solid currentColor;
+  border-radius:1px;
+}
+.lw-clipboard-glyph[data-shape=paint] > span:last-child {
+  inset:4px 0 auto 5px;
+  height:6px;
+  border-right:1px solid currentColor;
+  border-bottom:1px solid currentColor;
+}
+.lw-clipboard-glyph[data-shape=paint] > span:last-child::after {
+  content:'';
+  position:absolute;
+  left:0;
+  top:100%;
+  width:2px;
+  height:5px;
+  border:1px solid currentColor;
 }
