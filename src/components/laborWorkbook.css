@@ -237,3 +237,45 @@
 .lw-color-popup input{width:100%;min-width:0;border:1px solid #b8c2ce;border-radius:3px;padding:4px}
 .lw-color-hex{display:flex;align-items:center;gap:8px}
 @media print{.lw-color-popup{display:none}}
+
+/* Shared typography and controls for the payroll workbook. */
+.lw-workspace {
+  --lw-ui-font: 'Malgun Gothic', '맑은 고딕', Arial, sans-serif;
+  --lw-ui-size: 11pt;
+  font-family: var(--lw-ui-font);
+  font-size: var(--lw-ui-size);
+}
+.lw-workspace :is(button, input, select, textarea) {font-family: inherit}
+.lw-workspace :is(.sheet-table, .lw-template) {font-family: inherit;font-size: var(--lw-ui-size)}
+.lw-workspace :is(.sheet-value, .lw-cell-input, .lw-ribbon-tabs button, .lw-tabs button) {font-size:var(--lw-ui-size)}
+.lw-workspace .sheet-formula[hidden] {display:none}
+.lw-workspace .sheet-title {background:#17334e}
+.lw-ribbon {background:#f7f9fb;border-color:#c6d2de}
+.lw-ribbon .lw-ribbon-tabs {border-color:#d5dee7}
+.lw-ribbon .lw-ribbon-tabs button[aria-selected=true] {color:#17334e;border-color:#176387}
+.lw-ribbon .lw-ribbon-body {background:#eef3f8}
+.lw-ribbon .lw-ribbon-group {border-color:#ccd8e4}
+.lw-ribbon .lw-ribbon-group input[type=checkbox] {min-height:0}
+.lw-ribbon .lw-ribbon-group label {white-space:nowrap}
+.lw-ribbon-history {display:flex;align-items:center;gap:2px;padding-inline:5px;border-inline:1px solid #d5dee7}
+.lw-ribbon-history button {padding:4px 6px}
+.lw-ribbon-history svg {display:block;width:19px;height:19px}
+.lw-workspace .lw-construction-tools {border-bottom:1px solid #c6d2de;background:#fafcfe}
+.lw-size-handle {position:absolute;z-index:1;touch-action:none}
+.lw-size-handle.columns {inset:0 0 0 auto;width:6px;cursor:col-resize}
+.lw-size-handle.rows {inset:auto 0 0;height:6px;cursor:row-resize}
+.lw-size-handle:hover, .lw-size-handle:active {background:#17638755}
+.lw-workspace .sheet-table tbody tr:not(.pad) {height:var(--sheet-row-height,36px)}
+.lw-workspace .sheet-table tbody tr:not(.pad)>:is(th,td) {height:var(--sheet-row-height,36px);max-height:var(--sheet-row-height,36px)}
+.lw-workspace .sheet-table tbody tr:not(.pad)>td {line-height:normal}
+.lw-workspace .sheet-table .sheet-cell-content {height:calc(var(--sheet-row-height,36px) - 7px)}
+.lw-workspace .sheet-table td input {height:min(29px, calc(var(--sheet-row-height,36px) - 7px))}
+.lw-workspace .lw-template tbody td :is(input,select):not(.lw-ime-ready) {height:100%;max-height:19px}
+.lw-dimension-dialog label {display:flex;align-items:center;gap:12px}
+.lw-dimension-dialog input {width:105px}
+.lw-dimension-dialog footer {display:flex;margin-top:18px}
+@media print {.lw-size-handle,.lw-dimension-dialog{display:none!important}}
+.lw-no-grid .sheet-table tbody td {border-color:transparent}
+
+.lw-contract-append button {position:sticky;left:min(44vw,560px);min-width:34px;padding:0 8px;color:#176387;font-size:17px}
+@media print {.lw-contract-append{display:none!important}}
