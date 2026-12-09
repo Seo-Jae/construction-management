@@ -12,9 +12,6 @@ import ContentPaste from '@mui/icons-material/ContentPaste';
 import ContentCut from '@mui/icons-material/ContentCut';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import FormatPaint from '@mui/icons-material/FormatPaint';
-import FormatAlignLeft from '@mui/icons-material/FormatAlignLeft';
-import FormatAlignCenter from '@mui/icons-material/FormatAlignCenter';
-import FormatAlignRight from '@mui/icons-material/FormatAlignRight';
 import WrapText from '@mui/icons-material/WrapText';
 import FitScreen from '@mui/icons-material/FitScreenOutlined';
 import FormatIndentDecrease from '@mui/icons-material/FormatIndentDecrease';
@@ -29,6 +26,10 @@ import AutoSum from '@mui/icons-material/Functions';
 import ArrowDownward from '@mui/icons-material/ArrowDownward';
 import Backspace from '@mui/icons-material/Backspace';
 const TABS=['홈','삽입','페이지 레이아웃','수식','데이터','검토','보기'];
+const ALIGNMENT_ROWS=[
+  ['vertical','세로 맞춤',[['top','위쪽 맞춤'],['middle','가운데 맞춤'],['bottom','아래쪽 맞춤']]],
+  ['align','가로 정렬',[['left','왼쪽 맞춤'],['center','가운데 정렬'],['right','오른쪽 맞춤']]],
+];
 const STYLES=[['표준','#ffffff','#172033'],['나쁨','#ffc7ce','#9c0006'],['보통','#ffeb9c','#9c6500'],['좋음','#c6efce','#006100'],['경고문','#ffffff','#ff0000'],['계산','#f2f2f2','#e26b0a'],['메모','#ffffcc','#172033'],['설명 텍스트','#ffffff','#808080']];
 export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onAddMultiple,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,readonly=false}){
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
@@ -50,14 +51,11 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         </div></>,'xl-font-group')}
         {group('맞춤',<div className="lw-align-tools">
           <div className="lw-align-axis">
-            <div className="xl-row lw-vertical-align" role="group" aria-label="세로 맞춤">
-              {[['top','위쪽 맞춤'],['middle','가운데 맞춤'],['bottom','아래쪽 맞춤']].map(([value,label])=>
-                <span key={value}>{button(label,
-                  <span className="lw-vertical-glyph" data-position={value} aria-hidden="true"><i/><i/><i/></span>,
-                  ()=>onFormat({vertical:value}),disabled,(meta.vertical||'middle')===value)}</span>
-              )}
-            </div>
-            <div className="xl-row">{[['left','왼쪽 맞춤',FormatAlignLeft],['center','가운데 정렬',FormatAlignCenter],['right','오른쪽 맞춤',FormatAlignRight]].map(([value,label,Icon])=><span key={value}>{button(label,<Icon/>,()=>onFormat({align:value}),disabled,meta.align===value)}</span>)}</div>
+            {ALIGNMENT_ROWS.map(([field,title,options])=><div key={field} className="xl-row lw-align-options" role="group" aria-label={title}>
+              {options.map(([value,label])=><span key={value}>{button(label,
+                <span className="lw-align-glyph" data-axis={field} data-position={value} aria-hidden="true"><i/><i/><i/></span>,
+                ()=>onFormat({[field]:value}),disabled,(meta[field]||(field==='vertical'?'middle':undefined))===value)}</span>)}
+            </div>)}
           </div>
           <div className="lw-align-indent xl-row">
             {button('내어쓰기',<FormatIndentDecrease/>,()=>onFormat({indent:Math.max(0,(meta.indent||0)-1)}))}
