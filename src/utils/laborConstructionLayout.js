@@ -16,3 +16,13 @@ export function constructionGroups(rows, configs={}) {
     return {name,max,floors};
   });
 }
+
+const PAYMENT_PROCESSES = {
+  바닥먹:'P01', 허리먹:'P01', 먹매김:'P01', 단열:'P02', 합지:'P03',
+  경량골조:'P04', 경량석고:'P05', 세대천정:'P06',
+  몰딩:'P11', '1차몰딩':'P11', '2차몰딩':'P11',
+  걸레받이:'P12', '1차 걸레받이':'P12', '2차 걸레받이':'P12', 아트월:'P13',
+};
+
+export const constructionPaymentProcess = process => PAYMENT_PROCESSES[process] || '';
+export const constructionAssignmentKey = (unit, process) => JSON.stringify([unit.building, unit.unit, process]);
