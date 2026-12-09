@@ -70,7 +70,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[data,preferences.order]);
   const hidden=Array.isArray(preferences.hidden)?preferences.hidden:EMPTY_ROWS;
   const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
-  const actual=visibleProcesses.includes(process)?process:'';
+  const actual=visibleProcesses.includes(process)?process:visibleProcesses[0]||'';
   function toggleProcess(name){
     setPreferences(current=>({...current,hidden:hidden.includes(name)?hidden.filter(item=>item!==name):[...hidden,name]}));
     if(actual===name)resetBatch();
@@ -94,17 +94,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const buildings=useMemo(()=>[...new Set((data?.rowsByProcess?.[ordered[0]]||EMPTY_ROWS).map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[data,ordered]);
   const matchesFilters=row=>(!building||row.building===building)&&(!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query));
   const shown=useMemo(()=>rows.filter(matchesFilters),[rows,building,query]);
-  const monthly=useMemo(()=>visibleProcesses.map(name=>{
-    let count=0,missing=0;
-    const totals=new Map();
-    for(const row of data?.rowsByProcess?.[name]||EMPTY_ROWS){
-      if(row.status!=='current'||!matchesFilters(row))continue;
-      count++;
-      if(row.quantity==null)missing++;
-      else totals.set(row.measurementUnit,(totals.get(row.measurementUnit)||0)+row.quantity);
-    }
-    return {name,count,missing,quantity:[...totals].map(([unit,total])=>amount(total)+(unit?' '+unit:'')).join(' + ')||'0'};
-  }),[data,visibleProcesses,building,query]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -154,10 +143,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const metrics=useMemo(()=>['all','previous','current','remaining'].map(kind=>{const chosen=rows.filter(r=>kind==='all'||kind==='remaining'?kind==='all'||!['previous','current'].includes(r.status):r.status===kind);const missing=chosen.filter(r=>r.quantity==null).length;return {count:chosen.length,quantity:chosen.reduce((t,r)=>t+(r.quantity??0),0),missing};}),[rows]);
   return <div className="lw-construction-sheet"><LaborWorkbookRibbon readonly onRefresh={history?undefined:refreshSource} onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)}/><div className="lw-construction-tools">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
-        <button aria-expanded={menuOpen} disabled={!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'금월 전체'} ▾</button>
+        <button aria-expanded={menuOpen} disabled={!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'공정 선택'} ▾</button>
         {menuOpen&&<div className="lw-process-popover" aria-label="공정표시 설정">
           <header>
-            <button onClick={()=>showProcess('')}>금월 전체 보기</button>
             <button aria-label="선택 공정 위로" disabled={ordered.indexOf(orderTarget)<=0} onClick={()=>moveProcess(-1)}>↑</button>
             <button aria-label="선택 공정 아래로" disabled={!orderTarget||ordered.indexOf(orderTarget)>=ordered.length-1} onClick={()=>moveProcess(1)}>↓</button>
           </header>
@@ -187,12 +175,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>}
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
-    {data&&<section className={'lw-monthly-construction'+(actual?' lw-monthly-construction-compact':'')} aria-label="공정별 금월 시공 물량">
-      {!actual&&<h2>{month.replace('-','년 ')}월 공정별 시공 물량</h2>}
-      {monthly.length?<table><thead><tr><th>공정</th><th>금월 완료 세대</th><th>금월 시공 물량</th></tr></thead><tbody>
-        {monthly.map(item=><tr key={item.name}><th scope="row"><button aria-current={actual===item.name?'true':undefined} onClick={()=>showProcess(item.name)}>{item.name}</button></th><td>{item.count.toLocaleString('ko-KR')}</td><td>{item.quantity}{item.missing>0&&` · 미등록 ${item.missing}세대`}</td></tr>)}
-      </tbody></table>:<div className="lw-empty">공정선택에서 표시할 공정을 체크해 주세요.</div>}
-    </section>}
+    {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
       <div className="lw-construction-grid" style={{zoom:zoom/100}}>
         <table aria-label="공종별 시공현황 골구도">
