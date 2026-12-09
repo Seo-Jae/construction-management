@@ -327,7 +327,7 @@
   column-gap:6px;
 }
 .lw-ribbon .xl-number-group > div {display:grid;align-content:center}
-.lw-align-axis, .lw-align-text, .lw-ribbon .xl-number-group > div {
+.lw-align-axis, .lw-align-text, .lw-cell-tools, .lw-ribbon .xl-number-group > div {
   display:grid;
   grid-template-rows:repeat(2, 28px);
   row-gap:1px;
@@ -488,3 +488,68 @@
   border:1px solid currentColor;
 }
 .lw-fit-glyph i:last-child {width:70%}
+
+.lw-cell-tools {
+  display:grid;
+  grid-template-columns:repeat(2, max-content);
+  align-items:center;
+  column-gap:2px;
+}
+.lw-ribbon .lw-ribbon-group .lw-cell-tools button {
+  width:100%;
+  justify-content:flex-start;
+  padding-inline:4px;
+  gap:5px;
+}
+.lw-ribbon .lw-cell-tools button span {color:inherit}
+.lw-cell-glyph {
+  flex:none;
+  align-items:center;
+  justify-content:center;
+}
+.lw-cell-glyph > span {position:relative}
+.lw-cell-glyph[data-shape=insert] > span,
+.lw-cell-glyph[data-shape=delete] > span {
+  width:12px;
+  height:10px;
+  border:1px solid currentColor;
+}
+.lw-cell-glyph:is([data-shape=insert],[data-shape=delete]) > span::before {
+  content:'';
+  position:absolute;
+  left:2px;
+  right:2px;
+  top:3px;
+  border-top:1px solid currentColor;
+}
+.lw-cell-glyph[data-shape=insert] > span::after {
+  content:'';
+  position:absolute;
+  left:50%;
+  top:1px;
+  height:5px;
+  border-left:1px solid currentColor;
+}
+.lw-cell-glyph:is([data-shape=height],[data-shape=width]) > span {
+  width:10px;
+  border-top:1px solid currentColor;
+}
+.lw-cell-glyph[data-shape=height] > span {transform:rotate(90deg)}
+.lw-cell-glyph:is([data-shape=height],[data-shape=width]) > span::before,
+.lw-cell-glyph:is([data-shape=height],[data-shape=width]) > span::after {
+  content:'';
+  position:absolute;
+  top:-3px;
+  width:5px;
+  height:5px;
+  border-top:1px solid currentColor;
+  border-right:1px solid currentColor;
+}
+.lw-cell-glyph:is([data-shape=height],[data-shape=width]) > span::before {
+  left:0;
+  transform:rotate(-135deg);
+}
+.lw-cell-glyph:is([data-shape=height],[data-shape=width]) > span::after {
+  right:0;
+  transform:rotate(45deg);
+}

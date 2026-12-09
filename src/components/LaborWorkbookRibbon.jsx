@@ -16,7 +16,6 @@ import BorderAll from '@mui/icons-material/BorderAll';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import FormatColorText from '@mui/icons-material/FormatColorText';
 import PostAdd from '@mui/icons-material/PostAdd';
-import DeleteOutline from '@mui/icons-material/DeleteOutlined';
 import Search from '@mui/icons-material/Search';
 import AutoSum from '@mui/icons-material/Functions';
 import ArrowDownward from '@mui/icons-material/ArrowDownward';
@@ -93,7 +92,16 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
               onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}
           </div>
         </div>)}
-        {group('셀',<div className="xl-row">{labeled('삽입',PostAdd,()=>onAdd?.(1),!onAdd||readonly,'xl-large')}{labeled('삭제',DeleteOutline,onRemove,!onRemove||!canSelect||readonly,'xl-large')}{<div className="xl-stack">{labeled('행 높이',Tune,()=>onDimensions('rows'),!onDimensions||!canSelect)}{labeled('열 너비',Tune,()=>onDimensions('columns'),!onDimensions||!canSelect)}</div>}</div>)}
+        {group('셀',<div className="lw-cell-tools lw-ribbon-compact" role="group" aria-label="셀 편집">
+          {[
+            ['삽입','insert',()=>onAdd(1),!onAdd||readonly],
+            ['행 높이','height',()=>onDimensions('rows'),!onDimensions||!canSelect],
+            ['삭제','delete',onRemove,!onRemove||!canSelect||readonly],
+            ['열 너비','width',()=>onDimensions('columns'),!onDimensions||!canSelect],
+          ].map(([label,shape,action,off])=><span key={shape}>{button(label,
+            <><span className="lw-ribbon-glyph lw-cell-glyph" data-shape={shape} aria-hidden="true"><span/></span><span>{label}</span></>,
+            action,off)}</span>)}
+        </div>)}
         {group('편집',<div className="xl-row"><div className="xl-stack">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled)}{labeled('아래로 채우기',ArrowDownward,onFill,!onFill||disabled)}{labeled('내용 지우기',Backspace,onClear,!onClear||disabled)}</div><div className="xl-stack">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch)}{button('서식 지우기','서식 지우기',()=>onFormat(EMPTY_FORMAT))}{onSort&&<select aria-label="정렬 및 필터" value="" onChange={e=>onSort(e.target.value)}><option value="">정렬 및 필터</option><option value="asc">오름차순</option><option value="desc">내림차순</option><option value="reset">원래 순서</option></select>}</div></div>)}
       </>}
       {tab==='삽입'&&<>{group('행',<div className="xl-row">{labeled('행 추가',PostAdd,()=>onAdd(1),!onAdd||readonly,'xl-large')}{onAddMultiple&&labeled('10행 추가',PostAdd,()=>onAddMultiple(10),readonly,'xl-large')}</div>)}{group('메모',labeled('셀 메모',StickyNote,onNote,!canSelect,'xl-large'))}</>}
