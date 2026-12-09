@@ -280,11 +280,11 @@
 }
 
 /* Home commands share a compact baseline and a fixed two-row alignment group. */
-.lw-ribbon .lw-ribbon-home {
+.lw-ribbon :is(.lw-ribbon-home, .lw-ribbon-insert) {
   min-height:88px;
   padding-block:4px 2px;
 }
-.lw-ribbon-home .lw-ribbon-group > small {
+:is(.lw-ribbon-home, .lw-ribbon-insert) .lw-ribbon-group > small {
   margin-top:2px;
 }
 .lw-ribbon-home .lw-ribbon-group .xl-stack button {
@@ -491,13 +491,13 @@
   align-items:center;
   column-gap:2px;
 }
-.lw-ribbon .lw-ribbon-group :is(.lw-ribbon-paired, .lw-edit-tools) button {
+.lw-ribbon .lw-ribbon-group :is(.lw-ribbon-paired, .lw-edit-tools, .lw-insert-tools) button {
   width:100%;
   justify-content:flex-start;
   padding-inline:4px;
   gap:5px;
 }
-.lw-ribbon :is(.lw-ribbon-paired, .lw-edit-tools) button span {color:inherit}
+.lw-ribbon :is(.lw-ribbon-paired, .lw-edit-tools, .lw-insert-tools) button span {color:inherit}
 .lw-cell-glyph {
   flex:none;
   align-items:center;
@@ -815,3 +815,20 @@
   height:5px;
   border:1px solid currentColor;
 }
+
+.lw-ribbon .lw-ribbon-group .lw-insert-tools button {width:auto}
+.lw-note-glyph {
+  flex:none;
+  justify-content:center;
+}
+.lw-note-glyph > span {
+  display:grid;
+  align-content:center;
+  gap:2px;
+  width:12px;
+  height:12px;
+  border:1px solid currentColor;
+  padding-inline:2px;
+  border-radius:1px;
+}
+.lw-note-glyph i:last-child {width:70%}
