@@ -47,23 +47,41 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         </div></>,'xl-font-group')}
         {group('맞춤',<div className="lw-align-tools">
           <div className="lw-align-axis">
-            {ALIGNMENT_ROWS.map(([field,title,options])=><div key={field} className="xl-row lw-align-options" role="group" aria-label={title}>
+            {ALIGNMENT_ROWS.map(([field,title,options])=><div key={field} className="xl-row lw-ribbon-compact" role="group" aria-label={title}>
               {options.map(([value,label])=><span key={value}>{button(label,
-                <span className="lw-align-glyph" data-axis={field} data-position={value} aria-hidden="true"><i/><i/><i/></span>,
+                <span className="lw-ribbon-glyph" data-axis={field} data-position={value} aria-hidden="true"><i/><i/><i/></span>,
                 ()=>onFormat({[field]:value}),disabled,(meta[field]||(field==='vertical'?'middle':undefined))===value)}</span>)}
             </div>)}
           </div>
-          <div className="lw-align-indent xl-row lw-align-options" role="group" aria-label="들여쓰기 조절">
+          <div className="lw-align-indent xl-row lw-ribbon-compact" role="group" aria-label="들여쓰기 조절">
             {[['내어쓰기','left',-1],['들여쓰기','right',1]].map(([label,direction,delta])=><span key={direction}>{button(label,
-              <span className="lw-align-glyph lw-indent-glyph" data-direction={direction} aria-hidden="true"><i/><i/><i/><span/></span>,
+              <span className="lw-ribbon-glyph lw-indent-glyph" aria-hidden="true"><i/><i/><i/><span className="lw-ribbon-arrow" data-direction={direction}/></span>,
               ()=>onFormat({indent:Math.max(0,Math.min(8,(Number(meta.indent)||0)+delta))}))}</span>)}
           </div>
-          <div className="lw-align-text lw-align-options">
-            {button('자동 줄 바꿈',<><span className="lw-align-glyph lw-wrap-glyph" aria-hidden="true"><i/><span/></span><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
-            {button('셀에 맞춤',<><span className="lw-align-glyph lw-fit-glyph" aria-hidden="true"><span><i/><i/></span></span><span>셀에 맞춤</span></>,()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}
+          <div className="lw-align-text lw-ribbon-compact">
+            {button('자동 줄 바꿈',<><span className="lw-ribbon-glyph lw-wrap-glyph" aria-hidden="true"><i/><span/></span><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
+            {button('셀에 맞춤',<><span className="lw-ribbon-glyph lw-fit-glyph" aria-hidden="true"><span><i/><i/></span></span><span>셀에 맞춤</span></>,()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}
           </div>
         </div>,'lw-align-group')}
-        {group('표시 형식',<><select aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''} onChange={e=>onFormat({numberFormat:e.target.value,decimals:''})}>{NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><div className="xl-row">{button('회계 표시 형식','₩ ▾',()=>onFormat({numberFormat:'accounting',decimals:0}))}{button('백분율 스타일','%',()=>onFormat({numberFormat:'percent',decimals:0}))}{button('쉼표 스타일',',',()=>onFormat({numberFormat:'comma',decimals:''}))}<i/>{button('자릿수 늘림','← .0',()=>decimals(1))}{button('자릿수 줄임','.0 →',()=>decimals(-1))}</div></>,'xl-number-group')}
+        {group('표시 형식',<>
+          <select aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''}
+            onChange={e=>onFormat({numberFormat:e.target.value,decimals:''})}>
+            {NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select>
+          <div className="xl-row lw-ribbon-compact" role="group" aria-label="숫자 형식 바로 적용">
+            {[['회계 표시 형식','₩','accounting',0],['백분율 스타일','%','percent',0],['쉼표 스타일',',','comma','']].map(([label,symbol,numberFormat,precision])=>
+              <span key={numberFormat}>{button(label,
+                <span className="lw-ribbon-glyph lw-number-glyph" aria-hidden="true">{symbol}</span>,
+                ()=>onFormat({numberFormat,decimals:precision}))}</span>
+            )}
+            {[['자릿수 늘림','left',1],['자릿수 줄임','right',-1]].map(([label,direction,delta])=>
+              <span key={direction}>{button(label,
+                <span className="lw-ribbon-glyph lw-decimal-glyph" aria-hidden="true">
+                  <span className="lw-ribbon-arrow" data-direction={direction}/><span>.0</span>
+                </span>,()=>decimals(delta))}</span>
+            )}
+          </div>
+        </>,'xl-number-group')}
         {group('스타일',<div className="xl-row"><button disabled={disabled} className="xl-large" onClick={()=>setConditional(!conditional)}><BorderAll/><span>조건부</span><span>서식 ▾</span></button><div className="xl-styles">{STYLES.map(([name,fill,color])=><button key={name} disabled={disabled} style={{background:fill,color}} onClick={()=>onFormat({...EMPTY_FORMAT,fill,color,bold:name==='표준'?false:!!meta.bold})}>{name}</button>)}</div></div>)}
         {group('셀',<div className="xl-row">{labeled('삽입',PostAdd,()=>onAdd?.(1),!onAdd||readonly,'xl-large')}{labeled('삭제',DeleteOutline,onRemove,!onRemove||!canSelect||readonly,'xl-large')}{<div className="xl-stack">{labeled('행 높이',Tune,()=>onDimensions('rows'),!onDimensions||!canSelect)}{labeled('열 너비',Tune,()=>onDimensions('columns'),!onDimensions||!canSelect)}</div>}</div>)}
         {group('편집',<div className="xl-row"><div className="xl-stack">{labeled('자동 합계',AutoSum,onAutoSum,!onAutoSum||disabled)}{labeled('아래로 채우기',ArrowDownward,onFill,!onFill||disabled)}{labeled('내용 지우기',Backspace,onClear,!onClear||disabled)}</div><div className="xl-stack">{labeled('찾기',Search,()=>setSearch(!search),!onFind&&!onSearch)}{button('서식 지우기','서식 지우기',()=>onFormat(EMPTY_FORMAT))}{onSort&&<select aria-label="정렬 및 필터" value="" onChange={e=>onSort(e.target.value)}><option value="">정렬 및 필터</option><option value="asc">오름차순</option><option value="desc">내림차순</option><option value="reset">원래 순서</option></select>}</div></div>)}
