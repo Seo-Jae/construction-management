@@ -30,7 +30,7 @@ export function buildConstructionSource({buildingConfigs,documents,progress,mont
     return {...unit,id:unit.cellKey,quantity:resolved,measurementUnit:numeric!==null?(['몰딩','걸레받이'].includes(quantityName)?'M':'M2'):q?.measurementUnit||'',missing:resolved!==null?'':q?.missingItems?.join(', ')||'연결된 세대별 물량 없음' ,status:constructionPeriod(record?.status,record?.completion_date,month),date:record?.completion_date||''};});}
   return {month,loadedAt:new Date().toISOString(),processes,rowsByProcess,quantityConfigured:unitQuantities.length>0||documents.some(d=>d.option_category==='household_quantity')};
 }
-export async function readConstructionSource(client,projectName,buildingConfigs,month){
+export async function readConstructionRecords(client,projectName){
   const docs=client.from('option_status_documents').select('option_category,unit_values,updated_at').eq('project_name',projectName).in('option_category',['insulation','selection','household_quantity']);
   async function readPages(table,columns){
     const size=1000;
@@ -65,5 +65,9 @@ export async function readConstructionSource(client,projectName,buildingConfigs,
     readPages('unit_progress','building,unit,process_type,status,completion_date'),
     readPages('labor_unit_quantities','process_type,building,unit,quantity'),
   ]);if(documentResult.error)throw documentResult.error;
-  return buildConstructionSource({buildingConfigs,documents:documentResult.data||[],progress,month,unitQuantities});
+  return {documents:documentResult.data||[],progress,unitQuantities};
+}
+export async function readConstructionSource(client,projectName,buildingConfigs,month){
+  const records=await readConstructionRecords(client,projectName);
+  return buildConstructionSource({...records,buildingConfigs,month});
 }

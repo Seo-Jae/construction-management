@@ -5,8 +5,8 @@ import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
-  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
+  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
   const [preferences,setPreferences]=useState(()=>{
@@ -34,7 +34,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     resetBatch();
     setError('');
     if(history){setData(source||null);setBusy(false);return;}
-    setData(current=>current?.month===month?current:null);
+    if(sourceReady&&refresh===0){setData(source);setBusy(false);return;}
+    setData(current=>current?.month===month?current:source?.month===month?source:null);
     setBusy(true);
     loadSource().then(result=>{
       if(cancelled)return;
@@ -44,7 +45,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       if(!cancelled)setError('시공현황을 불러오지 못했습니다: '+error.message);
     }).finally(()=>{if(!cancelled)setBusy(false);});
     return()=>{cancelled=true;};
-  },[projectName,buildingConfigs,month,history,source,refresh]);
+  },[projectName,buildingConfigs,month,history,source,sourceReady,refresh]);
   function refreshSource(){
     if(history)return;
     loadSource(true).catch(()=>{});
@@ -107,7 +108,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       unit:cell.record,floor,left:group.start+cell.visualStart,right:group.start+cell.visualEnd,
     }))
   )),[groups]);
-  const selectable=editable&&Boolean(constructionPaymentProcess(actual));
+  const selectable=editable&&!busy&&!error&&Boolean(constructionPaymentProcess(actual));
   function selectUnit(event,unit,floor,left,right){
     const point={floor,left,right};
     if(!selectable||(!multiple&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey)){
@@ -158,7 +159,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </div>
       <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
       {editable&&<button aria-pressed={multiple} disabled={!selectable} onClick={()=>{if(multiple)resetBatch();else{setSelected(null);setMultiple(true);}}}>여러 세대 선택</button>}
-      <span>{busy?'시스템 자료 불러오는 중…':history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
+      <span>{busy?(data?'저장본 표시 중 · 최신 자료 확인 중…':'시스템 자료 불러오는 중…'):history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
     </div>
     {selectable&&multiple&&<div className="lw-construction-batch" aria-label="시공팀 일괄 배정">
       {multiple&&<>
@@ -235,13 +236,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <div>{selected.unit.unitType} · {LABELS[selected.unit.status]}</div>
       <div>완료일 {selected.unit.date||'미등록'}</div>
       <div>물량 {selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit}</div>
-      {constructionPaymentProcess(actual)&&<label>시공팀 <select value={assigned} disabled={!editable||!teamOptions.length}
+      {constructionPaymentProcess(actual)&&<label>시공팀 <select value={assigned} disabled={!selectable||!teamOptions.length}
         onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
         <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
         {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
       </select></label>}
       {editable&&constructionPaymentProcess(actual)&&<button onClick={()=>onManageTeams(actual)}>시공팀 관리</button>}
-      {editable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
+      {selectable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
         <button onClick={()=>onPayment(selected.unit,actual,assigned)}>노무지급 행 만들기</button>}
     </aside>}
   </div>;

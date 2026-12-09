@@ -7,7 +7,7 @@ import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
 import LaborConstructionSheet from './LaborConstructionSheet';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
-import {readConstructionSource} from '../utils/laborConstructionSource';
+import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollRows,splitTotals,processRows,validateWorkbook,costPosting,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
@@ -31,12 +31,30 @@ export default function LaborWorkbookWorkspace(props) {
   const [archives,setArchives]=useState([]),[history,setHistory]=useState(null),[historyMonth,setHistoryMonth]=useState(''),[undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
   const sourceRef=useRef(null);
   const constructionRequest=useRef(null);
+  const constructionRecords=useRef(null);
+  function loadConstructionRecords(force=false){
+    const previous=constructionRecords.current;
+    if(!force&&previous?.projectName===projectName)return previous.promise;
+    const request={projectName};
+    request.promise=readConstructionRecords(supabase,projectName).catch(error=>{
+      if(constructionRecords.current===request)constructionRecords.current=null;
+      throw error;
+    });
+    constructionRecords.current=request;
+    return request.promise;
+  }
+  useEffect(()=>{
+    if(projectName)loadConstructionRecords().catch(()=>{});
+  },[projectName]);
   function loadConstruction(force=false){
     const month=stateRef.current?.month;
     const previous=constructionRequest.current;
     if(!force&&previous?.month===month&&previous?.projectName===projectName&&previous?.buildingConfigs===buildingConfigs)return previous.promise;
     const request={month,projectName,buildingConfigs};
-    request.promise=readConstructionSource(supabase,projectName,buildingConfigs,month).then(result=>{
+    request.promise=loadConstructionRecords(force).then(records=>
+      buildConstructionSource({...records,buildingConfigs,month})
+    ).then(result=>{
+      request.result=result;
       if(constructionRequest.current===request&&stateRef.current?.month===month)sourceRef.current=result;
       return result;
     }).catch(error=>{
@@ -61,6 +79,10 @@ export default function LaborWorkbookWorkspace(props) {
   useEffect(()=>{const warn=e=>{if(dirtyRef.current&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
+  const cachedConstruction=constructionRequest.current?.projectName===projectName&&
+    constructionRequest.current?.buildingConfigs===buildingConfigs&&constructionRequest.current?.month===state?.month
+    ?constructionRequest.current?.result:null;
+  const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
   const monthList=useMemo(()=>displayed?[...new Set([...Object.keys(displayed.costs),...Array.from({length:12},(_,i)=>displayed.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort():[],[displayed]);
   const viewId=sub||tab;
   const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList]);
@@ -161,7 +183,7 @@ export default function LaborWorkbookWorkspace(props) {
         <input ref={teamNameInput} aria-label="추가할 시공팀 이름" placeholder="팀 이름" maxLength={120} value={teamName} onChange={event=>setTeamName(event.target.value)}/>
         <button type="submit" disabled={!teamName.trim()}>팀 추가</button>
       </form>}
-      {tab==='construction'&&!sub&&<LaborConstructionSheet projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:undefined} loadSource={loadConstruction}
+      {tab==='construction'&&!sub&&<LaborConstructionSheet projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} editable={editable}
         onManageTeams={process=>{setProcess(constructionPaymentProcess(process));setSub('teams');}}
         onAssign={(units,process,team)=>{
