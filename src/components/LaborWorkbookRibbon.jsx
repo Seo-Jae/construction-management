@@ -10,6 +10,7 @@ import StickyNote from '@mui/icons-material/StickyNote2Outlined';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
 import Search from '@mui/icons-material/Search';
 const TABS=['홈','삽입','페이지 레이아웃','수식','데이터','검토','보기'];
+const INSERT_CAPTIONS={sparkLine:'꺾은선',sparkColumn:'열',sparkWin:'승패'};
 const ALIGNMENT_ROWS=[
   ['vertical','세로 맞춤',[['top','위쪽 맞춤'],['middle','가운데 맞춤'],['bottom','아래쪽 맞춤']]],
   ['align','가로 정렬',[['left','왼쪽 맞춤'],['center','가운데 정렬'],['right','오른쪽 맞춤']]],
@@ -189,7 +190,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         {insertTools&&INSERT_GROUPS.map(([name,items])=><div key={name} className="lw-ribbon-group lw-insert-category">
           <div><div className="xl-row lw-ribbon-compact lw-inline-tools">
             {items.map(({kind,label})=><span key={kind}>{button(label,
-              <><WorkbookInsertIcon kind={kind}/><span>{label}</span></>,
+              <><WorkbookInsertIcon kind={kind}/><span>{INSERT_CAPTIONS[kind]||label}</span></>,
               ()=>setInsertKind(kind),kind==='formula'?!insertTools.canWriteFormula:kind==='symbol'?!insertTools.canWriteText:!insertTools.canChange)}</span>)}
           </div></div><small>{name}</small>
         </div>)}

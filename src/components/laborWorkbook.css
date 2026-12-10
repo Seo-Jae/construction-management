@@ -985,8 +985,8 @@
   flex-direction:column;
   justify-content:flex-start;
   width:55px;
-  height:54px;
-  padding:5px 1px 2px;
+  height:61px;
+  padding:3px 1px 2px;
   gap:3px;
   white-space:normal;
 }
@@ -998,9 +998,8 @@
 }
 .lw-ribbon .lw-ribbon-group .lw-insert-icon {
   flex:none;
-  width:14px;
-  height:16px;
-  color:inherit;
+  width:26px;
+  height:26px;
 }
 .lw-has-insert:not(.lw-frozen) {position:relative}
 .lw-has-insert::before {

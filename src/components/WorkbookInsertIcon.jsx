@@ -1,28 +1,139 @@
-const icons = {
-  table: 'M1.5 3.5h13v9h-13z M2 6.5h12 M2 9.5h12 M6 7v5 M10 7v5',
-  pivot: 'M1.5 3.5h8v9h-8z M2 6.5h7 M2 9.5h7 M5.5 7v5 M10.5 7h4v4 M12.5 9l2 2 2-2',
-  image: 'M1.5 2.5h13v11h-13z M2 12l4-4 3 3 2-2 3 3 M10.5 5.5a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
-  shape: 'M1.5 2.5h9v8h-9z M9.5 7l5 3.5-3.5 4.5-5-3.5z',
-  diagram: 'M5.5 2.5h5v3h-5z M8 6v3 M3 10v-1h10v1 M1 10.5h4v3h-4z M11 10.5h4v3h-4z',
-  recommend: 'M1.5 3v10.5H14 M4 11h1V8H4z M7 11h1V6H7z M12 2v5 M9.5 4.5h5',
-  bar: 'M1.5 3v10.5h13 M4 11h2V7H4z M8 11h2V4H8z M12 11h2V6h-2z',
-  line: 'M1.5 3v10.5h13 M3.5 10.5l3-4 3 2.5 4.5-5',
-  pie: 'M7 2.5a5.5 5.5 0 1 0 6 6H7z M9 1.5v5h5a5 5 0 0 0-5-5z',
-  pivotChart: 'M1.5 2.5h13v11h-13z M2 5.5h12 M4.5 11v-2 M7 11V7 M9.5 11V8 M12 11V7',
-  sparkLine: 'M1.5 4h13v8h-13z M3 10l3-3 2 2 4.5-3',
-  sparkColumn: 'M1.5 4h13v8h-13z M4 10V8 M6.5 10V6 M9 10V7 M11.5 10V6',
-  sparkWin: 'M1.5 4h13v8h-13z M3.5 8h9 M4 7V6 M6.5 9v1 M9 7V6 M11.5 9v1',
-  link: 'M6 5l2-2a3 3 0 0 1 4.2 4.2l-2 2 M10 11l-2 2a3 3 0 0 1-4.2-4.2l2-2 M6 10l4-4',
-  text: 'M1.5 2.5h13v11h-13z M4 5.5h5 M6.5 5.5v5 M9 8h3 M9 10h3',
-  wordArt: 'M3 13l7-10 2 10 M5 10h6 M1 12l3 1.5 M12 11.5l3 1.5',
-  formula: 'M2 13c2 1 3-2 3.4-4l.8-4c.4-2 1.3-2.5 2.8-2 M3 7h5 M9 8.5l4.5 4.5 M13.5 8.5L9 13',
-  symbol: 'M2 12.5h3V11a5 5 0 1 1 6 0v1.5h3',
-  note: 'M2 2.5h12v8H8L4 13v-2.5H2z M5 5h6 M5 7.5h5',
-  view: 'M1.5 3.5h13v9h-13z M4 6h5 M4 8h8 M4 10h8',
+const ink='#586b79';
+const grid='#a2acb4';
+const paper='#f6f8fb';
+const blue='#356da6';
+const lightBlue='#8eb8dc';
+const gold='#e7af59';
+const teal='#559984';
+const red='#c66c58';
+
+function TableGrid(){
+  return <>
+    <rect x="2.5" y="3.5" width="19" height="17" rx=".7" fill={paper} stroke={ink}/>
+    <path d="M3 4h18v4H3z" fill={blue}/>
+    <path d="M3 12h18m-18 4h18M8.5 8v12m7-12v12" stroke={grid}/>
+  </>;
+}
+
+function ChartAxes(){
+  return <>
+    <path d="M3.5 4v16.5H22" stroke={ink}/>
+    <path d="M4 8.5h17m-17 5.5h17" stroke={grid} strokeDasharray="2 2"/>
+  </>;
+}
+
+function ChartBars(){
+  return <>
+    <path d="M6 18v-7h3v7z" fill={lightBlue}/>
+    <path d="M11 18V6h3v12z" fill={blue}/>
+    <path d="M16 18V9h3v9z" fill={gold}/>
+  </>;
+}
+
+function SparklineFrame(){
+  return <rect x="2.5" y="5.5" width="19" height="13" rx=".7" fill={paper} stroke={grid}/>;
+}
+
+const icons={
+  table:<TableGrid/>,
+  pivot:<>
+    <TableGrid/>
+    <path d="M10 14h5l4-4m-2.5.5h3v3M19 16h-4l-4 4m2.5-.5h-3v-3" stroke={paper} strokeWidth="4"/>
+    <path d="M10 14h5l4-4m-2.5.5h3v3M19 16h-4l-4 4m2.5-.5h-3v-3" stroke={blue} strokeWidth="1.6"/>
+  </>,
+  image:<>
+    <rect x="2.5" y="3" width="19" height="17.5" rx="1" fill={paper} stroke={ink}/>
+    <path d="m3 17 5-6 6 7 3-3 4 4v1H3z" fill={blue}/>
+    <path d="m10 15 3.5-4.5 7.5 8.5h-3l-2-2-2 2z" fill={lightBlue}/>
+    <circle cx="17.2" cy="7.5" r="2" fill={gold}/>
+  </>,
+  shape:<>
+    <circle cx="15.5" cy="8" r="5.5" fill={paper} stroke={blue}/>
+    <rect x="2.5" y="6" width="10.5" height="10.5" fill="#e7eff7" stroke={ink}/>
+    <path d="m15.5 10.5 6 5.5-6 5.5L10 16z" fill={lightBlue} stroke={blue}/>
+  </>,
+  diagram:<>
+    <path d="M12 8v5m-7 3v-3h14v3" stroke={ink}/>
+    <rect x="8" y="3" width="8" height="6" rx="1" fill={teal}/>
+    <rect x="2" y="15.5" width="7" height="5" rx="1" fill={lightBlue} stroke={blue}/>
+    <rect x="15" y="15.5" width="7" height="5" rx="1" fill={paper} stroke={ink}/>
+  </>,
+  recommend:<>
+    <ChartAxes/><ChartBars/>
+    <circle cx="17.5" cy="9.5" r="5.5" fill={paper} stroke={blue}/>
+    <path d="M16 8c0-2 3.3-2 3.3 0 0 1.4-1.8 1.4-1.8 2.5" stroke={blue} strokeWidth="1.4"/>
+    <circle cx="17.5" cy="12.7" r=".75" fill={blue}/>
+  </>,
+  bar:<><ChartAxes/><ChartBars/></>,
+  line:<>
+    <ChartAxes/>
+    <path d="m5 17 5-7 5 4 6-7" stroke={blue} strokeWidth="1.7"/>
+    <circle cx="10" cy="10" r="1.5" fill={blue}/>
+    <circle cx="15" cy="14" r="1.5" fill={gold}/>
+    <circle cx="21" cy="7" r="1.5" fill={blue}/>
+  </>,
+  pie:<>
+    <path d="M11 3a9 9 0 1 0 9 9h-9z" fill={blue}/>
+    <path d="M13 2.5v7.5h7.5A7.5 7.5 0 0 0 13 2.5z" fill={gold}/>
+    <path d="M11 12h9a9 9 0 0 1-4 7.5z" fill={lightBlue}/>
+  </>,
+  pivotChart:<>
+    <rect x="2.5" y="3.5" width="19" height="17" rx=".7" fill={paper} stroke={ink}/>
+    <path d="M3 4h18v3.5H3z" fill={blue}/>
+    <path d="M6 17v-5h2.5v5zM10.5 17V9.5H13V17z" fill={lightBlue}/>
+    <path d="M15 16.5h4v-4m-1.6 1.4L19 12l1.6 1.9" stroke={blue} strokeWidth="1.5"/>
+  </>,
+  sparkLine:<>
+    <SparklineFrame/>
+    <path d="m5 15 4-6 4 4 6-5" stroke={blue} strokeWidth="1.55"/>
+  </>,
+  sparkColumn:<>
+    <SparklineFrame/>
+    <path d="M5 16h14" stroke={grid}/>
+    <path d="M6 15.5v-3m4 3V8.5m4 7v-5m4 5v-6" stroke={blue} strokeWidth="2.3"/>
+  </>,
+  sparkWin:<>
+    <SparklineFrame/>
+    <path d="M5 12h14" stroke={grid}/>
+    <path d="M6 10.5V8m8 2.5V8m4 2.5V8" stroke={blue} strokeWidth="2.4"/>
+    <path d="M10 13.5V16" stroke={red} strokeWidth="2.4"/>
+  </>,
+  link:<>
+    <circle cx="10" cy="10" r="7" stroke={ink}/>
+    <path d="M3 10h14m-7-7v14M10 3a9.8 9.8 0 0 0 0 14m0-14a9.8 9.8 0 0 1 0 14" stroke={grid}/>
+    <path d="m15.5 14.5 2-2a2.7 2.7 0 0 1 3.8 3.8l-2 2m-2.2 1.5-1.5 1.4a2.7 2.7 0 0 1-3.8-3.8l1.5-1.4m1.3 3.1 4.3-4.3" stroke={paper} strokeWidth="4"/>
+    <path d="m15.5 14.5 2-2a2.7 2.7 0 0 1 3.8 3.8l-2 2m-2.2 1.5-1.5 1.4a2.7 2.7 0 0 1-3.8-3.8l1.5-1.4m1.3 3.1 4.3-4.3" stroke={blue} strokeWidth="1.65"/>
+  </>,
+  text:<>
+    <rect x="2.5" y="4" width="19" height="15.5" fill={paper} stroke={ink}/>
+    <path d="m5.5 13 2.5-6 2.5 6m-4.1-2h3.2" stroke={blue} strokeWidth="1.25"/>
+    <path d="M13 8h5m-5 3h5M13 14h5m-12 2.5h12" stroke={grid}/>
+  </>,
+  wordArt:<>
+    <path d="m4.5 18.5 7.2-13 3 13m-7-4.3h6" stroke={blue} strokeWidth="2.1"/>
+    <path d="M8.5 5.8 4.5 8m14 1.7 2-3m-2.2 11.5 3 1.5" stroke={lightBlue} strokeWidth="1.6"/>
+  </>,
+  formula:<>
+    <path d="M3.8 7c1-1.7 3.3-2 5.1-2H20M9.6 6.7l-2 8.5c-.5 2.1-1.2 3.6-2.8 3.6M15.9 6.7l-1.2 7.4c-.5 2.8.2 4.7 2.3 4.7 1 0 2-.4 2.7-1.1"
+      stroke={blue} strokeWidth="2.35"/>
+  </>,
+  symbol:<path d="M4.2 18.7h4.6V17a6.9 6.9 0 1 1 6.4 0v1.7h4.6" stroke={blue} strokeWidth="2.2"/>,
+  note:<>
+    <path d="M3 4h18v13H10l-4 4v-4H3z" fill="#fff3d5" stroke={ink}/>
+    <path d="M6.5 8.5h11m-11 3.5h7" stroke={blue}/>
+    <path d="M4 4.5h16v2H4z" fill={gold}/>
+  </>,
+  view:<>
+    <rect x="3" y="3.5" width="18" height="17" rx="1" fill={paper} stroke={ink}/>
+    <path d="M3.5 4h17v3.5h-17z" fill={blue}/>
+    <path d="M6.5 11h6v6h-6z" fill={lightBlue}/>
+    <path d="M15 11h3m-3 3h3m-3 3h3" stroke={ink}/>
+  </>,
 };
 
 export default function WorkbookInsertIcon({kind}) {
-  return <svg className="lw-insert-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-    <path d={icons[kind]} fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"/>
+  return <svg className="lw-insert-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"
+    fill="none" strokeLinecap="round" strokeLinejoin="round">
+    {icons[kind]}
   </svg>;
 }
