@@ -53,7 +53,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const evaluated=useMemo(()=>evaluateSheet(rows),[rows]);
   const {hidden,hide,unhide}=useWorksheetVisibility('contract');
   const preview=viewMode==='breaks'&&!printing;
-  const paginated=printing||preview;
+  const paginated=printing;
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
   const firstGroupColumn=classificationCollapsed?CLASSIFICATION_COLUMN_COUNT:0;
@@ -143,6 +143,18 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
   });
+  const previewColumns=preview?[
+    ...visibleColumns.map(({c})=>({size:widths[c],included:!printArea?.columns||printArea.columns.has(c)})),
+    ...Array.from({length:extras.usedExtent.columns},()=>({size:extras.columnWidth,included:!printArea?.columns})),
+  ]:undefined;
+  const previewRows=preview?[
+    ...visibleRows.map((r,index)=>({
+      size:offsets[index+1]-offsets[index],manual:pageBreaks.has(r),
+      included:printArea?.rows?printArea.rows.has(r):index===0||extras.rightUsed(rowNumber(r))||
+        COLUMNS.some(([key])=>String(rows[r]?.[key]??'').trim()!==''||rows[r]?._cells?.[key]?.note),
+    })),
+    ...Array.from({length:extras.usedExtent.rows},()=>({size:defaultRowHeight,included:!printArea?.rows})),
+  ]:undefined;
   const fillColumns=visibleColumns.map(({c})=>c);
   const fillSource=hasSelection&&[
     visibleRows.findIndex(r=>r>=range.r0),visibleRows.findLastIndex(r=>r<=range.r1),
@@ -486,7 +498,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   async function copySelection(){
     try{
       const text=copyCells(rows,range,displayedFormula);
-      clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);
+      clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat,{row:rowNumber(range.r0),column:range.c0});
       await popup.navigator.clipboard.writeText(text);
     }catch{setErrors(['Ctrl+C로 복사해 주세요.']);}
   }
@@ -802,7 +814,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     <div ref={viewport} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,()=>cellAddress(anchor.r,anchor.c));}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
-      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);writeWorkbookCopy(popup,event.clipboardData,text);}}
+      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat,{row:rowNumber(range.r0),column:range.c0});writeWorkbookCopy(popup,event.clipboardData,text);}}
       onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',readWorkbookCopy(popup,event.clipboardData));}catch(error){setErrors([error.message]);}}}>
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
@@ -828,7 +840,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               const style=cellStyle(meta,evaluated.rows[r]?.[key]);
               const address=cellAddress(r,c);
               const noteVisible=!printing&&Boolean(meta?.note)&&notes.isVisible(address,meta.noteVisible);
-              return <td key={key} role="gridcell" aria-selected={selected} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(r)||printArea?.columns&&!printArea.columns.has(c))||undefined}
+              return <td key={key} role="gridcell" aria-selected={selected} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined}
                 style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
                 className={[extras.rangeClass(address),row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
@@ -843,7 +855,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               </td>;
             })}{extras.extrasFor(rowNumber(r))}</tr>;})}
           {stop<visibleRows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets.at(-1)-offsets[stop]}}/></tr>}
-        </tbody>{extras.rows}</table>{preview&&<WorkbookPagePreview settings={page.settings}/>}</div>
+        </tbody>{extras.rows}</table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows}/>}</div>
     </div>
     {headerAxis!=='all'&&!extras.active&&STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={cellAddress(end.r,end.c)}
       canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}

@@ -29,6 +29,15 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const [baseAnchor,setBaseAnchor]=useState(null);
   const [rangeEnd,setRangeEnd]=useState(null);
   const saved=useMemo(()=>extraExtent(cells,geometry.columnCount),[cells,geometry.columnCount]);
+  const {usedExtent,rightRows}=useMemo(()=>{
+    const used=Object.entries(cells).filter(([,cell])=>String(cell?.value??'').trim()!=='');
+    const rightRows=new Set();
+    for(const [key] of used){
+      if(!key.startsWith('["right",'))continue;
+      try{rightRows.add(JSON.parse(key)[1]);}catch{/* Ignore a malformed saved coordinate. */}
+    }
+    return {usedExtent:extraExtent(Object.fromEntries(used),geometry.columnCount),rightRows};
+  },[cells,geometry.columnCount]);
   const rowCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
   const colCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
   const reader=extraCellReader(cells,geometry,readBase);
@@ -486,7 +495,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       {gap(c0)}
       {visibleExtraColumns.map(column=>kind==='letters'
         ?<th className="lw-extra-letter" key={column}>{excelColumn(column)}</th>
-        :kind==='header'?<td className="lw-extra-header-cell" key={column} aria-hidden="true"/>:cell(row,column))}
+        :kind==='header'?<td className="lw-extra-header-cell" key={column} aria-hidden="true" data-preview-unprinted={column>=geometry.columnCount+usedExtent.columns||undefined}/>:cell(row,column))}
       {gap(colCount-c1)}
     </>;
   }
@@ -541,7 +550,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       }}/>,
     fillDown:top!==bottom?fillDown:undefined,autoSum,copySelection,cutSelection,applyPasteOption,openMenu,extendClick,extendDrag,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
-    navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
+    navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,usedExtent,rightUsed:row=>rightRows.has(geometry.rowKey(row)),columnWidth:WIDTH,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
       onChange:value=>start('bar',value),onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
 }

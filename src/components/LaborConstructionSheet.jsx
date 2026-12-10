@@ -210,6 +210,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!teamOptions.length&&<button onClick={()=>onManageTeams(actual)}>시공팀 등록</button>}
     </aside>}
     </div>;
+  const preview=viewMode==='breaks';
+  const outsideColumns=preview?6:0,outsideRows=preview?10:0;
+  const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
   return <div className="lw-construction-sheet">
     <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
@@ -217,7 +220,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
-        <div className={viewMode==="breaks"?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도">
+        <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도">
           <colgroup>
             <col className="lw-map-index"/>
             {groups.flatMap((group,index)=>[
@@ -225,21 +228,23 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               <col key={group.name+'-floor'} className="lw-map-index"/>,
               ...Array.from({length:group.max},(_,i)=><col key={group.name+'-'+i}/>),
             ])}
+            {outsideRight.map((_,i)=><col className="lw-map-preview-extra" key={i}/>)}
           </colgroup>
           <thead>
             <tr className="lw-construction-letters">
               <th className="lw-construction-row-index" aria-label="행 번호"/>
-              {Array.from({length:columnCount},(_,i)=><th key={i} scope="col">{excelColumn(i)}</th>)}
+              {Array.from({length:columnCount+outsideColumns},(_,i)=><th key={i} scope="col"
+                className={i>=columnCount?'lw-map-preview-extra':undefined}>{excelColumn(i)}</th>)}
             </tr>
-            <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div></td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}><div className="lw-construction-metrics">{metrics.map((m,i)=><div key={i}><b>{['전체물량','전월누계','금월시공','잔여물량'][i]}</b><strong>{m.missing?'물량 확인 필요':amount(m.quantity)}</strong><span>{m.count.toLocaleString()}세대{m.missing?` · 미등록 ${m.missing}세대`:''}</span></div>)}</div></td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}><div className="lw-construction-legend">{MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id}/>{LABELS[id]}</span>)}</div></td></tr>
+            <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div></td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}><div className="lw-construction-metrics">{metrics.map((m,i)=><div key={i}><b>{['전체물량','전월누계','금월시공','잔여물량'][i]}</b><strong>{m.missing?'물량 확인 필요':amount(m.quantity)}</strong><span>{m.count.toLocaleString()}세대{m.missing?` · 미등록 ${m.missing}세대`:''}</span></div>)}</div></td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}><div className="lw-construction-legend">{MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id}/>{LABELS[id]}</span>)}</div></td>{outsideRight}</tr>
           </thead>
           <tbody>
             {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i}>
               <th scope="row" className="lw-construction-row-index">{i+5}</th>
-              <td colSpan={columnCount} className="lw-map-empty"/>
+              <td colSpan={columnCount} className="lw-map-empty"/>{outsideRight}
             </tr>)}
             {Array.from({length:maxFloor},(_,index)=>{
               const floor=maxFloor-index;
@@ -266,12 +271,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                       </td>;
                     }):<td colSpan={group.max} className="lw-map-empty"/>}
                   </Fragment>;
-                })}
+                })}{outsideRight}
               </tr>;
             })}
-            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}</tr>}
+            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}{outsideRight}</tr>}
+            {Array.from({length:outsideRows},(_,i)=><tr className="lw-map-preview-extra" key={'preview-row-'+i}>
+              <th scope="row" className="lw-construction-row-index">{firstFloorRow+maxFloor+i+(groups.length?1:0)}</th>
+              <td colSpan={columnCount}/>{outsideRight}
+            </tr>)}
           </tbody>
-        </table>{viewMode==="breaks"&&<WorkbookPagePreview/>}</div>
+        </table>{preview&&<WorkbookPagePreview outsideColumns={outsideColumns} outsideRows={outsideRows}/>}</div>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>

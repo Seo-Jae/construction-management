@@ -46,7 +46,7 @@ export async function readPasteSource(win){
     return clip&&!clip.needsConfirmation?{clip}:null;
   }
 }
-export function rememberCopy(view,text,values,readFormat,start){
+export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   const win=view.ownerDocument.defaultView;
   clips.get(win)?.stop();
   const edges=new Map();
@@ -83,8 +83,11 @@ export function rememberCopy(view,text,values,readFormat,start){
     // Ending copy mode must preserve both the active cell and its selection.
     e.preventDefault();e.stopPropagation();
   }
-  const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>copyFormat(readFormat(origin.row+i,origin.column+j)??{}))):null;
-  const clip={text,values,origin,view,formats,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
+  const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>{
+    const address=sourceAt?.(i,j)??{row:origin.row+i,column:origin.column+j};
+    return copyFormat(readFormat(address.row,address.column)??{});
+  })):null;
+  const clip={text,values,origin,sourceAt,view,formats,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
   clips.set(win,clip);
   win.addEventListener('blur',requireClipboardCheck);
   observer.observe(view,{childList:true,subtree:true});draw();
@@ -98,6 +101,13 @@ function externalTable(view,html){
   const rows=[...(template.content.querySelector('table')?.rows??[])];
   if(!rows.length)return null;
   const values=[],formats=[];
+  const classStyles=new Map();
+  for(const style of template.content.querySelectorAll('style')){
+    for(const [,name,css] of style.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)){
+      classStyles.set(name,(classStyles.get(name)??'')+';'+css);
+    }
+  }
+  const declarations=view.ownerDocument.createElement('span').style;
   rows.forEach((row,r)=>{
     values[r]??=[];
     formats[r]??=[];
@@ -109,7 +119,8 @@ function externalTable(view,html){
       const numeric=raw!=null&&raw.trim()!==''&&Number.isFinite(Number(raw));
       const value=numeric?String(Number(raw)):cell.textContent;
       const format={};
-      const inline=cell.getAttribute('style')??'';
+      const inline=[...cell.classList].map(name=>classStyles.get(name)??'').concat(cell.getAttribute('style')??'').join(';');
+      declarations.cssText=inline;
       const numberMask=inline.match(/(?:^|;)\s*mso-number-format\s*:\s*([^;]+)/i)?.[1]??'';
       if(numeric||/^[+-]?\d+(?:\.\d+)?%$/.test(display)){
         if(display.endsWith('%')||numberMask.includes('%'))format.numberFormat='percent';
@@ -117,10 +128,15 @@ function externalTable(view,html){
         else if(/0\.0/.test(numberMask))format.numberFormat='number';
         if(format.numberFormat)format.decimals=display.match(/\.(\d+)%?$/)?.[1].length??0;
       }
-      const {textAlign,fontWeight,fontStyle}=cell.style;
-      if(['left','center','right'].includes(textAlign))format.align=textAlign;
-      if(fontWeight==='bold'||Number(fontWeight)>=600)format.bold=true;
-      if(fontStyle==='italic')format.italic=true;
+      const {fontWeight,fontStyle,textDecorationLine}=declarations;
+      const align=declarations.textAlign||cell.getAttribute('align');
+      if(['left','center','right'].includes(align))format.align=align;
+      if(fontWeight)format.bold=fontWeight==='bold'||Number(fontWeight)>=600;
+      if(fontStyle)format.italic=fontStyle==='italic';
+      if(textDecorationLine){
+        format.underline=textDecorationLine.includes('underline');
+        format.strike=textDecorationLine.includes('line-through');
+      }
       values[r][c]=value;
       formats[r][c]=Object.keys(format).length?format:undefined;
       for(let dr=0;dr<Math.min(cell.rowSpan,rows.length-r);dr++){
@@ -161,11 +177,12 @@ export function pasteGrid(source,mode,height,width,addressAt,view){
     const dr=r%blockHeight,dc=c%blockWidth;
     const sr=transpose?dc:dr,sc=transpose?dr:dc;
     let value=table[sr]?.[sc]??'';
-    if(mode==='link')value='=$'+excelColumn(clip.origin.column+sc)+'$'+(clip.origin.row+sr);
+    const origin=clip?.origin&&(clip.sourceAt?.(sr,sc)??{row:clip.origin.row+sr,column:clip.origin.column+sc});
+    if(mode==='link')value='=$'+excelColumn(origin.column)+'$'+origin.row;
     else if(mode==='formats')value=undefined;
-    else if(clip?.origin&&!valuesOnly&&value.startsWith('=')){
+    else if(origin&&!valuesOnly&&value.startsWith('=')){
       const address=addressAt(r,c);
-      if(address)value=shiftExpression(value,address.row-clip.origin.row-sr,address.column-clip.origin.column-sc);
+      if(address)value=shiftExpression(value,address.row-origin.row,address.column-origin.column);
     }
     let format=keepStyles?formats?.[sr]?.[sc]:undefined;
     if(format&&['numbers','formulaNumbers'].includes(mode)){
