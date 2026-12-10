@@ -114,7 +114,27 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       for(const {c} of visibleColumns)if(c>=left&&c<=right&&!isAmount(c))next[COLUMNS[c][0]]='';
       return next;
     }),nextExtras),
-    readBaseFormat,readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
+    onFillRange:([top,bottom,left,right],read,nextExtras)=>change(rows.map((row,r)=>{
+      const rowIndex=rowNumber(r);
+      if(rowIndex<top||rowIndex>bottom)return row;
+      const next={...row};
+      for(const {c,key} of visibleColumns)if(c>=left&&c<=right&&!isAmount(c))next[key]=storedFormula(read(rowIndex,c));
+      return next;
+    }),nextExtras),
+    onFormatRange:([top,bottom,left,right],patch,nextExtras)=>change(rows.map((row,r)=>{
+      const rowIndex=rowNumber(r);
+      if(rowIndex<top||rowIndex>bottom)return row;
+      const cells={...row._cells};
+      for(const {c,key} of visibleColumns){
+        if(c<left||c>right)continue;
+        cells[key]={...cells[key],...resolveFormatPatch(patch,{
+          top:rowIndex===top,bottom:rowIndex===bottom,left:c===left,right:c===right,
+        })};
+      }
+      return {...row,_cells:cells};
+    }),nextExtras),
+    readBaseFormat,readBaseInput:(r,c)=>displayedFormula(rows[r-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[c][0]]),
+    readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
   });
   const fillColumns=visibleColumns.map(({c})=>c);
@@ -491,6 +511,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   function openCellMenu(event,r,c,selected){
     if(editing||!rows[r])return;
+    if(event.target.closest?.('td.lw-cross-selected'))return extras.openMenu(event);
+    extras.clearFocus();
     event.preventDefault();
     if(!selected){setHeaderAxis(null);setAnchor({r,c});setEnd({r,c});setPickerSearch('');}
     setCellMenu({...cellMenuAt(event,viewport.current.querySelector('td.active')),r,c});
@@ -749,9 +771,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       </div>
     </header>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?undefined:autoSum} onCut={extras.active?undefined:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
-      onCopy={extras.active?undefined:copySelection} onPaste={extras.active?undefined:()=>pasteSelection()} onClear={clearCells}
-      onFill={extras.active?undefined:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
+    <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?extras.autoSum:autoSum} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
+      onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clearCells}
+      onFill={extras.active?extras.fillDown:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
     {notes.overlay}
@@ -767,7 +789,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
     </WorkbookColumnGroup>
     <div className="sheet-workspace">
-    <div ref={viewport} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,()=>cellAddress(anchor.r,anchor.c));}} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
+    <div ref={viewport} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,()=>cellAddress(anchor.r,anchor.c));}}
+      onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);writeWorkbookCopy(popup,event.clipboardData,text);}}
       onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',readWorkbookCopy(popup,event.clipboardData));}catch(error){setErrors([error.message]);}}}>
@@ -800,7 +823,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 className={[extras.rangeClass(address),row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
-                onMouseEnter={()=>{if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
+                onMouseEnter={event=>{if(!editing&&extras.extendDrag(event,()=>cellAddress(anchor.r,anchor.c)))return;if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??'')});}}}>
                 {edit?<WorkbookCellInput scale={scale} className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
@@ -844,6 +867,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       setShowFormat(false);viewport.current?.focus({preventScroll:true});
     }}/>}
     {extras.pasteDialog}
+    {extras.formatDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
     {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}

@@ -86,7 +86,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       const inPalette=target.closest?.('[data-workbook-shortcut]');
       if(!key||(!sheet?.contains(target)&&!inPalette)||
         target.closest?.('[role="dialog"]:not(.lw-color-popup)')||
-        !inPalette&&target.matches?.('textarea,select,input:not(.lw-ime-ready),[contenteditable="true"]'))return;
+        !inPalette&&target.matches?.('textarea,select,input:not(.lw-ime-ready):not(.lw-extra-ime-ready),[contenteditable="true"]'))return;
       event.preventDefault();
       event.stopPropagation();
       if(event.repeat)return;
@@ -94,7 +94,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       const rect=(selected?.getClientRects().length?selected:root).getBoundingClientRect();
       const position={left:Math.max(4,Math.min(rect.left,win.innerWidth-227)),
         top:Math.max(4,Math.min(rect.bottom+3,win.innerHeight-323))};
-      const focus=sheet.querySelector('.lw-ime-ready:focus')||sheet.querySelector('.sheet-scroll,.lw-grid-scroll');
+      const focus=sheet.querySelector('.lw-ime-ready:focus,.lw-extra-ime-ready:focus')||sheet.querySelector('.sheet-scroll,.lw-grid-scroll');
       if(paletteShortcut?.key===key){
         closePalette();
         paletteShortcut.focus?.focus({preventScroll:true});

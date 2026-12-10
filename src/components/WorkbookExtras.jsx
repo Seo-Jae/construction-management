@@ -1,4 +1,4 @@
-import {PasteOptions} from './WorkbookCellMenu';
+import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
 import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
@@ -8,7 +8,7 @@ import WorkbookCellInput from './WorkbookCellInput';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
-import {resolveFormatPatch} from '../utils/workbookCellFormat';
+import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import {completeFormula,shiftExpression} from '../utils/workbookExpression';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {EXTRA_LIMIT,EMPTY_EXTRAS,extraKey,extraExtent,updateExtraCells,extraCellReader,extraAddress} from '../utils/workbookExtras';
@@ -18,12 +18,13 @@ const ROWS_AHEAD=10;
 const COLUMNS_AHEAD=4;
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,fillWidth=true,
-  cells=EMPTY_EXTRAS,onUpdate,onClearRange,readBase,readBaseFormat,openBase,repeated,onSave}){
+  cells=EMPTY_EXTRAS,onUpdate,onClearRange,onFormatRange,onFillRange,readBaseInput,readBase,readBaseFormat,openBase,repeated,onSave}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
   const focusReady=useRef(false),composing=useRef(false);
   const [pasteOptions,setPasteOptions]=useState(false);
+  const [showFormat,setShowFormat]=useState(false);
   const [baseAnchor,setBaseAnchor]=useState(null);
   const [rangeEnd,setRangeEnd]=useState(null);
   const saved=useMemo(()=>extraExtent(cells,geometry.columnCount),[cells,geometry.columnCount]);
@@ -89,6 +90,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   }
   function focus(){
     viewport.current?.focus({preventScroll:true});
+  }
+  function restoreFocus(){
+    (editor.current??viewport.current)?.focus({preventScroll:true});
   }
   function select(target,jump=true){
     if(!extraKey(target.row,target.column,geometry))return false;
@@ -214,25 +218,70 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(merged)delete format.mergeWidth;else format.mergeWidth=right-left+1;
     accept([{key:k,format}]);select(target,false);
   }
-  function format(patch){
-    if(!key)return;
-    const result=resolveFormatPatch(patch,{top:true,bottom:true,left:true,right:true});
-    if(accept([{key,format:{...entry?.format,...result}}]))repeated.current={kind:'format',patch};
-  }
-  function clear(){
-    if(!editable||!position)return;
+  function selectedExtraChanges(visit){
     const changes=[];
     for(let r=top;r<=bottom;r++){
       for(let c=left;c<=right;c++){
-        const k=extraKey(r,c,geometry);
-        if(k&&cells[k]?.value)changes.push({key:k,value:''});
+        const owner=mergeInfo(r,c);
+        if(owner&&owner.start!==c)continue;
+        const key=extraKey(r,c,geometry);
+        if(!key)continue;
+        const change=visit(cells[key],r,c,owner?.width??1);
+        if(change)changes.push({key,...change});
       }
     }
+    return changes;
+  }
+  const includesBase=top<=geometry.lastRow&&left<geometry.columnCount;
+  function format(patch){
+    if(!editable||!position||draft)return;
+    const changes=selectedExtraChanges((cell,row,column,span)=>({
+      format:{...cell?.format,...resolveFormatPatch(patch,{
+        top:row===top,bottom:row===bottom,left:column===left,right:column+span-1>=right
+      })},
+    }));
+    const applied=includesBase
+      ?onFormatRange(bounds,patch,updateExtraCells(cells,changes))
+      :accept(changes);
+    if(applied){repeated.current={kind:'format',patch};restoreFocus();}
+  }
+  function rawAt(row,column){
+    const key=extraKey(row,column,geometry);
+    return key?cells[key]?.value??'':readBaseInput(row,column)??'';
+  }
+  function fillDown(){
+    if(!editable||draft||top===bottom)return;
+    const read=(row,column)=>{
+      const value=rawAt(top,column);
+      return typeof value==='string'&&value.startsWith('=')?shiftExpression(value,row-top,0):value;
+    };
+    const changes=selectedExtraChanges((_,row,column)=>row>top?{value:read(row,column)}:null);
+    if(top<geometry.lastRow&&left<geometry.columnCount)onFillRange([top+1,bottom,left,right],read,updateExtraCells(cells,changes));
+    else accept(changes);
+    restoreFocus();
+  }
+  function autoSum(){
+    if(!editable||draft)return;
+    const single=top===bottom;
+    const row=bottom;
+    const changes=selectedExtraChanges((_,r,column)=>{
+      if(r!==row||rawAt(row,column)!=='')return;
+      let first=single?row:top;
+      if(single)while(first>geometry.firstRow&&typeof reader(first-1,column)==='number')first--;
+      if(first===row||!Array.from({length:row-first},(_,i)=>reader(first+i,column)).some(value=>typeof value==='number'))return;
+      const letter=excelColumn(column);
+      return {value:'=SUM('+letter+first+':'+letter+(row-1)+')'};
+    });
+    accept(changes);restoreFocus();
+  }
+  function clear(){
+    if(!editable||!position)return;
+    const changes=selectedExtraChanges(cell=>cell?.value?{value:''}:null);
     const next=changes.length?updateExtraCells(cells,changes):cells;
-    const applied=top<=geometry.lastRow&&left<geometry.columnCount
+    const applied=includesBase
       ?onClearRange([top,bottom,left,right],next)
       :changes.length&&onUpdate(next)!==false;
-    if(applied)repeated.current={kind:'clear'};
+    if(applied){repeated.current={kind:'clear'};restoreFocus();}
   }
   function arrowTarget(from,step,command){
       const next=p=>({row:Math.min(navigation.lastRow,Math.max(geometry.firstRow,p.row+step[0])),
@@ -248,8 +297,20 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       }
     return target;
   }
+  function openMenu(event){
+    event.preventDefault();
+    setPasteOptions({x:event.clientX,y:event.clientY});
+  }
   function extendClick(event,getBaseAnchor){
-    if(event.button!==0||!event.shiftKey||draftRef.current)return;
+    if(event.button!==0||!event.shiftKey)return false;
+    return extendSelection(event,getBaseAnchor);
+  }
+  function extendDrag(event,getBaseAnchor){
+    if(event.buttons!==1||viewport.current?.dataset.filling)return false;
+    return extendSelection(event,getBaseAnchor);
+  }
+  function extendSelection(event,getBaseAnchor){
+    if(draftRef.current)return false;
     const td=event.target.closest?.('td[data-extra-address],td[data-note-address]');
     if(!td||(!position&&!td.dataset.extraAddress))return;
     const target=parseInsertAddress(td.dataset.extraAddress||td.dataset.noteAddress);
@@ -261,6 +322,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       setBaseAnchor(start);
     }
     setRangeEnd(target);
+    return true;
   }
   function crossBoundary(event,address,start=address){
     if(!event.shiftKey||event.altKey)return false;
@@ -276,12 +338,19 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(!position)return false;
     if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
     const command=event.ctrlKey||event.metaKey;
+    const formatKey=command&&!event.altKey&&!event.shiftKey&&{b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];
+    if(formatKey&&editable){event.preventDefault();format({[formatKey]:!entry?.format?.[formatKey]});return true;}
     if(command&&event.altKey&&event.key.toLowerCase()==='v'&&editable&&!draft){
       event.preventDefault();setPasteOptions(true);return true;
     }
     if(command&&event.key==='1'&&!event.altKey&&!event.shiftKey){event.preventDefault();event.stopPropagation();toggleMerge();return true;}
+    if(command&&!event.altKey&&event.key.toLowerCase()==='d'){event.preventDefault();fillDown();return true;}
     if(command&&['z','y'].includes(event.key.toLowerCase()))return false;
     if(command&&['c','v','s'].includes(event.key.toLowerCase()))return true;
+    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){
+      const rect=editor.current?.closest('td')?.getBoundingClientRect()??viewport.current.getBoundingClientRect();
+      event.preventDefault();setPasteOptions({x:rect.left,y:rect.bottom});return true;
+    }
     if(event.key==='F4'){
       event.preventDefault();
       const previous=repeated.current;
@@ -322,7 +391,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       const formulas=[],results=[];
       for(let c=left;c<=right;c++){
         const v=reader(r,c)??'';
-        results.push(v);formulas.push(cells[extraKey(r,c,geometry)]?.value??v);
+        results.push(v);formulas.push(rawAt(r,c));
       }
       values.push(results);raw.push(formulas);
     }
@@ -374,8 +443,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       data-extra-row={row} data-extra-column={column} data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
       title={typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
-      onMouseEnter={event=>{if(event.buttons===1&&position&&!draftRef.current)setRangeEnd({row,column});}}
-      onContextMenu={event=>{if(!editable||isEditing)return;event.preventDefault();select({row,column},false);setPasteOptions({x:event.clientX,y:event.clientY});}}
+      onMouseEnter={event=>{if(event.buttons===1&&position&&!draftRef.current&&!viewport.current?.dataset.filling)setRangeEnd({row,column});}}
+      onContextMenu={event=>{if(!editable||isEditing)return;if(!inRange)select({row,column},false);openMenu(event);}}
       onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
       {isActive&&editable&&<WorkbookCellInput ref={editor} expanded={isEditing} scale={scale} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
         lang="ko" aria-label={extraAddress({row,column})} autoComplete="off" spellCheck={false}
@@ -395,7 +464,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
             move(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);
           }
         }}/>}
-      {!isEditing&&<span>{display}</span>}
+      {!isEditing&&<span style={{...formattedTextStyle(meta),paddingInlineStart:(Number(meta.indent)||0)*8,
+        whiteSpace:meta.wrap||meta.orientation==='vertical'?'normal':undefined,
+        overflowWrap:meta.wrap?'anywhere':undefined}}>{display}</span>}
       {!isEditing&&bounds&&<WorkbookSelectionMark bounds={bounds} preview={fill.preview} row={row} column={column}
         handle={editable&&!merged?fill.handle:null}/>}
     </td>;
@@ -438,16 +509,34 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const p=parseInsertAddress(address);
     return p&&p.row>=top&&p.row<=bottom&&p.column>=left&&p.column<=right?'lw-cross-selected':'';
   }
-  async function applyPasteOption(mode){
+  async function copySelection(){
+    const data=new popup.DataTransfer();
+    copy({preventDefault(){},clipboardData:data});
+    try{await popup.navigator.clipboard.writeText(data.getData('text/plain'));return true;}
+    catch{popup.alert('Ctrl+C로 복사해 주세요.');return false;}
+    finally{restoreFocus();}
+  }
+  async function cutSelection(){
+    if(await copySelection())clear();
+  }
+  async function applyPasteOption(mode='all'){
     try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}
   }
   return {pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
-    actions:[{label:'복사',accessKey:'C',run:async()=>{
-      const data=new popup.DataTransfer();copy({preventDefault(){},clipboardData:data});
-      try{await popup.navigator.clipboard.writeText(data.getData('text/plain'));}catch{popup.alert('Ctrl+C로 복사해 주세요.');}
-    }},{label:'붙여넣기',disabled:!editable},{label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable}],
+    actions:[{label:'잘라내기',accessKey:'T',run:cutSelection,disabled:!editable},
+      {label:'복사',accessKey:'C',run:copySelection},
+      {label:'붙여넣기',run:()=>applyPasteOption(),disabled:!editable},
+      {label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable},
+      {label:'셀 서식…',accessKey:'F',run:()=>setShowFormat(true),disabled:!editable}],
     pasteModes:applyPasteOption
-  }} onClose={()=>setPasteOptions(false)} returnFocus={focus}/>,extendClick,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+  }} onClose={()=>setPasteOptions(false)} returnFocus={restoreFocus}/>,
+    formatDialog:showFormat&&position&&<WorkbookCellFormat meta={entry?.format} value={reader(position.row,position.column)}
+      multipleRows={top!==bottom} multipleColumns={left!==right}
+      onClose={()=>{setShowFormat(false);focus();}} onSave={patch=>{
+        if(Object.keys(patch).length)format(patch);
+        setShowFormat(false);focus();
+      }}/>,
+    fillDown:top!==bottom?fillDown:undefined,autoSum,copySelection,cutSelection,applyPasteOption,openMenu,extendClick,extendDrag,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
