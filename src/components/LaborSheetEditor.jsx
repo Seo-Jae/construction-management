@@ -1,4 +1,4 @@
-import {useWorksheetViewMode} from './WorkbookViewState';
+import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import {createPortal,flushSync} from 'react-dom';
@@ -41,13 +41,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
   const extraRef=useRef(extraCells),repeated=useRef(null);
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
-  const [classificationCollapsed,setClassificationCollapsed]=useState(false);
-  const [showPasteOptions,setShowPasteOptions]=useState(false),[printArea,setPrintArea]=useState(null),[printing,setPrinting]=useState(false),[pageBreaks,setPageBreaks]=useState(()=>new Set());
+  const [classificationCollapsed,setClassificationCollapsed]=useWorksheetSetting('contract','classificationCollapsed',false);
+  const [showPasteOptions,setShowPasteOptions]=useState(false),[printArea,setPrintArea]=useWorksheetSetting('contract','printArea',null),[printing,setPrinting]=useState(false),[pageBreaks,setPageBreaks]=useWorksheetSetting('contract','pageBreaks',()=>new Set());
   const [columnFilters,setColumnFilters]=useState({}),[filterColumn,setFilterColumn]=useState(null);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
-  const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode('contract'),[freeze,setFreeze]=useState(true);
+  const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode('contract'),[freeze,setFreeze]=useWorksheetSetting('contract','freeze',true);
   const evaluated=useMemo(()=>evaluateSheet(rows),[rows]);
-  const {hidden,hide,unhide}=useWorksheetVisibility();
+  const {hidden,hide,unhide}=useWorksheetVisibility('contract');
   const preview=viewMode==='breaks'&&!printing;
   const paginated=printing||preview;
   const printColumns=paginated?printArea?.columns:null;
@@ -87,9 +87,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const skipBlur=useRef(false);
   const approvedClose=useRef(false);
   const range=bounds(anchor,end);
-  const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useState(true),[gridlines,setGridlines]=useState(true);
+  const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting('contract','formulaBar',true),[gridlines,setGridlines]=useWorksheetSetting('contract','gridlines',true);
   const [analysisValues,setAnalysisValues]=useState(null);
-  const page=useWorksheetPageSettings({popup,viewport,root:sheetRoot,storageKey:'labor-page:'+projectName+':contract',printing});
+  const page=useWorksheetPageSettings({sheet:'contract',popup,viewport,root:sheetRoot,storageKey:'labor-page:'+projectName+':contract',printing});
   const {settings,setSize}=useWorkbookDimensions(popup,projectName,'contract');
   const widths=useMemo(()=>defaultWidths.map((width,index)=>settings.columns[index]??width),[settings.columns]);
   const offsets=useMemo(()=>rowOffsets(visibleRows,r=>settings.rows[r]??defaultRowHeight),[visibleRows,settings.rows]);

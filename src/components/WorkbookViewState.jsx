@@ -1,21 +1,33 @@
-import {createContext,useContext,useState} from 'react';
+import {createContext,useContext,useMemo,useState} from 'react';
 
 const WorkbookViewContext=createContext(null);
-
-export function WorkbookViewProvider({children}){
-  const [tab,setTab]=useState('홈');
-  const [modes,setModes]=useState({});
-  return <WorkbookViewContext.Provider value={{tab,setTab,modes,setModes}}>{children}</WorkbookViewContext.Provider>;
+export function WorkbookViewProvider({children,settings,onChange}){
+  const [temporary,setTemporary]=useState({});
+  function update(sheet,key,value){
+    if(onChange)onChange(sheet,key,value);
+    else setTemporary(old=>({...old,[sheet]:{...old[sheet],[key]:value}}));
+  }
+  return <WorkbookViewContext.Provider value={{settings,temporary:onChange?null:temporary,update}}>{children}</WorkbookViewContext.Provider>;
 }
 
-export function useWorkbookRibbonTab(){
+const identity=value=>value;
+const setsToArrays=value=>value&&Object.fromEntries(Object.entries(value).map(([key,set])=>[key,[...set]]));
+const arraysToSets=value=>value&&Object.fromEntries(Object.entries(value).map(([key,array])=>[key,new Set(array)]));
+const encode={pageBreaks:value=>[...value],printArea:setsToArrays,hidden:setsToArrays};
+const decode={pageBreaks:value=>new Set(value),printArea:arraysToSets,hidden:arraysToSets};
+
+export function useWorksheetSetting(sheet,key,initial){
   const shared=useContext(WorkbookViewContext);
-  const local=useState('홈');
-  return shared?[shared.tab,shared.setTab]:local;
+  const [fallback,setFallback]=useState(initial);
+  const transient=shared?.temporary?.[sheet];
+  const stored=transient&&Object.hasOwn(transient,key)?transient[key]:shared?.settings?.[sheet]?.[key];
+  const value=useMemo(()=>stored===undefined?fallback:(decode[key]||identity)(stored),[stored,key,fallback]);
+  function update(action){
+    if(!shared){setFallback(action);return;}
+    const next=typeof action==='function'?action(value):action;
+    shared.update(sheet,key,(encode[key]||identity)(next));
+  }
+  return [value,update];
 }
-
-export function useWorksheetViewMode(id){
-  const shared=useContext(WorkbookViewContext);
-  const local=useState('normal');
-  return shared?[shared.modes[id]||'normal',mode=>shared.setModes(prev=>({...prev,[id]:mode}))]:local;
-}
+export const useWorkbookRibbonTab=()=>useWorksheetSetting('workbook','ribbon','홈');
+export const useWorksheetViewMode=id=>useWorksheetSetting(id,'mode','normal');

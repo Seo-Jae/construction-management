@@ -1,4 +1,4 @@
-import {useWorksheetViewMode} from './WorkbookViewState';
+import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import {parseFormula,shiftExpression} from '../utils/workbookExpression';
@@ -35,10 +35,10 @@ function fittedSize(text,width,size,font,popup){
   return measured>width?Math.max(6,size*width/measured):size;
 }
 export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
-  const [collapsed,setCollapsed]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useState(true),[gridlines,setGridlines]=useState(true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
+  const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode(id);
-  const [cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false),[showPasteOptions,setShowPasteOptions]=useState(false),[headerMenu,setHeaderMenu]=useState(null),[headerAxis,setHeaderAxis]=useState(null),[printArea,setPrintArea]=useState(null),[pageBreaks,setPageBreaks]=useState(()=>new Set());
+  const [cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false),[showPasteOptions,setShowPasteOptions]=useState(false),[headerMenu,setHeaderMenu]=useState(null),[headerAxis,setHeaderAxis]=useState(null),[printArea,setPrintArea]=useWorksheetSetting(id,'printArea',null),[pageBreaks,setPageBreaks]=useWorksheetSetting(id,'pageBreaks',()=>new Set());
   const [headerLines,setHeaderLines]=useState(null);
   const [paint,setPaint]=useState(null),[sort,setSort]=useState(null);
   const [openSplitSections,setOpenSplitSections]=useState({});
@@ -53,11 +53,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
   const [analysisValues,setAnalysisValues]=useState(null);
-  const page=useWorksheetPageSettings({popup,viewport:container,root:sheetRoot,storageKey:'labor-page:'+projectName+':'+id,printing});
+  const page=useWorksheetPageSettings({sheet:id,popup,viewport:container,root:sheetRoot,storageKey:'labor-page:'+projectName+':'+id,printing});
   const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
-  const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useState(true);
+  const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting(id,'formulaBar',true);
   const {settings,setSize}=useWorkbookDimensions(popup,projectName,id);
-  const {hidden,hide,unhide}=useWorksheetVisibility();
+  const {hidden,hide,unhide}=useWorksheetVisibility(id);
   const shownColumns=useMemo(()=>new Set(layout.physicalColumns.flatMap((column,index)=>
     !hidden.columns.has(column.keys[0])&&(!printColumns||printColumns.has(column.keys[0]))?[index]:[])),[layout,hidden.columns,printColumns]);
   const physical=useMemo(()=>layout.physicalColumns.flatMap((group,index)=>shownColumns.has(index)

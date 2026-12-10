@@ -1,3 +1,4 @@
+import {useWorksheetSetting} from './WorkbookViewState';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -14,8 +15,9 @@ function readDimensions(popup,key){
 
 export function useWorkbookDimensions(popup,projectName,view){
   const key=JSON.stringify(['labor-sheet-dimensions',projectName,view]);
-  const [settings,setSettings]=useState(()=>readDimensions(popup,key));
+  const [settings,setSettings]=useWorksheetSetting(view,'dimensions',()=>readDimensions(popup,key));
   const current=useRef(settings);
+  current.current=settings;
   function setSize(axis,ids,value){
     const [min,max]=limits[axis];
     const next={...current.current,[axis]:{...current.current[axis]}};
@@ -30,8 +32,8 @@ export function useWorkbookDimensions(popup,projectName,view){
   return {settings,setSize};
 }
 
-export function useWorksheetVisibility(){
-  const [hidden,setHidden]=useState(()=>({rows:new Set(),columns:new Set()}));
+export function useWorksheetVisibility(sheet){
+  const [hidden,setHidden]=useWorksheetSetting(sheet,'hidden',()=>({rows:new Set(),columns:new Set()}));
   function hide(axis,ids){
     setHidden(current=>({...current,[axis]:new Set([...current[axis],...ids])}));
   }

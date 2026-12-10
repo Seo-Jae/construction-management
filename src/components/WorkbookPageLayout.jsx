@@ -1,3 +1,4 @@
+import {useWorksheetSetting} from './WorkbookViewState';
 import {useLayoutEffect,useState} from 'react';
 import {getPrintGeometry,normalizePageSettings,PAGE_THEMES,PRINT_DEFAULTS} from '../utils/laborWorksheetPrint';
 import WorkbookPageIcon from './WorkbookPageIcon';
@@ -12,8 +13,8 @@ const CHOICES={
 };
 const numbers=['width','height','scale'];
 
-export function useWorksheetPageSettings({popup,viewport,root,storageKey,printing}){
-  const [settings,setSettings]=useState(()=>{
+export function useWorksheetPageSettings({sheet,popup,viewport,root,storageKey,printing}){
+  const [settings,setSettings]=useWorksheetSetting(sheet,'page',()=>{
     try{return normalizePageSettings(JSON.parse(popup.localStorage.getItem(storageKey)||'{}'));}
     catch{return PRINT_DEFAULTS;}
   });

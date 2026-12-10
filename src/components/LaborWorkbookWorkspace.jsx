@@ -105,13 +105,15 @@ export default function LaborWorkbookWorkspace(props) {
   const savingDocument=useRef(null);
   const zoomStorageKey='labor-sheet-zoom:'+projectName;
   const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
-  const storedZoom=sheetZooms[viewId];
+  const [temporaryZooms,setTemporaryZooms]=useState({});
+  const zoomViewKey=(historyMonth||'draft')+':'+viewId;
+  const storedZoom=(!editable?temporaryZooms[zoomViewKey]:undefined)??displayed?.sheetSettings?.[viewId]?.zoom??sheetZooms[viewId];
   const sheetZoom=Number.isFinite(storedZoom)?clampZoom(storedZoom):defaultSheetZoom(viewId);
   function changeSheetZoom(value){
-    setSheetZooms(current=>{
-      const previous=Number.isFinite(current[viewId])?current[viewId]:defaultSheetZoom(viewId);
-      return {...current,[viewId]:clampZoom(typeof value==='function'?value(previous):value)};
-    });
+    const next=clampZoom(typeof value==='function'?value(sheetZoom):value);
+    if(!editable){setTemporaryZooms(current=>({...current,[zoomViewKey]:next}));return;}
+    setSheetZooms(current=>({...current,[viewId]:next}));
+    if(editable)changeSetting(viewId,'zoom',next);
   }
   useEffect(()=>{
     try{popup.localStorage.setItem(zoomStorageKey,JSON.stringify(sheetZooms));}
@@ -126,11 +128,18 @@ export default function LaborWorkbookWorkspace(props) {
     }
     popup.addEventListener('wheel',zoomWithWheel,{passive:false});
     return()=>popup.removeEventListener('wheel',zoomWithWheel);
-  },[popup,tab,viewId]);
+  },[popup,tab,viewId,sheetZoom,editable,zoomViewKey]);
 
   const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList]);
   const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const dirtySet=value=>{dirtyRef.current=value;setDirty(value);};
+  function changeSetting(sheet,key,value){
+    const original=stateRef.current;
+    if(!original||!editable)return;
+    const previous=original.sheetSettings||{};
+    const next={...original,sheetSettings:{...previous,[sheet]:{...previous[sheet],[key]:value}}};
+    stateRef.current=next;setState(next);dirtySet(true);
+  }
   function edit(fn){if(!editable||!stateRef.current)return;try{const previous=stateRef.current,next=recalculateWorkbook(fn(clone(previous)));setUndo(list=>[...list.slice(-19),previous]);setRedo([]);stateRef.current=next;setState(next);dirtySet(true);setError('');}catch(e){setError(e.message);}}
   function restore(which){const list=which==='undo'?undo:redo;if(!list.length||!editable)return;const previous=stateRef.current,next=list.at(-1);if(which==='undo'){setUndo(list.slice(0,-1));setRedo(r=>[...r,previous]);}else{setRedo(list.slice(0,-1));setUndo(r=>[...r,previous]);}stateRef.current=next;setState(next);dirtySet(true);}
   function recalculate(){
@@ -280,7 +289,7 @@ export default function LaborWorkbookWorkspace(props) {
       <button aria-pressed={sub==='teams'} onClick={()=>setSub('teams')}>시공팀 관리</button>
     </>,
   })[tab];
-  return <WorkbookViewProvider><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
+  return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <footer className="lw-sheet-footer">
       <WorkbookSheetTabs definitions={TABS} popup={popup} projectName={projectName} active={tab} ready={Boolean(state)} onChange={go}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
