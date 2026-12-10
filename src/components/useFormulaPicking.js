@@ -12,6 +12,46 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
   useEffect(()=>{
     const view=viewport.current;
     if(!enabled||!view)return;
+    const ranges=[],seen=new Set(),colors=['#2563dc','#c13248','#14834a','#8852b4','#bd7011','#00818c'];
+    const tokens=String(value).matchAll(/"(?:[^"]|"")*"|(?:'[^']+'|[\w가-힣.]+)!\$?[a-z]{1,3}\$?\d+(?::\$?[a-z]{1,3}\$?\d+)?|(?<![\w.])\$?[a-z]{1,3}\$?[1-9]\d*(?::\$?[a-z]{1,3}\$?[1-9]\d*)?(?![\w.(])/gi);
+    for(const [token] of tokens){
+      if(token.startsWith('"')||token.includes('!'))continue;
+      const [start,end=start]=token.replaceAll('$','').toUpperCase().split(':');
+      const a=parseInsertAddress(start),b=parseInsertAddress(end);
+      if(!a||!b)continue;
+      const bounds=[Math.min(a.row,b.row),Math.max(a.row,b.row),Math.min(a.column,b.column),Math.max(a.column,b.column)];
+      if(seen.has(String(bounds)))continue;
+      seen.add(String(bounds));ranges.push(bounds);
+    }
+    const marked=[];
+    function clear(){
+      for(const td of marked){td.removeAttribute('data-formula-reference');td.style.removeProperty('--ref-color');td.style.removeProperty('--ref-lines');}
+      marked.length=0;
+    }
+    function draw(){
+      clear();
+      for(const td of view.querySelectorAll('td[data-extra-address],td[data-note-address]')){
+        const p=parseInsertAddress(td.dataset.extraAddress||td.dataset.noteAddress);
+        if(!p)continue;
+        const lines=[];
+        ranges.forEach(([t,b,l,r],i)=>{
+          if(p.row<t||p.row>b||p.column<l||p.column>r)return;
+          const color=colors[i%colors.length];
+          td.dataset.formulaReference=String(i);td.style.setProperty('--ref-color',color);
+          if(p.row===t)lines.push('inset 0 2px '+color);
+          if(p.row===b)lines.push('inset 0 -2px '+color);
+          if(p.column===l)lines.push('inset 2px 0 '+color);
+          if(p.column===r)lines.push('inset -2px 0 '+color);
+        });
+        if(td.hasAttribute('data-formula-reference')){marked.push(td);td.style.setProperty('--ref-lines',lines.join(',')||'none');}
+      }
+    }
+    draw();const observer=new popup.MutationObserver(draw);observer.observe(view,{childList:true,subtree:true});
+    return ()=>{observer.disconnect();clear();};
+  },[enabled,value,viewport,popup]);
+  useEffect(()=>{
+    const view=viewport.current;
+    if(!enabled||!view)return;
     let pick=null,drag=false;
     const input=()=>popup.document.activeElement;
     const cell=e=>parseInsertAddress(e.target.closest?.('td')?.dataset.extraAddress||e.target.closest?.('td')?.dataset.noteAddress);
@@ -33,21 +73,9 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       pick={prefix,suffix:text.slice(end)};
       return true;
     }
-    const marked=new Set();
-    function clearMarks(){
-      for(const td of marked)td.removeAttribute('data-formula-reference');
-      marked.clear();
-    }
     function update(anchor,end){
       const lo={row:Math.min(anchor.row,end.row),column:Math.min(anchor.column,end.column)};
       const hi={row:Math.max(anchor.row,end.row),column:Math.max(anchor.column,end.column)};
-      clearMarks();
-      for(const td of view.querySelectorAll('td[data-extra-address],td[data-note-address]')){
-        const p=parseInsertAddress(td.dataset.extraAddress||td.dataset.noteAddress);
-        if(p&&p.row>=lo.row&&p.row<=hi.row&&p.column>=lo.column&&p.column<=hi.column){
-          td.setAttribute('data-formula-reference','');marked.add(td);
-        }
-      }
       const format=(p,colLock,rowLock)=>(colLock?'$':'')+excelColumn(p.column)+(rowLock?'$':'')+p.row;
       const colForward=anchor.column<=end.column,rowForward=anchor.row<=end.row;
       const first=format(lo,(colForward?anchor:end).lockCol,(rowForward?anchor:end).lockRow);
@@ -97,7 +125,7 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
     const up=()=>{drag=false;};
     popup.addEventListener('keydown',key,true);view.addEventListener('mousedown',down,true);
     view.addEventListener('mouseover',over,true);popup.addEventListener('mouseup',up);
-    return ()=>{clearMarks();popup.removeEventListener('keydown',key,true);view.removeEventListener('mousedown',down,true);
+    return ()=>{popup.removeEventListener('keydown',key,true);view.removeEventListener('mousedown',down,true);
       view.removeEventListener('mouseover',over,true);popup.removeEventListener('mouseup',up);};
   },[enabled,origin,viewport,popup]);
 }

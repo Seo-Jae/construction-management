@@ -2537,3 +2537,12 @@
 @keyframes lw-copy-march{to{background-position:8px top,-8px bottom,left -8px,right 8px}}
 @media print{.lw-workspace td[data-copy-edges]::after{display:none}}
 .lw-paste-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}.lw-paste-choices button{text-align:start;padding:5px 9px}
+.lw-workspace td[data-formula-reference]{outline:0;background-image:linear-gradient(color-mix(in srgb,var(--ref-color) 10%,transparent),color-mix(in srgb,var(--ref-color) 10%,transparent));box-shadow:var(--ref-lines)}
+.lw-paste-palette{position:relative;padding:2px 4px;font:12px "Malgun Gothic",sans-serif;color:#213247}
+.lw-paste-palette small{display:block;background:#eef2f1;padding:3px 6px;font-size:11px}
+.lw-header-menu .lw-paste-icons{display:flex;gap:2px;padding:3px 0}
+.lw-header-menu .lw-paste-icons button{display:grid;place-items:center;width:24px;min-width:0;height:25px;padding:0}
+.lw-paste-icons b{border:1px solid #8d9b9b;border-top:3px solid #c89748;font:600 10px/14px sans-serif;min-width:13px;text-align:center}
+.lw-paste-flyout{position:absolute;z-index:3;left:100%;top:0;width:165px;background:white;border:1px solid #bcc9c6;padding:4px;box-shadow:0 3px 10px #0002}
+.lw-paste-flyout[data-left]{left:auto;right:100%}
+.lw-header-menu:has(.lw-paste-palette){overflow:visible}

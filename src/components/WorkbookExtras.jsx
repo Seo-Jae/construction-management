@@ -1,5 +1,5 @@
 import {rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
-import {PasteOptions} from './WorkbookCellMenu';
+import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
@@ -342,7 +342,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       title={typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onMouseEnter={event=>{if(event.buttons===1&&position&&!draftRef.current)setRangeEnd({row,column});}}
-      onContextMenu={event=>{if(!editable||isEditing)return;event.preventDefault();select({row,column},false);setPasteOptions(true);}}
+      onContextMenu={event=>{if(!editable||isEditing)return;event.preventDefault();select({row,column},false);setPasteOptions({x:event.clientX,y:event.clientY});}}
       onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
       {isActive&&editable&&<WorkbookCellInput ref={editor} expanded={isEditing} scale={scale} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
         lang="ko" aria-label={extraAddress({row,column})} autoComplete="off" spellCheck={false}
@@ -405,10 +405,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const p=parseInsertAddress(address);
     return p&&p.row>=top&&p.row<=bottom&&p.column>=left&&p.column<=right?'lw-cross-selected':'';
   }
-  return {pasteDialog:pasteOptions&&<PasteOptions onClose={()=>setPasteOptions(false)} onPaste={async mode=>{
-    try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}
-    setPasteOptions(false);
-  }}/>,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+  return {pasteDialog:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
+    actions:[{label:'복사',accessKey:'C',run:async()=>{
+      const data=new popup.DataTransfer();copy({preventDefault(){},clipboardData:data});
+      try{await popup.navigator.clipboard.writeText(data.getData('text/plain'));}catch{popup.alert('Ctrl+C로 복사해 주세요.');}
+    }},{label:'붙여넣기',disabled:!editable},{label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable}],
+    pasteModes:async mode=>{try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}}
+  }} onClose={()=>setPasteOptions(false)} returnFocus={focus}/>,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,

@@ -905,7 +905,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       </div>
       <footer><button onClick={()=>applyFilter(true)}>필터 해제</button><button onClick={()=>setFilterMenu(null)}>취소</button><button onClick={()=>applyFilter()}>적용</button></footer>
     </div>}
-    {cellMenu&&selected&&<WorksheetMenu popup={popup} menu={{...cellMenu,label:'셀 메뉴',searchable:true,toolbar:<HeaderFormatToolbar meta={meta} onFormat={editable&&onFormat?format:null}/>,actions:cellMenuActions({
+    {cellMenu&&selected&&<WorksheetMenu popup={popup} menu={{...cellMenu,pasteModes:pasteSelection,label:'셀 메뉴',searchable:true,toolbar:<HeaderFormatToolbar meta={meta} onFormat={editable&&onFormat?format:null}/>,actions:cellMenuActions({
       copy:copySelection,cut:canEdit(selected,col)&&cutSelection,paste:canEdit(selected,col)&&(()=>pasteSelection()),
       clear:canEdit(selected,col)&&clear,edit:canEdit(selected,col)&&(()=>startEdit(selected,col)),
       remove:editable&&onRemove&&!selected._placeholder&&removeSelectedRow,
@@ -926,7 +926,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }}/>}
     {extras.pasteDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
-    {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,label:headerMenu.label+' 메뉴',actions:headerActions(),
+    {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,label:headerMenu.label+' 메뉴',actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={meta} onFormat={editable&&range.length?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>container.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);container.current?.focus({preventScroll:true});}}/>}
   </div>;

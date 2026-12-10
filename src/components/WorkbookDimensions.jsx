@@ -1,3 +1,4 @@
+import PastePalette from './PastePalette';
 import {useWorksheetSetting} from './WorkbookViewState';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -152,7 +153,7 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
       {menu.searchable&&<div className="lw-menu-search"><input aria-label="메뉴 검색" placeholder="메뉴 검색"
         value={query} onChange={event=>setQuery(event.target.value)}/></div>}
       {!actions.length&&<span className="lw-menu-empty">일치하는 명령이 없습니다.</span>}
-      {actions.map(({label,run,disabled,shortcut,divider,icon,description,accessKey,submenu},index)=><button key={label}
+      {actions.map(({label,run,disabled,shortcut,divider,icon,description,accessKey,submenu},index)=>menu.pasteModes&&!disabled&&label==='붙여넣기'?<PastePalette key={label} leftward={left+410>popup.innerWidth} apply={mode=>{onClose();returnFocus();menu.pasteModes(mode);}}/>:menu.pasteModes&&label==='선택하여 붙여넣기…'?null:<button key={label}
         type="button" role="menuitem" disabled={disabled} title={description||shortcut} data-divider={divider||undefined}
         data-menu-key={accessKey} aria-label={label} aria-keyshortcuts={accessKey?'Alt+'+accessKey:undefined}
         autoFocus={index===actions.findIndex(action=>!action.disabled)}
