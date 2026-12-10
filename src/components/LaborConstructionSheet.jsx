@@ -197,7 +197,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           <thead>
             <tr className="lw-construction-letters">
               <th className="lw-construction-row-index" aria-label="행 번호"/>
-              {Array.from({length:columnCount},(_,i)=><th key={i} scope="col" className={i===0?'lw-construction-first-column':undefined}>{excelColumn(i)}</th>)}
+              {Array.from({length:columnCount},(_,i)=><th key={i} scope="col">{excelColumn(i)}</th>)}
             </tr>
             <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td></tr>
             <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div></td></tr>
@@ -211,10 +211,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                 <th scope="row" className="lw-construction-row-index">{index+5}</th>
                 {groups.map((group,groupIndex)=>{
                   const cells=group.floors[group.floors.length-floor]?.[1];
-                  const first=groupIndex===0?'lw-construction-first-column':'';
                   return <Fragment key={group.name}>
                     {groupIndex>0&&<td className="lw-map-empty"/>}
-                    <td className={cells?`lw-construction-floor ${first}`:`lw-map-empty ${first}`}>{cells?`${floor}F`:''}</td>
+                    <td className={cells?'lw-construction-floor':'lw-map-empty'}>{cells?`${floor}F`:''}</td>
                     {cells?cells.map(cell=>{
                       const unit=cell.record;
                       const team=unit&&teamsById.get(assignments?.[constructionAssignmentKey(unit,actual)]);

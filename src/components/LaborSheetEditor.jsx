@@ -200,9 +200,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     popup.document.fonts?.addEventListener('loadingdone',fit);
     return ()=>popup.document.fonts?.removeEventListener('loadingdone',fit);
   },[rows,start,stop,zoom,classificationCollapsed,editing,popup,widths,page.settings.font,showFormulas]);
-  function addRows(count){
-    if(rows.length<MAX_ROWS)change([...rows,...Array.from({length:Math.min(count,MAX_ROWS-rows.length)},emptyRow)]);
-  }
   function insertRows(selection=range){
     const {r0,r1}=selection;
     const count=r1-r0+1;
@@ -370,12 +367,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const visibleHeight=scroller.clientHeight-(scroller.querySelector('thead')?.offsetHeight||0)*scale;
     if(offsets[index]*scale<scroller.scrollTop)scroller.scrollTop=offsets[index]*scale;
     else if(offsets[index+1]*scale>scroller.scrollTop+visibleHeight)scroller.scrollTop=offsets[index+1]*scale-visibleHeight;
-    if(!freeze||next.c!==firstColumn){
-      const left=(rowGutter+visibleColumns.filter(column=>column.c<next.c).reduce((sum,column)=>sum+widths[column.c],0))*scale;
-      const frozenWidth=freeze?(rowGutter+widths[firstColumn])*scale:0;
-      if(left<scroller.scrollLeft+frozenWidth)scroller.scrollLeft=left-frozenWidth;
-      else if(left+widths[next.c]*scale>scroller.scrollLeft+scroller.clientWidth)scroller.scrollLeft=left+widths[next.c]*scale-scroller.clientWidth;
-    }
+    const left=(rowGutter+visibleColumns.filter(column=>column.c<next.c).reduce((sum,column)=>sum+widths[column.c],0))*scale;
+    const gutter=rowGutter*scale;
+    if(left<scroller.scrollLeft+gutter)scroller.scrollLeft=left-gutter;
+    else if(left+widths[next.c]*scale>scroller.scrollLeft+scroller.clientWidth)scroller.scrollLeft=left+widths[next.c]*scale-scroller.clientWidth;
     scroller.focus({preventScroll:true});
   }
   function toggleClassification(collapsed) {
@@ -759,14 +754,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,true)}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
             <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span></div></div>
-          </td></tr>
+          </td>{extras.headerFill}</tr>
           <tr aria-rowindex={2}><th className="row-number">2</th>{[
             [0,9,'품목 정보',''],[9,14,'계약내역','contract'],[14,19,'실행내역','execution'],[19,20,'비고',''],
           ].map(([from,to,label,tone])=>{
             const count=visibleColumns.filter(column=>column.c>=from&&column.c<to).length;
             return count?<th key={label} className={tone} colSpan={count}>{label}</th>:null;
-          })}</tr>
-          <tr aria-rowindex={3}><th className="row-number">3</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}</tr>
+          })}{extras.headerFill}</tr>
+          <tr aria-rowindex={3}><th className="row-number">3</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}{extras.headerFill}</tr>
         </thead><tbody>
           {start>0&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets[start]}}/></tr>}
           {visibleRows.slice(start,stop).map(r=>{const row=rows[r];return <tr key={r} aria-rowindex={rowNumber(r)} data-page-break={pageBreaks.has(r)||undefined} style={{'--sheet-row-height':(settings.rows[r]??defaultRowHeight)+'px'}}><th className="row-number lw-command-heading" data-heading-selected={hasSelection&&r>=range.r0&&r<=range.r1||undefined} onClick={event=>selectHeader(event,'rows',r)} onContextMenu={event=>selectHeader(event,'rows',r)}>{rowNumber(r)}<SizeHandle axis="rows" label={rowNumber(r)+'행'} size={settings.rows[r]??defaultRowHeight} scale={scale} onSize={size=>setSize('rows',[r],size)}/></th>
@@ -794,9 +789,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               </td>;
             })}{extras.extrasFor(rowNumber(r))}</tr>;})}
           {stop<visibleRows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets.at(-1)-offsets[stop]}}/></tr>}
-          {canManage&&rows.length<MAX_ROWS&&<tr className="lw-contract-append"><td colSpan={visibleColumns.length+1}>
-            <button type="button" aria-label="계약·실행내역 행 추가" disabled={busy||Boolean(editing)} onClick={()=>addRows(1)}>+</button>
-          </td></tr>}
         </tbody>{extras.rows}</table>
     </div>
     {headerAxis!=='all'&&!extras.active&&STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={cellAddress(end.r,end.c)}

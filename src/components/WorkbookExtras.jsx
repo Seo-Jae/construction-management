@@ -91,9 +91,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(!target||!view)return;
     pending.current=null;
     const viewRect=view.getBoundingClientRect();
-    const fixed=view.querySelector('td.lw-frozen')||
-      (view.closest('[data-freeze="true"]')?view.querySelector('td[data-fill-column="0"]'):null);
-    const leftInset=Math.max(12,(fixed?.getBoundingClientRect().right??viewRect.left)-viewRect.left+12);
+    const gutter=view.querySelector('thead tr > th:first-child');
+    const leftInset=(gutter?.getBoundingClientRect().width??0)+12;
     const cell=view.querySelector('[data-extra-address="'+extraAddress(target)+'"]');
     if(cell){
       const rect=cell.getBoundingClientRect();
@@ -265,7 +264,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     })}
     {padding(rowCount-r1,'after')}
   </tbody>;
-  return {active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+  const headerFill=colCount>0&&<td className="lw-extra-header-fill" colSpan={colCount} aria-hidden="true"/>;
+  return {headerFill,active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
