@@ -1,4 +1,5 @@
 import {WorkbookZoom} from './WorkbookDimensions';
+import WorkbookSheetTabs from './WorkbookSheetTabs';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,formulaEntries} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
@@ -217,10 +218,7 @@ export default function LaborWorkbookWorkspace(props) {
   let totals='';if(displayed){try{if(tab==='ledger')totals='금회 '+money(sum(ledgerRows(displayed),'currentAmount'))+'원 · 누계 '+money(sum(ledgerRows(displayed),'cumulativeAmount'))+'원';if(tab==='payroll')totals='총 노임 '+money(sum(payrollRows(displayed),'gross'))+'원 · 수령액 '+money(sum(payrollRows(displayed),'net'))+'원';if(tab==='split'){const v=splitTotals(displayed);totals='노임 '+money(v.labor)+' + 경비 '+money(v.expenses)+' − 공제분 '+money(v.adjustments)+' = 지급합계 '+money(v.total)+'원';}}catch(e){totals=e.message;}}
   return <div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <footer className="lw-sheet-footer">
-      <nav className="lw-tabs" aria-label="노임 업무 시트">
-        {TABS.map(([id,label])=><button key={id} className={tab===id?'active':''} aria-current={tab===id?'page':undefined}
-          disabled={id!=='contract'&&!state} onClick={()=>go(id)}>{label}</button>)}
-      </nav>
+      <WorkbookSheetTabs definitions={TABS} popup={popup} projectName={projectName} active={tab} ready={Boolean(state)} onChange={go}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>

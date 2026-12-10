@@ -116,7 +116,7 @@ export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,
       {icon}<i style={{backgroundColor:current}}/>
     </button>}
     <button type="button" ref={trigger} className="lw-color-arrow" aria-label={label+' 선택'} aria-expanded={Boolean(panel)} title={label+' 선택'+(accessKey?' (Alt+'+accessKey+')':'')} aria-keyshortcuts={accessKey?'Alt+'+accessKey:undefined} disabled={disabled} onClick={open}>{compact?<><i style={{background:value||'#fff'}}/>{value||resetLabel||label} ▾</>:'▾'}</button>
-    {panel&&createPortal(<div ref={menu} className="lw-color-popup" data-workbook-shortcut={launch?true:undefined} role="dialog" aria-label={label} style={{...panel,maxHeight:'calc(100vh - '+(panel.top+4)+'px)'}}>
+    {panel&&createPortal(<div ref={menu} className="lw-color-popup" data-workbook-shortcut={launch&&accessKey?true:undefined} role="dialog" aria-label={label} style={{...panel,maxHeight:'calc(100vh - '+(panel.top+4)+'px)'}}>
       {custom&&<header>사용자 지정 색</header>}
       {custom?<form onSubmit={event=>{event.preventDefault();event.stopPropagation();if(validHex(hex)&&validRgb)apply('#'+hex.replace(/^#/,''));}}>
         <div className="lw-color-previews"><span><i style={{backgroundColor:current}}/>현재 색</span><span><i style={{backgroundColor:validHex(hex)&&validRgb?'#'+hex.replace(/^#/,''):'transparent'}}/>새 색</span></div>

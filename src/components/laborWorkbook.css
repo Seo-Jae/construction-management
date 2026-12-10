@@ -2150,3 +2150,38 @@
   .lw-workspace .sheet-table .sheet-cell-content {height:calc(var(--sheet-row-height,36px) - 7px)}
   .lw-workspace .lw-template td[data-fill-row] > .lw-cell {height:calc(var(--lw-content-row-height,var(--lw-row-height)) - 5px)}
 }
+
+.lw-workspace .lw-select-all {
+  display:block;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-height:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+}
+.lw-select-all::after {
+  content:'';
+  position:absolute;
+  right:4px;
+  bottom:4px;
+  width:10px;
+  height:10px;
+  background:#7f9285;
+  clip-path:polygon(100% 0,100% 100%,0 100%);
+}
+.lw-workspace .lw-select-all:hover,.lw-workspace .lw-select-all[aria-pressed=true] {background:#dbe9df}
+.lw-sheet-footer .lw-tabs button[data-grouped] {background:#dbe9df;color:#174731}
+.lw-sheet-footer .lw-tabs button[style*="--lw-sheet-tab-color"] {
+  box-shadow:inset 0 -3px var(--lw-sheet-tab-color);
+}
+.lw-sheet-tab-popup .lw-header-menu {width:176px;padding:3px}
+.lw-sheet-tab-popup .lw-header-menu button {min-height:23px;padding:2px 10px}
+.lw-sheet-tab-dialog {width:min(340px,92vw)}
+.lw-sheet-tab-dialog label {display:grid;gap:4px;margin:8px 0}
+.lw-sheet-tab-dialog select[size] {width:100%;padding:2px}
+.lw-sheet-tab-dialog .lw-tab-copy-option {display:flex;align-items:center}
+.lw-sheet-tab-dialog footer {display:flex;justify-content:flex-end;gap:6px}

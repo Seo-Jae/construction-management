@@ -77,7 +77,10 @@ export function headerMenuActions({axis,cut,copy,paste,pasteOptions,insert,remov
     ['인쇄 영역 다시 설정',clearPrintArea],
     ['페이지 설정…',print],
   ];
-  return commands.map(([label,run,icon,shortcut,divider,description])=>({label,run,icon,shortcut,divider,description,disabled:!run}));
+  const headerKeys={'열 삽입':'I','행 삽입':'I','열 삭제':'D','행 삭제':'D','열 너비…':'W','행 높이…':'R',
+    '숨기기':'H','숨기기 취소':'U'};
+  return commands.map(([label,run,icon,shortcut,divider,description])=>({label,run,icon,shortcut,divider,description,
+    accessKey:headerKeys[label]||cellMenuKeys[label],disabled:!run}));
 }
 
 export function HeaderFormatToolbar({meta={},onFormat}){

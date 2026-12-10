@@ -1,6 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 import {fillArea} from '../utils/workbookFill';
 
+export function WorkbookSelectAll({onSelect,pressed}){
+  return <button className="lw-select-all" type="button" aria-label="전체 셀 선택" title="전체 셀 선택"
+    aria-pressed={pressed} onClick={onSelect}/>;
+}
+
 export function withinSelection(bounds,row,column,lastRow=row){
   return bounds&&lastRow>=bounds[0]&&row<=bounds[1]&&column>=bounds[2]&&column<=bounds[3];
 }

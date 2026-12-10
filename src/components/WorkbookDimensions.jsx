@@ -94,8 +94,9 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   useLayoutEffect(()=>{
     const height=element.current.getBoundingClientRect().height;
     const offset=menu.toolbar?element.current.firstElementChild.offsetHeight+5:0;
-    setTop(Math.max(4,Math.min(menu.y-offset,popup.innerHeight-height-4)));
-  },[menu.x,menu.y,Boolean(menu.toolbar),actions.length,popup]);
+    const position=menu.placement==='above'?menu.y-height-2:menu.y-offset;
+    setTop(Math.max(4,Math.min(position,popup.innerHeight-height-4)));
+  },[menu.x,menu.y,menu.placement,Boolean(menu.toolbar),actions.length,popup]);
   useEffect(()=>{
     const closeOutside=event=>{
       if(!element.current?.contains(event.target)&&!event.target.closest?.('.lw-color-popup'))onClose();
@@ -103,7 +104,7 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
     popup.document.addEventListener('pointerdown',closeOutside);
     return ()=>popup.document.removeEventListener('pointerdown',closeOutside);
   },[popup,onClose]);
-  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-(menu.toolbar?252:204)));
+  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-(menu.toolbar?252:menu.compact?180:204)));
   function keyCommand(event){
     if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return false;
     const search=event.target.matches?.('.lw-menu-search input');
@@ -123,7 +124,7 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
     else buttons[(buttons.indexOf(popup.document.activeElement)+1)%buttons.length].focus();
     return true;
   }
-  return createPortal(<div ref={element} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')} style={{left,top}}
+  return createPortal(<div ref={element} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.stopPropagation();onClose();returnFocus();return;}
       if(keyCommand(event))return;
@@ -149,13 +150,13 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
       {menu.searchable&&<div className="lw-menu-search"><input aria-label="메뉴 검색" placeholder="메뉴 검색"
         value={query} onChange={event=>setQuery(event.target.value)}/></div>}
       {!actions.length&&<span className="lw-menu-empty">일치하는 명령이 없습니다.</span>}
-      {actions.map(({label,run,disabled,shortcut,divider,icon,description,accessKey},index)=><button key={label}
+      {actions.map(({label,run,disabled,shortcut,divider,icon,description,accessKey,submenu},index)=><button key={label}
         type="button" role="menuitem" disabled={disabled} title={description||shortcut} data-divider={divider||undefined}
         data-menu-key={accessKey} aria-label={label} aria-keyshortcuts={accessKey?'Alt+'+accessKey:undefined}
         autoFocus={index===actions.findIndex(action=>!action.disabled)}
         onClick={()=>{onClose();returnFocus();run();}}>
         {menu.toolbar&&<span className="lw-header-menu-icon" aria-hidden="true">{icon}</span>}
-        <span>{accessKey&&label.endsWith('…')?label.slice(0,-1):label}{accessKey&&<>(<u>{accessKey}</u>){label.endsWith('…')?'…':''}</>}</span>{shortcut&&!accessKey&&<kbd>{shortcut}</kbd>}
+        <span>{accessKey&&label.endsWith('…')?label.slice(0,-1):label}{accessKey&&<>(<u>{accessKey}</u>){label.endsWith('…')?'…':''}</>}</span>{submenu&&<span aria-hidden="true">›</span>}{shortcut&&!accessKey&&<kbd>{shortcut}</kbd>}
       </button>)}
     </div>
   </div>,popup.document.body);
