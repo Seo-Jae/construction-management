@@ -2454,13 +2454,15 @@
   }
 }
 
-/* The upper and left strokes overlap the existing shared grid edges. */
-.lw-construction-grid tbody :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti),
-.lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty) {
-  position:relative;
+/* Shared interior edges are drawn once; exposed edges follow the building silhouette. */
+.lw-construction-grid tbody :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti) {
+  position:relative;border-color:#c9cfd4;
 }
-.lw-construction-grid tbody :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti)::before,
-.lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty)::before {
-  content:"";position:absolute;inset:-1px 0 0 -1px;z-index:1;
-  border-top:var(--lw-grid-line);border-left:var(--lw-grid-line);pointer-events:none;
+.lw-construction-grid tbody .lw-construction-floor {border-bottom-color:#d9dfe3}
+.lw-construction-grid .lw-map-outline {
+  position:absolute;inset:0;width:100%;height:100%;z-index:1;
+  pointer-events:none;fill:none;stroke:#596775;stroke-width:3px;
+}
+.lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty) {
+  border:1px solid #596775;
 }

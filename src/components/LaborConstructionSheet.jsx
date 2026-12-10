@@ -7,6 +7,33 @@ const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공'
 const MAP_STATES=['previous','current','pending'];
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
+function outlineOccupancy(floors) {
+  return floors.map(([,cells])=>{
+    const lines=new Set([0]); // The floor label occupies column zero.
+    for(const cell of cells) {
+      if(cell.record||cell.type==='piloti') {
+        for(let line=cell.visualStart;line<=cell.visualEnd;line++)lines.add(line);
+      }
+    }
+    return lines;
+  });
+}
+
+function MapOutline({occupancy,row,start,end}) {
+  const width=end-start+1;
+  const segments=[];
+  if(!occupancy[row].has(start-1))segments.push('M0 0V1');
+  if(!occupancy[row].has(end+1))segments.push('M'+width+' 0V1');
+  for(let line=start;line<=end;line++){
+    const x=line-start;
+    if(!occupancy[row-1]?.has(line))segments.push('M'+x+' 0h1');
+    if(occupancy[row+1]&&!occupancy[row+1].has(line))segments.push('M'+x+' 1h1');
+  }
+  return segments.length>0&&<svg aria-hidden="true" className="lw-map-outline" viewBox={'0 0 '+width+' 1'} preserveAspectRatio="none">
+    <path d={segments.join(' ')} vectorEffect="non-scaling-stroke"/>
+  </svg>;
+}
+
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
@@ -103,7 +130,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
-      const positioned={...group,start};
+      const positioned={...group,start,occupancy:outlineOccupancy(group.floors)};
       start+=group.max+2;
       return positioned;
     });
@@ -216,15 +243,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               return <tr key={floor}>
                 <th scope="row" className="lw-construction-row-index">{index+firstFloorRow}</th>
                 {groups.map((group,groupIndex)=>{
-                  const cells=group.floors[group.floors.length-floor]?.[1];
+                  const row=group.floors.length-floor;
+                  const cells=group.floors[row]?.[1];
                   return <Fragment key={group.name}>
                     {groupIndex>0&&<td className="lw-map-empty"/>}
-                    <td className={cells?'lw-construction-floor':'lw-map-empty'}>{cells?`${floor}F`:''}</td>
+                    <td className={cells?'lw-construction-floor':'lw-map-empty'}>{cells&&<>{floor}F<MapOutline occupancy={group.occupancy} row={row} start={0} end={0}/></>}</td>
                     {cells?cells.map(cell=>{
                       const unit=cell.record;
                       const team=unit&&teamsById.get(assignments?.[constructionAssignmentKey(unit,actual)]);
                       const address=excelColumn(group.start+cell.visualStart)+(index+firstFloorRow);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
+                        {(unit||cell.type==='piloti')&&<MapOutline occupancy={group.occupancy} row={row} start={cell.visualStart} end={cell.visualEnd}/>}
                         {cell.type==='piloti'?<svg className="lw-piloti-cross" role="img" aria-label="필로티" viewBox="0 0 100 100" preserveAspectRatio="none">
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
