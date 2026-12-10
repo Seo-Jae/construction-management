@@ -42,7 +42,7 @@ export function commandTabGroups({tab,group,commands,onFind,onSort,onAutoSum,onF
   if(tab==='검토')return <>
     {review.statistics&&tools('통합 문서 검사',[['시트 통계','stats',review.statistics],['수식 오류 확인','audit',formula.audit]])}
     {tools('메모',[
-      ['새 메모','note',review.add],['메모 삭제','eraseNote',review.remove],
+      [review.addLabel||'새 메모','note',review.add],['메모 삭제','eraseNote',review.remove],
       ['이전 메모','previous',review.previous],['다음 메모','next',review.next],['메모 모두 보기','notes',review.list],
     ])}
   </>;

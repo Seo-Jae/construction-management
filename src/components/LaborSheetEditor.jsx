@@ -6,6 +6,7 @@ import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,Works
 import {useWorksheetPageSettings,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {CLASSIFICATION_COLUMN_COUNT} from '../utils/laborWorkbookLayout';
+import {useWorkbookCellNotes} from './WorkbookCellNote';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt,headerMenuActions,HeaderFormatToolbar,PasteOptions,QuickAnalysis} from './WorkbookCellMenu';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
@@ -51,7 +52,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [toast,setToast]=useState('');
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),3000);return ()=>clearTimeout(timer);},[toast]);
   const [closing,setClosing]=useState(false);
-  const [showNote,setShowNote]=useState(false);
   const [paint,setPaint]=useState(null);
   const clipboard=useRef(null);
   const fileInput=useRef(null);
@@ -82,11 +82,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const start=printing?0:Math.max(0,rowAtOffset(offsets,top/scale)-5);
   const stop=printing?visibleRows.length:Math.min(visibleRows.length,rowAtOffset(offsets,(top+popup.innerHeight)/scale)+13);
   const [headerMenu,setHeaderMenu]=useState(null),[cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false);
+  const notes=useWorkbookCellNotes({popup,viewport,onApply:applyNote,onDocumentSave:()=>{if(canManage&&!busy)save();}});
   const hasSelection=visibleRowIndex.has(end.r)&&visibleColumns.some(column=>column.c===end.c);
   useLayoutEffect(()=>{
     if(printing||!visibleRows.length||visibleRowIndex.has(end.r))return;
     const next={r:visibleRows[0],c:end.c};
-    setAnchor(next);setEnd(next);setShowNote(false);viewport.current.scrollTop=0;
+    setAnchor(next);setEnd(next);notes.close();viewport.current.scrollTop=0;
   },[visibleRows,visibleRowIndex,end.r,end.c,printing]);
   const showDimensions=(axis,selection=range)=>{
     const columns=axis==='columns',first=columns?selection.c0:selection.r0,last=columns?selection.c1:selection.r1;
@@ -200,7 +201,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       hide:canHide&&(()=>{
         const r=isColumn?end.r:visibleRows.find(row=>!ids.includes(row));
         const c=isColumn?visibleColumns.find(column=>!ids.includes(column.c)).c:end.c;
-        setEnd({r,c});setAnchor({r,c});setPickerSearch('');setShowNote(false);
+        setEnd({r,c});setAnchor({r,c});setPickerSearch('');notes.close();
         hide(axis,ids);
       }),
       unhide:hidden[axis].size>0&&(()=>unhide(axis)),
@@ -225,7 +226,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if(parsed.errors.length){setErrors(parsed.errors.slice(0,20));return;}
       if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
       if(change(parsed.rows)){
-        skipBlur.current=true;setEditing(null);setShowNote(false);setPickerSearch('');clipboard.current=null;
+        skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');clipboard.current=null;
         setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
         setImportNotice(parsed.rows.length+'개 품목 불러옴');
       }
@@ -243,7 +244,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     for(let c=range.c0;c<=range.c1;c++){const key=COLUMNS[c][0];cells[key]={...cells[key],...patch};}
     return {...row,_cells:cells};
   }));}
-  function note(value){const row=rows[end.r],key=COLUMNS[end.c][0];change(rows.map((item,r)=>r===end.r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],note:value}}}:item));}
+  function applyNote({r,c},value){
+    const key=COLUMNS[c][0];
+    change(rows.map((row,index)=>index===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],note:value}}}:row));
+  }
+  function openNoteAt(r=end.r,c=end.c){
+    if(!rows[r]||busy)return;
+    notes.open({address:cellAddress(r,c),target:{r,c},text:rows[r]._cells?.[COLUMNS[c][0]]?.note||'',editable:canManage});
+  }
   function removeRows(selection=range){
     const next=rows.filter((_,r)=>r<selection.r0||r>selection.r1).map(row=>{
       const next={...row};for(const [key] of COLUMNS)next[key]=deleteFormulaRows(next[key],selection.r0,selection.r1);return next;
@@ -300,7 +308,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const keepVisible=position=>position.c<CLASSIFICATION_COLUMN_COUNT?{...position,c:firstRemaining.c}:position;
       setAnchor(keepVisible);
       setEnd(keepVisible);
-      if(end.c<CLASSIFICATION_COLUMN_COUNT){setPickerSearch('');setShowNote(false);}
+      if(end.c<CLASSIFICATION_COLUMN_COUNT){setPickerSearch('');notes.close();}
     }
     dragging.current=false;
     popup.requestAnimationFrame(()=>{
@@ -385,7 +393,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(editing||!rows[r])return;
     event.preventDefault();
     if(!selected){setAnchor({r,c});setEnd({r,c});setPickerSearch('');}
-    setCellMenu(cellMenuAt(event,viewport.current.querySelector('td.active')));
+    setCellMenu({...cellMenuAt(event,viewport.current.querySelector('td.active')),r,c});
   }
   function keyDown(event) {
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
@@ -538,7 +546,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     return visibleRows.flatMap(r=>visibleColumns.flatMap(({key,c})=>{
       const text=rows[r]?._cells?.[key]?.note;
       const label=cellAddress(r,c);
-      return text?[{label,value:text,action:()=>{jumpToAddress(label);setShowNote(true);}}]:[];
+      return text?[{label,value:text,action:()=>{jumpToAddress(label);openNoteAt(r,c);}}]:[];
     }));
   }
   function nextNote(direction){
@@ -582,7 +590,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       duplicates:hasSelection&&(()=>{const items=duplicateItems(visibleRows.map(r=>evaluated.rows[r][activeKey]));
         setCommandDialog({title:'중복값 확인',items,summary:items.length?COLUMNS[end.c][1]+' 열의 중복값입니다.':'표시된 행에 중복값이 없습니다.'});}),
       expand:classificationCollapsed&&(()=>toggleClassification(false)),collapse:!classificationCollapsed&&(()=>toggleClassification(true))},
-    review:{add:canInsert&&(()=>setShowNote(true)),remove:canInsert&&insertionMeta.note&&(()=>{note('');setShowNote(false);}),
+    review:{add:canInsert&&(()=>openNoteAt()),addLabel:insertionMeta.note?'메모 편집':'새 메모',remove:canInsert&&insertionMeta.note&&(()=>{applyNote(end,'');notes.close();}),
       previous:()=>nextNote(-1),next:()=>nextNote(1),list:()=>{const items=noteItems();setCommandDialog({title:'메모 모두 보기',items,summary:items.length?'셀 주소를 누르면 해당 메모를 엽니다.':'표시된 셀에 메모가 없습니다.'});},
       statistics:()=>setCommandDialog({title:'시트 통계',items:[
         {label:'표시 행',value:visibleRows.length},{label:'표시 열',value:visibleColumns.length},
@@ -609,12 +617,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       </div>
     </header>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborWorkbookRibbon insertTools={insertTools} commands={commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={cutSelection} meta={insertionMeta} disabled={!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={hasSelection} onFormat={format} onNote={()=>setShowNote(value=>!value)} onAdd={rows.length<MAX_ROWS?()=>insertRows():null} onRemove={()=>removeRows()}
+    <LaborWorkbookRibbon insertTools={insertTools} commands={commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={cutSelection} meta={insertionMeta} disabled={!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={hasSelection} onFormat={format} onNote={()=>openNoteAt()} onAdd={rows.length<MAX_ROWS?()=>insertRows():null} onRemove={()=>removeRows()}
       onCopy={copySelection} onPaste={()=>pasteSelection()} onClear={clearCells}
       onFill={()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
-    {showNote&&<div className="sheet-note-editor"><b>{cellAddress(end.r,end.c)} 메모</b><textarea aria-label="셀 메모" maxLength={2000} disabled={!canManage||busy} value={rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.note||''} onChange={event=>note(event.target.value)} placeholder="이 셀에 남길 메모"/><button onClick={()=>setShowNote(false)}>접기</button></div>}
+    {notes.overlay}
     <WorkbookFormulaBar hidden={!formulaBar} address={cellAddress(end.r,end.c)} onJump={jumpToAddress}
       disabled={!canManage||busy||!hasSelection||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)}
       value={editing?.value??displayedFormula(rows[end.r]?.[COLUMNS[end.c][0]])??''} editing={Boolean(editing)}
@@ -651,8 +659,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
               const cellText=showFormulas&&isFormula(row[key])?displayedFormula(row[key]):formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18);
               const style=cellStyle(row._cells?.[key],evaluated.rows[r]?.[key]);
-              return <td key={key} role="gridcell" aria-selected={selected} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(r)||printArea?.columns&&!printArea.columns.has(c))||undefined}
-                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.note,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
+              return <td key={key} role="gridcell" aria-selected={selected} data-note-address={cellAddress(r,c)} data-note-text={row._cells?.[key]?.note||undefined} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(r)||printArea?.columns&&!printArea.columns.has(c))||undefined}
+                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
                 className={[row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
@@ -682,7 +690,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onChange={value=>{setZoom(value);setDirty(true);}}/>,zoomTarget)}
     {cellMenu&&<WorksheetMenu popup={popup} menu={{...cellMenu,label:'셀 메뉴',searchable:true,toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>,actions:cellMenuActions({
       copy:copySelection,cut:canInsert&&cutSelection,paste:canInsert&&(()=>pasteSelection()),clear:canInsert&&clearCells,
-      edit:canInsert&&!isAmount(end.c)&&(()=>beginEdit()),format:canInsert&&(()=>setShowFormat(true)),note:()=>setShowNote(true),
+      edit:canInsert&&!isAmount(end.c)&&(()=>beginEdit()),format:canInsert&&(()=>setShowFormat(true)),
+      note:(canInsert||rows[cellMenu.r]?._cells?.[COLUMNS[cellMenu.c][0]]?.note)&&(()=>openNoteAt(cellMenu.r,cellMenu.c)),
+      noteLabel:rows[cellMenu.r]?._cells?.[COLUMNS[cellMenu.c][0]]?.note?(canManage?'메모 편집':'메모 보기'):undefined,
       insert:canInsert&&rows.length+range.r1-range.r0+1<=MAX_ROWS&&(()=>insertRows()),remove:canInsert&&(()=>removeRows()),
       pasteOptions:canInsert&&(()=>setShowPasteOptions(true)),analyze:analyzeSelection,
       pageBreak:pageLayout.addBreak,clearPageBreaks:pageLayout.clearBreaks,

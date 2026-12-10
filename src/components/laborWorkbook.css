@@ -1703,3 +1703,122 @@
     z-index:auto;
   }
 }
+
+.lw-workspace :is(.sheet-table,.lw-template) td.has-note {
+  box-shadow:none;
+}
+.lw-workspace :is(.sheet-table,.lw-template) td.has-note:not(.lw-frozen) {
+  position:relative;
+}
+.lw-workspace :is(.sheet-table,.lw-template) td.has-note::after {
+  content:'';
+  position:absolute;
+  inset:0 0 auto auto;
+  width:0;
+  height:0;
+  border:0;
+  border-top:7px solid #bd3530;
+  border-left:7px solid transparent;
+  pointer-events:none;
+}
+
+.lw-cell-note-card {
+  --lw-note-fill:#fff4cb;
+  --lw-note-border:#9b854f;
+  position:fixed;
+  z-index:83;
+  box-sizing:border-box;
+  width:max-content;
+  min-width:126px;
+  max-width:min(250px,calc(100vw - 16px));
+  padding:6px 8px;
+  background:var(--lw-note-fill);
+  border:1px solid var(--lw-note-border);
+  color:#252017;
+  box-shadow:2px 3px 8px #33250930;
+  font:12px/1.5 "Malgun Gothic", "맑은 고딕", Arial, sans-serif;
+  pointer-events:none;
+}
+.lw-cell-note-card.lw-cell-note-open {
+  width:230px;
+  max-height:calc(100vh - 16px);
+  pointer-events:auto;
+}
+.lw-cell-note-card::before {
+  content:'';
+  position:absolute;
+  top:calc(var(--lw-note-arrow, 10px) - 4px);
+  left:-5px;
+  width:8px;
+  height:8px;
+  border-left:1px solid var(--lw-note-border);
+  border-bottom:1px solid var(--lw-note-border);
+  background:var(--lw-note-fill);
+  transform:rotate(45deg);
+}
+.lw-cell-note-card[data-side=left]::before {
+  left:auto;
+  right:-5px;
+  transform:rotate(225deg);
+}
+.lw-cell-note-card header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding-bottom:4px;
+  color:#5e4b25;
+}
+.lw-cell-note-card header button {
+  width:22px;
+  height:22px;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font-size:16px;
+  line-height:1;
+  cursor:pointer;
+}
+.lw-cell-note-card textarea {
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  min-height:82px;
+  height:98px;
+  max-height:min(50vh,300px);
+  resize:vertical;
+  padding:2px 3px;
+  border:1px solid transparent;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+}
+.lw-cell-note-card textarea:focus {
+  border-color:#ba9e5c;
+  outline:none;
+}
+.lw-cell-note-text {
+  max-height:min(45vh,240px);
+  overflow:auto;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.lw-cell-note-card footer {
+  display:flex;
+  justify-content:flex-end;
+  margin-top:5px;
+}
+.lw-cell-note-card footer button {
+  height:23px;
+  padding:0 8px;
+  border:1px solid #c6af74;
+  border-radius:2px;
+  background:#fff8df;
+  color:#453719;
+  font:inherit;
+  cursor:pointer;
+}
+.lw-cell-note-card button:hover {background:#f3e5b4}
+@media print {
+  .lw-cell-note-card,.lw-workspace :is(.sheet-table,.lw-template) td.has-note::after {display:none!important}
+}
