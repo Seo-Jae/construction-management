@@ -13,6 +13,7 @@ import WorkbookCellFormat,{cellMenuActions,cellMenuAt,headerMenuActions,HeaderFo
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
+import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -279,7 +280,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   function format(patch){change(rows.map((row,r)=>{
     if(r<range.r0||r>range.r1)return row;
     const cells={...row._cells};
-    for(let c=range.c0;c<=range.c1;c++){const key=COLUMNS[c][0];cells[key]={...cells[key],...patch};}
+    for(let c=range.c0;c<=range.c1;c++){const key=COLUMNS[c][0];cells[key]={...cells[key],...resolveFormatPatch(patch,{top:r===range.r0,bottom:r===range.r1,left:c===range.c0,right:c===range.c1})};}
     return {...row,_cells:cells};
   }));}
   function applyNote({r,c},value,visible){
@@ -443,6 +444,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   function keyDown(event) {
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
+    if(ctrl&&event.key==='1'&&hasSelection&&canManage&&!busy){event.preventDefault();setShowFormat(true);return;}
     if(ctrl&&['b','i','u'].includes(event.key.toLowerCase())&&canManage&&!busy){event.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];format({[k]:!rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.[k]});return;}
     if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
       openCellMenu(event,end.r,end.c,true);
@@ -716,7 +718,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??'')});}}}>
                 {edit?<input autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
-                  : <span className="sheet-cell-content" style={cellContentStyle(row._cells?.[key])}><span className="sheet-cell-text" data-shrink={row._cells?.[key]?.shrink} data-wrap={!!row._cells?.[key]?.wrap} style={{maxWidth:row._cells?.[key]?.wrap?'100%':undefined,flexShrink:row._cells?.[key]?.wrap?1:0,wordBreak:'break-word',whiteSpace:row._cells?.[key]?.wrap?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span></span>}
+                  : <span className="sheet-cell-content" style={cellContentStyle(row._cells?.[key])}><span className="sheet-cell-text" data-shrink={row._cells?.[key]?.shrink} data-wrap={!!row._cells?.[key]?.wrap} style={{...formattedTextStyle(meta),maxWidth:row._cells?.[key]?.wrap?'100%':undefined,flexShrink:row._cells?.[key]?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span></span>}
                 {noteVisible&&notes.pinned(address,meta.note)}
                 {!printing&&<WorkbookSelectionMark bounds={fillSource} preview={fill.preview} row={visibleRowIndex.get(r)} column={column} handle={fillHandle}/>}
               </td>;
@@ -753,7 +755,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       values={filterValues} checked={columnFilters[filterColumn]} onApply={applyColumnFilter} onClose={()=>setFilterColumn(null)}/>}
     {analysisValues&&<QuickAnalysis values={analysisValues} onClose={()=>setAnalysisValues(null)}/>}
     {page.showSetup&&<WorkbookPageSetup settings={page.settings} update={page.update} onClose={()=>page.setShowSetup(false)} onPrint={printSheet}/>}
-    {showFormat&&<WorkbookCellFormat meta={insertionMeta} onClose={()=>setShowFormat(false)} onSave={patch=>{
+    {showFormat&&<WorkbookCellFormat meta={insertionMeta} value={evaluated.rows[end.r]?.[COLUMNS[end.c][0]]}
+      multipleRows={range.r0!==range.r1} multipleColumns={range.c0!==range.c1} onClose={()=>setShowFormat(false)} onSave={patch=>{
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);viewport.current?.focus({preventScroll:true});
     }}/>}

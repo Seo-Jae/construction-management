@@ -1,17 +1,28 @@
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 
-const PALETTE=[
-  '#ffffff','#e7e6e6','#a5a5a5','#595959','#000000','#002060','#4472c4','#70ad47','#ffc000','#c00000',
-  '#f2f2f2','#d9e1f2','#b4c6e7','#8ea9db','#305496','#203864','#d9ead3','#fff2cc','#fce4d6','#f4cccc',
-  '#ff0000','#ff7f00','#ffff00','#92d050','#00b050','#00b0f0','#0070c0','#003399','#7030a0','#e83e8c',
-];
+import {THEME_COLORS,TINT_COLORS,STANDARD_COLORS} from './workbookColors';
+
+const recentByDocument=new WeakMap();
+function highContrast(color,againstBlack){
+  const channels=[1,3,5].map(index=>parseInt(color.slice(index,index+2),16)/255);
+  const luminance=channels.reduce((sum,value,index)=>sum+[0.2126,0.7152,0.0722][index]*
+    (value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4),0);
+  return againstBlack?(luminance+0.05)/0.05>=4.5:1.05/(luminance+0.05)>=4.5;
+}
+export function ColorSwatches({colors,value,onChange,className=''}) {
+  return <div className={'lw-color-swatches '+className}>{colors.map((color,index)=><button type="button"
+    key={index} aria-label={color.toUpperCase()} title={color.toUpperCase()}
+    aria-pressed={color.toLowerCase()===value?.toLowerCase()} style={{backgroundColor:color}}
+    onClick={()=>onChange(color)}/>)}</div>;
+}
 const validHex=value=>typeof value==='string'&&/^#?[0-9a-f]{6}$/i.test(value);
 const rgbHex=values=>'#'+values.map(value=>Number(value).toString(16).padStart(2,'0')).join('');
 const hexRgb=value=>[1,3,5].map(index=>parseInt(value.slice(index,index+2),16));
 
-export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,disabled,onChange}){
+export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,disabled,onChange,compact=false}){
   const [last,setLast]=useState(fallback),[panel,setPanel]=useState(null),[custom,setCustom]=useState(false);
+  const [contrastOnly,setContrastOnly]=useState(false);
   const [hex,setHex]=useState(fallback),[rgb,setRgb]=useState(()=>hexRgb(fallback));
   const trigger=useRef(null),menu=useRef(null);
   const current=validHex(value)?'#'+value.replace(/^#/,''):last;
@@ -23,13 +34,29 @@ export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,
       if(!menu.current?.contains(event.target)&&!trigger.current?.contains(event.target))setPanel(null);
     }
     function close(){setPanel(null);}
+    function keys(event){
+      if(!menu.current||!menu.current.contains(event.target)&&event.target!==trigger.current)return;
+      const letter=event.key.toLowerCase();
+      if(event.key==='Escape'){
+        event.preventDefault();event.stopPropagation();close();trigger.current?.focus({preventScroll:true});
+      }else if(!custom&&event.altKey&&(letter==='m'||letter==='n'&&resetLabel)){
+        event.preventDefault();event.stopPropagation();
+        if(letter==='m')setCustom(true);
+        else apply('');
+      }
+    }
     doc.addEventListener('pointerdown',outside,true);
+    doc.addEventListener('keydown',keys,true);
     win.addEventListener('resize',close);
-    return()=>{doc.removeEventListener('pointerdown',outside,true);win.removeEventListener('resize',close);};
-  },[panel]);
+    return()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('keydown',keys,true);win.removeEventListener('resize',close);};
+  },[panel,custom,resetLabel,onChange]);
   function apply(color){
     onChange(color);
-    if(color)setLast(color);
+    if(color){
+      setLast(color);
+      const doc=trigger.current.ownerDocument;
+      recentByDocument.set(doc,[color,...(recentByDocument.get(doc)??[]).filter(item=>item!==color)].slice(0,10));
+    }
     setPanel(null);
     trigger.current?.focus({preventScroll:true});
   }
@@ -39,8 +66,11 @@ export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,
     setCustom(false);
     setHex(current);
     setRgb(hexRgb(current));
-    setPanel({left:Math.max(4,Math.min(rect.left,win.innerWidth-280)),top:rect.bottom+4});
+    const height=323,width=223;
+    setPanel({left:Math.max(4,Math.min(rect.left,win.innerWidth-width-4)),
+      top:Math.max(4,rect.bottom+height>win.innerHeight&&rect.top>=height?rect.top-height-3:rect.bottom+3)});
   }
+  const palette=colors=>contrastOnly?colors.filter(color=>highContrast(color,resetLabel==='채우기 없음')):colors;
   function editHex(text){
     setHex(text);
     if(validHex(text))setRgb(hexRgb('#'+text.replace(/^#/,'')));
@@ -50,24 +80,36 @@ export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,
     setRgb(next);
     if(next.every(channel=>/^\d{1,3}$/.test(String(channel))&&Number(channel)<=255))setHex(rgbHex(next));
   }
-  return <span className="lw-color-control">
-    <button type="button" className="lw-color-apply" title={label+' 적용'} aria-label={label+' 적용'} disabled={disabled} onClick={()=>apply(current)}>
+  return <span className={"lw-color-control"+(compact?" lw-color-compact":"")}>
+    {!compact&&<button type="button" className="lw-color-apply" title={label+' 적용'} aria-label={label+' 적용'} disabled={disabled} onClick={()=>apply(current)}>
       {icon}<i style={{backgroundColor:current}}/>
-    </button>
-    <button type="button" ref={trigger} className="lw-color-arrow" aria-label={label+' 선택'} aria-expanded={Boolean(panel)} title={label+' 선택'} disabled={disabled} onClick={open}>▾</button>
-    {panel&&createPortal(<div ref={menu} className="lw-color-popup" role="dialog" aria-label={label} style={panel}
-      onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setPanel(null);trigger.current?.focus({preventScroll:true});}}}>
-      <header>{custom?'사용자 지정 색':label}</header>
-      {custom?<form onSubmit={event=>{event.preventDefault();if(validHex(hex)&&validRgb)apply('#'+hex.replace(/^#/,''));}}>
+    </button>}
+    <button type="button" ref={trigger} className="lw-color-arrow" aria-label={label+' 선택'} aria-expanded={Boolean(panel)} title={label+' 선택'} disabled={disabled} onClick={open}>{compact?<><i style={{background:value||'#fff'}}/>{value||resetLabel||label} ▾</>:'▾'}</button>
+    {panel&&createPortal(<div ref={menu} className="lw-color-popup" role="dialog" aria-label={label} style={{...panel,maxHeight:'calc(100vh - '+(panel.top+4)+'px)'}}>
+      {custom&&<header>사용자 지정 색</header>}
+      {custom?<form onSubmit={event=>{event.preventDefault();event.stopPropagation();if(validHex(hex)&&validRgb)apply('#'+hex.replace(/^#/,''));}}>
         <div className="lw-color-previews"><span><i style={{backgroundColor:current}}/>현재 색</span><span><i style={{backgroundColor:validHex(hex)&&validRgb?'#'+hex.replace(/^#/,''):'transparent'}}/>새 색</span></div>
         <div className="lw-color-rgb">{['R','G','B'].map((channel,index)=><label key={channel}>{channel}<input type="number" inputMode="numeric" min="0" max="255" value={rgb[index]} onChange={event=>editRgb(index,event.target.value)}/></label>)}</div>
         <label className="lw-color-hex">HEX<input autoFocus maxLength={7} value={hex} onChange={event=>editHex(event.target.value)}/></label>
         <footer><button type="button" onClick={()=>setCustom(false)}>뒤로</button><button type="submit" disabled={!validHex(hex)||!validRgb}>적용</button></footer>
       </form>:<>
-        <div className="lw-color-swatches">{PALETTE.map(color=><button type="button" key={color} aria-label={color} title={color}
-          aria-pressed={color.toLowerCase()===current.toLowerCase()} style={{backgroundColor:color}} onClick={()=>apply(color)}/>)}</div>
-        <footer>{resetLabel&&<button type="button" onClick={()=>apply('')}>{resetLabel}</button>}
-          <button type="button" onClick={()=>setCustom(true)}>사용자 지정…</button></footer>
+        <label className="lw-palette-contrast"><input type="checkbox" checked={contrastOnly}
+          onChange={event=>setContrastOnly(event.target.checked)}/>고대비 전용</label>
+        <section aria-label="테마 색">
+          <h4>테마 색</h4>
+          <ColorSwatches colors={palette(THEME_COLORS)} value={value} onChange={apply}/>
+          <ColorSwatches className="lw-theme-tints" colors={palette(TINT_COLORS)} value={value} onChange={apply}/>
+        </section>
+        <section aria-label="표준 색">
+          <h4>표준 색</h4>
+          <ColorSwatches colors={palette(STANDARD_COLORS)} value={value} onChange={apply}/>
+        </section>
+        {(recentByDocument.get(trigger.current.ownerDocument)?.length??0)>0&&<section aria-label="최근에 사용한 색">
+          <h4>최근에 사용한 색</h4>
+          <ColorSwatches colors={palette(recentByDocument.get(trigger.current.ownerDocument))} value={value} onChange={apply}/>
+        </section>}
+        <div className="lw-palette-actions">{resetLabel&&<button type="button" onClick={()=>apply('')}><i/> {resetLabel}(<u>N</u>)</button>}
+          <button type="button" aria-label="다른 색…" onClick={()=>setCustom(true)}><i className="lw-color-spectrum"/> 다른 색(<u>M</u>)…</button></div>
       </>}
     </div>,trigger.current.ownerDocument.body)}
   </span>;

@@ -1,6 +1,5 @@
-import {useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
-import {FONTS,FONT_SIZES,NUMBER_FORMATS} from '../utils/laborSheetFormatting';
+import {FONTS,FONT_SIZES} from '../utils/laborSheetFormatting';
 
 export function cellMenuAt(event,cell){
   if(event.type==='keydown'){
@@ -10,6 +9,12 @@ export function cellMenuAt(event,cell){
   return {x:event.clientX,y:event.clientY};
 }
 
+const cellMenuKeys={
+  '잘라내기':'T','복사':'C','붙여넣기':'P','선택하여 붙여넣기…':'S','행 삽입':'I','행 삭제':'D',
+  '내용 지우기':'N','빠른 분석…':'Q','메모 삽입':'M','메모 편집':'E','메모 보기':'E',
+  '메모 삭제':'M','메모 표시/숨기기':'O','셀 서식…':'F','페이지 나누기 삽입':'B',
+  '페이지 나누기 모두 원래대로':'A','인쇄 영역 설정':'S','인쇄 영역 다시 설정':'R','페이지 설정…':'U',
+};
 export function cellMenuActions({cut,copy,paste,pasteOptions,insert,remove,clear,edit,analyze,format,note,noteLabel,noteRemove,noteToggle,pageBreak,clearPageBreaks,printArea,clearPrintArea,print}){
   const commands=[
     ['잘라내기',cut,'✂','Ctrl+X'],
@@ -30,7 +35,7 @@ export function cellMenuActions({cut,copy,paste,pasteOptions,insert,remove,clear
     ['인쇄 영역 다시 설정',clearPrintArea],
     ['페이지 설정…',print],
   ];
-  return commands.map(([label,run,icon,shortcut,divider])=>({label,run,icon,shortcut,divider,disabled:!run}));
+  return commands.map(([label,run,icon,shortcut,divider])=>({label,run,icon,shortcut,divider,accessKey:cellMenuKeys[label],disabled:!run}));
 }
 
 export function QuickAnalysis({values,onClose}){
@@ -126,26 +131,4 @@ export function PasteOptions({onClose,onPaste}){
   </div>;
 }
 
-export default function WorkbookCellFormat({meta,onClose,onSave}){
-  const [patch,setPatch]=useState({});
-  const fields=[
-    ['font','글꼴',FONTS.map(font=>[font,font]),meta.font||'맑은 고딕'],
-    ['fontSize','글씨 크기',FONT_SIZES.map(size=>[size,size]),meta.fontSize||11],
-    ['numberFormat','표시 형식',NUMBER_FORMATS,meta.numberFormat||''],
-    ['align','가로 맞춤',[['','일반'],['left','왼쪽'],['center','가운데'],['right','오른쪽']],meta.align||''],
-  ];
-  return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <form className="sheet-dialog lw-cell-format-dialog" role="dialog" aria-modal="true" aria-label="셀 서식"
-      onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}
-      onSubmit={event=>{event.preventDefault();onSave(patch);}}>
-      <h3>셀 서식</h3>
-      {fields.map(([key,label,options,current],index)=><label key={key}>{label}
-        <select autoFocus={index===0} value={patch[key]??current}
-          onChange={event=>setPatch({...patch,[key]:key==='fontSize'?Number(event.target.value):event.target.value})}>
-          {options.map(([value,caption])=><option key={value} value={value} style={key==='font'?{fontFamily:value}:undefined}>{caption}</option>)}
-        </select>
-      </label>)}
-      <footer><button type="submit" className="primary">적용</button><button type="button" onClick={onClose}>취소</button></footer>
-    </form>
-  </div>;
-}
+export {default} from './WorkbookFormatDialog';
