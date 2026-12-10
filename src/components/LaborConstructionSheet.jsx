@@ -23,16 +23,23 @@ function outlineOccupancy(floors) {
   });
 }
 
+function mapOutlineEdges(occupancy,row,start,end){
+  const top=[],bottom=[];
+  for(let line=start;line<=end;line++){
+    if(!occupancy[row-1]?.has(line))top.push(line-start);
+    if(occupancy[row+1]&&!occupancy[row+1].has(line))bottom.push(line-start);
+  }
+  return {top,bottom,left:!occupancy[row].has(start-1),right:!occupancy[row].has(end+1)};
+}
+
 function MapOutline({occupancy,row,start,end}) {
   const width=end-start+1;
+  const {top,bottom,left,right}=mapOutlineEdges(occupancy,row,start,end);
   const segments=[];
-  if(!occupancy[row].has(start-1))segments.push('M0 0V1');
-  if(!occupancy[row].has(end+1))segments.push('M'+width+' 0V1');
-  for(let line=start;line<=end;line++){
-    const x=line-start;
-    if(!occupancy[row-1]?.has(line))segments.push('M'+x+' 0h1');
-    if(occupancy[row+1]&&!occupancy[row+1].has(line))segments.push('M'+x+' 1h1');
-  }
+  if(left)segments.push('M0 0V1');
+  if(right)segments.push('M'+width+' 0V1');
+  for(const x of top)segments.push('M'+x+' 0h1');
+  for(const x of bottom)segments.push('M'+x+' 1h1');
   return segments.length>0&&<svg aria-hidden="true" className="lw-map-outline" viewBox={'0 0 '+width+' 1'} preserveAspectRatio="none">
     <path d={segments.join(' ')} vectorEffect="non-scaling-stroke"/>
   </svg>;
@@ -157,9 +164,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       return positioned;
     });
   },[shown,buildingConfigs]);
-  const mapCells=useMemo(()=>groups.flatMap(group=>group.floors.flatMap(([floor,cells])=>
+  const mapCells=useMemo(()=>groups.flatMap(group=>group.floors.flatMap(([floor,cells],row)=>
     cells.filter(cell=>cell.record).map(cell=>({
       unit:cell.record,floor,left:group.start+cell.visualStart,right:group.start+cell.visualEnd,
+      edges:mapOutlineEdges(group.occupancy,row,cell.visualStart,cell.visualEnd),
     }))
   )),[groups]);
   const selectable=editable&&!busy&&!error&&Boolean(constructionPaymentProcess(actual));
@@ -205,13 +213,38 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(!selectedCells.length)return;
     const {top,bottom,left,right}=quantityRange;
     const values=Array.from({length:top-bottom+1},()=>Array(right-left+1).fill(''));
-    for(const {unit,floor,left:column} of selectedCells){
-      if(unit.quantity==null)continue;
-      const quantity=Number(unit.quantity);
-      if(Number.isFinite(quantity))values[top-floor][Math.max(left,column)-left]=String(quantity);
+    const htmlRows=values.map(row=>row.map(()=>'<td></td>'));
+    const buttons=new Map(Array.from(event.currentTarget.querySelectorAll('[data-map-point][data-quantity-selected]'),
+      button=>[button.dataset.mapPoint,button]));
+    const hex=(color,fallback)=>{
+      const rgb=color?.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+      return rgb?'#'+rgb.slice(1).map(part=>Number(part).toString(16).padStart(2,'0')).join(''):fallback;
+    };
+    for(const {unit,floor,left:column,right:end,edges} of selectedCells){
+      const r=top-floor,c=Math.max(left,column)-left;
+      const span=Math.min(right,end)-Math.max(left,column)+1;
+      const number=unit.quantity==null?NaN:Number(unit.quantity);
+      const value=Number.isFinite(number)?String(number):'';
+      values[r][c]=value;
+      const button=buttons.get([floor,column,end].join(':'));
+      const fill=hex(button&&popup.getComputedStyle(button).backgroundColor,'#ffffff');
+      const td=button?.closest('td'),outline=td?.querySelector('.lw-map-outline');
+      const line=hex(td&&popup.getComputedStyle(td).borderRightColor,'#c9cfd4');
+      const rim=hex(outline&&popup.getComputedStyle(outline).stroke,'#596775');
+      const border=strong=>strong?'2.25pt solid '+rim:'.75pt solid '+line;
+      const style='background-color:'+fill+';text-align:center;mso-number-format:General;'+
+        'border-top:'+border(edges.top.length>0)+';border-bottom:'+border(edges.bottom.length>0)+';'+
+        'border-left:'+border(edges.left&&left<=column)+';border-right:'+border(edges.right&&right>=end)+';';
+      const attrs=(span>1?' colspan="'+span+'"':'')+(value?' x:num="'+value+'"':'');
+      htmlRows[r][c]='<td'+attrs+' bgcolor="'+fill+'" style="'+style+'">'+value+'</td>';
+      htmlRows[r].fill('',c+1,c+span);
     }
     event.preventDefault();
     event.clipboardData.setData('text/plain',values.map(row=>row.join('\t')).join('\r\n'));
+    const rows=htmlRows.map(row=>'<tr>'+row.join('')+'</tr>').join('');
+    const html='<html xmlns:x="urn:schemas-microsoft-com:office:excel"><body>'+
+      '<table style="border-collapse:collapse">'+rows+'</table></body></html>';
+    event.clipboardData.setData('text/html',html);
   }
   const quantitySummary=quantityRange&&selectedCells.reduce((summary,{unit})=>{
     summary.count++;
