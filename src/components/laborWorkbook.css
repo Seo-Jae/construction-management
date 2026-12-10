@@ -2453,3 +2453,14 @@
     flex-wrap:wrap;padding:3px;background:#217346;
   }
 }
+
+/* The upper and left strokes overlap the existing shared grid edges. */
+.lw-construction-grid tbody :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti),
+.lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty) {
+  position:relative;
+}
+.lw-construction-grid tbody :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti)::before,
+.lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty)::before {
+  content:"";position:absolute;inset:-1px 0 0 -1px;z-index:1;
+  border-top:var(--lw-grid-line);border-left:var(--lw-grid-line);pointer-events:none;
+}

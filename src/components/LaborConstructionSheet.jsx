@@ -145,6 +145,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(onAssign(units,actual,batchTeam==='unassigned'?'':batchTeam))clearBatch();
   }
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
+  const firstFloorRow=10;
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
   const metrics=useMemo(()=>['all','previous','current','remaining'].map(kind=>{const chosen=rows.filter(r=>kind==='all'||kind==='remaining'?kind==='all'||!['previous','current'].includes(r.status):r.status===kind);const missing=chosen.filter(r=>r.quantity==null).length;return {count:chosen.length,quantity:chosen.reduce((t,r)=>t+(r.quantity??0),0),missing};}),[rows]);
   const tabTools=<div className="lw-construction-tools" role="group" aria-label="시공현황 작업">
@@ -206,10 +207,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}><div className="lw-construction-legend">{MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id}/>{LABELS[id]}</span>)}</div></td></tr>
           </thead>
           <tbody>
+            {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i}>
+              <th scope="row" className="lw-construction-row-index">{i+5}</th>
+              <td colSpan={columnCount} className="lw-map-empty"/>
+            </tr>)}
             {Array.from({length:maxFloor},(_,index)=>{
               const floor=maxFloor-index;
               return <tr key={floor}>
-                <th scope="row" className="lw-construction-row-index">{index+5}</th>
+                <th scope="row" className="lw-construction-row-index">{index+firstFloorRow}</th>
                 {groups.map((group,groupIndex)=>{
                   const cells=group.floors[group.floors.length-floor]?.[1];
                   return <Fragment key={group.name}>
@@ -218,7 +223,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                     {cells?cells.map(cell=>{
                       const unit=cell.record;
                       const team=unit&&teamsById.get(assignments?.[constructionAssignmentKey(unit,actual)]);
-                      const address=excelColumn(group.start+cell.visualStart)+(index+5);
+                      const address=excelColumn(group.start+cell.visualStart)+(index+firstFloorRow);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
                         {cell.type==='piloti'?<svg className="lw-piloti-cross" role="img" aria-label="필로티" viewBox="0 0 100 100" preserveAspectRatio="none">
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
@@ -232,7 +237,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                 })}
               </tr>;
             })}
-            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+5}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}</tr>}
+            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}</tr>}
           </tbody>
         </table>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
