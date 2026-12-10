@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 
 const limits={columns:[28,720],rows:[24,160]};
@@ -28,6 +28,17 @@ export function useWorkbookDimensions(popup,projectName,view){
     try{popup.localStorage.setItem(key,JSON.stringify(next));}catch{/* Keep the current view usable. */}
   }
   return {settings,setSize};
+}
+
+export function useWorksheetVisibility(){
+  const [hidden,setHidden]=useState(()=>({rows:new Set(),columns:new Set()}));
+  function hide(axis,ids){
+    setHidden(current=>({...current,[axis]:new Set([...current[axis],...ids])}));
+  }
+  function unhide(axis,ids){
+    setHidden(current=>({...current,[axis]:ids?new Set([...current[axis]].filter(id=>!ids.includes(id))):new Set()}));
+  }
+  return {hidden,hide,unhide};
 }
 
 export function WorkbookZoom({value,min,step,disabled,onChange}){
@@ -78,29 +89,42 @@ export function SizeHandle({axis,label,size,scale,onSize}){
 
 export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const element=useRef(null);
+  const [top,setTop]=useState(menu.y);
+  useLayoutEffect(()=>{
+    const height=element.current.getBoundingClientRect().height;
+    const offset=menu.toolbar?element.current.firstElementChild.offsetHeight+5:0;
+    setTop(Math.max(4,Math.min(menu.y-offset,popup.innerHeight-height-4)));
+  },[menu.x,menu.y,Boolean(menu.toolbar),menu.actions.length,popup]);
   useEffect(()=>{
-    const closeOutside=event=>{if(!element.current?.contains(event.target))onClose();};
+    const closeOutside=event=>{
+      if(!element.current?.contains(event.target)&&!event.target.closest?.('.lw-color-popup'))onClose();
+    };
     popup.document.addEventListener('pointerdown',closeOutside);
     return ()=>popup.document.removeEventListener('pointerdown',closeOutside);
   },[popup,onClose]);
-  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-204));
-  const top=Math.max(4,Math.min(menu.y,popup.innerHeight-menu.actions.length*30-18));
-  return createPortal(<div ref={element} className="lw-header-menu" role="menu" aria-label={menu.label} style={{left,top}}
+  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-(menu.toolbar?252:204)));
+  return createPortal(<div ref={element} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')} style={{left,top}}
     onKeyDown={event=>{
-      const keys=['ArrowUp','ArrowDown','Home','End','Escape'];
-      if(!keys.includes(event.key))return;
+      if(event.key==='Escape'){event.stopPropagation();onClose();returnFocus();return;}
+      if(!event.target.closest?.('[role="menu"]')||!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
       event.preventDefault();
       event.stopPropagation();
-      if(event.key==='Escape'){onClose();returnFocus();return;}
-      const buttons=[...element.current.querySelectorAll('button:not(:disabled)')];
+      const buttons=[...element.current.querySelectorAll('[role="menuitem"]:not(:disabled)')];
       const index=buttons.indexOf(popup.document.activeElement);
       const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
         (index+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length;
       buttons[next]?.focus();
     }}>
-    {menu.actions.map(({label,run,disabled,shortcut,divider},index)=><button key={label} type="button" role="menuitem"
-      disabled={disabled} data-divider={divider||undefined} autoFocus={index===menu.actions.findIndex(action=>!action.disabled)}
-      onClick={()=>{onClose();returnFocus();run();}}><span>{label}</span>{shortcut&&<kbd>{shortcut}</kbd>}</button>)}
+    {menu.toolbar}
+    <div className="lw-header-menu" role="menu" aria-label={menu.label}>
+      {menu.actions.map(({label,run,disabled,shortcut,divider,icon,description},index)=><button key={label}
+        type="button" role="menuitem" disabled={disabled} title={description} data-divider={divider||undefined}
+        autoFocus={index===menu.actions.findIndex(action=>!action.disabled)}
+        onClick={()=>{onClose();returnFocus();run();}}>
+        {menu.toolbar&&<span className="lw-header-menu-icon" aria-hidden="true">{icon}</span>}
+        <span>{label}</span>{shortcut&&<kbd>{shortcut}</kbd>}
+      </button>)}
+    </div>
   </div>,popup.document.body);
 }
 

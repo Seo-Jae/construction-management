@@ -5,6 +5,23 @@ export function worksheetCellAddress(layout,column,row,key=column.keys[0]){
   const part=layout.pair?Math.max(0,column.keys.indexOf(key)):0;
   return excelColumn(column.index)+(layout.firstRow+row*(layout.pair?2:1)+part);
 }
+export function filterWorksheetHeaders(headers,shownColumns){
+  const occupied=[];
+  return headers.map((row,rowIndex)=>{
+    let start=0;
+    return row.flatMap(header=>{
+      while((occupied[start]??0)>rowIndex)start++;
+      const end=start+header.span;
+      let span=0;
+      for(let column=start;column<end;column++){
+        if(shownColumns.has(column))span++;
+        occupied[column]=rowIndex+header.rows;
+      }
+      start=end;
+      return span?[{...header,span}]:[];
+    });
+  });
+}
 export function dayTone(month,day) {
   const [year,m]=month.split('-').map(Number);
   if(day>new Date(year,m,0).getDate())return 'day-unavailable';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {constructionPeriod,buildConstructionSource,readConstructionSource} from '../src/utils/laborConstructionSource.js';
 import {blankWorkbook} from '../src/utils/laborWorkbook.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {excelColumn,workbookLayout,worksheetCellAddress} from '../src/utils/laborWorkbookLayout.js';
+import {excelColumn,filterWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../src/utils/laborWorkbookLayout.js';
 test('system completion uses the selected accounting month and never guesses missing dates',()=>{
  assert.equal(constructionPeriod('작업완료','2026-01-31','2026-02'),'previous');
  assert.equal(constructionPeriod('작업완료','2026-02-28','2026-02'),'current');
@@ -53,4 +53,16 @@ test('ledger grouping preserves visible letters and canonical cell addresses',()
   }
   const current=collapsed.physicalColumns.find(column=>column.keys.includes('current'));
   assert.equal(worksheetCellAddress(collapsed,current,0),'O4');
+});
+
+
+test('hiding worksheet columns shrinks merged headings without changing the next heading',()=>{
+  const state=blankWorkbook('2026-02');
+  const {columns}=workbookView(state,'ledger');
+  const layout=workbookLayout('ledger',columns,state.month);
+  const headers=filterWorksheetHeaders(layout.headers,new Set(layout.physicalColumns.map(column=>column.index).filter(index=>![7,14].includes(index))));
+  assert.equal(headers[0].some(header=>header.label==='규격'),false);
+  assert.equal(headers[0].find(header=>header.label==='금회기성').span,1);
+  assert.equal(headers[1].filter(header=>header.label==='수량').length,4);
+  assert.equal(headers[0].reduce((total,header)=>total+header.span,0),18);
 });

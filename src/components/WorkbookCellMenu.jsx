@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import WorkbookColorMenu from './WorkbookColorMenu';
 import {FONTS,FONT_SIZES,NUMBER_FORMATS} from '../utils/laborSheetFormatting';
 
 export function cellMenuAt(event,cell){
@@ -21,6 +22,80 @@ export function cellMenuActions({cut,copy,paste,insert,remove,clear,edit,format,
     ['셀 메모',note],
   ];
   return commands.map(([label,run,shortcut,divider])=>({label,run,shortcut,divider,disabled:!run}));
+}
+
+export function headerMenuActions({axis,cut,copy,paste,pasteOptions,insert,remove,clear,format,size,hide,unhide,printArea,clearPrintArea,pageBreak,clearPageBreaks,print}){
+  const isColumn=axis==='columns';
+  const commands=[
+    ['잘라내기',cut,'✂','Ctrl+X'],
+    ['복사',copy,'□','Ctrl+C'],
+    ['붙여넣기',paste,'▣','Ctrl+V',true],
+    ['선택하여 붙여넣기…',pasteOptions],
+    [isColumn?'열 삽입':'행 삽입',insert,null,null,true],
+    [isColumn?'열 삭제':'행 삭제',remove],
+    ['내용 지우기',clear,null,'Delete'],
+    ['셀 서식…',format,'▤',null,true],
+    [isColumn?'열 너비…':'행 높이…',size],
+    ['숨기기',hide],
+    ['숨기기 취소',unhide],
+    ['페이지 나누기 삽입',pageBreak,null,null,true,isColumn?'브라우저 인쇄는 열 방향 나누기를 지원하지 않습니다.':undefined],
+    ['페이지 나누기 모두 원래대로',clearPageBreaks],
+    ['인쇄 영역 설정',printArea],
+    ['인쇄 영역 다시 설정',clearPrintArea],
+    ['페이지 설정…',print],
+  ];
+  return commands.map(([label,run,icon,shortcut,divider,description])=>({label,run,icon,shortcut,divider,description,disabled:!run}));
+}
+
+export function HeaderFormatToolbar({meta={},onFormat}){
+  const disabled=!onFormat;
+  const apply=patch=>onFormat?.(patch);
+  const button=(title,caption,patch,pressed)=><button type="button" aria-label={title} title={title} disabled={disabled}
+    aria-pressed={pressed} onClick={()=>apply(patch)}>{caption}</button>;
+  const size=meta.fontSize||11;
+  const index=FONT_SIZES.indexOf(size);
+  return <div className="lw-header-format" role="toolbar" aria-label="빠른 셀 서식">
+    <div>
+      <select aria-label="글꼴" value={meta.font||'맑은 고딕'} disabled={disabled}
+        onChange={event=>apply({font:event.target.value})}>
+        {FONTS.map(font=><option key={font} style={{fontFamily:font}}>{font}</option>)}
+      </select>
+      <select aria-label="글씨 크기" value={size} disabled={disabled}
+        onChange={event=>apply({fontSize:Number(event.target.value)})}>
+        {FONT_SIZES.map(value=><option key={value}>{value}</option>)}
+      </select>
+      {button('글꼴 크기 늘림','가↑',{fontSize:FONT_SIZES[Math.min(index+1,FONT_SIZES.length-1)]})}
+      {button('글꼴 크기 줄임','가↓',{fontSize:FONT_SIZES[Math.max(index-1,0)]})}
+      {button('회계','₩',{numberFormat:'accounting'})}
+      {button('백분율','%',{numberFormat:'percent'})}
+      {button('쉼표',',',{numberFormat:'comma'})}
+    </div>
+    <div>
+      {button('굵게',<b>가</b>,{bold:!meta.bold},!!meta.bold)}
+      {button('기울임',<i>가</i>,{italic:!meta.italic},!!meta.italic)}
+      {button('밑줄',<u>가</u>,{underline:!meta.underline},!!meta.underline)}
+      {button('가운데 맞춤','≡',{align:meta.align==='center'?'':'center'},meta.align==='center')}
+      <WorkbookColorMenu label="채우기 색" icon={<span aria-hidden="true">▨</span>} value={meta.fill}
+        fallback="#ffff00" resetLabel="채우기 없음" disabled={disabled} onChange={fill=>apply({fill})}/>
+      <WorkbookColorMenu label="글꼴 색" icon={<span aria-hidden="true">A</span>} value={meta.color}
+        fallback="#ff0000" resetLabel="자동" disabled={disabled} onChange={color=>apply({color})}/>
+      {button('테두리','⊞',{border:meta.border==='all'?'':'all'},meta.border==='all')}
+      {button('자릿수 늘림','+.0',{decimals:Math.min(10,(meta.decimals||0)+1)})}
+      {button('자릿수 줄임','−.0',{decimals:Math.max(0,(meta.decimals||0)-1)})}
+    </div>
+  </div>;
+}
+
+export function PasteOptions({onClose,onPaste}){
+  return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
+    <div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="선택하여 붙여넣기"
+      onKeyDown={event=>{if(event.key==='Escape')onClose();}}>
+      <h3>선택하여 붙여넣기</h3>
+      <button autoFocus type="button" onClick={()=>onPaste(false)}>모두</button>
+      <button type="button" onClick={()=>onPaste(true)}>값</button>
+      <button type="button" onClick={onClose}>취소</button>
+    </div>
+  </div>;
 }
 
 export default function WorkbookCellFormat({meta,onClose,onSave}){

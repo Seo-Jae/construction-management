@@ -1115,9 +1115,13 @@
   cursor: default;
 }
 
+.lw-worksheet-menu-popup {
+  position:fixed;
+  z-index:82;
+  max-width:calc(100vw - 8px);
+  font:12px "Malgun Gothic", "맑은 고딕", sans-serif;
+}
 .lw-header-menu {
-  position: fixed;
-  z-index: 82;
   display: grid;
   width: 200px;
   max-width:calc(100vw - 8px);
@@ -1430,3 +1434,87 @@
 }
 .lw-outline .sheet-totals > span {margin:0}
 @media print {.lw-sheet-footer{display:none!important}}
+
+.lw-header-popup .lw-header-menu {
+  width:230px;
+  max-height:calc(100vh - 78px);
+  padding:3px;
+}
+.lw-header-popup .lw-header-menu button {
+  height:24px;
+  min-height:24px;
+  padding:2px 7px 2px 3px;
+  gap:5px;
+}
+.lw-header-popup .lw-header-menu button > span:nth-child(2) {margin-right:auto}
+.lw-header-menu-icon {
+  flex:0 0 17px;
+  color:#4a6780;
+  text-align:center;
+}
+.lw-header-format {
+  width:max-content;
+  max-width:calc(100vw - 8px);
+  box-sizing:border-box;
+  padding:3px;
+  margin-bottom:5px;
+  border:1px solid #c0c8d0;
+  border-radius:4px;
+  background:#fff;
+  box-shadow:0 3px 8px #17263a29;
+}
+.lw-header-format > div {
+  display:flex;
+  align-items:center;
+  gap:2px;
+}
+.lw-header-format :is(button,select) {
+  height:23px;
+  min-height:23px;
+  padding:0 3px;
+  border:1px solid transparent;
+  border-radius:2px;
+  background:white;
+  color:#243447;
+  font:11px "Malgun Gothic", "맑은 고딕", sans-serif;
+}
+.lw-header-format select {
+  width:75px;
+  border-color:#bec8d2;
+}
+.lw-header-format select:nth-child(2) {width:43px}
+.lw-header-format button:hover:not(:disabled),.lw-header-format button[aria-pressed=true] {
+  background:#e6eef6;
+  border-color:#c4cedb;
+}
+.lw-header-format button:disabled {opacity:.45}
+.lw-header-format .lw-color-control {
+  display:inline-flex;
+  position:relative;
+}
+.lw-header-format .lw-color-apply {
+  display:grid;
+  align-content:center;
+  justify-items:center;
+}
+.lw-header-format .lw-color-apply i {
+  width:11px;
+  height:2px;
+}
+@media print {
+  .lw-contract,.lw-contract>.sheet-app,.lw-contract .sheet-workspace,.lw-contract .sheet-scroll {
+    display:block;height:auto;overflow:visible;max-height:none;
+  }
+  .lw-contract .sheet-table {zoom:.65!important}
+  .lw-contract .sheet-table :is(th,td) {position:static!important}
+  .lw-contract :is(.standards-panel,.lw-contract-letters) {display:none!important}
+}
+
+.lw-workspace :is(.lw-template,.sheet-table) th[data-heading-selected] {
+  background:#dbe9df!important;
+  color:#175334!important;
+}
+@media print {
+  .lw-workspace tr[data-page-break] {break-before:page;page-break-before:always}
+  .lw-worksheet-menu-popup {display:none!important}
+}
