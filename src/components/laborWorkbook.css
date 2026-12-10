@@ -2185,3 +2185,35 @@
 .lw-sheet-tab-dialog select[size] {width:100%;padding:2px}
 .lw-sheet-tab-dialog .lw-tab-copy-option {display:flex;align-items:center}
 .lw-sheet-tab-dialog footer {display:flex;justify-content:flex-end;gap:6px}
+
+.lw-extra-cell,.lw-extra-letter,.lw-extra-index {box-sizing:border-box}
+.lw-extra-cell {
+  background:#fff;
+  border-right:var(--lw-grid-line);
+  border-bottom:var(--lw-grid-line);
+  position:relative;
+  overflow:hidden;
+}
+.lw-extra-cell > span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lw-extra-cell[data-extra-selected=true] {outline:2px solid #0b5d37;outline-offset:-2px}
+.lw-extra-cell .lw-extra-editor {
+  position:absolute;
+  inset:1px 4px;
+  width:calc(100% - 8px)!important;
+  height:calc(100% - 2px)!important;
+  min-height:0!important;
+  background:white!important;
+  padding:0!important;
+  border:none!important;
+}
+.lw-extra-index {text-align:center;background:#f1f1f1;font-weight:400;color:#555}
+.lw-extra-active td:not(.lw-extra-cell) .lw-selection-edge,.lw-extra-active .lw-fill-handle {display:none}
+.lw-workspace .lw-extra-active td[data-fill-row].selected {background-image:none}
+.lw-form-total :is(td,th) {background:#fff2cc;font-weight:700;height:32px}
+.lw-form-total td {text-align:right}
+.lw-workspace :is(.sheet-table,.lw-template) .lw-extra-gap,
+.lw-workspace :is(.sheet-table,.lw-template) .lw-extra-gap td {border:0;padding:0;max-height:none}
+@media print {
+  .lw-extra-body,.lw-extra-cell,.lw-extra-letter,.lw-extra-gap {display:none!important}
+}
+.lw-extra-cell .lw-extra-ime-ready {opacity:0;pointer-events:none}

@@ -1,0 +1,273 @@
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {parseInsertAddress} from '../utils/laborWorkbookInsert';
+import {parseTsv} from '../utils/laborSheetGrid';
+import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
+import {resolveFormatPatch} from '../utils/workbookCellFormat';
+import {shiftExpression} from '../utils/workbookExpression';
+import {excelColumn} from '../utils/laborWorkbookLayout';
+import {EXTRA_LIMIT,EMPTY_EXTRAS,extraKey,extraExtent,updateExtraCells,extraCellReader,extraAddress} from '../utils/workbookExtras';
+
+const WIDTH=110;
+const ROWS_AHEAD=10;
+const COLUMNS_AHEAD=4;
+
+export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,
+  cells=EMPTY_EXTRAS,onUpdate,readBase,openBase,repeated,onSave}){
+  const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32});
+  const [extent,setExtent]=useState({rows:0,columns:0});
+  const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
+  const focusReady=useRef(false),composing=useRef(false);
+  const saved=useMemo(()=>extraExtent(cells,geometry.columnCount),[cells,geometry.columnCount]);
+  const rowCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(saved.rows,extent.rows)+ROWS_AHEAD);
+  const colCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD);
+  const reader=extraCellReader(cells,geometry,readBase);
+  const position=active&&extraKey(active.row,active.column,geometry)?active:null;
+  const key=position&&extraKey(position.row,position.column,geometry);
+  const entry=key?cells[key]:null;
+  const value=draft?.value??entry?.value??'';
+
+  function measure(){
+    const view=viewport.current,section=body.current;
+    if(!view||!section)return;
+    const bounds=view.getBoundingClientRect();
+    const x=Math.max(0,Math.floor((view.scrollLeft/scale-baseWidth)/WIDTH)-3);
+    const y=Math.max(0,Math.floor((bounds.top-section.getBoundingClientRect().top)/scale/rowHeight)-8);
+    const columns=Math.ceil(view.clientWidth/scale/WIDTH)+7;
+    const rows=Math.ceil(view.clientHeight/scale/rowHeight)+18;
+    setWindow(previous=>previous.x===x&&previous.y===y&&previous.columns===columns&&previous.rows===rows?previous:{x,y,columns,rows});
+  }
+  useLayoutEffect(()=>{
+    const view=viewport.current;
+    if(!view||printing)return;
+    measure();
+    view.addEventListener('scroll',measure,{passive:true});
+    const resize=new popup.ResizeObserver(measure);
+    resize.observe(view);
+    return ()=>{view.removeEventListener('scroll',measure);resize.disconnect();};
+  },[viewport,popup,scale,baseWidth,rowHeight,geometry.lastRow,printing]);
+
+  function accept(changes){
+    if(!editable||!changes.length)return false;
+    return onUpdate(updateExtraCells(cells,changes))!==false;
+  }
+  function record(target,text){
+    const cellKey=extraKey(target.row,target.column,geometry);
+    if(!cellKey)return false;
+    const changed=(cells[cellKey]?.value??'')!==text;
+    if(changed&&accept([{key:cellKey,value:text}]))repeated.current={kind:'extraValue',value:text,...target};
+    return true;
+  }
+  function setInput(next){
+    draftRef.current=next;
+    setDraft(next);
+  }
+  function commit(){
+    const current=draftRef.current;
+    if(!current)return;
+    setInput(null);
+    record(current,current.value);
+  }
+  function clearFocus(){
+    commit();
+    pending.current=null;
+    setExtent(previous=>previous.rows||previous.columns?{rows:0,columns:0}:previous);
+    setActive(null);
+  }
+  function focus(){
+    viewport.current?.focus({preventScroll:true});
+  }
+  function select(target,jump=true){
+    if(!extraKey(target.row,target.column,geometry))return false;
+    commit();
+    setActive(target);
+    focusReady.current=true;
+    setExtent({rows:Math.max(0,target.row-geometry.lastRow),columns:Math.max(0,target.column-geometry.columnCount+1)});
+    if(jump)pending.current=target;
+    focus();
+    return true;
+  }
+  useLayoutEffect(()=>{
+    const target=pending.current,view=viewport.current;
+    if(!target||!view)return;
+    pending.current=null;
+    const viewRect=view.getBoundingClientRect();
+    const fixed=view.querySelector('td.lw-frozen')||
+      (view.closest('[data-freeze="true"]')?view.querySelector('td[data-fill-column="0"]'):null);
+    const leftInset=Math.max(12,(fixed?.getBoundingClientRect().right??viewRect.left)-viewRect.left+12);
+    const cell=view.querySelector('[data-extra-address="'+extraAddress(target)+'"]');
+    if(cell){
+      const rect=cell.getBoundingClientRect();
+      if(rect.right>viewRect.right-20||rect.left<viewRect.left+leftInset)view.scrollLeft+=rect.left-viewRect.left-leftInset;
+      if(rect.bottom>viewRect.bottom-20||rect.top<viewRect.top+100)view.scrollTop+=rect.top-viewRect.top-155;
+    }else{
+      if(target.column>=geometry.columnCount)view.scrollLeft=Math.max(0,(baseWidth+(target.column-geometry.columnCount)*WIDTH)*scale-leftInset);
+      else if(target.row>geometry.lastRow)view.scrollLeft=0;
+      if(target.row>geometry.lastRow&&body.current){
+        const bodyTop=body.current.getBoundingClientRect().top-viewRect.top+view.scrollTop;
+        view.scrollTop=Math.max(0,bodyTop+(target.row-geometry.lastRow-1)*rowHeight*scale-165);
+      }else if(target.row<=geometry.lastRow){
+        const base=view.querySelector('[data-note-address="'+excelColumn(visibleColumns[0])+target.row+'"]');
+        if(!base&&!target.baseJumped){
+          openBase(target.row,visibleColumns[0]);
+          pending.current={...target,baseJumped:true};
+          setActive(target);
+        }
+      }
+    }
+    measure();
+  });
+  useLayoutEffect(()=>{
+    if(focusReady.current&&position&&!draft&&editor.current){
+      focusReady.current=false;editor.current.focus({preventScroll:true});
+    }
+  });
+  useLayoutEffect(()=>{
+    if(draft?.source==='cell')editor.current?.focus({preventScroll:true});
+  },[draft?.source]);
+
+  useEffect(()=>{
+    if(!draft||!onSave)return;
+    const save=event=>{
+      if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='s')return;
+      const target=event.target;
+      if(target!==editor.current&&!target.matches?.('.sheet-value'))return;
+      event.preventDefault();event.stopPropagation();
+      commit();onSave();
+    };
+    popup.addEventListener('keydown',save,true);
+    return()=>popup.removeEventListener('keydown',save,true);
+  },[draft,popup,onSave,cells]);
+
+  function start(source,initial=entry?.value??'',target=position){
+    if(target&&editable)setInput({...target,source,value:initial});
+  }
+  function move(dr,dc){
+    if(!position)return;
+    const target={row:position.row+dr,column:position.column+dc};
+    if(!select(target)&&target.row>=geometry.firstRow&&target.row<=geometry.lastRow&&target.column>=0&&target.column<geometry.columnCount){
+      clearFocus();openBase(target.row,target.column);
+    }
+  }
+  function format(patch){
+    if(!key)return;
+    const result=resolveFormatPatch(patch,{top:true,bottom:true,left:true,right:true});
+    if(accept([{key,format:{...entry?.format,...result}}]))repeated.current={kind:'format',patch};
+  }
+  function clear(){
+    if(key&&accept([{key,value:''}]))repeated.current={kind:'clear'};
+  }
+  function handleKey(event){
+    if(!position)return false;
+    if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
+    const command=event.ctrlKey||event.metaKey;
+    if(command&&['z','y'].includes(event.key.toLowerCase()))return false;
+    if(command&&['c','v','s'].includes(event.key.toLowerCase()))return true;
+    if(event.key==='F4'){
+      event.preventDefault();
+      const previous=repeated.current;
+      if(previous?.kind==='format')format(previous.patch);
+      if(previous?.kind==='clear')clear();
+      if(['value','extraValue'].includes(previous?.kind)){
+        const text=String(previous.value);
+        const next=text.startsWith('=')?shiftExpression(text,position.row-previous.row,position.column-previous.column):text;
+        record(position,next);
+      }
+      return true;
+    }
+    const step={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],
+      Tab:[0,event.shiftKey?-1:1],Enter:[event.shiftKey?-1:1,0]}[event.key];
+    if(step){event.preventDefault();move(...step);return true;}
+    if(event.key==='Escape'){event.preventDefault();setInput(null);clearFocus();focus();return true;}
+    if(event.key==='F2'){event.preventDefault();start('cell');return true;}
+    if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();clear();return true;}
+    if(editable&&event.key.length===1&&!command&&!event.altKey&&!event.target.classList.contains('lw-extra-ime-ready')){event.preventDefault();start('cell',event.key);}
+    return true;
+  }
+  function copy(event){
+    if(!position||draft)return false;
+    event.preventDefault();event.clipboardData.setData('text/plain',entry?.value??'');
+    return true;
+  }
+  function paste(event){
+    if(!position||draft)return false;
+    event.preventDefault();
+    const block=parseTsv(event.clipboardData.getData('text/plain'));
+    const changes=[];
+    for(const [dr,line] of block.entries())for(const [dc,text] of line.entries()){
+      const cellKey=extraKey(position.row+dr,position.column+dc,geometry);
+      if(!cellKey)return true;
+      changes.push({key:cellKey,value:text});
+    }
+    accept(changes);
+    return true;
+  }
+  const c0=Math.min(window.x,colCount),c1=Math.min(colCount,c0+window.columns);
+  const r0=Math.min(window.y,rowCount),r1=Math.min(rowCount,r0+window.rows);
+  const visibleExtraColumns=Array.from({length:c1-c0},(_,i)=>geometry.columnCount+c0+i);
+
+  function cell(row,column){
+    const cellKey=extraKey(row,column,geometry);
+    const record=cells[cellKey];
+    const isActive=position?.row===row&&position.column===column;
+    const isEditing=isActive&&draft?.source==='cell';
+    const text=reader(row,column);
+    const meta=record?.format??{};
+    const display=typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
+      ?formatCell(text,{numberFormat:'percent'}):formatCell(text,meta);
+    return <td key={column} className="lw-extra-cell" aria-selected={isActive} data-extra-address={extraAddress({row,column})}
+      data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
+      title={typeof display==='string'?display:undefined}
+      onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
+      onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
+      {isActive&&editable&&<input ref={editor} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
+        lang="ko" aria-label={extraAddress({row,column})} autoComplete="off" spellCheck={false}
+        value={isEditing?draft.value:''}
+        onCompositionStart={()=>{composing.current=true;}}
+        onCompositionEnd={event=>{composing.current=false;start('cell',event.currentTarget.value,{row,column});}}
+        onChange={event=>start('cell',event.target.value,{row,column})} onBlur={()=>{composing.current=false;if(isEditing)commit();}}
+        onCopy={event=>{if(isEditing)event.stopPropagation();}}
+        onPaste={event=>{if(isEditing)event.stopPropagation();}}
+        onKeyDown={event=>{
+          if(composing.current||event.nativeEvent.isComposing||event.keyCode===229){event.stopPropagation();return;}
+          if(!isEditing)return;
+          event.stopPropagation();
+          if(event.key==='Escape'){event.preventDefault();setInput(null);focusReady.current=true;}
+          if(event.key==='Enter'||event.key==='Tab'){
+            event.preventDefault();commit();
+            move(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);
+          }
+        }}/>}
+      {!isEditing&&<span>{display}</span>}
+    </td>;
+  }
+  function extrasFor(row,heading=false){
+    if(!colCount)return null;
+    const Tag=heading?'th':'td';
+    return <>
+      {c0>0&&<Tag className="lw-extra-gap" colSpan={c0}/>}
+      {visibleExtraColumns.map(column=>heading?<th className="lw-extra-letter" key={column}>{excelColumn(column)}</th>:cell(row,column))}
+      {c1<colCount&&<Tag className="lw-extra-gap" colSpan={colCount-c1}/>}
+    </>;
+  }
+  const columns=colCount?<>
+    {c0>0&&<col span={c0} style={{width:WIDTH}}/>}
+    {visibleExtraColumns.map(column=><col key={column} style={{width:WIDTH}}/>)}
+    {c1<colCount&&<col span={colCount-c1} style={{width:WIDTH}}/>}
+  </>:null;
+  const span=visibleColumns.length+colCount+1;
+  const padding=(rows,key)=>rows>0&&<tr key={key} className="lw-extra-gap" aria-hidden="true"><td colSpan={span} style={{height:rowHeight*rows}}/></tr>;
+  const rows=rowCount>0&&<tbody ref={body} className="lw-extra-body">
+    {padding(r0,'before')}
+    {Array.from({length:r1-r0},(_,i)=>{
+      const row=geometry.lastRow+1+r0+i;
+      return <tr key={row} style={{height:rowHeight}}><th className="lw-extra-index">{row}</th>
+        {visibleColumns.map(column=>cell(row,column))}{extrasFor(row)}</tr>;
+    })}
+    {padding(rowCount-r1,'after')}
+  </tbody>;
+  return {active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+    enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
+    clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
+    formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
+      onChange:value=>start('bar',value),onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
+}

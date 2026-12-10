@@ -89,7 +89,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       event.preventDefault();
       event.stopPropagation();
       if(event.repeat)return;
-      const selected=sheet.querySelector('td[data-active],td.active');
+      const selected=sheet.querySelector('td[data-extra-selected]')||sheet.querySelector('td[data-active],td.active');
       const rect=(selected?.getClientRects().length?selected:root).getBoundingClientRect();
       const position={left:Math.max(4,Math.min(rect.left,win.innerWidth-227)),
         top:Math.max(4,Math.min(rect.bottom+3,win.innerHeight-323))};

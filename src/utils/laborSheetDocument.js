@@ -1,5 +1,6 @@
 import { COLUMNS, MAX_ROWS } from './laborStatementExcel.js';
 import { FORMAT_FIELDS } from './laborSheetFormatting.js';
+import { EXTRA_LIMIT } from './workbookExtras.js';
 import { cleanInsertedObject } from './laborWorkbookInsert.js';
 import { normalizeStandardRows, standardIssues } from '../config/laborStatementStandards.js';
 export function restoreSheetSnapshot(snapshot) {
@@ -24,5 +25,22 @@ export function restoreSheetSnapshot(snapshot) {
     return next;
   }));
   if(rows.some(row=>standardIssues(row).length))throw Error('저장 문서에 기준표 밖의 값이 있습니다.');
-  return {schema:1,rows,zoom:Number.isFinite(snapshot.zoom)?Math.max(50,Math.min(150,snapshot.zoom)):100};
+  const extraCells={};
+  for(const [key,entry] of Object.entries(snapshot.extraCells??{})){
+    let location;
+    try{location=JSON.parse(key);}catch{continue;}
+    if(!Array.isArray(location)||location.length!==3||!entry||typeof entry.value!=='string')continue;
+    const [side,row,column]=location;
+    if(!Number.isInteger(row)||!Number.isInteger(column)||column<0)continue;
+    const inRight=side==='right'&&row>=4&&row<rows.length+4&&column<EXTRA_LIMIT;
+    const inBottom=side==='bottom'&&row>=0&&row<EXTRA_LIMIT&&column<COLUMNS.length+EXTRA_LIMIT;
+    if(!inRight&&!inBottom)continue;
+    const format=Object.fromEntries(FORMAT_FIELDS.flatMap(field=>{
+      const value=entry.format?.[field];
+      if(typeof value==='string')return [[field,value.slice(0,100)]];
+      return ['number','boolean'].includes(typeof value)?[[field,value]]:[];
+    }));
+    extraCells[JSON.stringify(location)]={value:entry.value.slice(0,2000),format};
+  }
+  return {schema:1,rows,extraCells,zoom:Number.isFinite(snapshot.zoom)?Math.max(50,Math.min(150,snapshot.zoom)):100};
 }

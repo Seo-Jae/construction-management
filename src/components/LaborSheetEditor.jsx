@@ -7,6 +7,8 @@ import {useWorksheetPageSettings,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {CLASSIFICATION_COLUMN_COUNT} from '../utils/laborWorkbookLayout';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
+import {useWorksheetExtras} from './WorkbookExtras';
+import {EMPTY_EXTRAS,moveExtraFormRows} from '../utils/workbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
@@ -33,6 +35,8 @@ const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(value,false);
 export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
+  const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
+  const extraRef=useRef(extraCells),repeated=useRef(null);
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
   const [classificationCollapsed,setClassificationCollapsed]=useState(false);
   const [showPasteOptions,setShowPasteOptions]=useState(false),[printArea,setPrintArea]=useState(null),[printing,setPrinting]=useState(false),[pageBreaks,setPageBreaks]=useState(()=>new Set());
@@ -91,6 +95,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [headerMenu,setHeaderMenu]=useState(null),[cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false);
   const notes=useWorkbookCellNotes({popup,viewport,onApply:applyNote,onDocumentSave:()=>{if(canManage&&!busy)save();}});
   const hasSelection=visibleRowIndex.has(end.r)&&visibleColumns.some(column=>column.c===end.c);
+  const formWidth=rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0);
+  const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
+    lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
+    visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing,
+    editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),repeated,onSave:save,
+    readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
+    openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
+  });
   const fillColumns=visibleColumns.map(({c})=>c);
   const fillSource=hasSelection&&[
     visibleRows.findIndex(r=>r>=range.r0),visibleRows.findLastIndex(r=>r<=range.r1),
@@ -211,12 +223,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       return shifted;
     });
     next.splice(r0,0,...Array.from({length:count},emptyRow));
-    if(change(next))move(r0,selection.c0);
+    if(change(next,moveExtraFormRows(extraRef.current,rowNumber(r0),0,count))){
+      repeated.current={kind:'insert',count};move(r0,selection.c0);
+    }
   }
 
   function selectAll(){
     if(editing||!visibleRows.length||!visibleColumns.length)return;
-    setHeaderAxis('all');setHeaderMenu(null);setCellMenu(null);notes.close();
+    extras.clearFocus();setHeaderAxis('all');setHeaderMenu(null);setCellMenu(null);notes.close();
     setAnchor({r:visibleRows.at(-1),c:lastColumn});
     setEnd({r:visibleRows[0],c:firstColumn});
     viewport.current?.focus({preventScroll:true});
@@ -233,7 +247,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const a=isColumn?{r:visibleRows.at(-1),c:start}:{r:start,c:lastColumn};
     const b=isColumn?{r:visibleRows[0],c:index}:{r:index,c:firstColumn};
     const selection=retain?range:bounds(a,b);
-    setHeaderAxis(axis);setCellMenu(null);notes.close();
+    extras.clearFocus();setHeaderAxis(axis);setCellMenu(null);notes.close();
     if(!retain){setAnchor(a);setEnd(b);}
     viewport.current.focus({preventScroll:true});
     if(!context){setHeaderMenu(null);return;}
@@ -277,25 +291,28 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const parsed=await readStatementWorkbook(await file.arrayBuffer(),projectName,{forEditor:true});
       if(parsed.errors.length){setErrors(parsed.errors.slice(0,20));return;}
       if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
-      if(change(parsed.rows)){
+      if(change(parsed.rows,EMPTY_EXTRAS)){
         skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');clipboard.current=null;
         setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
         setImportNotice(parsed.rows.length+'개 품목 불러옴');
       }
     }catch(error){setErrors([error.message]);}finally{setBusy(false);}
   }
-  function snapshot(currentRows=rows){return {schema:1,rows:currentRows,zoom};}
+  function snapshot(currentRows=rows){return {schema:1,rows:currentRows,zoom,extraCells:extraRef.current};}
   async function save(){
     setBusy(true);setErrors([]);
     try{const currentRows=editing?pasteCells(rows,editing,[[storedFormula(editing.value)]]):rows;await onSave(snapshot(currentRows));if(editing){skipBlur.current=true;setRows(currentRows);setEditing(null);}setDirty(false);return true;}
     catch(error){setErrors([error.message]);return false;}finally{setBusy(false);}
   }
-  function format(patch){change(rows.map((row,r)=>{
+  function format(patch){
+    if(extras.active)return extras.format(patch);
+    if(change(rows.map((row,r)=>{
     if(r<range.r0||r>range.r1)return row;
     const cells={...row._cells};
     for(let c=range.c0;c<=range.c1;c++){const key=COLUMNS[c][0];cells[key]={...cells[key],...resolveFormatPatch(patch,{top:r===range.r0,bottom:r===range.r1,left:c===range.c0,right:c===range.c1})};}
     return {...row,_cells:cells};
-  }));}
+    })))repeated.current={kind:'format',patch};
+  }
   function applyNote({r,c},value,visible){
     const key=COLUMNS[c][0];
     const meta={...rows[r]?._cells?.[key],note:value};
@@ -315,7 +332,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const next=rows.filter((_,r)=>r<selection.r0||r>selection.r1).map(row=>{
       const next={...row};for(const [key] of COLUMNS)next[key]=deleteFormulaRows(next[key],selection.r0,selection.r1);return next;
     });
-    if(change(next.length?next:[emptyRow()])){
+    if(change(next.length?next:[emptyRow()],moveExtraFormRows(extraRef.current,rowNumber(selection.r0),selection.r1-selection.r0+1,0))){
       unhide('rows');
       setPageBreaks(new Set());
       if(printArea?.rows)setPrintArea(current=>({...current,rows:null}));
@@ -323,20 +340,24 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       viewport.current.scrollTop=0;viewport.current.focus({preventScroll:true});
     }
   }
-  function change(next) {
+  function change(next,nextExtras=extraRef.current) {
     if(!canManage || busy) return;
     next=normalizeStandardRows(next);
     const violations=next.flatMap((row,r)=>standardIssues(row).map(issue=>rowNumber(r)+'행: '+issue.message));
     if(violations.length){setErrors(violations.slice(0,10));return false;}
-    setUndo(history=>[...history.slice(-19),rows]);setRedo([]);
-    setRows(next);setDirty(true);setErrors([]);return true;
+    const previous={rows,extraCells:extraRef.current};setUndo(history=>[...history.slice(-19),previous]);setRedo([]);
+    setRows(next);extraRef.current=nextExtras;setExtraCells(nextExtras);setDirty(true);setErrors([]);return true;
   }
   function history(back) {
     const source=back?undo:redo;
     if(!source.length || !canManage || busy) return;
-    (back?setRedo:setUndo)(previous=>[...previous.slice(-19),rows]);
-    setRows(source.at(-1)); (back?setUndo:setRedo)(source.slice(0,-1));setDirty(true);setEditing(null);
-    setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.focus();
+    const present={rows,extraCells:extraRef.current};
+    (back?setRedo:setUndo)(previous=>[...previous.slice(-19),present]);
+    const last=source.at(-1);
+    setRows(last.rows);extraRef.current=last.extraCells;setExtraCells(last.extraCells); (back?setUndo:setRedo)(source.slice(0,-1));setDirty(true);setEditing(null);
+    if(!extras.active){
+      setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.focus();
+    }
   }
   function move(r,c,extend=false) {
     const visibleRow=visibleRowIndex.has(r)?r:(r<end.r?[...visibleRows].reverse().find(row=>row<=r):visibleRows.find(row=>row>=r));
@@ -384,7 +405,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   function commitEdit(dr=0,dc=0) {
     if(!editing)return;
     skipBlur.current=true;
-    try { change(pasteCells(rows,editing,[[storedFormula(editing.value)]])); } catch(error) { setErrors([error.message]); }
+    try {
+      if(change(pasteCells(rows,editing,[[storedFormula(editing.value)]])))repeated.current={
+        kind:'value',value:editing.value,row:rowNumber(editing.r),column:editing.c,
+      };
+    } catch(error) { setErrors([error.message]); }
     setEditing(null);
     move(editing.r+dr,editing.c+dc);
   }
@@ -413,12 +438,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     change(pasteCells(rows,end,[['=SUM('+letters[end.c]+(first+1)+':'+letters[end.c]+end.r+')']]));
   }
   function clearCells(){
-    change(rows.map((row,r)=>{
+    if(extras.active)return extras.clear();
+    if(change(rows.map((row,r)=>{
       if(r<range.r0||r>range.r1)return row;
       const next={...row};
       for(let c=range.c0;c<=range.c1;c++)if(!isAmount(c))next[COLUMNS[c][0]]='';
       return next;
-    }));
+    })))repeated.current={kind:'clear'};
   }
   async function copySelection(){
     try{
@@ -456,6 +482,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     setCellMenu({...cellMenuAt(event,viewport.current.querySelector('td.active')),r,c});
   }
   function keyDown(event) {
+    if(extras.handleKey(event))return;
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
     if(ctrl&&event.key==='1'&&hasSelection&&canManage&&!busy){event.preventDefault();setShowFormat(true);return;}
@@ -469,6 +496,23 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(ctrl&&event.key.toLowerCase()==='y'){event.preventDefault();history(false);return;}
     if(ctrl&&event.key.toLowerCase()==='a'){event.preventDefault();selectAll();return;}
     if(!hasSelection)return;
+    if(event.key==='F4'&&canManage&&!busy){
+      event.preventDefault();
+      const previous=repeated.current;
+      if(previous?.kind==='format')format(previous.patch);
+      if(previous?.kind==='clear')clearCells();
+      if(previous?.kind==='insert')insertRows({r0:end.r,r1:end.r+previous.count-1,c0:end.c});
+      if(previous?.kind==='value'&&!isAmount(end.c)&&!STANDARD_FIELDS[COLUMNS[end.c][0]]){
+        try{change(pasteCells(rows,end,[[shiftFormula(storedFormula(previous.value),rowNumber(end.r)-previous.row,end.c-previous.column)]]));}
+        catch(error){setErrors([error.message]);}
+      }
+      return;
+    }
+    if(!event.shiftKey&&!ctrl&&!event.altKey&&
+      ((event.key==='ArrowRight'&&end.c===lastColumn)||(event.key==='ArrowDown'&&end.r===visibleRows.at(-1)))){
+      const address=event.key==='ArrowRight'?'U'+rowNumber(end.r):letters[end.c]+rowNumber(rows.length);
+      if(extras.enter(address)){event.preventDefault();return;}
+    }
     if(event.code==='Space'&&(ctrl||event.shiftKey)){
       event.preventDefault();
       selectHeader({type:'keydown',target:event.target},ctrl?'columns':'rows',ctrl?end.c:end.r);
@@ -542,7 +586,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       visibleRowIndex.has(position.row-CONTRACT_FIRST_DATA_ROW)&&!hidden.columns.has(position.column));
   }
   function jumpToAddress(value){
-    if(!validAddress(value))return false;
+    if(!validAddress(value))return extras.enter(value);
+    extras.clearFocus();
     const {row,column}=parseInsertAddress(value);
     const index=row-CONTRACT_FIRST_DATA_ROW;
     if(column<firstColumn){
@@ -590,7 +635,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       for(const {c,key} of columns)visit(selectionCellValue(evaluated.rows[r][key],c>=9&&c<=18));
     }
   }
-  const selectionSummary=selectionTarget&&hasSelection&&!printing?summarizeSelection(visitSelection):null;
+  const selectionSummary=!extras.active&&selectionTarget&&hasSelection&&!printing?summarizeSelection(visitSelection):null;
   function analyzeSelection(){
     const values=[];
     visitSelection(value=>values.push(value));
@@ -688,9 +733,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       </div>
     </header>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborWorkbookRibbon insertTools={insertTools} commands={commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={cutSelection} meta={insertionMeta} disabled={!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={hasSelection} onFormat={format} onNote={()=>openNoteAt()} onAdd={rows.length<MAX_ROWS?()=>insertRows():null} onRemove={()=>removeRows()}
-      onCopy={copySelection} onPaste={()=>pasteSelection()} onClear={clearCells}
-      onFill={()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
+    <LaborWorkbookRibbon insertTools={extras.active?undefined:insertTools} commands={extras.active?undefined:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?undefined:autoSum} onCut={extras.active?undefined:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
+      onCopy={extras.active?undefined:copySelection} onPaste={extras.active?undefined:()=>pasteSelection()} onClear={clearCells}
+      onFill={extras.active?undefined:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
     {notes.overlay}
@@ -699,19 +744,19 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       disabled={!canManage||busy||!hasSelection||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)}
       value={editing?.value??displayedFormula(rows[end.r]?.[COLUMNS[end.c][0]])??''} editing={Boolean(editing)}
       onChange={value=>{skipBlur.current=false;setEditing({r:end.r,c:end.c,value,source:'bar'});}}
-      onCommit={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onCancel={cancelEdit}/>
+      onCommit={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onCancel={cancelEdit} {...(extras.active?extras.formula:{})}/>
     {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}
     <WorkbookColumnGroup collapsed={classificationCollapsed} onChange={toggleClassification} disabled={busy||Boolean(editing)}
       gutterWidth={rowGutter*scale} groupWidth={widths.slice(0,CLASSIFICATION_COLUMN_COUNT).reduce((sum,width)=>sum+width,0)*scale}>
       <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
     </WorkbookColumnGroup>
     <div className="sheet-workspace">
-    <div ref={viewport} className={gridlines?'sheet-scroll':'sheet-scroll lw-no-grid'} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
+    <div ref={viewport} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
-      onCopy={event=>{if(editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};event.clipboardData.setData('text/plain',text);}}
-      onPaste={event=>{if(editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelectionText(event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
-      <table className="sheet-table" style={{zoom:scale,'--lw-grid-scale':scale,width:rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0),'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}</colgroup>
-        <thead><tr className="lw-contract-letters"><th className="row-number"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}</tr>
+      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};event.clipboardData.setData('text/plain',text);}}
+      onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelectionText(event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
+      <table className="sheet-table" style={{zoom:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
+        <thead><tr className="lw-contract-letters"><th className="row-number"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,true)}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
             <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span></div></div>
           </td></tr>
@@ -738,7 +783,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
                 className={[row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
-                onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
+                onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??'')});}}}>
                 {edit?<input className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
@@ -747,12 +792,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 {noteVisible&&notes.pinned(address,meta.note)}
                 {!printing&&<WorkbookSelectionMark bounds={fillSource} preview={fill.preview} row={visibleRowIndex.get(r)} column={column} handle={fillHandle}/>}
               </td>;
-            })}</tr>;})}
+            })}{extras.extrasFor(rowNumber(r))}</tr>;})}
           {stop<visibleRows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets.at(-1)-offsets[stop]}}/></tr>}
           {canManage&&rows.length<MAX_ROWS&&<tr className="lw-contract-append"><td colSpan={visibleColumns.length+1}>
             <button type="button" aria-label="계약·실행내역 행 추가" disabled={busy||Boolean(editing)} onClick={()=>addRows(1)}>+</button>
           </td></tr>}
-        </tbody></table>
+        </tbody>{extras.rows}</table>
     </div>
     {STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={cellAddress(end.r,end.c)}
       selectionCount={range.r1-range.r0+1} canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}

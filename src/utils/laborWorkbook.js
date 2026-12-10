@@ -182,5 +182,5 @@ export function rollover(state) {
   const ledger=Object.fromEntries(ledgerRows(state).map(r=>[r.id,{previous:r.cumulative,previousAmount:r.cumulativeAmount,current:''}]));
   const used=new Set(state.payroll.map(r=>r.workerId));
   const workers=state.workers.map(w=>used.has(w.id)?{...w,firstMonth:w.firstMonth||state.month,lastMonth:state.month,recordCount:n(w.recordCount)+1}:w);
-  return {...state,workers,month:nextMonth(state.month),ledger,payroll:state.payroll.map(r=>({id:r.id,workerId:r.workerId,process:r.process,rate:r.rate,days:[]})),split:{},expenses:[],adjustments:[],payments:[],units:state.units.map(u=>({...u,status:Object.fromEntries(Object.entries(u.status||{}).map(([k,v])=>[k,v===2?1:v]))})),costs:{...state.costs,[state.month]:{...state.costs[state.month],...costPosting(state)}}};
+  return {...state,workers,month:nextMonth(state.month),ledger,extraCells:{},payroll:state.payroll.map(r=>({id:r.id,workerId:r.workerId,process:r.process,rate:r.rate,days:[]})),split:{},expenses:[],adjustments:[],payments:[],units:state.units.map(u=>({...u,status:Object.fromEntries(Object.entries(u.status||{}).map(([k,v])=>[k,v===2?1:v]))})),costs:{...state.costs,[state.month]:{...state.costs[state.month],...costPosting(state)}}};
 }
