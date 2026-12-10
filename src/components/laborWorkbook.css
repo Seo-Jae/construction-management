@@ -2474,6 +2474,7 @@
 @media screen {
   .lw-page-sheet[data-view-mode=breaks] :is(.sheet-scroll,.lw-grid-scroll),
   .lw-construction-scroll:has(.lw-preview-frame) {background:#d4d8dd}
+  .lw-preview-frame > table {background-color:white}
   .lw-page-sheet[data-view-mode=breaks] .lw-preview-frame table {outline:0}
 }
 @media print {.lw-preview-pages {display:none}}
