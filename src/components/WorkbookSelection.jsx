@@ -27,7 +27,7 @@ export function WorkbookSelectionMark({bounds,preview,row,lastRow=row,column,han
   </>;
 }
 
-export function useWorkbookFill({popup,viewport,source,onFill,onAutoFill}){
+export function useWorkbookFill({popup,viewport,source,onFill,onAutoFill,cellSelector="td[data-fill-row]"}){
   const [preview,setPreview]=useState(null);
   const gesture=useRef(null);
   useEffect(()=>()=>gesture.current?.(false),[]);
@@ -52,9 +52,9 @@ export function useWorkbookFill({popup,viewport,source,onFill,onAutoFill}){
         scroller.scrollLeft+=speed(x<rect.left+15?x-rect.left-15:Math.max(0,x-right+15));
         scroller.scrollTop+=speed(y<rect.top+15?y-rect.top-15:Math.max(0,y-bottom+15));
       }
-      const cell=doc.elementFromPoint(clamp(x,rect.left+2,right-2),clamp(y,rect.top+2,bottom-2))?.closest('td[data-fill-row]');
+      const cell=doc.elementFromPoint(clamp(x,rect.left+2,right-2),clamp(y,rect.top+2,bottom-2))?.closest(cellSelector);
       if(cell&&scroller.contains(cell)){
-        const row=Number(cell.dataset.fillRow),column=Number(cell.dataset.fillColumn);
+        const row=Number(cell.dataset.extraRow??cell.dataset.fillRow),column=Number(cell.dataset.extraColumn??cell.dataset.fillColumn);
         const box=cell.getBoundingClientRect();
         const last=Number(cell.dataset.fillLastRow??row);
         next=fillArea(source,y>box.top+box.height/2?last:row,column);

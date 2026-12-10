@@ -2215,7 +2215,7 @@
   overflow:hidden;
 }
 .lw-extra-cell > span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lw-extra-cell[data-extra-selected=true] {outline:2px solid #0b5d37;outline-offset:-2px}
+.lw-extra-cell[data-extra-selected=true] {outline:none}
 .lw-extra-cell .lw-extra-editor {
   position:absolute;
   inset:1px 4px;
@@ -2227,7 +2227,7 @@
   border:none!important;
 }
 .lw-extra-index {text-align:center;background:#f1f1f1;font-weight:400;color:#555;border-left:var(--lw-grid-line)}
-.lw-extra-active td:not(.lw-extra-cell) .lw-selection-edge,.lw-extra-active .lw-fill-handle {display:none}
+.lw-extra-active td:not(.lw-extra-cell) .lw-selection-edge,.lw-extra-active td:not(.lw-extra-cell) .lw-fill-handle {display:none}
 .lw-workspace .lw-extra-active td[data-fill-row].selected {background-image:none}
 .lw-workspace .lw-form-total > :is(.lw-total-label,.lw-total-values) {
   background:#fff2cc;font-weight:700;height:var(--lw-row-height);

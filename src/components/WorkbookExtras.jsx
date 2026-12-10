@@ -1,3 +1,5 @@
+import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
+import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellInput from './WorkbookCellInput';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
@@ -203,6 +205,24 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const canMerge=editable&&position&&top===bottom&&top>geometry.lastRow&&right<geometry.columnCount&&
     (merged||right>left&&Array.from({length:right-left+1},(_,i)=>left+i).every(c=>
       visibleColumns.includes(c)&&!mergeInfo(top,c)&&(c===left||!cells[extraKey(top,c,geometry)]?.value)));
+  const bounds=position?[top,bottom,left,right]:null;
+  function fillExtras(source,target,alternate){
+    const changes=[];
+    eachFillCell(source,target,{
+      alternate,read:(r,c)=>cells[extraKey(r,c,geometry)]?.value??'',
+      shift:(v,r,c,nr,nc)=>typeof v==='string'&&v.startsWith('=')?shiftExpression(v,nr-r,nc-c):v,
+      visit:(r,c,v)=>{
+        const key=extraKey(r,c,geometry);
+        if(key&&!mergeInfo(r,c))changes.push({key,value:String(v)});
+      }
+    });
+    accept(changes);
+  }
+  const fill=useWorkbookFill({popup,viewport,source:bounds,cellSelector:'td[data-extra-address]',onFill:fillExtras,
+    onAutoFill:(source,alternate)=>{
+      const end=adjacentFillEnd(source,geometry.lastRow+rowCount+1,geometry.columnCount+colCount,reader);
+      if(end>source[1])fillExtras(source,[source[0],end,source[2],source[3]],alternate);
+    }});
   function toggleMerge(){
     if(!canMerge)return;
     const column=merged?merged.start:left,target={row:top,column},k=extraKey(top,column,geometry);
@@ -222,6 +242,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(!position)return false;
     if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
     const command=event.ctrlKey||event.metaKey;
+    if(command&&event.key==='1'&&!event.altKey&&!event.shiftKey){event.preventDefault();event.stopPropagation();toggleMerge();return true;}
     if(command&&['z','y'].includes(event.key.toLowerCase()))return false;
     if(command&&['c','v','s'].includes(event.key.toLowerCase()))return true;
     if(event.key==='F4'){
@@ -280,7 +301,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const display=typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
       ?formatCell(text,{numberFormat:'percent'}):formatCell(text,meta);
     return <td key={column} className="lw-extra-cell" colSpan={owner?visibleColumns.filter(c=>c>=column&&c<column+owner.width).length:1} aria-selected={!!inRange} data-extra-address={extraAddress({row,column})}
-      data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
+      data-extra-row={row} data-extra-column={column} data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
       title={typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onMouseEnter={event=>{if(event.buttons===1&&position&&!draftRef.current)setRangeEnd({row,column});}}
@@ -304,6 +325,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
           }
         }}/>}
       {!isEditing&&<span>{display}</span>}
+      {!isEditing&&bounds&&<WorkbookSelectionMark bounds={bounds} preview={fill.preview} row={row} column={column}
+        handle={editable&&!merged?fill.handle:null}/>}
     </td>;
   }
   function extrasFor(row,kind='body'){
