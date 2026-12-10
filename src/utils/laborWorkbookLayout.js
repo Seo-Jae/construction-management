@@ -1,5 +1,10 @@
 // Screen geometry follows the supplied XLSM; bindings keep the saved document schema.
 export const excelColumn = index => { let s=''; for(let n=index+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s; };
+export const CLASSIFICATION_COLUMN_COUNT=6;
+export function worksheetCellAddress(layout,column,row,key=column.keys[0]){
+  const part=layout.pair?Math.max(0,column.keys.indexOf(key)):0;
+  return excelColumn(column.index)+(layout.firstRow+row*(layout.pair?2:1)+part);
+}
 export function dayTone(month,day) {
   const [year,m]=month.split('-').map(Number);
   if(day>new Date(year,m,0).getDate())return 'day-unavailable';
@@ -16,7 +21,6 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     physicalColumns=columns.map((c,i)=>physical(c.key,i<6?76:i===6?205:i===7?451:i===8?48:c.key.toLowerCase().includes('amount')||c.key==='budget'?120:94));
     headers=[[h('①공사구분'),h('②공종구성'),h('③공종구분'),h('④복합공종',3),h('품명',1,2),h('규격',1,2),h('단위',1,2),h('계약내역',3,1,'blue'),h('전회기성',2),h('금회기성',2,1,'yellow lw-current-heading'),h('누계기성',2,1,'green'),h('잔여기성',2)],
       [h('담당 작성'),h('담당 작성'),h('당사 기준표'),h('A'),h('B'),h('C'),h('수량'),h('단가'),h('금액'),h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),h('금액',1,1,'yellow lw-current-currentAmount'),h('수량',1,1,'green'),h('금액',1,1,'green'),h('수량'),h('금액')]];
-    if(collapsed){physicalColumns=physicalColumns.slice(6);headers=[headers[0].slice(4),headers[1].slice(6)];}
   }else if(id==='payroll'){
     title='일용노무비지급명세서';pair=true;rowHeight=32;firstRow=5;
     physicalColumns=[physical('process',90),physical(['workerId','english'],140),physical(['nationality','visa'],80),physical(['residentId','phone'],145),physical('bank',95),physical(['holder','holderEnglish'],135),physical('account',160),...Array.from({length:31},(_,i)=>physical('day'+i,38)),physical('workDays',65),physical('rate',100),physical('gross',125),physical(['income','resident'],105),physical(['pension','health'],105),physical(['care','employment'],105),physical(['meal','construction'],100),physical('deduction',120),physical('net',125)];
@@ -38,5 +42,10 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     headers=[[h('구분',1,2),h('항목',1,2),h('최초계약',1,2),h('변경계약',1,2),...years,h('누계',1,2),h('잔여기성\n(변경계약 기준)',1,2)],[...months.map(c=>h(Number(c.key.slice(5))+'월'))]];
   }
   if(!headers)headers=[physicalColumns.map(p=>h(byKey.get(p.keys[0])?.label||''))];
-  return {physicalColumns:physicalColumns.map(p=>({...p,columns:p.keys.map(key=>byKey.get(key)||{key,label:key,readonly:true})})),headers,firstRow,title,rowHeight,pair};
+  const allPhysicalColumns=physicalColumns.map((p,index)=>({...p,index,
+    columns:p.keys.map(key=>byKey.get(key)||{key,label:key,readonly:true}),
+  }));
+  const hidden=id==='ledger'&&collapsed?CLASSIFICATION_COLUMN_COUNT:0;
+  if(hidden)headers=[headers[0].slice(4),headers[1].slice(hidden)];
+  return {physicalColumns:allPhysicalColumns.slice(hidden),allPhysicalColumns,headers,firstRow,title,rowHeight,pair};
 }

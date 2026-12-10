@@ -1,5 +1,5 @@
 import {workbookView} from './laborWorkbookViews.js';
-import {workbookLayout,excelColumn} from './laborWorkbookLayout.js';
+import {workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,splitReference} from './workbookExpression.js';
 
@@ -39,8 +39,8 @@ export function withCellFormulas(state,sheet,rows){const index=new Map(formulaEn
 export function sheetCells(state,sheet){
   const view=workbookView(state,sheet,workbookMonths(state));
   const layout=workbookLayout(sheet,view.columns,state.month),addresses=new Map(),bindings=new Map();
-  view.rows.forEach((row,i)=>layout.physicalColumns.forEach((p,c)=>p.columns.forEach((column,part)=>{
-    const address=excelColumn(c)+(layout.firstRow+i*(layout.pair?2:1)+part);
+  view.rows.forEach((row,i)=>layout.physicalColumns.forEach(p=>p.columns.forEach(column=>{
+    const address=worksheetCellAddress(layout,p,i,column.key);
     const binding={sheet,row:String(row.id),key:column.key,column,display:row,address};
     addresses.set(address,binding);bindings.set(cellId(sheet,row.id,column.key),binding);
   })));

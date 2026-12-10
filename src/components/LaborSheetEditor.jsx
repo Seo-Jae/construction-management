@@ -2,6 +2,8 @@ import {createPortal} from 'react-dom';
 import { CONTRACT_FIRST_DATA_ROW, contractFormulaAddress, evaluateSheet, isFormula, shiftFormula, insertFormulaRows, deleteFormulaRows } from '../utils/laborSheetFormula';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
+import WorkbookColumnGroup from './WorkbookColumnGroup';
+import {CLASSIFICATION_COLUMN_COUNT} from '../utils/laborWorkbookLayout';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt} from './WorkbookCellMenu';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
@@ -24,7 +26,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
   const [classificationCollapsed,setClassificationCollapsed]=useState(false);
-  const firstColumn=classificationCollapsed?6:0;
+  const firstColumn=classificationCollapsed?CLASSIFICATION_COLUMN_COUNT:0;
   const visibleColumns=COLUMNS.map(([key,label],c)=>({key,label,c})).slice(firstColumn);
   const [showHistory,setShowHistory]=useState(false);
   const [historyView,setHistoryView]=useState(null);
@@ -226,12 +228,19 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   function toggleClassification(collapsed) {
     if(busy||editing||collapsed===classificationCollapsed)return;
+    const scroll=viewport.current.scrollLeft;
+    const groupWidth=widths.slice(0,CLASSIFICATION_COLUMN_COUNT).reduce((sum,width)=>sum+width,0)*scale;
     setClassificationCollapsed(collapsed);
-    // Keep hidden classification cells out of selections and keyboard edits.
-    const selected={r:end.r,c:collapsed?Math.max(6,end.c):end.c};
-    setAnchor(selected);setEnd(selected);setPickerSearch('');setShowNote(false);
-    dragging.current=false;viewport.current.scrollLeft=0;
-    viewport.current.focus({preventScroll:true});
+    if(collapsed){
+      const keepVisible=position=>position.c<CLASSIFICATION_COLUMN_COUNT?{...position,c:CLASSIFICATION_COLUMN_COUNT}:position;
+      setAnchor(keepVisible);
+      setEnd(keepVisible);
+      if(end.c<CLASSIFICATION_COLUMN_COUNT){setPickerSearch('');setShowNote(false);}
+    }
+    dragging.current=false;
+    popup.requestAnimationFrame(()=>{
+      if(scroll>0)viewport.current.scrollLeft=Math.max(0,scroll+(collapsed?-groupWidth:groupWidth));
+    });
   }
   function beginEdit(value) {
     if(!canManage||busy||isAmount(end.c))return;
@@ -444,13 +453,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onChange={value=>{skipBlur.current=false;setEditing({r:end.r,c:end.c,value,source:'bar'});}}
       onCommit={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onCancel={cancelEdit}/>
     {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}
-    <div className="lw-outline" role="group" aria-label="A~F열 그룹">
-      <button disabled={busy||Boolean(editing)} aria-label="1단계: A~F열 접기" aria-pressed={classificationCollapsed} onClick={()=>toggleClassification(true)}>1</button>
-      <button disabled={busy||Boolean(editing)} aria-label="2단계: A~F열 펼치기" aria-pressed={!classificationCollapsed} onClick={()=>toggleClassification(false)}>2</button>
-      <button disabled={busy||Boolean(editing)} aria-label={classificationCollapsed?'A~F열 펼치기':'A~F열 접기'} aria-expanded={!classificationCollapsed} onClick={()=>toggleClassification(!classificationCollapsed)}>{classificationCollapsed?'＋':'−'}</button>
-      <span>A~F · 공사위치·공종</span>
+    <WorkbookColumnGroup collapsed={classificationCollapsed} onChange={toggleClassification} disabled={busy||Boolean(editing)}
+      gutterWidth={rowGutter*scale} groupWidth={widths.slice(0,CLASSIFICATION_COLUMN_COUNT).reduce((sum,width)=>sum+width,0)*scale}>
       <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
-    </div>
+    </WorkbookColumnGroup>
     <div className="sheet-workspace">
     <div ref={viewport} className={gridlines?'sheet-scroll':'sheet-scroll lw-no-grid'} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}

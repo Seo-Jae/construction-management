@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {constructionPeriod,buildConstructionSource,readConstructionSource} from '../src/utils/laborConstructionSource.js';
 import {blankWorkbook} from '../src/utils/laborWorkbook.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {workbookLayout} from '../src/utils/laborWorkbookLayout.js';
+import {excelColumn,workbookLayout,worksheetCellAddress} from '../src/utils/laborWorkbookLayout.js';
 test('system completion uses the selected accounting month and never guesses missing dates',()=>{
  assert.equal(constructionPeriod('작업완료','2026-01-31','2026-02'),'previous');
  assert.equal(constructionPeriod('작업완료','2026-02-28','2026-02'),'current');
@@ -37,4 +37,20 @@ import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 test('download contains linked system progress and distinguishes unknown quantity',()=>{
  const state=blankWorkbook('2026-02');state.systemConstruction=buildConstructionSource({buildingConfigs:{'101':{floors:1,unitsPerFloor:1}},documents:[],progress:[{building:'101',unit:'101',process_type:'단열',status:'작업완료',completion_date:'2026-02-01'}],month:state.month});
  const sheet=createLaborWorkbook(state,'test').getWorksheet('6.공종별시공현황');assert.equal(sheet.getCell('A5').value,'단열');assert.equal(sheet.getCell('E5').value,'물량 미등록');assert.equal(sheet.getCell('G5').value,'금월시공');
+});
+
+
+test('ledger grouping preserves visible letters and canonical cell addresses',()=>{
+  const state=blankWorkbook('2026-02');
+  const {columns}=workbookView(state,'ledger');
+  const expanded=workbookLayout('ledger',columns,state.month);
+  const collapsed=workbookLayout('ledger',columns,state.month,true);
+  assert.equal(excelColumn(collapsed.physicalColumns[0].index),'G');
+  assert.equal(worksheetCellAddress(collapsed,collapsed.allPhysicalColumns[0],0),'A4');
+  for(const column of collapsed.physicalColumns){
+    const original=expanded.physicalColumns.find(item=>item.keys[0]===column.keys[0]);
+    assert.equal(worksheetCellAddress(collapsed,column,12),worksheetCellAddress(expanded,original,12));
+  }
+  const current=collapsed.physicalColumns.find(column=>column.keys.includes('current'));
+  assert.equal(worksheetCellAddress(collapsed,current,0),'O4');
 });
