@@ -2519,3 +2519,5 @@
   border-color:#217346;background:#e6f2ea;
 }
 .lw-format-borders .lw-format-field {grid-template-columns:minmax(0,1fr)}
+
+.lw-workspace td.lw-extra-cell[aria-selected=true]:not([data-extra-selected]) {background-color:#e4efe8}

@@ -18,6 +18,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
   const focusReady=useRef(false),composing=useRef(false);
+  const [rangeEnd,setRangeEnd]=useState(null);
   const saved=useMemo(()=>extraExtent(cells,geometry.columnCount),[cells,geometry.columnCount]);
   const rowCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
   const colCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
@@ -71,7 +72,12 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const current=draftRef.current;
     if(!current)return;
     setInput(null);
-    record(current,current.value);
+    let text=current.value;
+    if(text.startsWith('=')){
+      const missing=(text.match(/\(/g)||[]).length-(text.match(/\)/g)||[]).length;
+      if(missing>0&&missing<=64)text+=')'.repeat(missing);
+    }
+    record(current,text);
   }
   function clearFocus(){
     commit();
@@ -85,9 +91,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   function select(target,jump=true){
     if(!extraKey(target.row,target.column,geometry))return false;
     commit();
-    setActive(target);
+    setActive(target);setRangeEnd(null);
     focusReady.current=true;
-    setExtent({rows:Math.max(0,target.row-geometry.lastRow),columns:Math.max(0,target.column-geometry.columnCount+1)});
+    setExtent(previous=>({rows:Math.max(previous.rows,target.row-geometry.lastRow),columns:Math.max(previous.columns,target.column-geometry.columnCount+1)}));
     if(jump)pending.current=target;
     focus();
     return true;
@@ -148,10 +154,61 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   }
   function move(dr,dc){
     if(!position)return;
-    const target={row:position.row+dr,column:position.column+dc};
+    const target={row:position.row+dr,column:position.column+(dc>0?(merged?.width||1):dc)};
+    const owner=mergeInfo(target.row,target.column);if(owner)target.column=owner.start;
     if(!select(target)&&target.row>=geometry.firstRow&&target.row<=geometry.lastRow&&target.column>=0&&target.column<geometry.columnCount){
       clearFocus();openBase(target.row,target.column);
     }
+  }
+  // Keep the formula editor focused while picking references from either grid.
+  useEffect(()=>{
+    const view=viewport.current;
+    if(!view||!draft)return;
+    let first='',prefix='';
+    const addressOf=e=>{
+      const td=e.target.closest?.('td');
+      return td?.dataset.extraAddress||td?.dataset.noteAddress;
+    };
+    const down=e=>{
+      const address=addressOf(e),current=draftRef.current;
+      if(e.button!==0||!address||!current||!current.value.startsWith('=')||
+        !/[=(,+*/^<>-]\s*$/.test(current.value)||e.target.closest('input'))return;
+      e.preventDefault();e.stopPropagation();first=address;prefix=current.value;
+      setInput({...current,value:prefix+address});
+    };
+    const over=e=>{
+      const address=addressOf(e),current=draftRef.current;
+      if(!first||!e.buttons||!address||!current)return;
+      e.stopPropagation();setInput({...current,value:prefix+first+(first===address?'':':'+address)});
+    };
+    const up=()=>{first='';};
+    view.addEventListener('mousedown',down,true);view.addEventListener('mouseover',over,true);
+    popup.addEventListener('mouseup',up);
+    return ()=>{view.removeEventListener('mousedown',down,true);view.removeEventListener('mouseover',over,true);popup.removeEventListener('mouseup',up);};
+  },[Boolean(draft),viewport,popup]);
+  const left=Math.min(position?.column,rangeEnd?.column??position?.column);
+  const right=Math.max(position?.column,rangeEnd?.column??position?.column);
+  const top=Math.min(position?.row,rangeEnd?.row??position?.row);
+  const bottom=Math.max(position?.row,rangeEnd?.row??position?.row);
+  function mergeInfo(row,column){
+    if(row<=geometry.lastRow||column>=geometry.columnCount)return null;
+    for(const c of visibleColumns){
+      if(c>column)break;
+      const span=cells[extraKey(row,c,geometry)]?.format?.mergeWidth;
+      if(span>1&&column<c+span)return {start:c,width:span};
+    }
+    return null;
+  }
+  const merged=position&&mergeInfo(position.row,position.column);
+  const canMerge=editable&&position&&top===bottom&&top>geometry.lastRow&&right<geometry.columnCount&&
+    (merged||right>left&&Array.from({length:right-left+1},(_,i)=>left+i).every(c=>
+      visibleColumns.includes(c)&&!mergeInfo(top,c)&&(c===left||!cells[extraKey(top,c,geometry)]?.value)));
+  function toggleMerge(){
+    if(!canMerge)return;
+    const column=merged?merged.start:left,target={row:top,column},k=extraKey(top,column,geometry);
+    const format={...cells[k]?.format};
+    if(merged)delete format.mergeWidth;else format.mergeWidth=right-left+1;
+    accept([{key:k,format}]);select(target,false);
   }
   function format(patch){
     if(!key)return;
@@ -211,6 +268,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const visibleExtraColumns=Array.from({length:c1-c0},(_,i)=>geometry.columnCount+c0+i);
 
   function cell(row,column){
+    const owner=mergeInfo(row,column);
+    if(owner&&owner.start!==column)return null;
+    const inRange=position&&row>=top&&row<=bottom&&column>=left&&column<=right;
     const cellKey=extraKey(row,column,geometry);
     const record=cells[cellKey];
     const isActive=position?.row===row&&position.column===column;
@@ -219,10 +279,11 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const meta=record?.format??{};
     const display=typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
       ?formatCell(text,{numberFormat:'percent'}):formatCell(text,meta);
-    return <td key={column} className="lw-extra-cell" aria-selected={isActive} data-extra-address={extraAddress({row,column})}
+    return <td key={column} className="lw-extra-cell" colSpan={owner?visibleColumns.filter(c=>c>=column&&c<column+owner.width).length:1} aria-selected={!!inRange} data-extra-address={extraAddress({row,column})}
       data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
       title={typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
+      onMouseEnter={event=>{if(event.buttons===1&&position&&!draftRef.current)setRangeEnd({row,column});}}
       onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
       {isActive&&editable&&<WorkbookCellInput ref={editor} expanded={isEditing} scale={scale} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
         lang="ko" aria-label={extraAddress({row,column})} autoComplete="off" spellCheck={false}
@@ -280,7 +341,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   </tbody>;
   return {headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
-    clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
+    canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
       onChange:value=>start('bar',value),onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
 }

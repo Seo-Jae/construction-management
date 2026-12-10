@@ -65,7 +65,7 @@ function RibbonBody({tab,children}){
   </div>;
 }
 
-export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,commands,tabTools,readonly=false}){
+export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,mergeTools,commands,tabTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null),[functionGroup,setFunctionGroup]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
   const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
@@ -170,6 +170,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
           </div>
           <div className="lw-align-text lw-ribbon-compact">
             {button('자동 줄 바꿈',<><span className="lw-ribbon-glyph lw-wrap-glyph" aria-hidden="true"><i/><span/></span><span>자동 줄 바꿈</span></>,()=>onFormat({wrap:!meta.wrap}),disabled,!!meta.wrap)}
+            {mergeTools&&button(mergeTools.merged?'병합 해제':'셀 병합',mergeTools.merged?'병합 해제':'셀 병합',mergeTools.toggleMerge,!mergeTools.canMerge,mergeTools.merged)}
             {button('셀에 맞춤',<><span className="lw-ribbon-glyph lw-fit-glyph" aria-hidden="true"><span><i/><i/></span></span><span>셀에 맞춤</span></>,()=>onFormat({shrink:meta.shrink===false}),disabled,meta.shrink!==false)}
           </div>
         </div>,'lw-align-group')}
