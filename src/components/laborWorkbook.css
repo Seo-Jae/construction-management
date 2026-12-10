@@ -2555,3 +2555,32 @@
 .lw-paste-flyout{position:absolute;z-index:3;left:100%;top:0;width:165px;background:white;border:1px solid #bcc9c6;padding:4px;box-shadow:0 3px 10px #0002}
 .lw-paste-flyout[data-left]{left:auto;right:100%}
 .lw-header-menu:has(.lw-paste-palette){overflow:visible}
+
+.lw-preview-controls {position:absolute;inset:0;pointer-events:none;z-index:10}
+.lw-preview-controls .lw-preview-guide {
+  position:absolute;pointer-events:auto;touch-action:none;box-sizing:border-box;
+  min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;
+}
+.lw-preview-controls .lw-preview-guide[data-axis=columns] {width:10px;transform:translateX(-50%);cursor:col-resize}
+.lw-preview-controls .lw-preview-guide[data-axis=rows] {height:10px;transform:translateY(-50%);cursor:row-resize}
+.lw-preview-controls .lw-preview-guide:is(:hover,:focus-visible) {background:#1757c225}
+.lw-preview-drag-line {position:absolute;background:var(--lw-preview-blue);pointer-events:none}
+.lw-preview-drag-line[data-axis=columns] {width:2px;transform:translateX(-50%)}
+.lw-preview-drag-line[data-axis=rows] {height:2px;transform:translateY(-50%)}
+@media print {.lw-preview-controls {display:none}}
+
+.lw-print-fragments {display:none}
+@media print {
+  :is(html,body):has(.lw-print-fragments) {height:auto!important;overflow:visible!important}
+  .lw-contract:has(.lw-print-fragments) {display:block!important}
+  .lw-workspace .lw-print-source {display:none!important}
+  .lw-print-fragments {display:block}
+  .lw-print-fragments > section + section {break-before:page;page-break-before:always}
+  .lw-workspace .lw-print-fragments table {zoom:var(--lw-print-scale,.65)!important}
+}
+
+.lw-construction-grid [data-map-point] {user-select:none}
+.lw-construction-grid [data-quantity-selected] {box-shadow:inset 0 0 0 2px #217346;color:#134d31}
+.lw-construction-range-summary {flex:none;display:flex;align-items:center;justify-content:flex-end;gap:16px;
+  min-height:26px;padding:2px 11px;background:#f2f2f2;border-top:1px solid #c7ccc9;color:#26382c}
+@media print {.lw-construction-range-summary {display:none}}

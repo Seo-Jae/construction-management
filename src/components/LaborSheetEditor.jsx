@@ -10,11 +10,11 @@ import { CONTRACT_FIRST_DATA_ROW, contractFormulaAddress, evaluateSheet, isFormu
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,WorksheetValueFilter,ZoomDialog} from './WorkbookCommandTabs';
-import {useWorksheetPageSettings,WorkbookPageSetup} from './WorkbookPageLayout';
+import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {CLASSIFICATION_COLUMN_COUNT} from '../utils/laborWorkbookLayout';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
-import {useWorksheetExtras} from './WorkbookExtras';
+import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
 import {EMPTY_EXTRAS,moveExtraFormRows} from '../utils/workbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
@@ -46,7 +46,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const extraRef=useRef(extraCells),repeated=useRef(null);
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
   const [classificationCollapsed,setClassificationCollapsed]=useWorksheetSetting('contract','classificationCollapsed',false);
-  const [showPasteOptions,setShowPasteOptions]=useState(false),[printArea,setPrintArea]=useWorksheetSetting('contract','printArea',null),[printing,setPrinting]=useState(false),[pageBreaks,setPageBreaks]=useWorksheetSetting('contract','pageBreaks',()=>new Set());
+  const [showPasteOptions,setShowPasteOptions]=useState(false),[printing,setPrinting]=useState(false);
+  const guides=useWorksheetPrintGuides('contract');
+  const {printArea,setPrintArea,rows:pageBreaks,columns:columnBreaks,addRowBreak,clearBreaks,hasBreaks}=guides;
   const [columnFilters,setColumnFilters]=useState({}),[filterColumn,setFilterColumn]=useState(null);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode('contract'),[freeze,setFreeze]=useWorksheetSetting('contract','freeze',true);
@@ -62,9 +64,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const firstColumn=visibleColumns[0]?.c??firstGroupColumn,lastColumn=visibleColumns.at(-1)?.c??firstColumn;
   const visibleRows=useMemo(()=>{
     const filters=Object.entries(columnFilters).map(([key,values])=>[key,new Set(values)]);
-    return evaluated.rows.flatMap((row,r)=>(!paginated||COLUMNS.some(([key])=>String(rows[r]?.[key]??'').trim()!==''||rows[r]?._cells?.[key]?.note||rows[r]?._cells?.[key]?.formula))&&!hidden.rows.has(r)&&(!printRows||printRows.has(r))&&
+    return evaluated.rows.flatMap((row,r)=>(!paginated||printRows||pageBreaks.has(r)||COLUMNS.some(([key])=>String(rows[r]?.[key]??'').trim()!==''||rows[r]?._cells?.[key]?.note||rows[r]?._cells?.[key]?.formula))&&!hidden.rows.has(r)&&(!printRows||printRows.has(r))&&
       filters.every(([key,values])=>values.has(String(row[key]??'')))?[r]:[]);
-  },[evaluated,rows,paginated,hidden.rows,printRows,columnFilters]);
+  },[evaluated,rows,paginated,hidden.rows,printRows,columnFilters,pageBreaks]);
   const visibleRowIndex=useMemo(()=>new Map(visibleRows.map((row,index)=>[row,index])),[visibleRows]);
   const [showHistory,setShowHistory]=useState(false);
   const [historyView,setHistoryView]=useState(null);
@@ -93,7 +95,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const range=bounds(anchor,end);
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting('contract','formulaBar',true),[gridlines,setGridlines]=useWorksheetSetting('contract','gridlines',true);
   const [analysisValues,setAnalysisValues]=useState(null);
-  const page=useWorksheetPageSettings({sheet:'contract',popup,viewport,root:sheetRoot,storageKey:'labor-page:'+projectName+':contract',printing});
+  const printOptions=useMemo(()=>({fixedRows:Boolean(guides.breakPositions?.rows)}),[guides.breakPositions]);
+  const page=useWorksheetPageSettings({sheet:'contract',popup,viewport,root:sheetRoot,storageKey:'labor-page:'+projectName+':contract',printing,printOptions});
   const {settings,setSize}=useWorkbookDimensions(popup,projectName,'contract');
   const widths=useMemo(()=>defaultWidths.map((width,index)=>settings.columns[index]??width),[settings.columns]);
   const offsets=useMemo(()=>rowOffsets(visibleRows,r=>settings.rows[r]??defaultRowHeight),[visibleRows,settings.rows]);
@@ -107,7 +110,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const formWidth=rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,
+    visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
     editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),onPasteError:message=>setErrors([message]),repeated,onSave:save,
     onClearRange:([top,bottom,left,right],nextExtras)=>change(rows.map((row,r)=>{
       if(rowNumber(r)<top||rowNumber(r)>bottom)return row;
@@ -144,16 +147,22 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
   });
   const previewColumns=preview?[
-    ...visibleColumns.map(({c})=>({size:widths[c],included:!printArea?.columns||printArea.columns.has(c)})),
-    ...Array.from({length:extras.usedExtent.columns},()=>({size:extras.columnWidth,included:!printArea?.columns})),
+    ...visibleColumns.map(({c})=>({size:widths[c],key:c,included:!printArea?.columns||printArea.columns.has(c)})),
+    ...Array.from({length:extras.colCount},(_,i)=>({
+      size:extras.columnWidth,key:printExtraColumn(i),startable:false,
+      included:printArea?.columns?printArea.columns.has(printExtraColumn(i)):i<extras.usedExtent.columns,
+    })),
   ]:undefined;
   const previewRows=preview?[
     ...visibleRows.map((r,index)=>({
-      size:offsets[index+1]-offsets[index],manual:pageBreaks.has(r),
+      size:offsets[index+1]-offsets[index],key:r,manual:pageBreaks.has(r),
       included:printArea?.rows?printArea.rows.has(r):index===0||extras.rightUsed(rowNumber(r))||
         COLUMNS.some(([key])=>String(rows[r]?.[key]??'').trim()!==''||rows[r]?._cells?.[key]?.note),
     })),
-    ...Array.from({length:extras.usedExtent.rows},()=>({size:defaultRowHeight,included:!printArea?.rows})),
+    ...Array.from({length:extras.rowCount},(_,i)=>({
+      size:defaultRowHeight,key:printExtraRow(i),startable:false,manual:pageBreaks.has(printExtraRow(i)),
+      included:printArea?.rows?printArea.rows.has(printExtraRow(i)):i<extras.usedExtent.rows,
+    })),
   ]:undefined;
   const fillColumns=visibleColumns.map(({c})=>c);
   const fillSource=hasSelection&&[
@@ -320,8 +329,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
         hide(axis,ids);
       }),
       unhide:hidden[axis].size>0&&(()=>unhide(axis)),
-      pageBreak:!isColumn&&ids[0]>visibleRows[0]&&(()=>setPageBreaks(current=>new Set([...current,ids[0]]))),
-      clearPageBreaks:pageBreaks.size>0&&(()=>setPageBreaks(new Set())),
+      pageBreak:!isColumn&&ids[0]>visibleRows[0]&&(()=>addRowBreak(ids[0])),
+      clearPageBreaks:hasBreaks&&clearBreaks,
       printArea:ids.length>0&&(()=>setPrintArea({[axis]:new Set(ids)})),clearPrintArea:printArea&&(()=>setPrintArea(null)),print:()=>page.setShowSetup(true),
     });
   }
@@ -383,7 +392,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     });
     if(change(next.length?next:[emptyRow()],moveExtraFormRows(extraRef.current,rowNumber(selection.r0),selection.r1-selection.r0+1,0))){
       unhide('rows');
-      setPageBreaks(new Set());
+      clearBreaks();
       if(printArea?.rows)setPrintArea(current=>({...current,rows:null}));
       setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});
       viewport.current.scrollTop=0;viewport.current.focus({preventScroll:true});
@@ -703,8 +712,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   const pageLayout={...page,gridlines,onGridlines:()=>setGridlines(value=>!value),
     setArea:!editing&&setSelectedPrintArea,clearArea:printArea&&(()=>setPrintArea(null)),
-    addBreak:range.r0>visibleRows[0]&&(()=>setPageBreaks(current=>new Set([...current,range.r0]))),
-    clearBreaks:pageBreaks.size>0&&(()=>setPageBreaks(new Set())),openSetup:()=>page.setShowSetup(true),
+    addBreak:range.r0>visibleRows[0]&&(()=>addRowBreak(range.r0)),
+    clearBreaks:hasBreaks&&clearBreaks,openSetup:()=>page.setShowSetup(true),
   };
   function sheetFormulas(){
     return rows.flatMap((row,r)=>COLUMNS.flatMap(([key],c)=>isFormula(row[key])?[{
@@ -816,7 +825,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat,{row:rowNumber(range.r0),column:range.c0});writeWorkbookCopy(popup,event.clipboardData,text);}}
       onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',readWorkbookCopy(popup,event.clipboardData));}catch(error){setErrors([error.message]);}}}>
-      <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
+      <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}} data-print-column-break={columnBreaks.has(c)||undefined}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
             <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span></div></div>
@@ -855,7 +864,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               </td>;
             })}{extras.extrasFor(rowNumber(r))}</tr>;})}
           {stop<visibleRows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets.at(-1)-offsets[stop]}}/></tr>}
-        </tbody>{extras.rows}</table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows}/>}</div>
+        </tbody>{extras.rows}</table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows} breakPositions={guides.breakPositions}
+        onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>
     </div>
     {headerAxis!=='all'&&!extras.active&&STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={cellAddress(end.r,end.c)}
       canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}

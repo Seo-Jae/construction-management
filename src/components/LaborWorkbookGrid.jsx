@@ -14,10 +14,10 @@ import {CLASSIFICATION_COLUMN_COUNT,excelColumn,filterWorksheetHeaders,workbookL
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,ZoomDialog} from './WorkbookCommandTabs';
-import {useWorksheetPageSettings,WorkbookPageSetup} from './WorkbookPageLayout';
+import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
-import {useWorksheetExtras} from './WorkbookExtras';
+import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
@@ -40,7 +40,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode(id);
-  const [cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false),[showPasteOptions,setShowPasteOptions]=useState(false),[headerMenu,setHeaderMenu]=useState(null),[headerAxis,setHeaderAxis]=useState(null),[printArea,setPrintArea]=useWorksheetSetting(id,'printArea',null),[pageBreaks,setPageBreaks]=useWorksheetSetting(id,'pageBreaks',()=>new Set());
+  const [cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false),[showPasteOptions,setShowPasteOptions]=useState(false),[headerMenu,setHeaderMenu]=useState(null),[headerAxis,setHeaderAxis]=useState(null);
+  const guides=useWorksheetPrintGuides(id);
+  const {printArea,setPrintArea,rows:pageBreaks,columns:columnBreaks,addRowBreak,clearBreaks,hasBreaks}=guides;
   const [headerLines,setHeaderLines]=useState(null);
   const [paint,setPaint]=useState(null),[sort,setSort]=useState(null);
   const [openSplitSections,setOpenSplitSections]=useState({});
@@ -55,7 +57,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
   const [analysisValues,setAnalysisValues]=useState(null);
-  const page=useWorksheetPageSettings({sheet:id,popup,viewport:container,root:sheetRoot,storageKey:'labor-page:'+projectName+':'+id,printing});
+  const printOptions=useMemo(()=>({fixedRows:Boolean(guides.breakPositions?.rows)}),[guides.breakPositions]);
+  const page=useWorksheetPageSettings({sheet:id,popup,viewport:container,root:sheetRoot,storageKey:'labor-page:'+projectName+':'+id,printing,printOptions});
   const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting(id,'formulaBar',true);
   const {settings,setSize}=useWorkbookDimensions(popup,projectName,id);
@@ -85,7 +88,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const filtered=useMemo(()=>{
     const filters=Object.entries(columnFilters);
     const result=rows.filter(row=>
-      (!paginated||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
+      (!paginated||printRows||pageBreaks.has(row.id)||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
         String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note))))
       &&!hidden.rows.has(row.id)&&(!printRows||printRows.has(row.id))
       &&(!emptySplit.ids.has(row.id)||openSplitSections[row._source])
@@ -94,7 +97,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(!sort)return result;
     const numeric=all.find(c=>c.key===sort.key)?.numeric;
     return [...result].sort((a,b)=>(numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));
-  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,hidden.rows,printRows,paginated,id,formats]);
+  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,hidden.rows,printRows,paginated,id,formats,pageBreaks]);
   function toggleEmptySplit(section){
     if(openSplitSections[section]&&emptySplit.ids.has(active?.id)&&rowMap.get(active.id)?._source===section){
       setActive(null);
@@ -121,7 +124,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     lastRow:totalRow??lastDataRow,columnCount:layout.allPhysicalColumns.length,
     rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
-    visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,fillWidth:!sidePanel,
+    visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,fillWidth:!sidePanel,
     editable:editable&&Boolean(onExtraCells),cells:extraCells,onUpdate:onExtraCells,onPasteError:setError,repeated,onSave:onDocumentSave,
     onClearRange:([top,bottom,left,right],nextExtras)=>{
       const changes=[];
@@ -160,21 +163,27 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     openBase:(row,column)=>jumpToAddress(excelColumn(column)+(row===totalRow?lastDataRow:row)),
   });
   const previewColumns=preview?[
-    ...physical.map(group=>({size:group.width,included:!printArea?.columns||printArea.columns.has(group.keys[0])})),
-    ...Array.from({length:extras.usedExtent.columns},()=>({size:extras.columnWidth,included:!printArea?.columns})),
+    ...physical.map(group=>({size:group.width,key:group.keys[0],included:!printArea?.columns||printArea.columns.has(group.keys[0])})),
+    ...Array.from({length:extras.colCount},(_,i)=>({
+      size:extras.columnWidth,key:printExtraColumn(i),startable:false,
+      included:printArea?.columns?printArea.columns.has(printExtraColumn(i)):i<extras.usedExtent.columns,
+    })),
   ]:undefined;
   const previewRows=preview?[
     ...filtered.map((row,index)=>{
       const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
       return {
-        size:offsets[index+1]-offsets[index],manual:pageBreaks.has(row.id),
+        size:offsets[index+1]-offsets[index],key:row.id,manual:pageBreaks.has(row.id),
         included:printArea?.rows?printArea.rows.has(row.id):index===0||row._heading||row._subtotal||
           extras.rightUsed(first)||lineCount===2&&extras.rightUsed(first+1)||
           !row._placeholder&&all.some(c=>String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note),
       };
     }),
-    ...(totalRow!==null?[{size:layout.rowHeight,included:!printArea?.rows||extras.rightUsed(totalRow)}]:[]),
-    ...Array.from({length:extras.usedExtent.rows},()=>({size:layout.rowHeight,included:!printArea?.rows})),
+    ...(totalRow!==null?[{size:layout.rowHeight,key:'print-footer',startable:false,manual:pageBreaks.has('print-footer'),included:!printArea?.rows||printArea.rows.has('print-footer')}]:[]),
+    ...Array.from({length:extras.rowCount},(_,i)=>({
+      size:layout.rowHeight,key:printExtraRow(i),startable:false,manual:pageBreaks.has(printExtraRow(i)),
+      included:printArea?.rows?printArea.rows.has(printExtraRow(i)):i<extras.usedExtent.rows,
+    })),
   ]:undefined;
   function eachBaseCell([top,bottom,left,right],visit){
     for(const row of filtered){
@@ -707,8 +716,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       size:()=>setDimension({axis,ids,label,size}),
       hide:canHide&&(()=>{hide(axis,ids);setActive(null);setAnchor(null);setHeaderAxis(null);notes.close();}),
       unhide:hidden[axis].size>0&&(()=>unhide(axis)),
-      pageBreak:!isColumn&&rowIndex.get(ids[0])>0&&(()=>setPageBreaks(current=>new Set([...current,ids[0]]))),
-      clearPageBreaks:pageBreaks.size>0&&(()=>setPageBreaks(new Set())),
+      pageBreak:!isColumn&&rowIndex.get(ids[0])>0&&(()=>addRowBreak(ids[0])),
+      clearPageBreaks:hasBreaks&&clearBreaks,
       printArea:()=>setPrintArea({[axis]:new Set(ids)}),clearPrintArea:printArea&&(()=>setPrintArea(null)),print:()=>page.setShowSetup(true),
     });
   }
@@ -776,8 +785,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const pageLayout={...page,gridlines,onGridlines:()=>setGridlines(value=>!value),
     setArea:range.length>0&&setSelectedPrintArea,clearArea:printArea&&(()=>setPrintArea(null)),
-    addBreak:range[0]>0&&(()=>setPageBreaks(current=>new Set([...current,filtered[range[0]].id]))),
-    clearBreaks:pageBreaks.size>0&&(()=>setPageBreaks(new Set())),openSetup:()=>page.setShowSetup(true),
+    addBreak:range[0]>0&&(()=>addRowBreak(filtered[range[0]].id)),
+    clearBreaks:hasBreaks&&clearBreaks,openSetup:()=>page.setShowSetup(true),
   };
   function sheetFormulas(){
     return rows.flatMap((row,index)=>layout.allPhysicalColumns.flatMap(column=>column.keys.flatMap(key=>{
@@ -938,7 +947,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(e.target.tagName!=='INPUT'&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canEdit(selected,col)){e.preventDefault();startEdit(selected,col,e.key);}
     }}>
       <div className="lw-paper-layout" style={{zoom:scale,'--lw-grid-scale':scale}}><div className={preview?'lw-preview-frame':undefined}>
-      <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-44,viewportWidth/scale-44))+'px'}}><colgroup><col style={{width:44}}/>{physical.map(p=><col key={p.index} style={{width:p.width}}/>)}{extras.columns}</colgroup>
+      <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-44,viewportWidth/scale-44))+'px'}}><colgroup><col style={{width:44}}/>{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
         <thead>
           <tr className="lw-letters"><th className="lw-grid-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{physical.map(p=><th key={p.index} className="lw-command-heading"
             data-heading-selected={p.keys.some(key=>columnIndex.get(key)>=range[2]&&columnIndex.get(key)<=range[3])||undefined} onClick={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)} onContextMenu={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)}>{excelColumn(p.index)}<SizeHandle axis="columns" label={excelColumn(p.index)+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
@@ -957,14 +966,15 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
             </button>}</td>{extras.extrasFor(layout.firstRow+sourceIndex)}</tr>;return <Fragment key={row.id}><tr className={row._subtotal?'lw-subtotal-row':''} data-page-break={pageBreaks.has(row.id)||undefined}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount)}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount+1)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:offsets.at(-1)-offsets[end]}}/></tr>}
           {!paginated&&!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
-          {totalRow!==null&&<tr className="lw-form-total" aria-rowindex={totalRow}>
+          {totalRow!==null&&(!printing||!printArea?.rows||printArea.rows.has('print-footer'))&&<tr className="lw-form-total" aria-rowindex={totalRow} data-page-break={pageBreaks.has('print-footer')||undefined}>
             <th scope="row" className="lw-row-number">{totalRow}</th>
             <td className="lw-total-label">합계</td>
             {physical.length>1&&<td className="lw-total-values" colSpan={physical.length-1}>{footer}</td>}
             {extras.extrasFor(totalRow)}
           </tr>}
         </tbody>{extras.rows}
-      </table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows}/>}</div>{sidePanel}</div>
+      </table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows} breakPositions={guides.breakPositions}
+        onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>{sidePanel}</div>
     </div>
     {filterMenu&&<div className="lw-team-filter-menu" role="dialog" aria-label={filterMenu.column.label+' 필터'} style={{left:filterMenu.left,top:filterMenu.top}}
       onKeyDown={event=>{if(event.key==='Escape')setFilterMenu(null);}}>

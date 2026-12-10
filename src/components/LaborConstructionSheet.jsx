@@ -1,3 +1,5 @@
+import {flushSync} from 'react-dom';
+import {useWorksheetPageSettings,useWorksheetPrintGuides} from './WorkbookPageLayout';
 import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
@@ -38,6 +40,22 @@ function MapOutline({occupancy,row,start,end}) {
 
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
   const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
+  const guides=useWorksheetPrintGuides('construction-map');
+  const [printing,setPrinting]=useState(false);
+  const viewport=useRef(null),sheetRoot=useRef(null);
+  const printOptions=useMemo(()=>({area:guides.printArea,fixedRows:Boolean(guides.breakPositions?.rows),
+    rowBreaks:new Set(guides.breakPositions?.rows),columnBreaks:new Set(guides.breakPositions?.columns)}),
+    [guides.printArea,guides.breakPositions]);
+  const page=useWorksheetPageSettings({sheet:'construction-map',popup,viewport,root:sheetRoot,
+    storageKey:'labor-page:'+projectName+':construction-map',printing,printOptions});
+  useEffect(()=>{
+    const before=()=>{if(viewport.current?.getClientRects().length)flushSync(()=>setPrinting(true));};
+    const after=()=>setPrinting(false);
+    popup.addEventListener('beforeprint',before);popup.addEventListener('afterprint',after);
+    return ()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};
+  },[popup]);
+  const [quantityRange,setQuantityRange]=useState(null);
+  const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -60,6 +78,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setBatchTeam('');
     setMultiple(false);
     setSelected(null);
+    setQuantityRange(null);
   }
   useEffect(()=>{
     let cancelled=false;
@@ -144,7 +163,53 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     }))
   )),[groups]);
   const selectable=editable&&!busy&&!error&&Boolean(constructionPaymentProcess(actual));
+  function unitPoint(target){
+    const point=target.closest?.('[data-map-point]')?.dataset.mapPoint;
+    if(!point)return null;
+    const [floor,left,right]=point.split(':').map(Number);
+    return {floor,left,right};
+  }
+  function startQuantityRange(event){
+    suppressUnitClick.current=false;
+    if(event.button!==0||event.pointerType==='touch'||event.shiftKey||event.ctrlKey||event.metaKey||multiple)return;
+    const origin=unitPoint(event.target);
+    if(origin)quantityDrag.current={id:event.pointerId,x:event.clientX,y:event.clientY,origin,moved:false};
+  }
+  function moveQuantityRange(event){
+    const drag=quantityDrag.current;
+    if(!drag||drag.id!==event.pointerId)return;
+    if(!(event.buttons&1)){quantityDrag.current=null;return;}
+    if(!drag.moved){
+      if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
+      drag.moved=true;suppressUnitClick.current=true;
+      setSelected(null);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const point=unitPoint(popup.document.elementFromPoint(event.clientX,event.clientY));
+    if(!point)return;
+    setQuantityRange({
+      top:Math.max(drag.origin.floor,point.floor),bottom:Math.min(drag.origin.floor,point.floor),
+      left:Math.min(drag.origin.left,point.left),right:Math.max(drag.origin.right,point.right),
+    });
+  }
+  function endQuantityRange(event){
+    if(quantityDrag.current?.id===event.pointerId)quantityDrag.current=null;
+  }
+  function inQuantityRange(floor,left,right){
+    return quantityRange&&floor>=quantityRange.bottom&&floor<=quantityRange.top&&
+      right>=quantityRange.left&&left<=quantityRange.right;
+  }
+  const quantitySummary=quantityRange&&mapCells.filter(cell=>inQuantityRange(cell.floor,cell.left,cell.right)).reduce((summary,{unit})=>{
+    summary.count++;
+    if(unit.quantity==null){summary.missing++;return summary;}
+    const label=unit.measurementUnit||'';
+    const totals=summary.units.get(label)??{quantity:0,count:0};
+    totals.quantity+=Number(unit.quantity);totals.count++;
+    summary.units.set(label,totals);
+    return summary;
+  },{count:0,missing:0,units:new Map()});
   function selectUnit(event,unit,floor,left,right){
+    setQuantityRange(null);
     const point={floor,left,right};
     if(!selectable||(!multiple&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey)){
       if(selectable)anchor.current=point;
@@ -210,17 +275,21 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!teamOptions.length&&<button onClick={()=>onManageTeams(actual)}>시공팀 등록</button>}
     </aside>}
     </div>;
-  const preview=viewMode==='breaks';
+  const preview=viewMode==='breaks'&&!printing;
   const outsideColumns=preview?6:0,outsideRows=preview?10:0;
   const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
-  return <div className="lw-construction-sheet">
+  return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" {...page.sheetData} style={page.sheetStyle}>
     <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
-    {data&&actual&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
+    {data&&actual&&<div ref={viewport} className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
-        <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도">
+        <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도"
+          onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
+          onPointerUp={endQuantityRange} onPointerCancel={endQuantityRange} onLostPointerCapture={endQuantityRange}
+          onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}
+          onKeyDown={event=>{if(event.key==='Escape')setQuantityRange(null);}}>
           <colgroup>
             <col className="lw-map-index"/>
             {groups.flatMap((group,index)=>[
@@ -265,6 +334,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                         {cell.type==='piloti'?<svg className="lw-piloti-cross" role="img" aria-label="필로티" viewBox="0 0 100 100" preserveAspectRatio="none">
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
+                          data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
+                          data-quantity-selected={inQuantityRange(floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
                           aria-expanded={multiple?undefined:selected?.unit.id===unit.id}
                           aria-pressed={multiple?picked.has(unit.id):undefined}
                           onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>{team&&<i className="lw-team-mark" aria-hidden="true" style={{backgroundColor:team.color||'#217346'}}/>}{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</button>:null}
@@ -280,10 +351,19 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               <td colSpan={columnCount}/>{outsideRight}
             </tr>)}
           </tbody>
-        </table>{preview&&<WorkbookPagePreview outsideColumns={outsideColumns} outsideRows={outsideRows}/>}</div>
+        </table>{preview&&<WorkbookPagePreview settings={page.settings} outsideColumns={outsideColumns} outsideRows={outsideRows}
+          printArea={guides.printArea} breakPositions={guides.breakPositions}
+          onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>
+    </div>}
+    {quantitySummary?.count>0&&<div className="lw-construction-range-summary" role="status" aria-label="선택 세대 물량 요약">
+      <span>선택 {quantitySummary.count.toLocaleString()}세대</span>
+      {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
+        합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
+      </span>)}
+      {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
     </div>}
     {selected&&<aside className="lw-map-popover" aria-label="세대 시공 정보" style={{left:selected.left,top:selected.top,width:selected.width}}>
       <header><strong>{selected.unit.building} {selected.unit.unit}호</strong><button aria-label="세대 정보 닫기" onClick={()=>setSelected(null)}>×</button></header>

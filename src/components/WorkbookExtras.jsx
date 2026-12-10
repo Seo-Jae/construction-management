@@ -17,8 +17,19 @@ import {EXTRA_LIMIT,EMPTY_EXTRAS,extraKey,extraExtent,updateExtraCells,extraCell
 const WIDTH=110;
 const ROWS_AHEAD=10;
 const COLUMNS_AHEAD=4;
+export const printExtraRow=offset=>'extra-row:'+offset;
+export const printExtraColumn=offset=>'extra-column:'+offset;
 
-export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,fillWidth=true,
+function printExtraOffsets(area,prefix,used){
+  if(!area)return Array.from({length:used},(_,i)=>i);
+  return [...area].flatMap(key=>{
+    if(typeof key!=='string'||!key.startsWith(prefix))return [];
+    const index=Number(key.slice(prefix.length));
+    return Number.isInteger(index)&&index>=0&&index<EXTRA_LIMIT?[index]:[];
+  }).sort((a,b)=>a-b);
+}
+
+export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,
   cells=EMPTY_EXTRAS,onUpdate,onClearRange,onFormatRange,onWriteRange,onPasteError,readBaseInput,readBase,readBaseFormat,openBase,repeated,onSave}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
@@ -38,8 +49,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     }
     return {usedExtent:extraExtent(Object.fromEntries(used),geometry.columnCount),rightRows};
   },[cells,geometry.columnCount]);
-  const rowCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
-  const colCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
+  const printRows=printExtraOffsets(printArea?.rows,'extra-row:',printing?usedExtent.rows:0);
+  const printColumns=printExtraOffsets(printArea?.columns,'extra-column:',printing?usedExtent.columns:0);
+  const rowCount=printing?printRows.length:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,(printRows.at(-1)??-1)+1,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
+  const colCount=printing?printColumns.length:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,(printColumns.at(-1)??-1)+1,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
   const reader=extraCellReader(cells,geometry,readBase);
   const position=active&&extraKey(active.row,active.column,geometry)?active:null;
   const key=position&&extraKey(position.row,position.column,geometry);
@@ -438,9 +451,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     else accept(changes);
   }
   const {paste:applyPasteOption,capture:pasteCapture}=useWorkbookPaste(popup,pasteBlock,onPasteError,restoreFocus);
-  const c0=Math.min(window.x,colCount),c1=Math.min(colCount,c0+window.columns);
-  const r0=Math.min(window.y,rowCount),r1=Math.min(rowCount,r0+window.rows);
-  const visibleExtraColumns=Array.from({length:c1-c0},(_,i)=>geometry.columnCount+c0+i);
+  const c0=printing?0:Math.min(window.x,colCount),c1=printing?colCount:Math.min(colCount,c0+window.columns);
+  const r0=printing?0:Math.min(window.y,rowCount),r1=printing?rowCount:Math.min(rowCount,r0+window.rows);
+  const visibleExtraColumns=printing?printColumns.map(i=>geometry.columnCount+i):Array.from({length:c1-c0},(_,i)=>geometry.columnCount+c0+i);
 
   function cell(row,column){
     const owner=mergeInfo(row,column);
@@ -495,13 +508,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       {gap(c0)}
       {visibleExtraColumns.map(column=>kind==='letters'
         ?<th className="lw-extra-letter" key={column}>{excelColumn(column)}</th>
-        :kind==='header'?<td className="lw-extra-header-cell" key={column} aria-hidden="true" data-preview-unprinted={column>=geometry.columnCount+usedExtent.columns||undefined}/>:cell(row,column))}
+        :kind==='header'?<td className="lw-extra-header-cell" key={column} aria-hidden="true" data-preview-unprinted={(printArea?.columns?!printArea.columns.has(printExtraColumn(column-geometry.columnCount)):column>=geometry.columnCount+usedExtent.columns)||undefined}/>:cell(row,column))}
       {gap(colCount-c1)}
     </>;
   }
   const columns=colCount?<>
     {c0>0&&<col span={c0} style={{width:WIDTH}}/>}
-    {visibleExtraColumns.map(column=><col key={column} style={{width:WIDTH}}/>)}
+    {visibleExtraColumns.map(column=><col key={column} style={{width:WIDTH}} data-print-column-break={printColumnBreaks?.has(printExtraColumn(column-geometry.columnCount))||undefined}/>)}
     {c1<colCount&&<col span={colCount-c1} style={{width:WIDTH}}/>}
   </>:null;
   const padding=(count,key)=>count>0&&<tr key={key} className="lw-extra-row-gap" aria-hidden="true"
@@ -513,8 +526,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const rows=rowCount>0&&<tbody ref={body} className="lw-extra-body">
     {padding(r0,'before')}
     {Array.from({length:r1-r0},(_,i)=>{
-      const row=geometry.lastRow+1+r0+i;
-      return <tr key={row} style={{height:rowHeight}}><th className="lw-extra-index">{row}</th>
+      const offset=printing?printRows[i]:r0+i,row=geometry.lastRow+1+offset;
+      return <tr key={row} style={{height:rowHeight}} data-page-break={printRowBreaks?.has(printExtraRow(offset))||undefined}><th className="lw-extra-index">{row}</th>
         {visibleColumns.map(column=>cell(row,column))}{extrasFor(row)}</tr>;
     })}
     {padding(rowCount-r1,'after')}
@@ -550,7 +563,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       }}/>,
     fillDown:top!==bottom?fillDown:undefined,autoSum,copySelection,cutSelection,applyPasteOption,openMenu,extendClick,extendDrag,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
-    navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,usedExtent,rightUsed:row=>rightRows.has(geometry.rowKey(row)),columnWidth:WIDTH,width:colCount*WIDTH,
+    navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,rowCount,usedExtent,rightUsed:row=>rightRows.has(geometry.rowKey(row)),columnWidth:WIDTH,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
       onChange:value=>start('bar',value),onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
 }

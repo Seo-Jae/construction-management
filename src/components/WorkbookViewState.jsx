@@ -11,8 +11,8 @@ export function WorkbookViewProvider({children,settings,onChange}){
 }
 
 const identity=value=>value;
-const setsToArrays=value=>value&&Object.fromEntries(Object.entries(value).map(([key,set])=>[key,[...set]]));
-const arraysToSets=value=>value&&Object.fromEntries(Object.entries(value).map(([key,array])=>[key,new Set(array)]));
+const setsToArrays=value=>value&&Object.fromEntries(Object.entries(value).filter(([,set])=>set!=null).map(([key,set])=>[key,[...set]]));
+const arraysToSets=value=>value&&Object.fromEntries(Object.entries(value).filter(([,array])=>array!=null).map(([key,array])=>[key,new Set(array)]));
 const encode={pageBreaks:value=>[...value],printArea:setsToArrays,hidden:setsToArrays};
 const decode={pageBreaks:value=>new Set(value),printArea:arraysToSets,hidden:arraysToSets};
 
