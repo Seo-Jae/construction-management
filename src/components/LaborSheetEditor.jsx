@@ -1,3 +1,4 @@
+import {rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -107,7 +108,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
     visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,
     editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),repeated,onSave:save,
-    readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
+    readBaseFormat,readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
   });
   const fillColumns=visibleColumns.map(({c})=>c);
@@ -449,10 +450,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       return next;
     })))repeated.current={kind:'clear'};
   }
+  function readBaseFormat(r,c){return rows[r-CONTRACT_FIRST_DATA_ROW]?._cells?.[COLUMNS[c]?.[0]];}
   async function copySelection(){
     try{
       const text=copyCells(rows,range,displayedFormula);
-      clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};
+      clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);
       await popup.navigator.clipboard.writeText(text);
     }catch{setErrors(['Ctrl+C로 복사해 주세요.']);}
   }
@@ -463,19 +465,21 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       clearCells();
     }catch{setErrors(['잘라내지 못했습니다. 클립보드 권한을 확인하세요.']);}
   }
-  function pasteSelectionText(text){
-    let matrix=parseTsv(text).map(row=>row.map(storedFormula));
-    if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));
-    change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));
-  }
-  async function pasteSelection(valuesOnly=false){
+  async function pasteSelection(mode='all',provided){
     try{
-      const text=await popup.navigator.clipboard.readText();
-      if(valuesOnly&&clipboard.current?.text===text){pasteSelectionText(clipboard.current.values);return;}
-      if(valuesOnly&&parseTsv(text).some(row=>row.some(cell=>cell.startsWith('=')))){
-        setErrors(['값으로 붙여넣으려면 원본 셀을 이 시트에서 복사해 주세요.']);return;
-      }
-      pasteSelectionText(text);
+      const text=provided??await popup.navigator.clipboard.readText();
+      const styles=copiedFormats(popup,text,mode);
+      if(mode==='formats'&&!styles)throw Error('서식을 붙여넣으려면 셀을 다시 복사하세요.');
+      const withStyles=source=>source.map((row,r)=>{
+          const line=styles[r-range.r0];if(!line)return row;
+          const cells={...row._cells};
+          line.forEach((style,i)=>{const key=COLUMNS[range.c0+i]?.[0];if(key)cells[key]={...cells[key],...style};});
+          return {...row,_cells:cells};
+        });
+      if(mode==='formats'){change(withStyles(rows));return;}
+      const matrix=pasteMatrix(popup,text,mode,cellAddress(range.r0,range.c0),viewport.current);
+      const result=pasteCells(rows,{r:range.r0,c:range.c0},matrix.map(row=>row.map(storedFormula)));
+      change(["all","numbers"].includes(mode)&&styles?withStyles(result):result);
     }catch(error){setErrors([error.message]);}
   }
   function openCellMenu(event,r,c,selected){
@@ -757,8 +761,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     <div className="sheet-workspace">
     <div ref={viewport} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
-      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};event.clipboardData.setData('text/plain',text);}}
-      onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelectionText(event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
+      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);event.clipboardData.setData('text/plain',text);}}
+      onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
@@ -831,6 +835,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);viewport.current?.focus({preventScroll:true});
     }}/>}
+    {extras.pasteDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
     {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}

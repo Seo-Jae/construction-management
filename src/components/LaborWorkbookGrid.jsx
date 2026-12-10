@@ -1,3 +1,4 @@
+import {rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -122,7 +123,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
     visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,fillWidth:!sidePanel,
     editable:editable&&Boolean(onExtraCells),cells:extraCells,onUpdate:onExtraCells,repeated,onSave:onDocumentSave,
-    readBase:(row,column)=>{const offset=row-layout.firstRow,group=layout.allPhysicalColumns[column];
+    readBaseFormat,readBase:(row,column)=>{const offset=row-layout.firstRow,group=layout.allPhysicalColumns[column];
       if(row===totalRow)return column===0?'합계':column===1?footer:'';
       return rows[Math.floor(offset/lineCount)]?.[group.keys[offset%lineCount]||group.keys[0]];},
     openBase:(row,column)=>jumpToAddress(excelColumn(column)+row),
@@ -316,11 +317,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }
     const bounds=headerAxis&&selection();
     const r=bounds?.length?bounds[0]:rowIndex.get(active.id),c=bounds?.length?bounds[2]:columnIndex.get(active.key);
-    if(table.length+r>filtered.length)throw Error('붙여넣을 행을 먼저 추가해 주세요. 홈의 셀 메뉴에서 행을 추가할 수 있습니다.');const patches=[];table.forEach((values,ri)=>values.forEach((value,ci)=>{const row=filtered[r+ri],column=all[c+ci];if(!column)throw Error('붙여넣을 열 범위를 초과했습니다.');if(canEdit(row,column))patches.push({id:row.id,key:column.key,value:converted(value,column)});}));onPatch(patches);setError('');}catch(e){setError(e.message);}}
+    if(table.length+r>filtered.length)throw Error('붙여넣을 행을 먼저 추가해 주세요. 홈의 셀 메뉴에서 행을 추가할 수 있습니다.');const patches=[];table.forEach((values,ri)=>values.forEach((value,ci)=>{const row=filtered[r+ri],column=all[c+ci];if(!column)throw Error('붙여넣을 열 범위를 초과했습니다.');if(canEdit(row,column))patches.push({id:row.id,key:column.key,value:converted(value,column)});}));onPatch(patches);setError('');}catch(e){setError(e.message);return false;}}
+  function readBaseFormat(r,c){const offset=r-layout.firstRow,group=layout.allPhysicalColumns[c],row=rows[Math.floor(offset/lineCount)],key=group?.keys[offset%lineCount]??group?.keys[0];
+    return row&&key?formats[id+':'+row.id+':'+key]:null;}
   async function copySelection(){
     try{
       const text=selectedText();
-      headerClipboard.current={text,values:selectedText(true)};
+      headerClipboard.current={text,values:selectedText(true)};rememberCopy(container.current,text,headerClipboard.current.values,readBaseFormat);
       await popup.navigator.clipboard.writeText(text);
     }catch{setError('Ctrl+C로 복사해 주세요.');}
   }
@@ -328,14 +331,22 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     try{await popup.navigator.clipboard.writeText(selectedText());headerClipboard.current=null;clear();}
     catch{setError('잘라내지 못했습니다. 클립보드 권한을 확인하세요.');}
   }
-  async function pasteSelection(valuesOnly=false){
+  async function pasteSelection(mode='all',provided){
     try{
-      const text=await popup.navigator.clipboard.readText();
-      if(valuesOnly&&headerClipboard.current?.text===text){pasteText(headerClipboard.current.values);return;}
-      if(valuesOnly&&parseTsv(text).some(row=>row.some(cell=>cell.startsWith('=')))){
-        setError('값으로 붙여넣으려면 원본 셀을 이 시트에서 복사해 주세요.');return;
-      }
-      pasteText(text);
+      const text=provided??await popup.navigator.clipboard.readText();
+      const styles=copiedFormats(popup,text,mode);
+      if(mode==='formats'&&!styles)throw Error('서식을 붙여넣으려면 셀을 다시 복사하세요.');
+      const applyStyles=()=>{
+        const start=layout.pair?physicalPosition(active):{row:rowIndex.get(active.id),column:columnIndex.get(active.key)},changes=[];
+        styles.forEach((line,r)=>line.forEach((style,c)=>{
+          const {row,column}=fillCell(start.row+r,start.column+c);
+          if(row&&column){const key=id+':'+row.id+':'+column.key;changes.push({key,value:{...formats[key],...style}});}
+        }));
+        if(changes.length)onFormat(changes);
+      };
+      if(mode==="formats"){applyStyles();return;}
+      const matrix=pasteMatrix(popup,text,mode,address,container.current);
+      if(pasteText(clipboardTsv(matrix))!==false&&["all","numbers"].includes(mode)&&styles)applyStyles();
     }catch{setError('셀을 선택한 후 Ctrl+V로 붙여넣어 주세요.');}
   }
   function removeSelectedRow(){
@@ -770,7 +781,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       previous:()=>nextNote(-1),next:()=>nextNote(1),list:()=>{const items=noteItems();setCommandDialog({title:'메모 모두 보기',items,summary:items.length?'셀 주소를 누르면 해당 메모를 엽니다.':'표시된 셀에 메모가 없습니다.'});},statistics:sheetStatistics},
     view:{mode:viewMode,setMode:setViewMode,zoom:onZoom&&(()=>setZoomDialog(true)),fitSelection:range.length&&onZoom&&fitSelection},
   };
-  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={viewMode} {...page.sheetData} style={page.sheetStyle} onPaste={e=>{if(extras.paste(e)||editing||!active)return;e.preventDefault();pasteText(e.clipboardData.getData('text/plain'));}} onCopy={e=>{if(extras.copy(e)||editing||!active)return;e.preventDefault();const text=selectedText();headerClipboard.current={text,values:selectedText(true)};e.clipboardData.setData('text/plain',text);}}>
+  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={viewMode} {...page.sheetData} style={page.sheetStyle} onPaste={e=>{if(extras.paste(e)||editing||!active)return;e.preventDefault();pasteSelection('all',e.clipboardData.getData('text/plain'));}} onCopy={e=>{if(extras.copy(e)||editing||!active)return;e.preventDefault();const text=selectedText();headerClipboard.current={text,values:selectedText(true)};rememberCopy(container.current,text,headerClipboard.current.values,readBaseFormat);e.clipboardData.setData('text/plain',text);}}>
     <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} pageLayout={pageLayout} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onSort={extras.active||id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={extras.active?undefined:cutSelection} meta={extras.active?extras.meta:meta} disabled={extras.active?!extras.canEdit||extras.editing:!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={Boolean(extras.active||active)} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={extras.active?undefined:onAppendRow?appendRow:onAdd?addRow:undefined} onAutoSum={!extras.active&&col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={!extras.active&&onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={extras.active?undefined:copySelection} onPaste={extras.active?undefined:()=>pasteSelection()} onClear={clear} onFill={extras.active?undefined:fill} query={query} onSearch={value=>{setQuery(value);setActive(null);container.current.scrollTop=0;}} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary} meta={meta}/>
@@ -913,6 +924,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);container.current?.focus({preventScroll:true});
     }}/>}
+    {extras.pasteDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
     {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,label:headerMenu.label+' 메뉴',actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={meta} onFormat={editable&&range.length?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>container.current?.focus({preventScroll:true})}/>}

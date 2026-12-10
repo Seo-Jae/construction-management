@@ -2524,3 +2524,16 @@
 .lw-workspace td[data-formula-reference] {background-image:linear-gradient(#3677bc29,#3677bc29);outline:1px solid #3677bc;outline-offset:-1px}
 
 .lw-workspace .lw-extra-active td.lw-cross-selected {background-image:linear-gradient(#21734624,#21734624)!important}
+.lw-workspace td[data-copy-edges] {position:relative}
+.lw-workspace td[data-copy-edges]::after {
+  content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+  background:var(--copy-top,none) left top/8px 2px repeat-x,var(--copy-bottom,none) left bottom/8px 2px repeat-x,var(--copy-left,none) left top/2px 8px repeat-y,var(--copy-right,none) right top/2px 8px repeat-y;
+  animation:lw-copy-march .65s linear infinite;
+}
+[data-copy-edges~=top]{--copy-top:linear-gradient(90deg,#17633b 50%,white 50%)}
+[data-copy-edges~=bottom]{--copy-bottom:linear-gradient(90deg,#17633b 50%,white 50%)}
+[data-copy-edges~=left]{--copy-left:linear-gradient(#17633b 50%,white 50%)}
+[data-copy-edges~=right]{--copy-right:linear-gradient(#17633b 50%,white 50%)}
+@keyframes lw-copy-march{to{background-position:8px top,-8px bottom,left -8px,right 8px}}
+@media print{.lw-workspace td[data-copy-edges]::after{display:none}}
+.lw-paste-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}.lw-paste-choices button{text-align:start;padding:5px 9px}

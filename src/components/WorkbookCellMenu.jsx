@@ -127,8 +127,13 @@ export function PasteOptions({onClose,onPaste}){
     <div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="선택하여 붙여넣기"
       onKeyDown={event=>{if(event.key==='Escape')onClose();}}>
       <h3>선택하여 붙여넣기</h3>
-      <button autoFocus type="button" onClick={()=>onPaste(false)}>모두</button>
-      <button type="button" onClick={()=>onPaste(true)}>값</button>
+      <div className="lw-paste-choices"><button autoFocus type="button" onClick={()=>onPaste("all")}>붙여넣기</button>
+      <button type="button" onClick={()=>onPaste("values")}>값</button>
+      <button type="button" onClick={()=>onPaste("numbers")}>값 및 숫자 서식</button>
+      <button type="button" onClick={()=>onPaste("formulas")}>수식</button>
+      <button type="button" onClick={()=>onPaste("formats")}>서식만</button>
+      <button type="button" onClick={()=>onPaste("link")}>연결하여 붙여넣기</button>
+      <button type="button" onClick={()=>onPaste("transpose")}>행/열 바꿈</button></div>
       <button type="button" onClick={onClose}>취소</button>
     </div>
   </div>;

@@ -1,10 +1,11 @@
+import {rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {PasteOptions} from './WorkbookCellMenu';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellInput from './WorkbookCellInput';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
-import {parseTsv} from '../utils/laborSheetGrid';
 import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
 import {resolveFormatPatch} from '../utils/workbookCellFormat';
 import {completeFormula,shiftExpression} from '../utils/workbookExpression';
@@ -16,11 +17,12 @@ const ROWS_AHEAD=10;
 const COLUMNS_AHEAD=4;
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,fillWidth=true,
-  cells=EMPTY_EXTRAS,onUpdate,readBase,openBase,repeated,onSave}){
+  cells=EMPTY_EXTRAS,onUpdate,readBase,readBaseFormat,openBase,repeated,onSave}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
   const focusReady=useRef(false),composing=useRef(false);
+  const [pasteOptions,setPasteOptions]=useState(false);
   const [baseAnchor,setBaseAnchor]=useState(null);
   const [rangeEnd,setRangeEnd]=useState(null);
   const saved=useMemo(()=>extraExtent(cells,geometry.columnCount),[cells,geometry.columnCount]);
@@ -285,24 +287,36 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   function copy(event){
     if(!position||draft)return false;
     event.preventDefault();
-    const lines=[];
+    const raw=[],values=[];
     for(let r=top;r<=bottom;r++){
-      const values=[];
-      for(let c=left;c<=right;c++)values.push(reader(r,c)??'');
-      lines.push(values.join('\t'));
+      const formulas=[],results=[];
+      for(let c=left;c<=right;c++){
+        const v=reader(r,c)??'';
+        results.push(v);formulas.push(cells[extraKey(r,c,geometry)]?.value??v);
+      }
+      values.push(results);raw.push(formulas);
     }
-    event.clipboardData.setData('text/plain',rangeEnd?lines.join('\n'):entry?.value??'');
+    const text=clipboardTsv(raw);
+    rememberCopy(viewport.current,text,clipboardTsv(values),(r,c)=>cells[extraKey(r,c,geometry)]?.format??readBaseFormat?.(r,c),{row:top,column:left});
+    event.clipboardData.setData('text/plain',text);
     return true;
   }
   function paste(event){
     if(!position||draft)return false;
     event.preventDefault();
-    const block=parseTsv(event.clipboardData.getData('text/plain'));
+    return pasteBlock(event.clipboardData.getData('text/plain'),'all');
+  }
+  function pasteBlock(text,mode){
+    if(!editable||!position)return false;
+    const block=pasteMatrix(popup,text,mode,extraAddress(position),viewport.current);
+    const styles=copiedFormats(popup,text,mode);
+    if(mode==="formats"&&!styles)throw Error("서식을 붙여넣으려면 셀을 다시 복사하세요.");
     const changes=[];
     for(const [dr,line] of block.entries())for(const [dc,text] of line.entries()){
       const cellKey=extraKey(position.row+dr,position.column+dc,geometry);
       if(!cellKey)return true;
-      changes.push({key:cellKey,value:text});
+      const style=styles?.[dr]?.[dc];
+      changes.push({key:cellKey,value:mode==='formats'?undefined:text,format:(['all','formats','numbers'].includes(mode))&&style?{...cells[cellKey]?.format,...style}:undefined});
     }
     accept(changes);
     return true;
@@ -328,6 +342,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       title={typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onMouseEnter={event=>{if(event.buttons===1&&position&&!draftRef.current)setRangeEnd({row,column});}}
+      onContextMenu={event=>{if(!editable||isEditing)return;event.preventDefault();select({row,column},false);setPasteOptions(true);}}
       onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
       {isActive&&editable&&<WorkbookCellInput ref={editor} expanded={isEditing} scale={scale} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
         lang="ko" aria-label={extraAddress({row,column})} autoComplete="off" spellCheck={false}
@@ -390,7 +405,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const p=parseInsertAddress(address);
     return p&&p.row>=top&&p.row<=bottom&&p.column>=left&&p.column<=right?'lw-cross-selected':'';
   }
-  return {crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+  return {pasteDialog:pasteOptions&&<PasteOptions onClose={()=>setPasteOptions(false)} onPaste={async mode=>{
+    try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}
+    setPasteOptions(false);
+  }}/>,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
