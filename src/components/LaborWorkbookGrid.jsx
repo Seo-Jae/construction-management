@@ -32,13 +32,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const container=useRef(null),body=useRef(null),formula=useRef(null),committing=useRef(false),composing=useRef(false);
   const lastEnter=useRef(null),pendingColumnJump=useRef(null),headerClipboard=useRef(null);
   const printColumns=printing&&printArea?.axis==='columns'?printArea.ids:null;
-  const printRows=printing&&printArea?.axis==='rows'&&rows.some(row=>printArea.ids.has(row.id))?printArea.ids:null;
-  const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed&&!printColumns),[id,columns,month,collapsed,printColumns]);
+  const printRows=printing&&printArea?.axis==='rows'?printArea.ids:null;
+  const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useState(true);
   const {settings,setSize}=useWorkbookDimensions(popup,projectName,id);
   const {hidden,hide,unhide}=useWorksheetVisibility();
   const shownColumns=useMemo(()=>new Set(layout.physicalColumns.flatMap((column,index)=>
-    (printColumns?printColumns.has(column.keys[0]):!hidden.columns.has(column.keys[0]))?[index]:[])),[layout,hidden.columns,printColumns]);
+    !hidden.columns.has(column.keys[0])&&(!printColumns||printColumns.has(column.keys[0]))?[index]:[])),[layout,hidden.columns,printColumns]);
   const physical=useMemo(()=>layout.physicalColumns.flatMap((group,index)=>shownColumns.has(index)
     ?[{...group,width:settings.columns[group.keys[0]]??group.width}]:[]),[layout,shownColumns,settings.columns]);
   const headers=useMemo(()=>filterWorksheetHeaders(layout.headers,shownColumns),[layout,shownColumns]);
@@ -62,7 +62,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const filtered=useMemo(()=>{
     const filters=Object.entries(columnFilters);
     const result=rows.filter(row=>
-      (printRows?printRows.has(row.id):!hidden.rows.has(row.id))
+      !hidden.rows.has(row.id)&&(!printRows||printRows.has(row.id))
       &&(!emptySplit.ids.has(row.id)||openSplitSections[row._source])
       &&(!query||all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase())))
       &&filters.every(([key,values])=>values.includes(String(row[key]??''))));
@@ -138,7 +138,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     setFilterMenu(null);
     if(container.current)container.current.scrollTop=0;
   }
-  function printSheet(){flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());}
+  function printSheet(){
+    if(printArea&&!(printArea.axis==='rows'?filtered.map(row=>row.id):physical.map(column=>column.keys[0])).some(id=>printArea.ids.has(id))){
+      setError('인쇄 영역의 행 또는 열을 표시한 뒤 인쇄해 주세요.');
+      return;
+    }
+    flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());
+  }
   function select(row,c,event){if(!row||!c)return;setHeaderAxis(null);if(paint&&editable){const k=id+':'+row.id+':'+c.key;onFormat([{key:k,value:{...formats[k],...paint}}]);setPaint(null);}setActive({id:row.id,key:c.key});if(!event?.shiftKey)setAnchor({id:row.id,key:c.key});setNote(false);}
   function startEdit(row,c,value,source='cell'){if(source==='cell'&&onCellAction?.(row,c))return;if(row&&c&&canEdit(row,c)){committing.current=false;setEditing({id:row.id,key:c.key,source,value:value??rawValue(row,c.key)});}}
   function converted(value,c){

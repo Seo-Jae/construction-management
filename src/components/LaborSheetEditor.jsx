@@ -29,12 +29,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [showPasteOptions,setShowPasteOptions]=useState(false),[printArea,setPrintArea]=useState(null),[printing,setPrinting]=useState(false),[pageBreaks,setPageBreaks]=useState(()=>new Set());
   const {hidden,hide,unhide}=useWorksheetVisibility();
   const printColumns=printing&&printArea?.axis==='columns'?printArea.ids:null;
-  const printRows=printing&&printArea?.axis==='rows'&&rows.some((row,index)=>printArea.ids.has(index))?printArea.ids:null;
-  const firstGroupColumn=classificationCollapsed&&!printColumns?CLASSIFICATION_COLUMN_COUNT:0;
+  const printRows=printing&&printArea?.axis==='rows'?printArea.ids:null;
+  const firstGroupColumn=classificationCollapsed?CLASSIFICATION_COLUMN_COUNT:0;
   const visibleColumns=COLUMNS.flatMap(([key,label],c)=>c>=firstGroupColumn&&
-    (printColumns?printColumns.has(c):!hidden.columns.has(c))?[{key,label,c}]:[]);
+    !hidden.columns.has(c)&&(!printColumns||printColumns.has(c))?[{key,label,c}]:[]);
   const firstColumn=visibleColumns[0]?.c??firstGroupColumn,lastColumn=visibleColumns.at(-1)?.c??firstColumn;
-  const visibleRows=useMemo(()=>rows.flatMap((row,r)=>(printRows?printRows.has(r):!hidden.rows.has(r))?[r]:[]),[rows,hidden.rows,printRows]);
+  const visibleRows=useMemo(()=>rows.flatMap((row,r)=>!hidden.rows.has(r)&&(!printRows||printRows.has(r))?[r]:[]),[rows,hidden.rows,printRows]);
   const visibleRowIndex=useMemo(()=>new Map(visibleRows.map((row,index)=>[row,index])),[visibleRows]);
   const [showHistory,setShowHistory]=useState(false);
   const [historyView,setHistoryView]=useState(null);
@@ -83,7 +83,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     popup.addEventListener('beforeprint',before);popup.addEventListener('afterprint',after);
     return ()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};
   },[popup]);
-  function printSheet(){flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());}
+  function printSheet(){
+    if(printArea&&!(printArea.axis==='rows'?visibleRows:visibleColumns.map(column=>column.c)).some(id=>printArea.ids.has(id))){
+      setErrors(['인쇄 영역의 행 또는 열을 표시한 뒤 인쇄해 주세요.']);
+      return;
+    }
+    flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());
+  }
   useEffect(()=>{
     const warn=event=>{if(dirty&&!approvedClose.current){event.preventDefault();event.returnValue='';}};
     const release=()=>{dragging.current=false;};
