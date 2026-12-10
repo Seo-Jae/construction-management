@@ -1,3 +1,4 @@
+import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -36,7 +37,7 @@ const cellAddress = (r,c)=>letters[c]+rowNumber(r);
 const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
-const storedFormula=value=>contractFormulaAddress(value,false);
+const storedFormula=value=>contractFormulaAddress(completeFormula(value),false);
 export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
@@ -403,7 +404,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     skipBlur.current=false;
     setEditing({r:end.r,c:end.c,value:value??String(displayedFormula(rows[end.r][COLUMNS[end.c][0]])??'')});
   }
-  useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}));
+  useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}),extras.navigation);
   function commitEdit(dr=0,dc=0) {
     if(!editing)return;
     skipBlur.current=true;

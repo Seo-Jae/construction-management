@@ -7,7 +7,7 @@ import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {parseTsv} from '../utils/laborSheetGrid';
 import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
 import {resolveFormatPatch} from '../utils/workbookCellFormat';
-import {shiftExpression} from '../utils/workbookExpression';
+import {completeFormula,shiftExpression} from '../utils/workbookExpression';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {EXTRA_LIMIT,EMPTY_EXTRAS,extraKey,extraExtent,updateExtraCells,extraCellReader,extraAddress} from '../utils/workbookExtras';
 
@@ -75,12 +75,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const current=draftRef.current;
     if(!current)return;
     setInput(null);
-    let text=current.value;
-    if(text.startsWith('=')){
-      const missing=(text.match(/\(/g)||[]).length-(text.match(/\)/g)||[]).length;
-      if(missing>0&&missing<=64)text+=')'.repeat(missing);
-    }
-    record(current,text);
+    record(current,completeFormula(current.value));
   }
   function clearFocus(){
     commit();
@@ -163,7 +158,15 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       clearFocus();openBase(target.row,target.column);
     }
   }
-  useFormulaPicking(viewport,popup,draft&&extraAddress(draft),draft?.value,value=>setInput({...draft,value}));
+  const navigation={
+    lastRow:geometry.lastRow+EXTRA_LIMIT,lastColumn:geometry.columnCount+EXTRA_LIMIT-1,
+    occupied:({row,column})=>{
+      const key=extraKey(row,column,geometry);
+      const value=key?cells[key]?.value:reader(row,column);
+      return value!==undefined&&value!==null&&value!=='';
+    }
+  };
+  useFormulaPicking(viewport,popup,draft&&extraAddress(draft),draft?.value,value=>setInput({...draft,value}),navigation);
   const left=Math.min(position?.column,rangeEnd?.column??position?.column);
   const right=Math.max(position?.column,rangeEnd?.column??position?.column);
   const top=Math.min(position?.row,rangeEnd?.row??position?.row);
@@ -340,7 +343,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   </tbody>;
   return {headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
-    canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
+    navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,
       onChange:value=>start('bar',value),onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
 }

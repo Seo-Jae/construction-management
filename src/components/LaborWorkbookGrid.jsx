@@ -2,7 +2,7 @@ import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
-import {parseFormula,shiftExpression} from '../utils/workbookExpression';
+import {completeFormula,parseFormula,shiftExpression} from '../utils/workbookExpression';
 import {flushSync} from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
@@ -196,7 +196,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function startEdit(row,c,value,source='cell'){if(source==='cell'&&onCellAction?.(row,c))return;if(row&&c&&canEdit(row,c)){committing.current=false;setEditing({id:row.id,key:c.key,source,value:value??rawValue(row,c.key)});}}
   function converted(value,c){
     if(c.options){const option=c.options.find(o=>String(o.value)===String(value)||o.label===value);if(value!==''&&!option)throw Error(c.label+': 목록에서 선택하세요.');return option?.value??'';}
-    if(c.numeric&&typeof value==='string'&&value.trim().startsWith('=')){parseFormula(value.trim());return value.trim();}
+    if(c.numeric&&typeof value==='string'&&value.trim().startsWith('=')){const formula=completeFormula(value.trim());parseFormula(formula);return formula;}
     if(c.numeric&&value!==''){const result=n(value);if(c.min!=null&&result<c.min)throw Error(c.label+': '+c.min+' 이상 입력하세요.');return result;}
     return String(value).slice(0,2000);
   }
@@ -456,7 +456,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const addressedRow=active?rows.findIndex(r=>r.id===active.id):-1;
   const address=active&&physical[letter]&&addressedRow>=0?worksheetCellAddress(layout,physical[letter],addressedRow,active.key):'';
-  useFormulaPicking(container,popup,address,editing?.value,value=>setEditing({...editing,value}));
+  useFormulaPicking(container,popup,address,editing?.value,value=>setEditing({...editing,value}),extras.navigation);
   const groupWidth=id==='ledger'?layout.allPhysicalColumns.slice(0,CLASSIFICATION_COLUMN_COUNT)
     .reduce((width,column)=>width+(settings.columns[column.keys[0]]??column.width),0):0;
   function autoSum(){
