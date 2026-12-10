@@ -2376,7 +2376,8 @@
 .lw-title-has-tools .sheet-title-content {min-width:0}
 .lw-workspace .lw-title-has-tools .lw-title-document-actions {justify-self:end}
 .lw-sheet-tools {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
-.lw-workspace .lw-main > .sheet-title .lw-sheet-tools button {
+.lw-workspace .lw-main > .sheet-title .lw-sheet-tools button,
+.lw-workspace .lw-ribbon-tab-row .lw-construction-tools :is(button,select) {
   height:25px;
   min-height:25px;
   padding:0 9px;
@@ -2432,4 +2433,23 @@
   font-family: inherit;
   font-size: var(--lw-ui-size);
   font-weight: 400;
+}
+
+.lw-ribbon-tab-row {position:relative;z-index:28}
+.lw-workspace .lw-ribbon-tab-row .lw-construction-tools {
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:max-content;max-width:100%;padding:0;gap:5px;border:0;background:transparent;
+}
+.lw-ribbon-tab-row .lw-construction-tools > span {
+  position:absolute;left:calc(100% + 12px);white-space:nowrap;color:white;
+}
+.lw-ribbon-tab-row .lw-construction-batch {max-width:none;background:#eaf6fd}
+@media screen and (max-width:1250px) {
+  .lw-ribbon-tab-row .lw-construction-tools > span {display:none}
+}
+@media screen and (max-width:1150px) {
+  .lw-workspace .lw-ribbon-tab-row .lw-construction-tools {
+    position:relative;left:auto;top:auto;transform:none;width:auto;justify-content:center;
+    flex-wrap:wrap;padding:3px;background:#217346;
+  }
 }

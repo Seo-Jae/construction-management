@@ -147,7 +147,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
   const metrics=useMemo(()=>['all','previous','current','remaining'].map(kind=>{const chosen=rows.filter(r=>kind==='all'||kind==='remaining'?kind==='all'||!['previous','current'].includes(r.status):r.status===kind);const missing=chosen.filter(r=>r.quantity==null).length;return {count:chosen.length,quantity:chosen.reduce((t,r)=>t+(r.quantity??0),0),missing};}),[rows]);
-  return <div className="lw-construction-sheet"><div className="lw-construction-tools">
+  const tabTools=<div className="lw-construction-tools" role="group" aria-label="시공현황 작업">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
         <button aria-expanded={menuOpen} disabled={!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'공정 선택'} ▾</button>
         {menuOpen&&<div className="lw-process-popover" aria-label="공정표시 설정">
@@ -178,8 +178,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         <button onClick={resetBatch}>취소</button>
         {!teamOptions.length&&<button onClick={()=>onManageTeams(actual)}>시공팀 등록</button>}
     </aside>}
-    </div>
-    <LaborWorkbookRibbon readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
+    </div>;
+  return <div className="lw-construction-sheet">
+    <LaborWorkbookRibbon tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
