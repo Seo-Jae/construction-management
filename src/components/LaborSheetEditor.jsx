@@ -1,3 +1,4 @@
+import WorkbookCellInput from './WorkbookCellInput';
 import {createPortal,flushSync} from 'react-dom';
 import { CONTRACT_FIRST_DATA_ROW, contractFormulaAddress, evaluateSheet, isFormula, shiftFormula, insertFormulaRows, deleteFormulaRows } from '../utils/laborSheetFormula';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
@@ -751,17 +752,17 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};event.clipboardData.setData('text/plain',text);}}
       onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelectionText(event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
       <table className="sheet-table" style={{zoom:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
-        <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,true)}</tr>
+        <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
             <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span></div></div>
-          </td>{extras.headerFill}</tr>
+          </td>{extras.headerCells}</tr>
           <tr aria-rowindex={2}><th className="row-number">2</th>{[
             [0,9,'품목 정보',''],[9,14,'계약내역','contract'],[14,19,'실행내역','execution'],[19,20,'비고',''],
           ].map(([from,to,label,tone])=>{
             const count=visibleColumns.filter(column=>column.c>=from&&column.c<to).length;
             return count?<th key={label} className={tone} colSpan={count}>{label}</th>:null;
-          })}{extras.headerFill}</tr>
-          <tr aria-rowindex={3}><th className="row-number">3</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}{extras.headerFill}</tr>
+          })}{extras.headerCells}</tr>
+          <tr aria-rowindex={3}><th className="row-number">3</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}{extras.headerCells}</tr>
         </thead><tbody>
           {start>0&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets[start]}}/></tr>}
           {visibleRows.slice(start,stop).map(r=>{const row=rows[r];return <tr key={r} aria-rowindex={rowNumber(r)} data-page-break={pageBreaks.has(r)||undefined} style={{'--sheet-row-height':(settings.rows[r]??defaultRowHeight)+'px'}}><th className="row-number lw-command-heading" data-heading-selected={hasSelection&&r>=range.r0&&r<=range.r1||undefined} onClick={event=>selectHeader(event,'rows',r)} onContextMenu={event=>selectHeader(event,'rows',r)}>{rowNumber(r)}<SizeHandle axis="rows" label={rowNumber(r)+'행'} size={settings.rows[r]??defaultRowHeight} scale={scale} onSize={size=>setSize('rows',[r],size)}/></th>
@@ -781,7 +782,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??'')});}}}>
-                {edit?<input className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
+                {edit?<WorkbookCellInput scale={scale} className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
                   : <span className="sheet-cell-content" style={cellContentStyle(row._cells?.[key])}><span className="sheet-cell-text" data-shrink={row._cells?.[key]?.shrink} data-wrap={!!row._cells?.[key]?.wrap} style={{...formattedTextStyle(meta),maxWidth:row._cells?.[key]?.wrap?'100%':undefined,flexShrink:row._cells?.[key]?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span></span>}
                 {noteVisible&&notes.pinned(address,meta.note)}

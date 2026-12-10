@@ -1,3 +1,4 @@
+import WorkbookCellInput from './WorkbookCellInput';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {parseTsv} from '../utils/laborSheetGrid';
@@ -11,15 +12,15 @@ const WIDTH=110;
 const ROWS_AHEAD=10;
 const COLUMNS_AHEAD=4;
 
-export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,
+export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,fillWidth=true,
   cells=EMPTY_EXTRAS,onUpdate,readBase,openBase,repeated,onSave}){
-  const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32});
+  const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
   const focusReady=useRef(false),composing=useRef(false);
   const saved=useMemo(()=>extraExtent(cells,geometry.columnCount),[cells,geometry.columnCount]);
-  const rowCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(saved.rows,extent.rows)+ROWS_AHEAD);
-  const colCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD);
+  const rowCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
+  const colCount=printing?0:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
   const reader=extraCellReader(cells,geometry,readBase);
   const position=active&&extraKey(active.row,active.column,geometry)?active:null;
   const key=position&&extraKey(position.row,position.column,geometry);
@@ -31,10 +32,15 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(!view||!section)return;
     const bounds=view.getBoundingClientRect();
     const x=Math.max(0,Math.floor((view.scrollLeft/scale-baseWidth)/WIDTH)-3);
-    const y=Math.max(0,Math.floor((bounds.top-section.getBoundingClientRect().top)/scale/rowHeight)-8);
+    const sectionTop=section.getBoundingClientRect().top-bounds.top;
+    const y=Math.max(0,Math.floor(-sectionTop/scale/rowHeight)-8);
     const columns=Math.ceil(view.clientWidth/scale/WIDTH)+7;
     const rows=Math.ceil(view.clientHeight/scale/rowHeight)+18;
-    setWindow(previous=>previous.x===x&&previous.y===y&&previous.columns===columns&&previous.rows===rows?previous:{x,y,columns,rows});
+    const fillColumns=fillWidth?Math.max(0,Math.ceil((view.clientWidth/scale-baseWidth)/WIDTH)):0;
+    const fillRows=Math.max(0,Math.ceil((view.clientHeight-sectionTop-view.scrollTop)/scale/rowHeight));
+    setWindow(previous=>previous.x===x&&previous.y===y&&previous.columns===columns&&previous.rows===rows&&
+      previous.fillColumns===fillColumns&&previous.fillRows===fillRows
+      ?previous:{x,y,columns,rows,fillColumns,fillRows});
   }
   useLayoutEffect(()=>{
     const view=viewport.current;
@@ -44,7 +50,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const resize=new popup.ResizeObserver(measure);
     resize.observe(view);
     return ()=>{view.removeEventListener('scroll',measure);resize.disconnect();};
-  },[viewport,popup,scale,baseWidth,rowHeight,geometry.lastRow,printing]);
+  },[viewport,popup,scale,baseWidth,rowHeight,geometry.lastRow,printing,fillWidth]);
 
   function accept(changes){
     if(!editable||!changes.length)return false;
@@ -218,7 +224,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       title={typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
-      {isActive&&editable&&<input ref={editor} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
+      {isActive&&editable&&<WorkbookCellInput ref={editor} expanded={isEditing} scale={scale} className={'lw-extra-editor'+(isEditing?'':' lw-extra-ime-ready')}
         lang="ko" aria-label={extraAddress({row,column})} autoComplete="off" spellCheck={false}
         value={isEditing?draft.value:''}
         onCompositionStart={()=>{composing.current=true;}}
@@ -239,13 +245,17 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       {!isEditing&&<span>{display}</span>}
     </td>;
   }
-  function extrasFor(row,heading=false){
+  function extrasFor(row,kind='body'){
     if(!colCount)return null;
-    const Tag=heading?'th':'td';
+    const Tag=kind==='letters'?'th':'td';
+    const gap=span=>span>0&&<Tag className="lw-extra-column-gap" colSpan={span} aria-hidden="true"
+      style={{'--lw-extra-column-width':WIDTH+'px'}}/>;
     return <>
-      {c0>0&&<Tag className="lw-extra-gap" colSpan={c0}/>}
-      {visibleExtraColumns.map(column=>heading?<th className="lw-extra-letter" key={column}>{excelColumn(column)}</th>:cell(row,column))}
-      {c1<colCount&&<Tag className="lw-extra-gap" colSpan={colCount-c1}/>}
+      {gap(c0)}
+      {visibleExtraColumns.map(column=>kind==='letters'
+        ?<th className="lw-extra-letter" key={column}>{excelColumn(column)}</th>
+        :kind==='header'?<td className="lw-extra-header-cell" key={column} aria-hidden="true"/>:cell(row,column))}
+      {gap(colCount-c1)}
     </>;
   }
   const columns=colCount?<>
@@ -253,8 +263,12 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     {visibleExtraColumns.map(column=><col key={column} style={{width:WIDTH}}/>)}
     {c1<colCount&&<col span={colCount-c1} style={{width:WIDTH}}/>}
   </>:null;
-  const span=visibleColumns.length+colCount+1;
-  const padding=(rows,key)=>rows>0&&<tr key={key} className="lw-extra-gap" aria-hidden="true"><td colSpan={span} style={{height:rowHeight*rows}}/></tr>;
+  const padding=(count,key)=>count>0&&<tr key={key} className="lw-extra-row-gap" aria-hidden="true"
+    style={{height:rowHeight*count,'--lw-extra-row-height':rowHeight+'px'}}>
+    <th className="lw-extra-index"/>
+    {visibleColumns.map(column=><td key={column}/>)}
+    {colCount>0&&<td className="lw-extra-column-gap" colSpan={colCount} style={{'--lw-extra-column-width':WIDTH+'px'}}/>}
+  </tr>;
   const rows=rowCount>0&&<tbody ref={body} className="lw-extra-body">
     {padding(r0,'before')}
     {Array.from({length:r1-r0},(_,i)=>{
@@ -264,8 +278,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     })}
     {padding(rowCount-r1,'after')}
   </tbody>;
-  const headerFill=colCount>0&&<td className="lw-extra-header-fill" colSpan={colCount} aria-hidden="true"/>;
-  return {headerFill,active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+  return {headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,

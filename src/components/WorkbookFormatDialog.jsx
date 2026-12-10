@@ -11,12 +11,12 @@ const defaults={number:2,scientific:2};
 const dateStyles=['yyyy-mm-dd','yyyy.mm.dd','yyyy년 m월 d일','m/d'];
 const timeStyles=['hh:mm:ss','h:mm','오전/오후 h:mm'];
 const specialStyles=[['00000','우편번호'],['000-0000-0000','전화번호'],['000000-0000000','주민등록번호']];
-const masks=['0','0.00','#,##0','#,##0.00','0%','0.00%','yyyy-mm-dd','hh:mm:ss','@'];
+const masks=['0','0.00','#,##0','#,##0.00','0%','0.00%','000-000','000-0000-0000','yyyy-mm-dd','yyyy.mm.dd','hh:mm:ss','@'];
 const fonts=FONTS.filter(font=>font!=='기본 글꼴').sort((a,b)=>a.localeCompare(b,'ko'));
 const fontStyles=[['normal','보통'],['italic','기울임꼴'],['bold','굵게'],['boldItalic','굵은 기울임꼴']];
 const vertical=[['top','위쪽'],['middle','가운데'],['bottom','아래쪽']];
 const alignment=[['','일반'],['left','왼쪽'],['center','가운데'],['right','오른쪽']];
-const styles=[['thin','가는 실선'],['hair','가는 점선'],['dotted','점선'],['dashed','파선'],['medium','중간 실선'],['mediumDashed','굵은 파선'],['bold','굵은 실선'],['double','이중선']];
+const styles=[['none','없음'],['thin','가는 실선'],['hair','가는 점선'],['dotted','점선'],['dashed','파선'],['medium','중간 실선'],['mediumDashed','굵은 파선'],['bold','굵은 실선'],['double','이중선']];
 const fillPatterns=[['','없음'],['horizontal','가로줄'],['vertical','세로줄'],['stripe','대각선'],['cross','격자'],['gradient','그라데이션']];
 
 function Options({options}){
@@ -50,7 +50,7 @@ function FormatColor({label,value,fallback,onChange,resetLabel='자동'}){
 function NumberPanel({meta,set,update,value}){
   const kind=meta.numberFormat||'';
   const category=kind==='comma'?'number':kind;
-  const sample=typeof value==='number'?value:kind==='date'||kind==='time'?46001.625:kind==='percent'?0.125:-1234.5;
+  const sample=value??'';
   return <div className="lw-format-number">
     <label className="lw-format-category"><span>범주</span><select aria-label="범주" size={categories.length} value={category}
       onChange={event=>{
@@ -70,12 +70,15 @@ function NumberPanel({meta,set,update,value}){
       {kind==='date'&&<Select label="형식" value={meta.dateStyle||dateStyles[0]} onChange={value=>set('dateStyle',value)} options={dateStyles}/>}
       {kind==='time'&&<Select label="형식" value={meta.timeStyle||timeStyles[0]} onChange={value=>set('timeStyle',value)} options={timeStyles}/>}
       {kind==='special'&&<Select label="형식" value={meta.customMask} onChange={value=>set('customMask',value)} options={specialStyles}/>}
-      {kind==='custom'&&<>
-        <label className="lw-format-field"><span>형식 코드</span><input value={meta.customMask??''} maxLength={100}
-          onChange={event=>set('customMask',event.target.value)}/></label>
-        <Select label="기본 형식" value={masks.includes(meta.customMask)?meta.customMask:''}
-          options={[['','선택'],...masks]} onChange={value=>{if(value)set('customMask',value);}}/>
-      </>}
+      {kind==='custom'&&<div className="lw-format-mask">
+        <label htmlFor="lw-custom-mask">형식 코드</label>
+        <input id="lw-custom-mask" value={meta.customMask??''} maxLength={100}
+          onChange={event=>set('customMask',event.target.value)}/>
+        <select aria-label="기본 형식 목록" size={8} value={masks.includes(meta.customMask)?meta.customMask:''}
+          onChange={event=>set('customMask',event.target.value)}>
+          <Options options={masks}/>
+        </select>
+      </div>}
     </div>
     <p className="lw-format-explanation">{kind==='accounting'?'회계 서식은 통화 기호와 자릿수를 맞춰 표시합니다.':
       kind==='custom'?'숫자·날짜·시간 형식 코드를 입력할 수 있습니다.':
@@ -87,7 +90,7 @@ function AlignmentPanel({meta,set,update}){
   const rotation=meta.orientation==='vertical'?0:Number(meta.orientation)||0;
   return <div className="lw-format-align">
     <div>
-      <fieldset><legend>텍스트 맞춤</legend>
+      <fieldset className="lw-format-align-fields"><legend>텍스트 맞춤</legend>
         <Select label="가로" value={meta.align} options={alignment} onChange={value=>set('align',value)}/>
         <Select label="세로" value={meta.vertical||'middle'} options={vertical} onChange={value=>set('vertical',value)}/>
         <Stepper label="들여쓰기" value={Number(meta.indent)||0} max={8} onChange={value=>set('indent',value)}/>
@@ -100,10 +103,18 @@ function AlignmentPanel({meta,set,update}){
       <fieldset><legend>텍스트 방향</legend><Select label="방향" value={meta.direction}
         options={[['','텍스트 방향대로'],['ltr','왼쪽에서 오른쪽'],['rtl','오른쪽에서 왼쪽']]} onChange={value=>set('direction',value)}/></fieldset>
     </div>
-    <fieldset className="lw-format-orientation"><legend>기울기</legend>
-      <button type="button" aria-pressed={meta.orientation==='vertical'} onClick={()=>set('orientation',meta.orientation==='vertical'?0:'vertical')}>세로 텍스트</button>
-      <div><span style={{transform:`rotate(${-rotation}deg)`}}>텍스트 ─</span></div>
-      <Stepper label="도" value={rotation} min={-90} max={90} onChange={value=>set('orientation',value)}/>
+    <fieldset className="lw-format-orientation"><legend>텍스트 회전</legend>
+      <div className="lw-format-orientation-controls">
+        <button className="lw-orientation-vertical" type="button" aria-pressed={meta.orientation==='vertical'}
+          onClick={()=>set('orientation',meta.orientation==='vertical'?0:'vertical')}>세로 쓰기</button>
+        <div className="lw-orientation-dial" role="group" aria-label="텍스트 회전 각도">
+          <span className="lw-orientation-needle" style={{transform:'rotate('+(-rotation)+'deg)'}} aria-hidden="true">텍스트</span>
+          {[90,60,30,0,-30,-60,-90].map(angle=><button type="button" key={angle} aria-label={angle+'도'}
+            aria-pressed={meta.orientation!=='vertical'&&rotation===angle}
+            style={{'--angle':-angle+'deg'}} onClick={()=>set('orientation',angle)}/>)}
+        </div>
+      </div>
+      <Stepper label="각도" value={rotation} min={-90} max={90} onChange={value=>set('orientation',value)}/>
     </fieldset>
   </div>;
 }
@@ -113,7 +124,13 @@ function FontPanel({meta,set,update}){
   const fontStyle=meta.bold?(meta.italic?'boldItalic':'bold'):(meta.italic?'italic':'normal');
   const size=meta.fontSize||11;
   function list(label,value,options,onChange){
-    return <label><span>{label}</span><select size={5} value={value} onChange={event=>onChange(event.target.value)}><Options options={options}/></select></label>;
+    const selected=options.find(option=>Array.isArray(option)&&option[0]===value);
+    return <div className="lw-format-font-list">
+      <span>{label}</span><output aria-hidden="true">{selected?.[1]??value}</output>
+      <select aria-label={label} size={6} value={value} onChange={event=>onChange(event.target.value)}>
+        <Options options={options}/>
+      </select>
+    </div>;
   }
   return <>
     <div className="lw-format-font">
@@ -134,7 +151,7 @@ function FontPanel({meta,set,update}){
         <Check label="아래 첨자" checked={meta.script==='sub'} onChange={value=>set('script',value?'sub':'')}/>
       </fieldset>
       <fieldset className="lw-format-sample"><legend>미리 보기</legend>
-        <output style={{...cellStyle(meta),...formattedTextStyle(meta),fontSize:size+'pt'}}>{activeFont}</output>
+        <output><span style={{...cellStyle({...meta,font:activeFont}),...formattedTextStyle(meta),fontSize:size+'pt'}}>가나다 Aa 123</span></output>
       </fieldset>
     </div>
   </>;
@@ -143,7 +160,7 @@ function FontPanel({meta,set,update}){
 function BorderPanel({meta,border,choose,multipleRows,multipleColumns}){
   const [line,setLine]=useState('thin'),[color,setColor]=useState('');
   const ink=color||'#555555';
-  const current=BORDER_LINES[line]+' '+ink;
+  const current=line==='none'?'none':BORDER_LINES[line]+' '+ink;
   const edgeKeys=[['top','위쪽'],['bottom','아래쪽'],['left','왼쪽'],['right','오른쪽'],
     ['innerRows','안쪽 가로'],['innerColumns','안쪽 세로'],['borderDiagonalUp','상향 대각선'],['borderDiagonalDown','하향 대각선']];
   const preview=resolveFormatPatch({borderPlan:border},{top:true,bottom:true,left:true,right:true});
@@ -151,7 +168,7 @@ function BorderPanel({meta,border,choose,multipleRows,multipleColumns}){
     <fieldset><legend>선</legend>
       <div className="lw-format-line-list" role="group" aria-label="선 스타일">
         {styles.map(([key,label])=><button type="button" key={key} aria-label={label} title={label} aria-pressed={line===key}
-          onClick={()=>setLine(key)}><i style={{borderTop:BORDER_LINES[key]+' '+ink}}/></button>)}
+          onClick={()=>setLine(key)}>{key==='none'?'없음':<i style={{borderTop:BORDER_LINES[key]+' '+ink}}/>}</button>)}
       </div>
       <FormatColor label="선 색" value={color} fallback="#555555" onChange={setColor}/>
     </fieldset>
@@ -162,17 +179,24 @@ function BorderPanel({meta,border,choose,multipleRows,multipleColumns}){
         <button type="button" disabled={!multipleRows&&!multipleColumns} onClick={()=>choose({...border,innerRows:current,innerColumns:current})}>안쪽</button>
       </div></fieldset>
       <fieldset><legend>테두리</legend>
-        <div className="lw-format-border-sample" style={cellStyle({...meta,...preview,pattern:'',fill:'#ffffff'})}>
-          {border.innerRows&&border.innerRows!=='none'&&multipleRows&&<i className="lw-format-border-h" style={{borderTop:border.innerRows}}/>}
-          {border.innerColumns&&border.innerColumns!=='none'&&multipleColumns&&<i className="lw-format-border-v" style={{borderLeft:border.innerColumns}}/>}
-          텍스트
+        <div className="lw-format-border-layout">
+          <div className="lw-format-border-sample" style={cellStyle({...meta,...preview,pattern:'',fill:'#ffffff'})}>
+            {border.innerRows&&border.innerRows!=='none'&&multipleRows&&<i className="lw-format-border-h" style={{borderTop:border.innerRows}}/>}
+            {border.innerColumns&&border.innerColumns!=='none'&&multipleColumns&&<i className="lw-format-border-v" style={{borderLeft:border.innerColumns}}/>}
+            텍스트
+          </div>
+          {edgeKeys.map(([key,label])=>{
+            const existing=meta['border'+key[0].toUpperCase()+key.slice(1)]||meta[key]||
+              (meta.border==='all'&&['top','bottom','left','right'].includes(key)?'1px solid #555555':'');
+            const applied=border[key]??(border.reset?'none':existing);
+            const active=Boolean(applied&&applied!=='none');
+            return <button key={key} type="button" title={label} aria-label={label} data-edge={key}
+              disabled={key==='innerRows'&&!multipleRows||key==='innerColumns'&&!multipleColumns}
+              aria-pressed={active} onClick={()=>choose({...border,[key]:applied===current?'none':current})}>
+              <span aria-hidden="true"/>
+            </button>;
+          })}
         </div>
-        <div className="lw-format-edges">{edgeKeys.map(([key,label])=>{
-          const existing=meta['border'+key[0].toUpperCase()+key.slice(1)]||meta[key];
-          const active=(border[key]??(border.reset?'none':existing))===current;
-          return <button key={key} type="button" disabled={key==='innerRows'&&!multipleRows||key==='innerColumns'&&!multipleColumns}
-            aria-pressed={active} onClick={()=>choose({...border,[key]:active?'none':current})}>{label}</button>;
-        })}</div>
       </fieldset>
     </div>
   </div>;
@@ -208,7 +232,7 @@ export default function WorkbookFormatDialog({meta,value,multipleRows,multipleCo
       onSubmit={event=>{event.preventDefault();if(!invalid)onSave(border?{...patch,borderPlan:border}:patch);}}>
       <header><h3>셀 서식</h3><button type="button" aria-label="셀 서식 닫기" onClick={onClose}>×</button></header>
       <div role="tablist" aria-label="셀 서식 항목" className="lw-format-tabs">
-        {tabs.map((label,index)=><button key={label} autoFocus={index===0} type="button" role="tab" aria-selected={tab===index}
+        {tabs.map((label,index)=><button key={label} autoFocus={index===0} type="button" role="tab" aria-selected={tab===index} tabIndex={tab===index?0:-1}
           onKeyDown={event=>{
             if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
             event.preventDefault();
