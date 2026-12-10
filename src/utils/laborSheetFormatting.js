@@ -31,7 +31,7 @@ export function formatCell(value,meta={},numericColumn=false) {
   if(kind==='scientific')return value.toExponential(precision??2).replace('e','E');
   if(kind==='fraction'){const abs=Math.abs(value),whole=Math.floor(abs),part=abs-whole;let den=1,num=0,error=part;for(let d=1;d<=100;d++){const n=Math.round(part*d),diff=Math.abs(part-n/d);if(diff<error){den=d;num=n;error=diff;}}return (value<0?'-':'')+(num===den?String(whole+1):!num?String(whole):(whole?whole+' ':'')+num+'/'+den);}
   const digits=precision??(kind==='decimal'||kind==='number'?2:0);
-  if(kind==='comma')return value===0?'-':value.toLocaleString('ko-KR',{minimumFractionDigits:precision??0,maximumFractionDigits:precision??4});
+  if(kind==='comma')return value===0?'-':value.toLocaleString('ko-KR',{minimumFractionDigits:precision??0,maximumFractionDigits:precision??0});
   if(kind==='percent')return (value*100).toLocaleString('ko-KR',{minimumFractionDigits:precision??0,maximumFractionDigits:precision??2})+'%';
   if(['number','currency','accounting'].includes(kind)){
     const amount=Math.abs(value).toLocaleString('ko-KR',{useGrouping:meta.thousands!==false||kind==='accounting',

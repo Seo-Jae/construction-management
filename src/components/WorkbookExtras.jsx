@@ -1,4 +1,4 @@
-import {rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
@@ -298,13 +298,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     }
     const text=clipboardTsv(raw);
     rememberCopy(viewport.current,text,clipboardTsv(values),(r,c)=>cells[extraKey(r,c,geometry)]?.format??readBaseFormat?.(r,c),{row:top,column:left});
-    event.clipboardData.setData('text/plain',text);
+    writeWorkbookCopy(popup,event.clipboardData,text);
     return true;
   }
   function paste(event){
     if(!position||draft)return false;
     event.preventDefault();
-    return pasteBlock(event.clipboardData.getData('text/plain'),'all');
+    return pasteBlock(readWorkbookCopy(popup,event.clipboardData),'all');
   }
   function pasteBlock(text,mode){
     if(!editable||!position)return false;

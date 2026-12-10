@@ -1,4 +1,4 @@
-import {rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -761,8 +761,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     <div className="sheet-workspace">
     <div ref={viewport} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
-      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);event.clipboardData.setData('text/plain',text);}}
-      onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
+      onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat);writeWorkbookCopy(popup,event.clipboardData,text);}}
+      onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',readWorkbookCopy(popup,event.clipboardData));}catch(error){setErrors([error.message]);}}}>
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>

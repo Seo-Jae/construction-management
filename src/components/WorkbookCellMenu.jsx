@@ -104,7 +104,7 @@ export function HeaderFormatToolbar({meta={},onFormat}){
       {button('글꼴 크기 줄임','가↓',{fontSize:FONT_SIZES[Math.max(index-1,0)]})}
       {button('회계','₩',{numberFormat:'accounting'})}
       {button('백분율','%',{numberFormat:'percent'})}
-      {button('쉼표',',',{numberFormat:'comma'})}
+      {button('쉼표',',',{numberFormat:'comma',decimals:0})}
     </div>
     <div>
       {button('굵게',<b>가</b>,{bold:!meta.bold},!!meta.bold)}

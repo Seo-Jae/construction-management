@@ -5,6 +5,17 @@ import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {shiftExpression} from '../utils/workbookExpression';
 
 const clips=new WeakMap();
+const clipboardType='application/x-labor-workbook-copy';
+export function writeWorkbookCopy(win,data,text){
+  data.setData('text/plain',text);
+  const clip=clips.get(win);
+  if(clip)data.setData(clipboardType,clip.token);
+}
+export function readWorkbookCopy(win,data){
+  const clip=clips.get(win);
+  if(clip&&data.getData(clipboardType)===clip.token)return clip.text;
+  return data.getData('text/plain').replace(/\r\n/g,'\n');
+}
 export function rememberCopy(view,text,values,readFormat,start){
   const win=view.ownerDocument.defaultView;
   clips.get(win)?.stop();
@@ -31,7 +42,7 @@ export function rememberCopy(view,text,values,readFormat,start){
   }
   function key(e){if(e.key==='Escape')stop();}
   const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>copyFormat(readFormat(origin.row+i,origin.column+j)??{}))):null;
-  clips.set(win,{text,values,origin,view,formats,stop});
+  clips.set(win,{text,values,origin,view,formats,stop,token:win.crypto.randomUUID()});
   observer.observe(view,{childList:true,subtree:true});draw();
   win.addEventListener('keydown',key,true);win.addEventListener('pagehide',stop);
 }

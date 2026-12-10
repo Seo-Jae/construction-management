@@ -180,7 +180,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
             {NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
           <div className="xl-row lw-ribbon-compact" role="group" aria-label="숫자 형식 바로 적용">
-            {[['회계 표시 형식','₩','accounting',0],['백분율 스타일','%','percent',0],['쉼표 스타일',',','comma','']].map(([label,symbol,numberFormat,precision])=>
+            {[['회계 표시 형식','₩','accounting',0],['백분율 스타일','%','percent',0],['쉼표 스타일',',','comma',0]].map(([label,symbol,numberFormat,precision])=>
               <span key={numberFormat}>{button(label,
                 <span className="lw-ribbon-glyph lw-number-glyph" aria-hidden="true">{symbol}</span>,
                 ()=>onFormat({numberFormat,decimals:precision}))}</span>
