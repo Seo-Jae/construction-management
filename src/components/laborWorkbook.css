@@ -2483,8 +2483,8 @@
 .lw-orientation-vertical span {display:inline-block;writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap}
 .lw-format-borders .lw-format-field {display:grid;gap:3px}
 .lw-format-borders .lw-color-arrow {white-space:nowrap}
-.lw-workspace .lw-format-window .lw-format-body .lw-format-buttons button {
-  height:auto;min-width:56px;display:grid;justify-items:center;gap:4px;padding:4px;
+.lw-workspace .lw-format-window .lw-format-body .lw-format-borders .lw-format-buttons button {
+  height:auto;min-height:52px;min-width:56px;display:grid;justify-items:center;align-content:center;gap:4px;padding:4px;line-height:16px;
 }
 /* Dotted guides show the sample cells; solid or patterned strokes show the chosen pen. */
 .lw-format-buttons [data-border-preset] {
@@ -2498,8 +2498,8 @@
 .lw-format-buttons [data-border-preset=inside] b {border-top:var(--lw-preset-line)}
 .lw-format-buttons [data-border-preset=inside] em {border-left:var(--lw-preset-line)}
 .lw-format-buttons :disabled {opacity:.45}
-.lw-format-border-layout {grid-template-rows:repeat(3,36px) 26px}
+.lw-format-border-layout {grid-template-rows:repeat(3,36px) 26px;margin-inline:auto}
 .lw-format-border-sample {cursor:crosshair;border:0;outline:1px dotted #aebbb3;outline-offset:2px}
 .lw-border-preview-labels {display:grid;position:absolute;inset:0;pointer-events:none;align-items:center;text-align:center}
-.lw-format-border-layout [data-edge=left] {justify-self:start}
-.lw-format-border-layout [data-edge=right] {justify-self:end}
+.lw-workspace .lw-format-window .lw-format-border-layout [data-edge=left] {justify-self:start}
+.lw-workspace .lw-format-window .lw-format-border-layout [data-edge=right] {justify-self:end}
