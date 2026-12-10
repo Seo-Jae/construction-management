@@ -1,5 +1,5 @@
 import {evaluateExpression} from './workbookExpression.js';
-import { COLUMNS, amountFor } from './laborStatementExcel.js';
+import { COLUMNS, MAX_ROWS, amountFor } from './laborStatementExcel.js';
 
 const cellPattern = /^\$?([A-T])\$?([1-9]\d*)$/i;
 const numeric = value => {
@@ -16,6 +16,14 @@ export function shiftFormula(value, dr, dc) {
     const m=ref.match(/^(\$?)([A-T])(\$?)(\d+)$/i);
     const c=m[2].toUpperCase().charCodeAt(0)-65+(m[1]?0:dc), r=Number(m[4])+(m[3]?0:dr);
     return c<0||c>19||r<1||r>5000?'#REF!':m[1]+String.fromCharCode(65+c)+m[3]+r;
+  });
+}
+export function insertFormulaRows(value, first, count) {
+  if (!isFormula(value)) return value;
+  return value.replace(/(?<![\w.$!])(\$?[A-T]\$?)([1-9]\d*)(?![\w.!])/gi, (ref, column, row) => {
+    const index=Number(row)-1;
+    if(index<first)return ref;
+    return index+count<MAX_ROWS?column+(index+count+1):'#REF!';
   });
 }
 export function deleteFormulaRows(value, first, last) {

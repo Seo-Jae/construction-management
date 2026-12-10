@@ -6,14 +6,14 @@ const LABELS={table:'표',pivot:'피벗 집계',pivotChart:'피벗 차트',recom
   sparkLine:'꺾은선 스파크라인',sparkColumn:'열 스파크라인',sparkWin:'승패 스파크라인',
   link:'셀 링크',text:'텍스트 상자',wordArt:'강조 텍스트',formula:'수식 삽입',symbol:'기호'};
 export const INSERT_GROUPS=[
-  ['표',[['table','▦'],['pivot','▤']]],
-  ['일러스트레이션',[['image','▧'],['shape','◇'],['diagram','▤']]],
-  ['차트',[['recommend','◇'],['bar','▥'],['line','∿'],['pie','◕'],['pivotChart','▤']]],
-  ['스파크라인',[['sparkLine','∿'],['sparkColumn','▥'],['sparkWin','±']]],
-  ['링크',[['link','↗']]],
-  ['텍스트',[['text','T'],['wordArt','A']]],
-  ['기호',[['formula','ƒx'],['symbol','Ω']]],
-].map(([name,tools])=>[name,tools.map(([kind,icon])=>({kind,icon,label:LABELS[kind]}))]);
+  ['표',['table','pivot']],
+  ['일러스트레이션',['image','shape','diagram']],
+  ['차트',['recommend','bar','line','pie','pivotChart']],
+  ['스파크라인',['sparkLine','sparkColumn','sparkWin']],
+  ['링크',['link']],
+  ['텍스트',['text','wordArt']],
+  ['기호',['formula','symbol']],
+].map(([name,tools])=>[name,tools.map(kind=>({kind,label:LABELS[kind]}))]);
 const SYMBOLS=['±','×','÷','≠','≤','≥','≈','√','∞','π','Ω','㎡','㎥','℃','°','‰','※','✓','□','■','○','●','△','→','₩'];
 const COLORS=['#176387','#4b8c65','#c77832','#845ba5','#b34f61','#627288','#2c8d89'];
 const asText=value=>String(value??'');

@@ -1,4 +1,5 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 
 const limits={columns:[28,720],rows:[24,160]};
 
@@ -64,6 +65,34 @@ export function SizeHandle({axis,label,size,scale,onSize}){
       if(Math.abs(delta)>=1)onSize(size+delta);
     }}
     onDoubleClick={()=>onSize(null)}/>;
+}
+
+export function WorksheetHeaderMenu({popup,menu,onClose,returnFocus}){
+  const element=useRef(null);
+  useEffect(()=>{
+    const closeOutside=event=>{if(!element.current?.contains(event.target))onClose();};
+    popup.document.addEventListener('pointerdown',closeOutside);
+    return ()=>popup.document.removeEventListener('pointerdown',closeOutside);
+  },[popup,onClose]);
+  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-174));
+  const top=Math.max(4,Math.min(menu.y,popup.innerHeight-menu.actions.length*30-12));
+  return createPortal(<div ref={element} className="lw-header-menu" role="menu" aria-label={menu.label} style={{left,top}}
+    onKeyDown={event=>{
+      const keys=['ArrowUp','ArrowDown','Home','End','Escape'];
+      if(!keys.includes(event.key))return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.key==='Escape'){onClose();returnFocus();return;}
+      const buttons=[...element.current.querySelectorAll('button:not(:disabled)')];
+      const index=buttons.indexOf(popup.document.activeElement);
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+        (index+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length;
+      buttons[next]?.focus();
+    }}>
+    {menu.actions.map(({label,run,disabled},index)=><button key={label} type="button" role="menuitem"
+      disabled={disabled} autoFocus={index===menu.actions.findIndex(action=>!action.disabled)}
+      onClick={()=>{onClose();returnFocus();run();}}>{label}</button>)}
+  </div>,popup.document.body);
 }
 
 export function DimensionEditor({target,onClose,onSave}){

@@ -901,13 +901,27 @@
   font-size:12px;
 }
 
-.lw-insert-tool-glyph {
+.lw-ribbon .lw-insert-category .lw-inline-tools {gap:1px}
+.lw-ribbon .lw-insert-category .lw-inline-tools button {
+  flex-direction:column;
+  justify-content:flex-start;
+  width:58px;
+  height:54px;
+  padding:5px 1px 2px;
+  gap:3px;
+  white-space:normal;
+}
+.lw-ribbon .lw-insert-category .lw-inline-tools button > span:last-child {
+  font-size:11px;
+  line-height:1.15;
+  text-align:center;
+  word-break:keep-all;
+}
+.lw-ribbon .lw-ribbon-group .lw-insert-icon {
   flex:none;
-  align-items:center;
-  justify-content:center;
+  width:14px;
+  height:16px;
   color:inherit;
-  font-size:13px;
-  line-height:1;
 }
 .lw-has-insert:not(.lw-frozen) {position:relative}
 .lw-has-insert::before {
@@ -1017,3 +1031,42 @@
 .lw-insert-pie > div {width:150px;height:150px;border-radius:50%;flex:none}
 .lw-insert-pie ul {max-height:180px;overflow:auto;list-style:none;padding:0}
 .lw-insert-pie li span {display:inline-block;width:10px;height:10px;margin-right:6px}
+
+.lw-command-heading {
+  cursor: default;
+}
+
+.lw-header-menu {
+  position: fixed;
+  z-index: 82;
+  display: grid;
+  width: 170px;
+  padding: 4px;
+  box-sizing: border-box;
+  color: #223149;
+  background: white;
+  border: 1px solid #c4cedb;
+  border-radius: 4px;
+  box-shadow: 0 3px 12px #17263a26;
+}
+
+.lw-header-menu button {
+  min-height: 30px;
+  padding: 3px 10px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+}
+
+.lw-header-menu button:hover:not(:disabled),
+.lw-header-menu button:focus-visible {
+  background: #e6eef6;
+  outline: none;
+}
+
+.lw-header-menu button:disabled {
+  opacity: .45;
+}

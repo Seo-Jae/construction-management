@@ -7,7 +7,7 @@ import { n } from '../utils/laborWorkbook';
 import {excelColumn,workbookLayout} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
-import {DimensionEditor,SizeHandle,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
+import {DimensionEditor,SizeHandle,WorksheetHeaderMenu,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
 
 const rawValue=(row,key)=>row?._formulas?.[key]??row?._inputs?.[key]??row?.[key]??'';
 const widths=new Map();
@@ -330,9 +330,18 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const ids=resizingColumns?groups.map(group=>group.keys[0]):filtered.slice(r0,r1+1).map(row=>row.id);
     if(ids.length)setDimension({axis,ids,label:(resizingColumns?'선택 열':'선택 행')+' 크기',size:resizingColumns?physical[letter].width:settings.rows[active.id]??layout.rowHeight});
   }
+  const [headerMenu,setHeaderMenu]=useState(null);
+  function openHeaderMenu(event,axis,key,label,size){
+    if(editing||event.target.closest('.lw-size-handle'))return;
+    event.preventDefault();
+    const isColumn=axis==='columns';
+    const name=isColumn?'열 너비':'행 높이';
+    setHeaderMenu({x:event.clientX,y:event.clientY,label:label+' 메뉴',
+      actions:[{label:name,run:()=>setDimension({axis,ids:[key],label,size})}]});
+  }
   function rowHeading(row,label){
     const size=settings.rows[row.id]??layout.rowHeight;
-    return <th className="lw-row-number" style={{height:size}}>{label}<SizeHandle axis="rows" label={label+'행'} size={size} scale={scale} onSize={value=>setSize('rows',[row.id],value)}/></th>;
+    return <th className="lw-row-number lw-command-heading" style={{height:size}} onContextMenu={event=>openHeaderMenu(event,'rows',row.id,label+'행',size)}>{label}<SizeHandle axis="rows" label={label+'행'} size={size} scale={scale} onSize={value=>setSize('rows',[row.id],value)}/></th>;
   }
   function renderCell(row,c,ri,pi){const cellKey=`${id}:${row.id}:${c.key}`,style={...(id==='payroll'&&pi<7?{align:'center'}:{}),...formats[cellKey]},isActive=active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const physicalRow=ri*2+physical[pi].keys.indexOf(c.key);
     const physicalEnd=physicalRow+(physical[pi].keys.length===1?1:0);
@@ -346,7 +355,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     </td>;
   }
   return <div className="lw-grid" onPaste={e=>{if(editing||!active)return;e.preventDefault();pasteText(e.clipboardData.getData('text/plain'));}} onCopy={e=>{if(editing||!active)return;e.preventDefault();e.clipboardData.setData('text/plain',selectedText());}}>
-    <LaborWorkbookRibbon insertTools={insertTools} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={setPaint} onSort={id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={async()=>{try{await popup.navigator.clipboard.writeText(selectedText());clear();}catch{setError('잘라내지 못했습니다. 클립보드 권한을 확인하세요.');}}} meta={meta} disabled={!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={!!active} onFormat={format} onNote={()=>setNote(v=>!v)} onAdd={onAppendRow?appendRow:onAdd} onAddMultiple={id!=='payroll'&&!onAppendRow?onAdd:null} onAutoSum={col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={onRemove&&selected&&!selected._placeholder?()=>{onRemove(active.id);setActive(null);}:null} onCopy={async()=>{try{await popup.navigator.clipboard.writeText(selectedText());}catch{setError('Ctrl+C로 복사해 주세요.');}}} onPaste={async()=>{try{pasteText(await popup.navigator.clipboard.readText());}catch{setError('셀을 선택한 후 Ctrl+V로 붙여넣어 주세요.');}}} onClear={clear} onFill={fill} query={query} onSearch={value=>{setQuery(value);setActive(null);container.current.scrollTop=0;}} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>
+    <LaborWorkbookRibbon insertTools={insertTools} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={setPaint} onSort={id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={async()=>{try{await popup.navigator.clipboard.writeText(selectedText());clear();}catch{setError('잘라내지 못했습니다. 클립보드 권한을 확인하세요.');}}} meta={meta} disabled={!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={!!active} onFormat={format} onNote={()=>setNote(v=>!v)} onAdd={onAppendRow?appendRow:onAdd} onAutoSum={col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={onRemove&&selected&&!selected._placeholder?()=>{onRemove(active.id);setActive(null);}:null} onCopy={async()=>{try{await popup.navigator.clipboard.writeText(selectedText());}catch{setError('Ctrl+C로 복사해 주세요.');}}} onPaste={async()=>{try{pasteText(await popup.navigator.clipboard.readText());}catch{setError('셀을 선택한 후 Ctrl+V로 붙여넣어 주세요.');}}} onClear={clear} onFill={fill} query={query} onSearch={value=>{setQuery(value);setActive(null);container.current.scrollTop=0;}} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>
     {note&&active&&<div className="sheet-note-editor"><span>{address} 셀 메모</span><textarea aria-label="셀 메모 내용" readOnly={!editable} value={meta.note||''} onChange={e=>format({note:e.target.value.slice(0,2000)})}/></div>}
     <div className="sheet-formula" hidden={!formulaBar}><span className="sheet-address">{address||'A1'}</span><span>fx</span><input ref={formula} aria-label="선택 셀 값 또는 계산식" readOnly={!selected||!col||!canEdit(selected,col)} value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'} onChange={e=>startEdit(selected,col,e.target.value,'bar')} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();commit();}}} onBlur={()=>commit()}/>{col?.formula&&<span className="lw-formula-caption" title={col.formula}>{col.formula}</span>}</div>
     {id==='ledger'&&<div className="lw-outline"><button aria-label="A~F열 접기" onClick={()=>{setCollapsed(true);setActive(null);}}>1</button><button aria-label="A~F열 펼치기" onClick={()=>{setCollapsed(false);setActive(null);}}>2</button><button onClick={()=>{setCollapsed(v=>!v);setActive(null);}}>{collapsed?'＋':'−'}</button><span>A~F · 공사위치·공종</span></div>}
@@ -386,7 +395,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       <div className="lw-paper-layout" style={{zoom:scale}}><div>
       <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')} style={{width:totalWidth,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-44,viewportWidth/scale-44))+'px'}}><colgroup><col style={{width:44}}/>{physical.map((p,i)=><col key={i} style={{width:p.width}}/>)}</colgroup>
         <thead>
-          <tr className="lw-letters"><th className="lw-grid-corner"/>{physical.map((p,i)=><th key={i} className={i===0?'lw-grid-first-heading':undefined}>{excelColumn(i+(id==='ledger'&&collapsed?6:0))}<SizeHandle axis="columns" label={excelColumn(i+(id==='ledger'&&collapsed?6:0))+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}</tr>
+          <tr className="lw-letters"><th className="lw-grid-corner"/>{physical.map((p,i)=><th key={i} className={i===0?'lw-grid-first-heading lw-command-heading':'lw-command-heading'} onContextMenu={event=>openHeaderMenu(event,'columns',p.keys[0],excelColumn(i+(id==='ledger'&&collapsed?6:0))+'열',p.width)}>{excelColumn(i+(id==='ledger'&&collapsed?6:0))}<SizeHandle axis="columns" label={excelColumn(i+(id==='ledger'&&collapsed?6:0))+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}</tr>
           <tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:layout.firstRow-layout.headers.length-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length}><div className="lw-sheet-title-content"><h2>{layout.title||(id==='teams'?'시공팀 관리':id==='payments'?'노무지급 작성':id)}</h2><div><span>현장명 : {projectName}</span><span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td></tr>
           {layout.headers.map((cells,i)=><tr key={i} className="lw-header"><th className="lw-row-number">{layout.firstRow-layout.headers.length+i}</th>{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={[c.tone,j===0&&c.span===1&&(i===0||layout.headers[0][0]?.rows===1)?'lw-grid-first-heading':''].join(' ')}>{c.label}{id==='teams'&&<button type="button" className="lw-team-filter-button"
             aria-label={c.label+' 필터'} aria-expanded={filterMenu?.column.key===physical[j].keys[0]}
@@ -418,6 +427,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       </div>
       <footer><button onClick={()=>applyFilter(true)}>필터 해제</button><button onClick={()=>setFilterMenu(null)}>취소</button><button onClick={()=>applyFilter()}>적용</button></footer>
     </div>}
+    {headerMenu&&<WorksheetHeaderMenu popup={popup} menu={headerMenu} onClose={()=>setHeaderMenu(null)} returnFocus={()=>container.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);container.current?.focus({preventScroll:true});}}/>}
     <div className="lw-selection-status"><span>{id==='payroll'?filtered.length.toLocaleString()+'명 · '+(filtered.length*2).toLocaleString()+'행':filtered.length.toLocaleString()+'행'} {active?address+' 선택':'준비'} {query?' · 검색 결과':''}</span><span>{status}</span>{onAdd&&!onAppendRow&&<button disabled={!editable} onClick={()=>onAdd(1)}>＋ 행 추가</button>}</div>
   </div>;

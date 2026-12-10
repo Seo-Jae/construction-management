@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
+import WorkbookInsertIcon from './WorkbookInsertIcon';
 import WorkbookInsertDialog,{INSERT_GROUPS} from './WorkbookInsertDialog';
 import {FONTS,FONT_SIZES,NUMBER_FORMATS,EMPTY_FORMAT,copyFormat} from '../utils/laborSheetFormatting';
 import Undo from '@mui/icons-material/Undo';
@@ -14,7 +15,7 @@ const ALIGNMENT_ROWS=[
   ['align','가로 정렬',[['left','왼쪽 맞춤'],['center','가운데 정렬'],['right','오른쪽 맞춤']]],
 ];
 const STYLES=[['표준','#ffffff','#172033'],['나쁨','#ffc7ce','#9c0006'],['보통','#ffeb9c','#9c6500'],['좋음','#c6efce','#006100'],['경고문','#ffffff','#ff0000'],['계산','#f2f2f2','#e26b0a'],['메모','#ffffcc','#172033'],['설명 텍스트','#ffffff','#808080']];
-export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onAddMultiple,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,readonly=false}){
+export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
   const [tab,setTab]=useState('홈'),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
@@ -137,25 +138,17 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         </div>)}
       </>}
       {tab==='삽입'&&<>
-        {group('행',<div className="xl-row lw-ribbon-compact lw-inline-tools">
-          {[
-            ['행 추가',()=>onAdd(1),!onAdd||readonly],
-            ...(onAddMultiple?[['10행 추가',()=>onAddMultiple(10),readonly]]:[]),
-          ].map(([label,action,off])=><span key={label}>{button(label,
-            <><span className="lw-ribbon-glyph lw-cell-glyph" data-shape="insert" aria-hidden="true"><span/></span><span>{label}</span></>,
-            action,off)}</span>)}
-        </div>)}
         {insertTools&&INSERT_GROUPS.map(([name,items])=><div key={name} className="lw-ribbon-group lw-insert-category">
           <div><div className="xl-row lw-ribbon-compact lw-inline-tools">
-            {items.map(({kind,label,icon})=><span key={kind}>{button(label,
-              <><span className="lw-ribbon-glyph lw-insert-tool-glyph" aria-hidden="true">{icon}</span><span>{label}</span></>,
+            {items.map(({kind,label})=><span key={kind}>{button(label,
+              <><WorkbookInsertIcon kind={kind}/><span>{label}</span></>,
               ()=>setInsertKind(kind),kind==='formula'?!insertTools.canWriteFormula:kind==='symbol'?!insertTools.canWriteText:!insertTools.canChange)}</span>)}
           </div></div><small>{name}</small>
         </div>)}
         {group('메모 및 항목',<div className="xl-row lw-ribbon-compact lw-inline-tools">
-          {button('셀 메모',<><span className="lw-ribbon-glyph lw-note-glyph" aria-hidden="true"><span><i/><i/></span></span><span>셀 메모</span></>,onNote,!canSelect)}
-          {insertTools&&button('삽입 항목',<><span className="lw-ribbon-glyph lw-insert-tool-glyph" aria-hidden="true">▣</span><span>삽입 항목</span></>,()=>setInsertKind('view'),!insertTools.current)}
-        </div>)}
+          {button('셀 메모',<><WorkbookInsertIcon kind="note"/><span>셀 메모</span></>,onNote,!canSelect)}
+          {insertTools&&button('삽입 항목',<><WorkbookInsertIcon kind="view"/><span>삽입 항목</span></>,()=>setInsertKind('view'),!insertTools.current)}
+        </div>,'lw-insert-category')}
       </>}
       {tab==='페이지 레이아웃'&&<>
         {group('시트 크기',<div className="xl-row lw-ribbon-compact lw-inline-tools">

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {evaluateSheet,shiftFormula,deleteFormulaRows} from '../src/utils/laborSheetFormula.js';
+import {evaluateSheet,shiftFormula,insertFormulaRows,deleteFormulaRows} from '../src/utils/laborSheetFormula.js';
 import {restoreSheetSnapshot} from '../src/utils/laborSheetDocument.js';
 import {cellStyle,formatCell} from '../src/utils/laborSheetFormatting.js';
 import {emptyRow,pasteCells} from '../src/utils/laborSheetGrid.js';
@@ -27,6 +27,9 @@ assert.ok(value('=globalThis.process.exit()').errors.length);
 assert.ok(value('='+'('.repeat(100)+'1'+')'.repeat(100)).errors.length);
 assert.equal(shiftFormula('=J1+$K$2+L$3+$M4',2,1),'=K3+$K$2+M$3+$M6');
 assert.equal(shiftFormula('=A1',-1,0),'=#REF!');
+assert.equal(insertFormulaRows('=SUM(J1:J3)+$K$2+1e3',1,2),'=SUM(J1:J5)+$K$4+1e3');
+assert.equal(insertFormulaRows('=A5000',0,1),'=#REF!');
+assert.equal(insertFormulaRows('J4',0,1),'J4');
 assert.equal(deleteFormulaRows('=J1+J2+$J$4',1,2),'=J1+#REF!+$J$2');
 const source=[row({location:'L01',composition:'단독',process:'P01',item_name:'품목',unit:'m2',contract_quantity:'=ROUND(1.2+2.3,4)',contract_material:10,contract_labor:20,contract_expense:0,execution_quantity:2,execution_material:'=K1*2',execution_labor:0,execution_expense:0,_cells:{item_name:{note:'현장 확인 필요',fontSize:18,bold:true,fill:'#ffff00'}}})];
 const snapshot=restoreSheetSnapshot(JSON.parse(JSON.stringify({schema:1,rows:source,zoom:80})));
