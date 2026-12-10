@@ -1,5 +1,5 @@
 import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
-import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,readWorkbookCopy,readPasteText,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
@@ -18,7 +18,7 @@ const ROWS_AHEAD=10;
 const COLUMNS_AHEAD=4;
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,fillWidth=true,
-  cells=EMPTY_EXTRAS,onUpdate,onClearRange,onFormatRange,onFillRange,readBaseInput,readBase,readBaseFormat,openBase,repeated,onSave}){
+  cells=EMPTY_EXTRAS,onUpdate,onClearRange,onFormatRange,onFillRange,onPasteError,readBaseInput,readBase,readBaseFormat,openBase,repeated,onSave}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
@@ -520,7 +520,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(await copySelection())clear();
   }
   async function applyPasteOption(mode='all'){
-    try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}
+    try{pasteBlock(await readPasteText(popup),mode);}catch(error){onPasteError(error.message);}
+    finally{restoreFocus();}
   }
   return {pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
     actions:[{label:'잘라내기',accessKey:'T',run:cutSelection,disabled:!editable},

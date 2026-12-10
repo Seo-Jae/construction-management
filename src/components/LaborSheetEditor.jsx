@@ -1,4 +1,4 @@
-import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,readWorkbookCopy,readPasteText,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -107,7 +107,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
     visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,
-    editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),repeated,onSave:save,
+    editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),onPasteError:message=>setErrors([message]),repeated,onSave:save,
     onClearRange:([top,bottom,left,right],nextExtras)=>change(rows.map((row,r)=>{
       if(rowNumber(r)<top||rowNumber(r)>bottom)return row;
       const next={...row};
@@ -493,7 +493,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   async function pasteSelection(mode='all',provided){
     try{
-      const text=provided??await popup.navigator.clipboard.readText();
+      const text=provided??await readPasteText(popup);
       const styles=copiedFormats(popup,text,mode);
       if(mode==='formats'&&!styles)throw Error('서식을 붙여넣으려면 셀을 다시 복사하세요.');
       const withStyles=source=>source.map((row,r)=>{

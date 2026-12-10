@@ -1,4 +1,4 @@
-import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,readWorkbookCopy,readPasteText,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -122,7 +122,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
     visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,fillWidth:!sidePanel,
-    editable:editable&&Boolean(onExtraCells),cells:extraCells,onUpdate:onExtraCells,repeated,onSave:onDocumentSave,
+    editable:editable&&Boolean(onExtraCells),cells:extraCells,onUpdate:onExtraCells,onPasteError:setError,repeated,onSave:onDocumentSave,
     onClearRange:([top,bottom,left,right],nextExtras)=>{
       const changes=[];
       eachBaseCell([top,bottom,left,right],(row,column)=>{
@@ -375,7 +375,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   async function pasteSelection(mode='all',provided){
     try{
-      const text=provided??await popup.navigator.clipboard.readText();
+      const text=provided??await readPasteText(popup);
       const styles=copiedFormats(popup,text,mode);
       if(mode==='formats'&&!styles)throw Error('서식을 붙여넣으려면 셀을 다시 복사하세요.');
       const applyStyles=()=>{
@@ -389,7 +389,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(mode==="formats"){applyStyles();return;}
       const matrix=pasteMatrix(popup,text,mode,address,container.current);
       if(pasteText(clipboardTsv(matrix))!==false&&["all","numbers","formulaNumbers"].includes(mode)&&styles)applyStyles();
-    }catch{setError('셀을 선택한 후 Ctrl+V로 붙여넣어 주세요.');}
+    }catch(error){setError(error.message);}
     finally{container.current?.focus({preventScroll:true});}
   }
   function removeSelectedRow(){

@@ -6,6 +6,32 @@ import {shiftExpression} from '../utils/workbookExpression';
 
 const clips=new WeakMap();
 const clipboardType='application/x-labor-workbook-copy';
+const normalizeText=text=>text.replace(/\r\n/g,'\n');
+
+export async function readPasteText(win){
+  const {clipboard,permissions}=win.navigator;
+  if(clips.has(win)){
+    // Avoid prompting for clipboard access while the workbook's copy mode is active.
+    const permission=await permissions?.query({name:'clipboard-read'}).catch(()=>null);
+    const clip=clips.get(win);
+    if(clip&&permission?.state!=='granted')return clip.text;
+  }
+
+  let text;
+  try{
+    text=await clipboard.readText();
+  }catch{
+    const clip=clips.get(win);
+    if(clip)return clip.text;
+    throw Error('클립보드 읽기가 제한되어 있습니다. 대상 셀에서 Ctrl+V를 눌러 붙여넣어 주세요.');
+  }
+
+  const clip=clips.get(win);
+  if(clip&&normalizeText(text)===normalizeText(clip.text))return clip.text;
+  if(!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
+  clip?.stop();
+  return text;
+}
 export function writeWorkbookCopy(win,data,text){
   data.setData('text/plain',text);
   const clip=clips.get(win);
@@ -14,7 +40,10 @@ export function writeWorkbookCopy(win,data,text){
 export function readWorkbookCopy(win,data){
   const clip=clips.get(win);
   if(clip&&data.getData(clipboardType)===clip.token)return clip.text;
-  return data.getData('text/plain').replace(/\r\n/g,'\n');
+  const text=data.getData('text/plain');
+  if(clip&&normalizeText(text)===normalizeText(clip.text))return clip.text;
+  if(clip&&text)clip.stop();
+  return normalizeText(text);
 }
 export function rememberCopy(view,text,values,readFormat,start){
   const win=view.ownerDocument.defaultView;
