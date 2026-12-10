@@ -183,6 +183,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
       drag.moved=true;suppressUnitClick.current=true;
       setSelected(null);
+      event.currentTarget.focus({preventScroll:true});
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     const point=unitPoint(popup.document.elementFromPoint(event.clientX,event.clientY));
@@ -199,7 +200,20 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return quantityRange&&floor>=quantityRange.bottom&&floor<=quantityRange.top&&
       right>=quantityRange.left&&left<=quantityRange.right;
   }
-  const quantitySummary=quantityRange&&mapCells.filter(cell=>inQuantityRange(cell.floor,cell.left,cell.right)).reduce((summary,{unit})=>{
+  const selectedCells=quantityRange?mapCells.filter(cell=>inQuantityRange(cell.floor,cell.left,cell.right)):[];
+  function copyQuantityRange(event){
+    if(!selectedCells.length)return;
+    const {top,bottom,left,right}=quantityRange;
+    const values=Array.from({length:top-bottom+1},()=>Array(right-left+1).fill(''));
+    for(const {unit,floor,left:column} of selectedCells){
+      if(unit.quantity==null)continue;
+      const quantity=Number(unit.quantity);
+      if(Number.isFinite(quantity))values[top-floor][Math.max(left,column)-left]=String(quantity);
+    }
+    event.preventDefault();
+    event.clipboardData.setData('text/plain',values.map(row=>row.join('\t')).join('\r\n'));
+  }
+  const quantitySummary=quantityRange&&selectedCells.reduce((summary,{unit})=>{
     summary.count++;
     if(unit.quantity==null){summary.missing++;return summary;}
     const label=unit.measurementUnit||'';
@@ -285,7 +299,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div ref={viewport} className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
-        <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도"
+        <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={endQuantityRange} onLostPointerCapture={endQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}
