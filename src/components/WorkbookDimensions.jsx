@@ -67,15 +67,15 @@ export function SizeHandle({axis,label,size,scale,onSize}){
     onDoubleClick={()=>onSize(null)}/>;
 }
 
-export function WorksheetHeaderMenu({popup,menu,onClose,returnFocus}){
+export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const element=useRef(null);
   useEffect(()=>{
     const closeOutside=event=>{if(!element.current?.contains(event.target))onClose();};
     popup.document.addEventListener('pointerdown',closeOutside);
     return ()=>popup.document.removeEventListener('pointerdown',closeOutside);
   },[popup,onClose]);
-  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-174));
-  const top=Math.max(4,Math.min(menu.y,popup.innerHeight-menu.actions.length*30-12));
+  const left=Math.max(4,Math.min(menu.x,popup.innerWidth-204));
+  const top=Math.max(4,Math.min(menu.y,popup.innerHeight-menu.actions.length*30-18));
   return createPortal(<div ref={element} className="lw-header-menu" role="menu" aria-label={menu.label} style={{left,top}}
     onKeyDown={event=>{
       const keys=['ArrowUp','ArrowDown','Home','End','Escape'];
@@ -89,9 +89,9 @@ export function WorksheetHeaderMenu({popup,menu,onClose,returnFocus}){
         (index+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length;
       buttons[next]?.focus();
     }}>
-    {menu.actions.map(({label,run,disabled},index)=><button key={label} type="button" role="menuitem"
-      disabled={disabled} autoFocus={index===menu.actions.findIndex(action=>!action.disabled)}
-      onClick={()=>{onClose();returnFocus();run();}}>{label}</button>)}
+    {menu.actions.map(({label,run,disabled,shortcut,divider},index)=><button key={label} type="button" role="menuitem"
+      disabled={disabled} data-divider={divider||undefined} autoFocus={index===menu.actions.findIndex(action=>!action.disabled)}
+      onClick={()=>{onClose();returnFocus();run();}}><span>{label}</span>{shortcut&&<kbd>{shortcut}</kbd>}</button>)}
   </div>,popup.document.body);
 }
 

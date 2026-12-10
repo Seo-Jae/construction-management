@@ -1,7 +1,9 @@
+import {createPortal} from 'react-dom';
 import { evaluateSheet, isFormula, shiftFormula, insertFormulaRows, deleteFormulaRows } from '../utils/laborSheetFormula';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
+import WorkbookCellFormat,{cellMenuActions,cellMenuAt} from './WorkbookCellMenu';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
-import {DimensionEditor,SizeHandle,WorksheetHeaderMenu,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
+import {DimensionEditor,SizeHandle,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
@@ -52,7 +54,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const scale=zoom/100;
   const start=Math.max(0,rowAtOffset(offsets,top/scale)-5);
   const stop=Math.min(rows.length,rowAtOffset(offsets,(top+popup.innerHeight)/scale)+13);
-  const [headerMenu,setHeaderMenu]=useState(null);
+  const [headerMenu,setHeaderMenu]=useState(null),[cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false);
   const showDimensions=(axis,selection=range)=>{
     const columns=axis==='columns',first=columns?selection.c0:selection.r0,last=columns?selection.c1:selection.r1;
     const ids=Array.from({length:last-first+1},(_,index)=>first+index);
@@ -241,10 +243,51 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     let first=end.r-1;while(first>0&&rows[first-1][COLUMNS[end.c][0]]!=='')first--;
     change(pasteCells(rows,end,[['=SUM('+letters[end.c]+(first+1)+':'+letters[end.c]+end.r+')']]));
   }
+  function clearCells(){
+    change(rows.map((row,r)=>{
+      if(r<range.r0||r>range.r1)return row;
+      const next={...row};
+      for(let c=range.c0;c<=range.c1;c++)if(!isAmount(c))next[COLUMNS[c][0]]='';
+      return next;
+    }));
+  }
+  async function copySelection(){
+    try{
+      const text=copyCells(rows,range);
+      clipboard.current={text,r:range.r0,c:range.c0};
+      await popup.navigator.clipboard.writeText(text);
+    }catch{setErrors(['Ctrl+C로 복사해 주세요.']);}
+  }
+  async function cutSelection(){
+    try{
+      await popup.navigator.clipboard.writeText(copyCells(rows,range));
+      clipboard.current=null;
+      clearCells();
+    }catch{setErrors(['잘라내지 못했습니다. 클립보드 권한을 확인하세요.']);}
+  }
+  function pasteSelectionText(text){
+    let matrix=parseTsv(text);
+    if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));
+    change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));
+  }
+  async function pasteSelection(){
+    try{pasteSelectionText(await popup.navigator.clipboard.readText());}
+    catch(error){setErrors([error.message]);}
+  }
+  function openCellMenu(event,r,c,selected){
+    if(editing||!rows[r])return;
+    event.preventDefault();
+    if(!selected){setAnchor({r,c});setEnd({r,c});setPickerSearch('');}
+    setCellMenu(cellMenuAt(event,viewport.current.querySelector('td.active')));
+  }
   function keyDown(event) {
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
     if(ctrl&&['b','i','u'].includes(event.key.toLowerCase())&&canManage&&!busy){event.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];format({[k]:!rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.[k]});return;}
+    if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
+      openCellMenu(event,end.r,end.c,true);
+      return;
+    }
     if(event.key==='Escape')setPaint(null);
     if(ctrl&&event.key.toLowerCase()==='z'){event.preventDefault();history(!event.shiftKey);return;}
     if(ctrl&&event.key.toLowerCase()==='y'){event.preventDefault();history(false);return;}
@@ -254,7 +297,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(event.key==='F2'){event.preventDefault();beginEdit();return;}
     if(event.key==='Delete'||event.key==='Backspace') {
       if(!canManage)return;event.preventDefault();
-      const next=rows.map((row,r)=>{const copy={...row};if(r>=range.r0&&r<=range.r1)for(let c=range.c0;c<=range.c1;c++)if(!isAmount(c))copy[COLUMNS[c][0]]='';return copy;});change(next);return;
+      clearCells();return;
     }
     if(event.key.length===1&&!ctrl&&!event.altKey){event.preventDefault();beginEdit(event.key);}
   }
@@ -307,7 +350,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     onClose();
   }
   function close() {if(dirty||additionalDirty){setClosing(true);return;}finishClose();}
-  useEffect(()=>{onController?.({save,close,dirty,busy});});
+  useEffect(()=>{onController?.({save,close,dirty,busy,openHistory:()=>setShowHistory(true)});});
   const insertionMeta=rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{};
   const canInsert=canManage&&!busy&&!editing&&Boolean(rows[end.r]);
   const canWrite=canInsert&&!isAmount(end.c)&&!STANDARD_FIELDS[COLUMNS[end.c][0]];
@@ -336,17 +379,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       return change(rows.map((row,index)=>index===end.r?{...row,_cells:{...row._cells,[COLUMNS[end.c][0]]:{...insertionMeta,inserted}}}:row));
     },
   };
+  const historyButton=<button disabled={busy||Boolean(editing)} onClick={()=>setShowHistory(true)}>적용 이력</button>;
   return <div className="sheet-app" onKeyDownCapture={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(canManage&&!busy)save();}}}>
-    <header className="sheet-title"><div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span><div className="sheet-title-actions"><button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button><button disabled={!canManage||busy||Boolean(editing)} onClick={()=>fileInput.current?.click()}>엑셀 업로드</button><input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/></div></div><span>{dirty?'저장하지 않은 변경사항':savedAt?'저장됨 · '+savedAt:'편집 문서'}</span></header>
+    <header className="sheet-title"><div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span><div className="sheet-title-actions"><button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button><button disabled={!canManage||busy||Boolean(editing)} onClick={()=>fileInput.current?.click()}>엑셀 업로드</button><input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/>{historyButton}{monthNavigation}</div></div><span>{dirty?'저장하지 않은 변경사항':savedAt?'저장됨 · '+savedAt:'편집 문서'}</span></header>
     <div className="sheet-toolbar">
-      <button disabled={busy||Boolean(editing)} onClick={()=>setShowHistory(true)}>적용 이력</button>{monthNavigation}<span className="spacer" /><button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button><button onClick={close} disabled={busy}>닫기</button>
+      <span className="spacer" /><button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button><button onClick={close} disabled={busy}>닫기</button>
       <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
     </div>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborWorkbookRibbon insertTools={insertTools} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={async()=>{try{await popup.navigator.clipboard.writeText(copyCells(rows,range));clipboard.current=null;change(pasteCells(rows,{r:range.r0,c:range.c0},Array.from({length:range.r1-range.r0+1},()=>Array(range.c1-range.c0+1).fill(''))));}catch{setErrors(['잘라내지 못했습니다. 클립보드 권한을 확인하세요.']);}}} meta={rows[end.r]?._cells?.[COLUMNS[end.c][0]]||{}} disabled={!canManage||busy||Boolean(editing)} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(rows[end.r])} onFormat={format} onNote={()=>setShowNote(value=>!value)} onAdd={rows.length<MAX_ROWS?()=>insertRows():null} onRemove={()=>removeRows()}
-      onCopy={async()=>{try{const text=copyCells(rows,range);clipboard.current={text,r:range.r0,c:range.c0};await popup.navigator.clipboard.writeText(text);}catch{setErrors(['Ctrl+C로 복사해 주세요.']);}}}
-      onPaste={async()=>{try{const text=await popup.navigator.clipboard.readText();let matrix=parseTsv(text);if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));}catch(error){setErrors([error.message]);}}}
-      onClear={()=>change(pasteCells(rows,{r:range.r0,c:range.c0},Array.from({length:range.r1-range.r0+1},()=>Array(range.c1-range.c0+1).fill(''))))}
+    <LaborWorkbookRibbon insertTools={insertTools} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={setPaint} onFind={findNext} onAutoSum={autoSum} onCut={cutSelection} meta={insertionMeta} disabled={!canManage||busy||Boolean(editing)} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(rows[end.r])} onFormat={format} onNote={()=>setShowNote(value=>!value)} onAdd={rows.length<MAX_ROWS?()=>insertRows():null} onRemove={()=>removeRows()}
+      onCopy={copySelection} onPaste={pasteSelection} onClear={clearCells}
       onFill={()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(48+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
@@ -363,7 +405,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     <div ref={viewport} className={gridlines?'sheet-scroll':'sheet-scroll lw-no-grid'} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rows.length} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(editing)return;event.preventDefault();const text=copyCells(rows,range);clipboard.current={text,r:range.r0,c:range.c0};event.clipboardData.setData('text/plain',text);}}
-      onPaste={event=>{if(editing||!canManage||busy)return;event.preventDefault();try{const text=event.clipboardData.getData('text/plain');let matrix=parseTsv(text);if(clipboard.current?.text===text)matrix=matrix.map(row=>row.map(value=>shiftFormula(value,range.r0-clipboard.current.r,range.c0-clipboard.current.c)));change(pasteCells(rows,{r:range.r0,c:range.c0},matrix));}catch(error){setErrors([error.message]);}}}>
+      onPaste={event=>{if(editing||!canManage||busy)return;event.preventDefault();try{pasteSelectionText(event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
       <table className="sheet-table" style={{zoom:zoom/100,width:48+visibleColumns.reduce((sum,{c})=>sum+widths[c],0)}}><colgroup><col style={{width:48}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}</colgroup>
         <thead><tr><th className="row-number"/>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}</tr>
           <tr><th className="row-number"/><th colSpan={9-firstColumn}>품목 정보</th><th className="contract" colSpan={5}>계약내역</th><th className="execution" colSpan={5}>실행내역</th><th>비고</th></tr>
@@ -379,7 +421,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               return <td key={key} role="gridcell" aria-selected={selected}
                 style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.note,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?row[key]:''].filter(Boolean).join(' · ')}
                 className={[row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
-                onMouseDown={event=>{if(edit)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
+                onContextMenu={event=>openCellMenu(event,r,c,selected)}
+                onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}setPickerSearch('');event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={()=>{if(dragging.current)setEnd({r,c});}}
                 onDoubleClick={()=>{if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(row[key]??'')});}}}>
                 {edit?<input autoFocus aria-label={letters[c]+(r+1)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
@@ -399,12 +442,21 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     </div>
     <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
     {toast&&<div className="sheet-toast" role="status">✓ {toast}<button aria-label="알림 닫기" onClick={()=>setToast('')}>×</button></div>}
-    {showHistory&&<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
+    {showHistory&&createPortal(<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
       <div className="sheet-history-body">{historyView?<table><thead><tr><th>번호</th>{COLUMNS.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{historyView.items.map((row,i)=><tr key={i}><td>{i+1}</td>{COLUMNS.map(([key],c)=><td key={key}>{formatCell(row[key],{},c>=9&&c<=18)}</td>)}</tr>)}</tbody></table>:<table><thead><tr><th>버전</th><th>적용일시</th><th>품목</th><th>계약금액</th><th>실행금액</th><th>확인</th></tr></thead><tbody>{versions.map((v,i)=><tr key={v.id}><td>{v.revision}차 {i===0?'(현재 적용)':''}</td><td>{new Date(v.created_at).toLocaleString('ko-KR')}</td><td>{v.item_count}</td><td>{Number(v.contract_total).toLocaleString('ko-KR')}원</td><td>{Number(v.execution_total).toLocaleString('ko-KR')}원</td><td><button disabled={busy} onClick={()=>inspectVersion(v)}>내역 보기</button> <button disabled={busy} onClick={()=>inspectVersion(v,true)}>다운로드</button></td></tr>)}</tbody></table>}{!versions.length&&<p>적용 이력이 없습니다.</p>}</div>
       {errors.length>0&&<div className="sheet-error" role="alert">{errors[0]}</div>}
-    </section></div>}
+    </section></div>,viewport.current?.closest('.lw-workspace')||popup.document.body)}
     <footer className="sheet-footer"><span>{canManage?'편집 가능':'읽기 전용'} · {range.r1-range.r0+1}행 × {range.c1-range.c0+1}열 선택</span><label className="sheet-zoom">배율 <input aria-label="팝업 배율" disabled={busy} type="range" min="50" max="150" step="10" value={zoom} onChange={event=>{setZoom(Number(event.target.value));setDirty(true);}}/><button disabled={busy} onClick={()=>{setZoom(100);setDirty(true);}}>{zoom}%</button></label></footer>
-    {headerMenu&&<WorksheetHeaderMenu popup={popup} menu={headerMenu} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
+    {cellMenu&&<WorksheetMenu popup={popup} menu={{...cellMenu,label:'셀 메뉴',actions:cellMenuActions({
+      copy:copySelection,cut:canInsert&&cutSelection,paste:canInsert&&pasteSelection,clear:canInsert&&clearCells,
+      edit:canInsert&&!isAmount(end.c)&&(()=>beginEdit()),format:canInsert&&(()=>setShowFormat(true)),note:()=>setShowNote(true),
+      insert:canInsert&&rows.length+range.r1-range.r0+1<=MAX_ROWS&&(()=>insertRows()),remove:canInsert&&(()=>removeRows()),
+    })}} onClose={()=>setCellMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
+    {showFormat&&<WorkbookCellFormat meta={insertionMeta} onClose={()=>setShowFormat(false)} onSave={patch=>{
+      if(Object.keys(patch).length)format(patch);
+      setShowFormat(false);viewport.current?.focus({preventScroll:true});
+    }}/>}
+    {headerMenu&&<WorksheetMenu popup={popup} menu={headerMenu} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);viewport.current?.focus({preventScroll:true});}}/>}
     {closing&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="편집 문서 저장"><h3>변경 내용을 저장할까요?</h3><p>수식·서식·메모를 보관합니다. 시스템에는 아직 적용되지 않습니다.</p><button disabled={busy} onClick={async()=>{if(await save())finishClose();}}>저장 후 닫기</button><button disabled={busy} onClick={()=>{onDiscard?.();setDirty(false);finishClose();}}>저장하지 않고 닫기</button><button disabled={busy} onClick={()=>setClosing(false)}>취소</button>{errors.length>0&&<p role="alert">{errors[0]}</p>}</div></div>}
   </div>;

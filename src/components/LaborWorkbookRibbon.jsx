@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {Children,Fragment,isValidElement,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import WorkbookInsertIcon from './WorkbookInsertIcon';
 import WorkbookInsertDialog,{INSERT_GROUPS} from './WorkbookInsertDialog';
@@ -15,6 +15,54 @@ const ALIGNMENT_ROWS=[
   ['align','가로 정렬',[['left','왼쪽 맞춤'],['center','가운데 정렬'],['right','오른쪽 맞춤']]],
 ];
 const STYLES=[['표준','#ffffff','#172033'],['나쁨','#ffc7ce','#9c0006'],['보통','#ffeb9c','#9c6500'],['좋음','#c6efce','#006100'],['경고문','#ffffff','#ff0000'],['계산','#f2f2f2','#e26b0a'],['메모','#ffffcc','#172033'],['설명 텍스트','#ffffff','#808080']];
+function ribbonGroups(children){
+  return Children.toArray(children).flatMap(child=>
+    isValidElement(child)&&child.type===Fragment?ribbonGroups(child.props.children):[child]);
+}
+
+function RibbonBody({tab,children}){
+  const groups=ribbonGroups(children);
+  const [visible,setVisible]=useState(groups.length),[open,setOpen]=useState(false);
+  const body=useRef(null),more=useRef(null);
+  useLayoutEffect(()=>{
+    const element=body.current;
+    const buttons=[...element.querySelectorAll('.lw-ribbon-group')];
+    const measure=()=>{
+      const styles=element.ownerDocument.defaultView.getComputedStyle(element);
+      const available=element.clientWidth-parseFloat(styles.paddingLeft)-parseFloat(styles.paddingRight);
+      const widths=buttons.map(group=>group.getBoundingClientRect().width);
+      const total=widths.reduce((sum,width)=>sum+width,0);
+      const budget=total<=available?available:available-90;
+      let width=0,count=0;
+      while(count<widths.length&&width+widths[count]<=budget)width+=widths[count++];
+      setVisible(count);
+    };
+    measure();
+    const observer=new element.ownerDocument.defaultView.ResizeObserver(measure);
+    observer.observe(element);
+    buttons.forEach(group=>observer.observe(group));
+    return ()=>observer.disconnect();
+  },[tab,groups.length,visible]);
+  useEffect(()=>{
+    if(!open)return;
+    const doc=body.current.ownerDocument;
+    const closeOutside=event=>{if(!more.current?.contains(event.target))setOpen(false);};
+    doc.addEventListener('pointerdown',closeOutside);
+    return ()=>doc.removeEventListener('pointerdown',closeOutside);
+  },[open]);
+  return <div ref={body} className={'lw-ribbon-body'+(tab==='홈'?' lw-ribbon-home':'')}>
+    {groups.slice(0,visible)}
+    {visible<groups.length&&<div className="lw-ribbon-more" ref={more} onKeyDown={event=>{
+      if(event.key==='Escape'){event.stopPropagation();setOpen(false);more.current.firstElementChild.focus();}
+    }}>
+      <button type="button" className="lw-ribbon-more-button" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>더 보기 ▾</button>
+      <div className="lw-ribbon-more-panel" aria-label="추가 리본 명령" inert={!open} data-open={open}>
+        {groups.slice(visible)}
+      </div>
+    </div>}
+  </div>;
+}
+
 export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
@@ -25,7 +73,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
   const decimals=delta=>onFormat({decimals:Math.max(0,Math.min(10,(Number.isInteger(meta.decimals)?meta.decimals:['decimal','number'].includes(meta.numberFormat)?2:0)+delta))});
   const sizeStep=delta=>onFormat({fontSize:FONT_SIZES[Math.max(0,Math.min(FONT_SIZES.length-1,FONT_SIZES.indexOf(meta.fontSize||11)+delta))]});
   return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
-    {!fold&&<div className={'lw-ribbon-body'+(tab==='홈'?' lw-ribbon-home':['삽입','페이지 레이아웃','수식','데이터'].includes(tab)?' lw-ribbon-single-row':'')}>
+    {!fold&&<RibbonBody key={tab} tab={tab}>
       {tab==='홈'&&<>
         {group('클립보드',<div className="lw-ribbon-paired lw-ribbon-compact" role="group" aria-label="클립보드 도구">
           {[
@@ -40,7 +88,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         {group('글꼴',<>
           <div className="xl-row lw-ribbon-compact">
             <select className="xl-font" aria-label="글꼴" disabled={disabled} value={!meta.font||meta.font==='기본 글꼴'?'맑은 고딕':meta.font}
-              onChange={e=>onFormat({font:e.target.value})}>{FONTS.map(f=><option key={f}>{f}</option>)}</select>
+              onChange={e=>onFormat({font:e.target.value})}>{FONTS.map(f=><option key={f} style={{fontFamily:f==='기본 글꼴'?undefined:f}}>{f}</option>)}</select>
             <select className="xl-size" aria-label="글씨 크기" disabled={disabled} value={meta.fontSize||11}
               onChange={e=>onFormat({fontSize:Number(e.target.value)})}>{FONT_SIZES.map(s=><option key={s}>{s}</option>)}</select>
             {button('글꼴 크기 늘림','가⌃',()=>sizeStep(1))}{button('글꼴 크기 줄임','가⌄',()=>sizeStep(-1))}
@@ -178,7 +226,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       </div>)}
       {tab==='검토'&&group('메모',labeled('셀 메모',StickyNote,onNote,!canSelect,'xl-large'))}
       {tab==='보기'&&<>{(onFreeze||onGridlines||onFormulaBar)&&group('표시',<div className="xl-stack">{onFreeze&&<label><input type="checkbox" checked={freeze} onChange={onFreeze}/> 틀 고정</label>}{onGridlines&&<label><input type="checkbox" checked={gridlines} onChange={onGridlines}/> 눈금선</label>}{onFormulaBar&&<label><input type="checkbox" checked={formulaBar} onChange={onFormulaBar}/> 수식 입력줄</label>}</div>)}{group('배율',<div className="xl-row">{labeled('100%',ZoomIn,onNormalZoom,!onNormalZoom,'xl-large')}{labeled('화면 너비에 맞춤',ZoomIn,onFit,!onFit,'xl-large')}</div>)}</>}
-    </div>}
+    </RibbonBody>}
     {insertKind&&insertTools&&(insertKind!=='view'||insertTools.current)&&<WorkbookInsertDialog key={insertKind} kind={insertKind} tools={insertTools} onInserted={()=>setInsertKind('view')} onClose={()=>setInsertKind(null)}/>}
     {conditional&&<div className="xl-find"><b>조건부 서식</b><select aria-label="조건 종류" value={rule} onChange={e=>setRule(e.target.value)}><option value="gt">보다 큼</option><option value="lt">보다 작음</option><option value="eq">같음</option><option value="blank">빈 셀</option></select><input type="number" aria-label="조건 기준값" disabled={rule==='blank'} value={threshold} onChange={e=>setThreshold(e.target.value)}/><WorkbookColorMenu label="조건부 채우기 색" icon={<FormatColorFill/>} value={ruleColor} fallback="#ffc7ce" disabled={disabled} onChange={setRuleColor}/><button disabled={disabled||(rule!=='blank'&&(threshold===''||!Number.isFinite(Number(threshold))))} onClick={()=>{onFormat({condition:rule,threshold:Number(threshold),conditionFill:ruleColor});setConditional(false);}}>선택 영역 적용</button><button disabled={disabled} onClick={()=>onFormat({condition:'',threshold:'',conditionFill:''})}>규칙 지우기</button><button onClick={()=>setConditional(false)}>닫기</button></div>}
     {painting&&<div className="xl-find">서식을 적용할 셀을 클릭하세요.<button onClick={()=>onPaint(null)}>취소</button></div>}

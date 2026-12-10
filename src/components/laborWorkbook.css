@@ -279,14 +279,81 @@
   }
 }
 
-/* Home commands share a compact baseline and a fixed two-row alignment group. */
-.lw-ribbon :is(.lw-ribbon-home, .lw-ribbon-single-row) {
-  min-height:88px;
-  padding-block:4px 2px;
+/* Reserve the same space for every ribbon tab. Narrow windows use a command panel. */
+.lw-workspace .lw-ribbon .lw-ribbon-tabs button {
+  font-size: 12px;
+  font-weight: 400;
 }
-:is(.lw-ribbon-home, .lw-ribbon-single-row) .lw-ribbon-group > small {
-  margin-top:2px;
+.lw-ribbon .lw-ribbon-body {
+  position: relative;
+  box-sizing: border-box;
+  height: 92px;
+  min-height: 92px;
+  padding: 4px 8px 2px;
+  overflow: visible;
 }
+.lw-ribbon .lw-ribbon-group > small {
+  margin-top: 2px;
+}
+.lw-ribbon .lw-ribbon-group :is(.xl-font,.xl-size) {
+  height: 23px;
+  min-height: 23px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.lw-ribbon-more {
+  display:flex;
+  align-items:center;
+  flex:none;
+}
+.lw-ribbon-more-button {
+  width:82px;
+  height:28px;
+  font-size:12px;
+}
+.lw-ribbon-more-panel {
+  position:absolute;
+  z-index:24;
+  top:100%;
+  right:4px;
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-start;
+  width:max-content;
+  max-width:calc(100% - 8px);
+  box-sizing:border-box;
+  padding:5px 6px;
+  background:#eef3f8;
+  border:1px solid #c6d2de;
+  box-shadow:0 4px 12px #17263a26;
+}
+.lw-ribbon-more-panel .lw-ribbon-group {
+  min-height:80px;
+}
+.lw-ribbon-more-panel[data-open=false] {
+  visibility:hidden;
+  top:0;
+  height:0;
+  overflow:clip;
+  pointer-events:none;
+}
+.lw-workspace .sheet-title-actions {
+  align-items:center;
+  flex-wrap:wrap;
+  margin-left:0;
+}
+.lw-workspace .sheet-title-actions .lw-month-navigation select {
+  height:28px;
+  min-width:150px;
+  font-size:12px;
+  font-weight:400;
+}
+.lw-workspace .sheet-title-actions .lw-month-navigation button {
+  min-width:25px;
+  padding:0 6px;
+  font-size:16px;
+}
+
 .lw-ribbon-home .lw-ribbon-group .xl-stack button {
   height:22px;
   min-height:22px;
@@ -905,7 +972,7 @@
 .lw-ribbon .lw-insert-category .lw-inline-tools button {
   flex-direction:column;
   justify-content:flex-start;
-  width:58px;
+  width:55px;
   height:54px;
   padding:5px 1px 2px;
   gap:3px;
@@ -1040,7 +1107,10 @@
   position: fixed;
   z-index: 82;
   display: grid;
-  width: 170px;
+  width: 200px;
+  max-width:calc(100vw - 8px);
+  max-height:calc(100vh - 8px);
+  overflow:auto;
   padding: 4px;
   box-sizing: border-box;
   color: #223149;
@@ -1053,8 +1123,11 @@
 .lw-header-menu button {
   min-height: 30px;
   padding: 3px 10px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
   text-align: left;
-  font: inherit;
+  font: 12px var(--lw-ui-font, "맑은 고딕", sans-serif);
   color: inherit;
   background: none;
   border: 0;
@@ -1069,4 +1142,24 @@
 
 .lw-header-menu button:disabled {
   opacity: .45;
+}
+
+.lw-header-menu button[data-divider] {
+  border-top:1px solid #d5dee7;
+}
+.lw-header-menu kbd {
+  font:inherit;
+  color:#526277;
+}
+.lw-cell-format-dialog label {
+  display:grid;
+  grid-template-columns:86px minmax(140px,1fr);
+  align-items:center;
+  gap:8px;
+  margin-block:8px;
+}
+.lw-cell-format-dialog footer {
+  display:flex;
+  gap:6px;
+  margin-top:16px;
 }
