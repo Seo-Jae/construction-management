@@ -282,13 +282,20 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     for(let c=range.c0;c<=range.c1;c++){const key=COLUMNS[c][0];cells[key]={...cells[key],...patch};}
     return {...row,_cells:cells};
   }));}
-  function applyNote({r,c},value){
+  function applyNote({r,c},value,visible){
     const key=COLUMNS[c][0];
-    change(rows.map((row,index)=>index===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],note:value}}}:row));
+    const meta={...rows[r]?._cells?.[key],note:value};
+    if(!value)delete meta.noteVisible;
+    else if(visible!==undefined)meta.noteVisible=visible;
+    change(rows.map((row,index)=>index===r?{...row,_cells:{...row._cells,[key]:meta}}:row));
+  }
+  function cellNote(r,c){
+    if(!rows[r])return null;
+    const meta=rows[r]._cells?.[COLUMNS[c][0]];
+    return {address:cellAddress(r,c),target:{r,c},text:meta?.note||'',visible:meta?.noteVisible,editable:canManage&&!busy};
   }
   function openNoteAt(r=end.r,c=end.c){
-    if(!rows[r]||busy)return;
-    notes.open({address:cellAddress(r,c),target:{r,c},text:rows[r]._cells?.[COLUMNS[c][0]]?.note||'',editable:canManage});
+    if(!busy)notes.open(cellNote(r,c));
   }
   function removeRows(selection=range){
     const next=rows.filter((_,r)=>r<selection.r0||r>selection.r1).map(row=>{
@@ -696,8 +703,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               const selected=r>=range.r0&&r<=range.r1&&c>=range.c0&&c<=range.c1;
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
               const cellText=showFormulas&&isFormula(row[key])?displayedFormula(row[key]):formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18);
-              const style=cellStyle(row._cells?.[key],evaluated.rows[r]?.[key]);
-              return <td key={key} role="gridcell" aria-selected={selected} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={cellAddress(r,c)} data-note-text={row._cells?.[key]?.note||undefined} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(r)||printArea?.columns&&!printArea.columns.has(c))||undefined}
+              const meta=row._cells?.[key];
+              const style=cellStyle(meta,evaluated.rows[r]?.[key]);
+              const address=cellAddress(r,c);
+              const noteVisible=!printing&&Boolean(meta?.note)&&notes.isVisible(address,meta.noteVisible);
+              return <td key={key} role="gridcell" aria-selected={selected} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(r)||printArea?.columns&&!printArea.columns.has(c))||undefined}
                 style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
                 className={[row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
@@ -707,6 +717,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 {edit?<input autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
                   : <span className="sheet-cell-content" style={cellContentStyle(row._cells?.[key])}><span className="sheet-cell-text" data-shrink={row._cells?.[key]?.shrink} data-wrap={!!row._cells?.[key]?.wrap} style={{maxWidth:row._cells?.[key]?.wrap?'100%':undefined,flexShrink:row._cells?.[key]?.wrap?1:0,wordBreak:'break-word',whiteSpace:row._cells?.[key]?.wrap?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span></span>}
+                {noteVisible&&notes.pinned(address,meta.note)}
                 {!printing&&<WorkbookSelectionMark bounds={fillSource} preview={fill.preview} row={visibleRowIndex.get(r)} column={column} handle={fillHandle}/>}
               </td>;
             })}</tr>;})}
@@ -730,8 +741,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     {cellMenu&&<WorksheetMenu popup={popup} menu={{...cellMenu,label:'셀 메뉴',searchable:true,toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>,actions:cellMenuActions({
       copy:copySelection,cut:canInsert&&cutSelection,paste:canInsert&&(()=>pasteSelection()),clear:canInsert&&clearCells,
       edit:canInsert&&!isAmount(end.c)&&(()=>beginEdit()),format:canInsert&&(()=>setShowFormat(true)),
-      note:(canInsert||rows[cellMenu.r]?._cells?.[COLUMNS[cellMenu.c][0]]?.note)&&(()=>openNoteAt(cellMenu.r,cellMenu.c)),
-      noteLabel:rows[cellMenu.r]?._cells?.[COLUMNS[cellMenu.c][0]]?.note?(canManage?'메모 편집':'메모 보기'):undefined,
+      ...notes.contextMenu(cellNote(cellMenu.r,cellMenu.c)),
       insert:canInsert&&rows.length+range.r1-range.r0+1<=MAX_ROWS&&(()=>insertRows()),remove:canInsert&&(()=>removeRows()),
       pasteOptions:canInsert&&(()=>setShowPasteOptions(true)),analyze:analyzeSelection,
       pageBreak:pageLayout.addBreak,clearPageBreaks:pageLayout.clearBreaks,

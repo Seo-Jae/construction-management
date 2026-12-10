@@ -10,7 +10,7 @@ export function cellMenuAt(event,cell){
   return {x:event.clientX,y:event.clientY};
 }
 
-export function cellMenuActions({cut,copy,paste,pasteOptions,insert,remove,clear,edit,analyze,format,note,noteLabel,pageBreak,clearPageBreaks,printArea,clearPrintArea,print}){
+export function cellMenuActions({cut,copy,paste,pasteOptions,insert,remove,clear,edit,analyze,format,note,noteLabel,noteRemove,noteToggle,pageBreak,clearPageBreaks,printArea,clearPrintArea,print}){
   const commands=[
     ['잘라내기',cut,'✂','Ctrl+X'],
     ['복사',copy,'□','Ctrl+C'],
@@ -20,8 +20,10 @@ export function cellMenuActions({cut,copy,paste,pasteOptions,insert,remove,clear
     ['내용 지우기',clear,null,'Delete',!insert&&!remove],
     ['셀 편집',edit,null,'F2'],
     ['빠른 분석…',analyze,'▥',null,true],
-    [noteLabel||'메모 삽입',note,'☷'],
-    ['셀 서식…',format,'▤'],
+    [noteLabel||'메모 삽입',note,'✎',null,Boolean(noteToggle)],
+    ...(noteRemove?[['메모 삭제',noteRemove,'×']]:[]),
+    ...(noteToggle?[['메모 표시/숨기기',noteToggle,'▱']]:[]),
+    ['셀 서식…',format,'▤',null,Boolean(noteToggle)],
     ['페이지 나누기 삽입',pageBreak,null,null,true],
     ['페이지 나누기 모두 원래대로',clearPageBreaks],
     ['인쇄 영역 설정',printArea],

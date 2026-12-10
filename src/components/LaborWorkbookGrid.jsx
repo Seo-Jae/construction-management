@@ -544,7 +544,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const physicalEnd=physicalRow+(physical[pi].keys.length===1?1:0);
     const isSelected=paired?physicalEnd>=paired[0]&&physicalRow<=paired[1]&&pi>=paired[2]&&pi<=paired[3]
       :range.length&&ri>=range[0]&&ri<=range[1]&&ci>=range[2]&&ci<=range[3];const expression=row._formulas?.[c.key],label=showFormulas&&expression?expression:c.options?.find(o=>String(o.value)===String(row[c.key]))?.label??formatCell(c.numeric&&String(row[c.key]).startsWith('=')?n(row[c.key]):row[c.key]??'',{...(c.percent?{numberFormat:'percent'}:{}),...style,...(id==='process'&&c.numeric&&!c.percent?{decimals:0}: {})},c.numeric);const font=style.font&&style.font!=='기본 글꼴'?style.font:page.settings.font,size=(style.fontSize||11)*4/3,rowSize=settings.rows[row.id]??layout.rowHeight;
-    return <td key={c.key} data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={worksheetCellAddress(layout,physical[pi],sourceRowIndex.get(row.id),c.key)} data-note-text={style.note||undefined} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(row.id)||printArea?.columns&&!printArea.columns.has(physical[pi].keys[0]))||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',pi===0&&freeze?'lw-frozen':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')} style={{...cellStyle(style,row[c.key]),...(id==='ledger'&&row._hasCurrentInput?{backgroundColor:'#fff0f0'}:{}),height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}} title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus();select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling)select(row,c,{shiftKey:true});}} onDoubleClick={()=>startEdit(row,c)}>
+    const noteAddress=worksheetCellAddress(layout,physical[pi],sourceRowIndex.get(row.id),c.key);
+    const noteVisible=!printing&&Boolean(style.note)&&notes.isVisible(noteAddress,style.noteVisible);
+    return <td key={c.key} data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} data-print-excluded={viewMode==='breaks'&&(printArea?.rows&&!printArea.rows.has(row.id)||printArea?.columns&&!printArea.columns.has(physical[pi].keys[0]))||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',pi===0&&freeze?'lw-frozen':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')} style={{...cellStyle(style,row[c.key]),...(id==='ledger'&&row._hasCurrentInput?{backgroundColor:'#fff0f0'}:{}),height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}} title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus();select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling)select(row,c,{shiftKey:true});}} onDoubleClick={()=>startEdit(row,c)}>
+      {noteVisible&&notes.pinned(noteAddress,style.note)}
       {!printing&&<WorkbookSelectionMark bounds={selectionArea} preview={handleFill.preview} row={layout.pair?physicalRow:ri}
         lastRow={layout.pair?physicalEnd:ri} column={pi} handle={fillHandle}/>}
       {c.options&&isEditing?<select autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
@@ -591,18 +594,23 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       formulas:direction==='dependents'?sheetFormulas():[],getAddress:insertTools.validAddress,jump:jumpToAddress,direction});
     setCommandDialog({title,items,summary:items.length?address+' 기준으로 확인한 참조입니다.':'이 시트에서 표시할 참조가 없습니다.'});
   }
-  function applyNote(target,value){
+  function applyNote(target,value,visible){
     const formatKey=id+':'+target.id+':'+target.key;
-    onFormat([{key:formatKey,value:{...formats[formatKey],note:value}}]);
+    const meta={...formats[formatKey],note:value};
+    if(!value)delete meta.noteVisible;
+    else if(visible!==undefined)meta.noteVisible=visible;
+    onFormat([{key:formatKey,value:meta}]);
+  }
+  function cellNote(target){
+    if(!target||!rowMap.has(target.id))return null;
+    const column=physical.find(group=>group.keys.includes(target.key));
+    if(!column)return null;
+    const meta=formats[id+':'+target.id+':'+target.key];
+    return {address:worksheetCellAddress(layout,column,sourceRowIndex.get(target.id),target.key),
+      target,text:meta?.note||'',visible:meta?.noteVisible,editable:editable&&Boolean(onFormat)};
   }
   function openNoteAt(target=active){
-    if(!target||!rowMap.has(target.id))return;
-    const column=physical.find(group=>group.keys.includes(target.key));
-    if(!column)return;
-    const r=sourceRowIndex.get(target.id);
-    const position=worksheetCellAddress(layout,column,r,target.key);
-    const text=formats[id+':'+target.id+':'+target.key]?.note||'';
-    notes.open({address:position,target,text,editable:editable&&Boolean(onFormat)});
+    notes.open(cellNote(target));
   }
   function noteItems(){
     return filtered.flatMap(row=>physical.flatMap(column=>column.keys.flatMap(key=>{
@@ -734,8 +742,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       clear:canEdit(selected,col)&&clear,edit:canEdit(selected,col)&&(()=>startEdit(selected,col)),
       remove:editable&&onRemove&&!selected._placeholder&&removeSelectedRow,
       format:editable&&onFormat&&(()=>setShowFormat(true)),
-      note:(editable||formats[id+':'+cellMenu.target.id+':'+cellMenu.target.key]?.note)&&(()=>openNoteAt(cellMenu.target)),
-      noteLabel:formats[id+':'+cellMenu.target.id+':'+cellMenu.target.key]?.note?(editable?'메모 편집':'메모 보기'):undefined,
+      ...notes.contextMenu(cellNote(cellMenu.target)),
       pasteOptions:canEdit(selected,col)&&(()=>setShowPasteOptions(true)),analyze:analyzeSelection,
       pageBreak:pageLayout.addBreak,clearPageBreaks:pageLayout.clearBreaks,
       printArea:pageLayout.setArea,clearPrintArea:pageLayout.clearArea,print:pageLayout.openSetup,
