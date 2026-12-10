@@ -1,3 +1,4 @@
+import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
@@ -35,6 +36,7 @@ function MapOutline({occupancy,row,start,end}) {
 }
 
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
+  const [viewMode,setViewMode]=useState('normal');
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -208,13 +210,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </aside>}
     </div>;
   return <div className="lw-construction-sheet">
-    <LaborWorkbookRibbon tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
+    <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
-        <table aria-label="공종별 시공현황 골구도">
+        <div className={viewMode==="breaks"?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도">
           <colgroup>
             <col className="lw-map-index"/>
             {groups.flatMap((group,index)=>[
@@ -268,7 +270,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             })}
             {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}</tr>}
           </tbody>
-        </table>
+        </table>{viewMode==="breaks"&&<WorkbookPagePreview/>}</div>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>

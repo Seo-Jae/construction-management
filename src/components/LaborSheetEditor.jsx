@@ -1,3 +1,4 @@
+import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import {createPortal,flushSync} from 'react-dom';
 import { CONTRACT_FIRST_DATA_ROW, contractFormulaAddress, evaluateSheet, isFormula, shiftFormula, insertFormulaRows, deleteFormulaRows } from '../utils/laborSheetFormula';
@@ -46,8 +47,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useState('normal'),[freeze,setFreeze]=useState(true);
   const evaluated=useMemo(()=>evaluateSheet(rows),[rows]);
   const {hidden,hide,unhide}=useWorksheetVisibility();
-  const printColumns=printing?printArea?.columns:null;
-  const printRows=printing?printArea?.rows:null;
+  const preview=viewMode==='breaks'&&!printing;
+  const paginated=printing||preview;
+  const printColumns=paginated?printArea?.columns:null;
+  const printRows=paginated?printArea?.rows:null;
   const firstGroupColumn=classificationCollapsed?CLASSIFICATION_COLUMN_COUNT:0;
   const visibleColumns=COLUMNS.flatMap(([key,label],c)=>c>=firstGroupColumn&&
     !hidden.columns.has(c)&&(!printColumns||printColumns.has(c))?[{key,label,c}]:[]);
@@ -90,8 +93,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const widths=useMemo(()=>defaultWidths.map((width,index)=>settings.columns[index]??width),[settings.columns]);
   const offsets=useMemo(()=>rowOffsets(visibleRows,r=>settings.rows[r]??defaultRowHeight),[visibleRows,settings.rows]);
   const scale=zoom/100;
-  const start=printing?0:Math.max(0,rowAtOffset(offsets,top/scale)-5);
-  const stop=printing?visibleRows.length:Math.min(visibleRows.length,rowAtOffset(offsets,(top+popup.innerHeight)/scale)+13);
+  const start=paginated?0:Math.max(0,rowAtOffset(offsets,top/scale)-5);
+  const stop=paginated?visibleRows.length:Math.min(visibleRows.length,rowAtOffset(offsets,(top+popup.innerHeight)/scale)+13);
   const [headerAxis,setHeaderAxis]=useState(null);
   const [headerMenu,setHeaderMenu]=useState(null),[cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false);
   const notes=useWorkbookCellNotes({popup,viewport,onApply:applyNote,onDocumentSave:()=>{if(canManage&&!busy)save();}});
@@ -99,7 +102,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const formWidth=rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing,
+    visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,
     editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),repeated,onSave:save,
     readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
@@ -729,7 +732,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       </div>
     </header>
     {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
-    <LaborWorkbookRibbon insertTools={extras.active?undefined:insertTools} commands={extras.active?undefined:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?undefined:autoSum} onCut={extras.active?undefined:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
+    <LaborWorkbookRibbon insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?undefined:autoSum} onCut={extras.active?undefined:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
       onCopy={extras.active?undefined:copySelection} onPaste={extras.active?undefined:()=>pasteSelection()} onClear={clearCells}
       onFill={extras.active?undefined:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
@@ -751,7 +754,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};event.clipboardData.setData('text/plain',text);}}
       onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelectionText(event.clipboardData.getData('text/plain'));}catch(error){setErrors([error.message]);}}}>
-      <table className="sheet-table" style={{zoom:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
+      <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={hasSelection&&c>=range.c0&&c<=range.c1||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
             <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span></div></div>
@@ -790,7 +793,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
               </td>;
             })}{extras.extrasFor(rowNumber(r))}</tr>;})}
           {stop<visibleRows.length&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets.at(-1)-offsets[stop]}}/></tr>}
-        </tbody>{extras.rows}</table>
+        </tbody>{extras.rows}</table>{preview&&<WorkbookPagePreview settings={page.settings}/>}</div>
     </div>
     {headerAxis!=='all'&&!extras.active&&STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={cellAddress(end.r,end.c)}
       canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}

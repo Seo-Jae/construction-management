@@ -2466,3 +2466,14 @@
 .lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty) {
   border:1px solid #596775;
 }
+
+.lw-preview-frame {position:relative;width:max-content}
+.lw-preview-pages {position:absolute;inset:0;pointer-events:none;z-index:3}
+.lw-preview-pages > div {position:absolute;display:grid;place-items:center;box-sizing:border-box;outline:2px solid #2866ae;outline-offset:-2px}
+.lw-preview-pages span {font:600 46px/1 "맑은 고딕",sans-serif;color:#34456140;user-select:none}
+@media screen {
+  .lw-page-sheet[data-view-mode=breaks] :is(.sheet-scroll,.lw-grid-scroll),
+  .lw-construction-scroll:has(.lw-preview-frame) {background:#d4d8dd}
+  .lw-page-sheet[data-view-mode=breaks] .lw-preview-frame table {outline:0}
+}
+@media print {.lw-preview-pages {display:none}}
