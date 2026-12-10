@@ -148,7 +148,8 @@ export default function LaborWorkbookWorkspace(props) {
       }
       const next=patchWorkbookCells(clone(current),viewId,changes);
       edit(()=>next);
-    }catch(error){setError(error.message);}
+      return true;
+    }catch(error){setError(error.message);return false;}
   }
   function addConstructionTeam(previous){
     if(!editable)return;
