@@ -106,7 +106,7 @@ function AlignmentPanel({meta,set,update}){
     <fieldset className="lw-format-orientation"><legend>텍스트 회전</legend>
       <div className="lw-format-orientation-controls">
         <button className="lw-orientation-vertical" type="button" aria-pressed={meta.orientation==='vertical'}
-          onClick={()=>set('orientation',meta.orientation==='vertical'?0:'vertical')}>세로 쓰기</button>
+          onClick={()=>set('orientation',meta.orientation==='vertical'?0:'vertical')} aria-label="세로 쓰기"><span aria-hidden="true">세로쓰기</span></button>
         <div className="lw-orientation-dial" role="group" aria-label="텍스트 회전 각도">
           <span className="lw-orientation-needle" style={{transform:'rotate('+(-rotation)+'deg)'}} aria-hidden="true">텍스트</span>
           {[90,60,30,0,-30,-60,-90].map(angle=><button type="button" key={angle} aria-label={angle+'도'}
@@ -164,6 +164,23 @@ function BorderPanel({meta,border,choose,multipleRows,multipleColumns}){
   const edgeKeys=[['top','위쪽'],['bottom','아래쪽'],['left','왼쪽'],['right','오른쪽'],
     ['innerRows','안쪽 가로'],['innerColumns','안쪽 세로'],['borderDiagonalUp','상향 대각선'],['borderDiagonalDown','하향 대각선']];
   const preview=resolveFormatPatch({borderPlan:border},{top:true,bottom:true,left:true,right:true});
+  function appliedEdge(key){
+    const existing=meta['border'+key[0].toUpperCase()+key.slice(1)]||meta[key]||
+      (meta.border==='all'&&['top','bottom','left','right'].includes(key)?'1px solid #555555':'');
+    return border[key]??(border.reset?'none':existing);
+  }
+  function toggleEdge(key){
+    choose({...border,[key]:appliedEdge(key)===current?'none':current});
+  }
+  function selectPreviewEdge(event){
+    const box=event.currentTarget.getBoundingClientRect();
+    const x=event.clientX-box.left,y=event.clientY-box.top;
+    const edges=[['left',x],['right',box.width-x],['top',y],['bottom',box.height-y]];
+    if(multipleColumns)edges.push(['innerColumns',Math.abs(x-box.width/2)]);
+    if(multipleRows)edges.push(['innerRows',Math.abs(y-box.height/2)]);
+    const [edge,distance]=edges.sort((a,b)=>a[1]-b[1])[0];
+    if(distance<=14)toggleEdge(edge);
+  }
   return <div className="lw-format-borders">
     <fieldset><legend>선</legend>
       <div className="lw-format-line-list" role="group" aria-label="선 스타일">
@@ -174,25 +191,23 @@ function BorderPanel({meta,border,choose,multipleRows,multipleColumns}){
     </fieldset>
     <div>
       <fieldset><legend>미리 설정</legend><div className="lw-format-buttons">
-        <button type="button" onClick={()=>choose({reset:true})}>없음</button>
-        <button type="button" onClick={()=>choose({...border,top:current,bottom:current,left:current,right:current})}>윤곽선</button>
-        <button type="button" disabled={!multipleRows&&!multipleColumns} onClick={()=>choose({...border,innerRows:current,innerColumns:current})}>안쪽</button>
+        <button type="button" onClick={()=>choose({reset:true})}><i aria-hidden="true" data-border-preset="none"/>없음</button>
+        <button type="button" onClick={()=>choose({...border,top:current,bottom:current,left:current,right:current})}><i aria-hidden="true" data-border-preset="outline"/>윤곽선</button>
+        <button type="button" disabled={!multipleRows&&!multipleColumns} onClick={()=>choose({...border,innerRows:current,innerColumns:current})}><i aria-hidden="true" data-border-preset="inside"/>안쪽</button>
       </div></fieldset>
       <fieldset><legend>테두리</legend>
         <div className="lw-format-border-layout">
-          <div className="lw-format-border-sample" style={cellStyle({...meta,...preview,pattern:'',fill:'#ffffff'})}>
+          <div className="lw-format-border-sample" onClick={selectPreviewEdge} title="미리 보기의 경계선을 클릭하여 적용하거나 해제합니다" style={cellStyle({...meta,...preview,pattern:'',fill:'#ffffff'})}>
             {border.innerRows&&border.innerRows!=='none'&&multipleRows&&<i className="lw-format-border-h" style={{borderTop:border.innerRows}}/>}
             {border.innerColumns&&border.innerColumns!=='none'&&multipleColumns&&<i className="lw-format-border-v" style={{borderLeft:border.innerColumns}}/>}
             텍스트
           </div>
           {edgeKeys.map(([key,label])=>{
-            const existing=meta['border'+key[0].toUpperCase()+key.slice(1)]||meta[key]||
-              (meta.border==='all'&&['top','bottom','left','right'].includes(key)?'1px solid #555555':'');
-            const applied=border[key]??(border.reset?'none':existing);
+            const applied=appliedEdge(key);
             const active=Boolean(applied&&applied!=='none');
             return <button key={key} type="button" title={label} aria-label={label} data-edge={key}
               disabled={key==='innerRows'&&!multipleRows||key==='innerColumns'&&!multipleColumns}
-              aria-pressed={active} onClick={()=>choose({...border,[key]:applied===current?'none':current})}>
+              aria-pressed={active} onClick={()=>toggleEdge(key)}>
               <span aria-hidden="true"/>
             </button>;
           })}

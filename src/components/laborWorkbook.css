@@ -1914,7 +1914,8 @@
 .lw-color-popup > :is(header,form) {padding:8px 9px}
 .lw-format-window {
   width:min(556px,calc(100vw - 16px));
-  min-height:min(505px,calc(100vh - 16px));
+  box-sizing:border-box;
+  height:min(540px,calc(100dvh - 16px));
   max-height:calc(100vh - 16px);
   display:flex;
   flex-direction:column;
@@ -2031,17 +2032,17 @@
 .lw-format-align-fields .lw-format-step {grid-column:2;grid-row:1}
 .lw-format-orientation {align-self:start}
 .lw-format-orientation-controls {display:grid;grid-template-columns:26px minmax(0,1fr);gap:5px;margin-bottom:8px}
-.lw-workspace .lw-format-window .lw-orientation-vertical {
-  height:116px;padding:4px 2px;writing-mode:vertical-rl;justify-self:stretch;
+.lw-workspace .lw-format-window .lw-format-body .lw-format-orientation .lw-orientation-vertical {
+  height:116px;padding:4px 2px;justify-self:stretch;
 }
-.lw-format-orientation-dial {
+.lw-orientation-dial {
   height:116px;position:relative;overflow:hidden;border:1px solid #c9d5cd;border-radius:4px;background:#f7faf8;
 }
 .lw-orientation-needle {
   position:absolute;left:12px;top:50%;width:40px;transform-origin:left center;
   font-size:10px;line-height:12px;margin-top:-6px;border-bottom:1px solid #217346;color:#174932;
 }
-.lw-workspace .lw-format-window .lw-orientation-dial button {
+.lw-workspace .lw-format-window .lw-format-body .lw-orientation-dial button {
   position:absolute;left:12px;top:50%;height:14px;width:14px;padding:0;
   background:#fff;border:1px solid #89aa97;border-radius:50%;
   transform:translate(-50%,-50%) rotate(var(--angle)) translateX(44px);
@@ -2478,3 +2479,19 @@
   .lw-page-sheet[data-view-mode=breaks] .lw-preview-frame table {outline:0}
 }
 @media print {.lw-preview-pages {display:none}}
+
+.lw-orientation-vertical span {display:inline-block;writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap}
+.lw-format-borders .lw-format-field {display:grid;gap:3px}
+.lw-format-borders .lw-color-arrow {white-space:nowrap}
+.lw-workspace .lw-format-window .lw-format-body .lw-format-buttons button {
+  height:auto;min-width:56px;display:grid;justify-items:center;gap:4px;padding:4px;
+}
+.lw-format-buttons [data-border-preset] {
+  display:block;width:24px;height:19px;border:1px dotted #788b80;
+}
+.lw-format-buttons [data-border-preset=outline] {border:2px solid #324d40}
+.lw-format-buttons [data-border-preset=inside] {
+  background:linear-gradient(#324d40,#324d40) center/1px 100% no-repeat,
+             linear-gradient(#324d40,#324d40) center/100% 1px no-repeat;
+}
+.lw-format-border-sample {cursor:crosshair}
