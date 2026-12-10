@@ -4,6 +4,7 @@ import {constructionPeriod,buildConstructionSource,readConstructionSource} from 
 import {blankWorkbook} from '../src/utils/laborWorkbook.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {excelColumn,filterWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../src/utils/laborWorkbookLayout.js';
+import {getPrintGeometry,normalizePageSettings} from '../src/utils/laborWorksheetPrint.js';
 test('system completion uses the selected accounting month and never guesses missing dates',()=>{
  assert.equal(constructionPeriod('작업완료','2026-01-31','2026-02'),'previous');
  assert.equal(constructionPeriod('작업완료','2026-02-28','2026-02'),'current');
@@ -65,4 +66,19 @@ test('hiding worksheet columns shrinks merged headings without changing the next
   assert.equal(headers[0].find(header=>header.label==='금회기성').span,1);
   assert.equal(headers[1].filter(header=>header.label==='수량').length,4);
   assert.equal(headers[0].reduce((total,header)=>total+header.span,0),18);
+});
+
+
+test('print settings validate saved options and fit worksheet dimensions to the requested paper',()=>{
+  const portrait=normalizePageSettings({paper:'A4',orientation:'portrait',margins:'wide',width:1,height:0});
+  const wide=getPrintGeometry(portrait,1600,400);
+  assert.equal(wide.pageWidth,210);
+  assert.equal(wide.horizontal,20);
+  assert.ok(Math.abs(wide.scale-(170*96/25.4/1600))<1e-9);
+  const onePage=getPrintGeometry({...portrait,width:2,height:1},1600,3200);
+  assert.ok(onePage.scale<wide.scale);
+  const landscape=getPrintGeometry({...portrait,orientation:'landscape',width:0,scale:75},1600,400);
+  assert.equal(landscape.pageWidth,297);
+  assert.equal(landscape.scale,.75);
+  assert.equal(normalizePageSettings({paper:'invalid',scale:-1}).paper,'A3');
 });

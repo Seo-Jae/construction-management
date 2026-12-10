@@ -89,12 +89,13 @@ export function SizeHandle({axis,label,size,scale,onSize}){
 
 export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const element=useRef(null);
-  const [top,setTop]=useState(menu.y);
+  const [top,setTop]=useState(menu.y),[query,setQuery]=useState('');
+  const actions=menu.actions.filter(action=>action.label.replace(/\s/g,'').includes(query.trim().replace(/\s/g,'')));
   useLayoutEffect(()=>{
     const height=element.current.getBoundingClientRect().height;
     const offset=menu.toolbar?element.current.firstElementChild.offsetHeight+5:0;
     setTop(Math.max(4,Math.min(menu.y-offset,popup.innerHeight-height-4)));
-  },[menu.x,menu.y,Boolean(menu.toolbar),menu.actions.length,popup]);
+  },[menu.x,menu.y,Boolean(menu.toolbar),actions.length,popup]);
   useEffect(()=>{
     const closeOutside=event=>{
       if(!element.current?.contains(event.target)&&!event.target.closest?.('.lw-color-popup'))onClose();
@@ -106,20 +107,31 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   return createPortal(<div ref={element} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')} style={{left,top}}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.stopPropagation();onClose();returnFocus();return;}
-      if(!event.target.closest?.('[role="menu"]')||!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+      const search=event.target.matches?.('.lw-menu-search input');
+      if(search&&event.key==='Enter'){
+        const buttons=element.current.querySelectorAll('[role="menuitem"]:not(:disabled)');
+        if(buttons.length===1){event.preventDefault();buttons[0].click();}
+        return;
+      }
+      if((search&&!['ArrowDown','ArrowUp'].includes(event.key))||
+        (!search&&!['ArrowUp','ArrowDown','Home','End'].includes(event.key)))return;
+      if(!search&&!event.target.closest?.('[role="menu"]'))return;
       event.preventDefault();
       event.stopPropagation();
       const buttons=[...element.current.querySelectorAll('[role="menuitem"]:not(:disabled)')];
       const index=buttons.indexOf(popup.document.activeElement);
-      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+      const next=event.key==='Home'||search&&event.key==='ArrowDown'?0:event.key==='End'||search?buttons.length-1:
         (index+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length;
       buttons[next]?.focus();
     }}>
     {menu.toolbar}
     <div className="lw-header-menu" role="menu" aria-label={menu.label}>
-      {menu.actions.map(({label,run,disabled,shortcut,divider,icon,description},index)=><button key={label}
+      {menu.searchable&&<div className="lw-menu-search"><input autoFocus aria-label="메뉴 검색" placeholder="메뉴 검색"
+        value={query} onChange={event=>setQuery(event.target.value)}/></div>}
+      {!actions.length&&<span className="lw-menu-empty">일치하는 명령이 없습니다.</span>}
+      {actions.map(({label,run,disabled,shortcut,divider,icon,description},index)=><button key={label}
         type="button" role="menuitem" disabled={disabled} title={description} data-divider={divider||undefined}
-        autoFocus={index===menu.actions.findIndex(action=>!action.disabled)}
+        autoFocus={!menu.searchable&&index===actions.findIndex(action=>!action.disabled)}
         onClick={()=>{onClose();returnFocus();run();}}>
         {menu.toolbar&&<span className="lw-header-menu-icon" aria-hidden="true">{icon}</span>}
         <span>{label}</span>{shortcut&&<kbd>{shortcut}</kbd>}

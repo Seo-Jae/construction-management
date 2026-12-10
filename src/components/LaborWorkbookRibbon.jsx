@@ -1,6 +1,7 @@
 import {Children,Fragment,isValidElement,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import WorkbookInsertIcon from './WorkbookInsertIcon';
+import {pageLayoutGroups} from './WorkbookPageLayout';
 import WorkbookInsertDialog,{INSERT_GROUPS} from './WorkbookInsertDialog';
 import {FONTS,FONT_SIZES,NUMBER_FORMATS,EMPTY_FORMAT,copyFormat} from '../utils/laborSheetFormatting';
 import Undo from '@mui/icons-material/Undo';
@@ -64,7 +65,7 @@ function RibbonBody({tab,children}){
   </div>;
 }
 
-export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,readonly=false}){
+export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
   const [tab,setTab]=useState('홈'),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
@@ -199,16 +200,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
           {insertTools&&button('삽입 항목',<><WorkbookInsertIcon kind="view"/><span>삽입 항목</span></>,()=>setInsertKind('view'),!insertTools.current)}
         </div>,'lw-insert-category')}
       </>}
-      {tab==='페이지 레이아웃'&&<>
-        {group('시트 크기',<div className="xl-row lw-ribbon-compact lw-inline-tools">
-          {[['행 높이','height','rows'],['열 너비','width','columns']].map(([label,shape,axis])=><span key={axis}>{button(label,
-            <><span className="lw-ribbon-glyph lw-cell-glyph" data-shape={shape} aria-hidden="true"><span/></span><span>{label}</span></>,
-            ()=>onDimensions(axis),!onDimensions||!canSelect)}</span>)}
-        </div>)}
-        {onPrint&&group('출력',<div className="xl-row lw-ribbon-compact lw-inline-tools">
-          {button('인쇄 / PDF',<><span className="lw-ribbon-glyph lw-print-glyph" aria-hidden="true"><span/><span/><span/></span><span>인쇄 / PDF</span></>,onPrint,false)}
-        </div>)}
-      </>}
+      {tab==='페이지 레이아웃'&&pageLayoutGroups({group,pageLayout,onDimensions,canSelect,onPrint})}
       {tab==='수식'&&group('계산',<div className="xl-row lw-ribbon-compact lw-inline-tools">
         {button('자동 합계',<><span className="lw-ribbon-glyph lw-edit-glyph" data-shape="sum" aria-hidden="true">Σ</span><span>자동 합계</span></>,onAutoSum,!onAutoSum||disabled)}
         {button('수식 입력줄',<><span className="lw-ribbon-glyph lw-formula-glyph" aria-hidden="true"><span>fx</span></span><span>수식 입력줄</span></>,onFormula,!onFormula)}

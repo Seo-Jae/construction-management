@@ -10,18 +10,44 @@ export function cellMenuAt(event,cell){
   return {x:event.clientX,y:event.clientY};
 }
 
-export function cellMenuActions({cut,copy,paste,insert,remove,clear,edit,format,note}){
+export function cellMenuActions({cut,copy,paste,pasteOptions,insert,remove,clear,edit,analyze,format,note,pageBreak,clearPageBreaks,printArea,clearPrintArea,print}){
   const commands=[
-    ['잘라내기',cut,'Ctrl+X'],
-    ['복사',copy,'Ctrl+C'],
-    ['붙여넣기',paste,'Ctrl+V'],
-    ...(insert||remove?[['행 삽입',insert,null,true],['행 삭제',remove]]:[]),
-    ['내용 지우기',clear,'Delete',true],
-    ['셀 편집',edit,'F2'],
-    ['셀 서식',format,null,true],
-    ['셀 메모',note],
+    ['잘라내기',cut,'✂','Ctrl+X'],
+    ['복사',copy,'□','Ctrl+C'],
+    ['붙여넣기',paste,'▣','Ctrl+V',true],
+    ['선택하여 붙여넣기…',pasteOptions],
+    ...(insert||remove?[['행 삽입',insert,null,null,true],['행 삭제',remove]]:[]),
+    ['내용 지우기',clear,null,'Delete',!insert&&!remove],
+    ['셀 편집',edit,null,'F2'],
+    ['빠른 분석…',analyze,'▥',null,true],
+    ['메모 삽입',note,'☷'],
+    ['셀 서식…',format,'▤'],
+    ['페이지 나누기 삽입',pageBreak,null,null,true],
+    ['페이지 나누기 모두 원래대로',clearPageBreaks],
+    ['인쇄 영역 설정',printArea],
+    ['인쇄 영역 다시 설정',clearPrintArea],
+    ['페이지 설정…',print],
   ];
-  return commands.map(([label,run,shortcut,divider])=>({label,run,shortcut,divider,disabled:!run}));
+  return commands.map(([label,run,icon,shortcut,divider])=>({label,run,icon,shortcut,divider,disabled:!run}));
+}
+
+export function QuickAnalysis({values,onClose}){
+  const numbers=values.filter(value=>typeof value==='number'&&Number.isFinite(value));
+  const sum=numbers.reduce((total,value)=>total+value,0);
+  const metrics=[['값 개수',values.filter(value=>value!==''&&value!=null).length],
+    ['숫자 개수',numbers.length],['합계',numbers.length?sum:null],
+    ['평균',numbers.length?sum/numbers.length:null],
+    ['최솟값',numbers.length?numbers.reduce((a,b)=>Math.min(a,b)):null],
+    ['최댓값',numbers.length?numbers.reduce((a,b)=>Math.max(a,b)):null]];
+  return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
+    <section className="sheet-dialog lw-quick-analysis" role="dialog" aria-modal="true" aria-label="빠른 분석"
+      onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
+      <h3>빠른 분석</h3>
+      <dl>{metrics.map(([label,value])=><div key={label}><dt>{label}</dt>
+        <dd>{value==null?'–':value.toLocaleString('ko-KR',{maximumFractionDigits:4})}</dd></div>)}</dl>
+      <button autoFocus type="button" onClick={onClose}>닫기</button>
+    </section>
+  </div>;
 }
 
 export function headerMenuActions({axis,cut,copy,paste,pasteOptions,insert,remove,clear,format,size,hide,unhide,printArea,clearPrintArea,pageBreak,clearPageBreaks,print}){
