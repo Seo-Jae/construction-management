@@ -190,17 +190,19 @@ function BorderPanel({meta,border,choose,multipleRows,multipleColumns}){
       <FormatColor label="선 색" value={color} fallback="#555555" onChange={setColor}/>
     </fieldset>
     <div>
-      <fieldset><legend>미리 설정</legend><div className="lw-format-buttons">
-        <button type="button" onClick={()=>choose({reset:true})}><i aria-hidden="true" data-border-preset="none"/>없음</button>
-        <button type="button" onClick={()=>choose({...border,top:current,bottom:current,left:current,right:current})}><i aria-hidden="true" data-border-preset="outline"/>윤곽선</button>
-        <button type="button" disabled={!multipleRows&&!multipleColumns} onClick={()=>choose({...border,innerRows:current,innerColumns:current})}><i aria-hidden="true" data-border-preset="inside"/>안쪽</button>
+      <fieldset><legend>미리 설정</legend><div className="lw-format-buttons" style={{'--lw-preset-line':current}}>
+        <button type="button" onClick={()=>choose({reset:true})}><i aria-hidden="true" data-border-preset="none"><b/><em/></i>없음</button>
+        <button type="button" onClick={()=>choose({...border,top:current,bottom:current,left:current,right:current})}><i aria-hidden="true" data-border-preset="outline"><b/><em/></i>윤곽선</button>
+        <button type="button" disabled={!multipleRows&&!multipleColumns} onClick={()=>choose({...border,innerRows:current,innerColumns:current})}><i aria-hidden="true" data-border-preset="inside"><b/><em/></i>안쪽</button>
       </div></fieldset>
       <fieldset><legend>테두리</legend>
         <div className="lw-format-border-layout">
           <div className="lw-format-border-sample" onClick={selectPreviewEdge} title="미리 보기의 경계선을 클릭하여 적용하거나 해제합니다" style={cellStyle({...meta,...preview,pattern:'',fill:'#ffffff'})}>
             {border.innerRows&&border.innerRows!=='none'&&multipleRows&&<i className="lw-format-border-h" style={{borderTop:border.innerRows}}/>}
             {border.innerColumns&&border.innerColumns!=='none'&&multipleColumns&&<i className="lw-format-border-v" style={{borderLeft:border.innerColumns}}/>}
-            텍스트
+            <span className="lw-border-preview-labels" style={{gridTemplateColumns:multipleColumns?'1fr 1fr':'1fr'}}>
+              {Array.from({length:(multipleRows?2:1)*(multipleColumns?2:1)},(_,i)=><span key={i}>텍스트</span>)}
+            </span>
           </div>
           {edgeKeys.map(([key,label])=>{
             const applied=appliedEdge(key);

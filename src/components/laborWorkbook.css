@@ -2486,12 +2486,20 @@
 .lw-workspace .lw-format-window .lw-format-body .lw-format-buttons button {
   height:auto;min-width:56px;display:grid;justify-items:center;gap:4px;padding:4px;
 }
+/* Dotted guides show the sample cells; solid or patterned strokes show the chosen pen. */
 .lw-format-buttons [data-border-preset] {
-  display:block;width:24px;height:19px;border:1px dotted #788b80;
+  position:relative;display:block;width:29px;height:25px;border:1px dotted #aebbb3;
 }
-.lw-format-buttons [data-border-preset=outline] {border:2px solid #324d40}
-.lw-format-buttons [data-border-preset=inside] {
-  background:linear-gradient(#324d40,#324d40) center/1px 100% no-repeat,
-             linear-gradient(#324d40,#324d40) center/100% 1px no-repeat;
-}
-.lw-format-border-sample {cursor:crosshair}
+.lw-format-buttons [data-border-preset] b,
+.lw-format-buttons [data-border-preset] em {position:absolute;pointer-events:none}
+.lw-format-buttons [data-border-preset] b {left:0;right:0;top:50%;border-top:1px dotted #aebbb3}
+.lw-format-buttons [data-border-preset] em {top:0;bottom:0;left:50%;border-left:1px dotted #aebbb3}
+.lw-format-buttons [data-border-preset=outline] {border:var(--lw-preset-line)}
+.lw-format-buttons [data-border-preset=inside] b {border-top:var(--lw-preset-line)}
+.lw-format-buttons [data-border-preset=inside] em {border-left:var(--lw-preset-line)}
+.lw-format-buttons :disabled {opacity:.45}
+.lw-format-border-layout {grid-template-rows:repeat(3,36px) 26px}
+.lw-format-border-sample {cursor:crosshair;border:0;outline:1px dotted #aebbb3;outline-offset:2px}
+.lw-border-preview-labels {display:grid;position:absolute;inset:0;pointer-events:none;align-items:center;text-align:center}
+.lw-format-border-layout [data-edge=left] {justify-self:start}
+.lw-format-border-layout [data-edge=right] {justify-self:end}
