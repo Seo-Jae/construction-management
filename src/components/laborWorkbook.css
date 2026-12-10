@@ -2422,3 +2422,14 @@
   .lw-workspace .lw-main > .lw-title-has-tools {grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
   .lw-title-has-tools .lw-sheet-tools {grid-column:1/-1;grid-row:2}
 }
+
+/* Worksheet zoom scales all axis labels from the same size as spare rows. */
+.lw-workspace table:is(.lw-template, .sheet-table, .lw-construction-grid, .lw-building) :is(
+  .lw-row-number, .row-number, .lw-extra-index, .lw-extra-letter,
+  .lw-map-row-number, .lw-construction-row-index,
+  .lw-contract-letters > th, .lw-letters > th, .lw-construction-letters > th
+) {
+  font-family: inherit;
+  font-size: var(--lw-ui-size);
+  font-weight: 400;
+}
