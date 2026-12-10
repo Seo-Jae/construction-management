@@ -102,7 +102,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [contractZoomTarget,setContractZoomTarget]=useState(null);
   const [selectionTarget,setSelectionTarget]=useState(null);
   const [saveProgress,setSaveProgress]=useState(null);
-  const savingDocument=useRef(null);
+  const savingDocument=useRef(null),lastSavedWorkbook=useRef(null);
   const zoomStorageKey='labor-sheet-zoom:'+projectName;
   const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
   const [temporaryZooms,setTemporaryZooms]=useState({});
@@ -205,18 +205,10 @@ export default function LaborWorkbookWorkspace(props) {
     report(0,'저장할 문서를 준비하고 있습니다.');
     const task=(async()=>{
       try{
-        // Give the popup a frame before synchronous validation starts.
-        await new Promise(resolve=>{
-          const fallback=popup.setTimeout(resolve,60);
-          popup.requestAnimationFrame(()=>popup.requestAnimationFrame(()=>{
-            popup.clearTimeout(fallback);
-            resolve();
-          }));
-        });
         const result=await save(report);
-        report(100,'변경한 내용을 저장했습니다.');
-        await new Promise(resolve=>popup.setTimeout(resolve,450));
-        setSaveProgress(null);
+        const complete={percent:100,detail:'변경한 내용을 저장했습니다.'};
+        setSaveProgress(complete);
+        popup.setTimeout(()=>setSaveProgress(current=>current===complete?null:current),100);
         return result;
       }catch(error){
         setSaveProgress(previous=>({percent:previous?.percent??0,detail:'저장을 완료하지 못했습니다.',error:error.message||String(error)}));
@@ -229,10 +221,14 @@ export default function LaborWorkbookWorkspace(props) {
   async function saveWorkspace(report=()=>{}){
     report(15,'노임 문서를 확인하고 있습니다.');
     if(!stateRef.current)throw Error('노임 문서를 아직 불러오지 못했습니다.');
-    const original=stateRef.current,snapshot=sourceRef.current?.month===original.month?{...original,systemConstruction:sourceRef.current}:original,issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
+    const original=stateRef.current;
+    const source=sourceRef.current?.month===original.month?sourceRef.current:original.systemConstruction;
+    if(original===lastSavedWorkbook.current&&source===original.systemConstruction)return original;
+    const snapshot=source===original.systemConstruction?original:{...original,systemConstruction:source};
+    const issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
     report(45,'노임 문서를 서버에 저장하고 있습니다.');
     const {data,error:failure}=await supabase.rpc('save_labor_workbook_v1',{p_project:projectName,p_snapshot:snapshot,p_expected_revision:revision.current});if(failure)throw failure;
-    revision.current=data.revision;setPersisted(true);if(stateRef.current===original){stateRef.current=snapshot;setState(snapshot);dirtySet(false);}return snapshot;
+    revision.current=data.revision;lastSavedWorkbook.current=snapshot;setPersisted(true);if(stateRef.current===original){stateRef.current=snapshot;setState(snapshot);dirtySet(false);}return snapshot;
   }
   async function saveBoth(snapshot,{showProgress=true}={}){
     const save=async(report=()=>{})=>{
