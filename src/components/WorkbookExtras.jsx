@@ -304,7 +304,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       return true;
     }
     if(step){event.preventDefault();move(...step);return true;}
-    if(event.key==='Escape'){event.preventDefault();setInput(null);clearFocus();focus();return true;}
+    if(event.key==='Escape'){event.preventDefault();setInput(null);select(position,false);return true;}
     if(event.key==='F2'){event.preventDefault();start('cell');return true;}
     if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();clear();return true;}
     if(editable&&event.key.length===1&&!command&&!event.altKey&&!event.target.classList.contains('lw-extra-ime-ready')){event.preventDefault();start('cell',event.key);}
@@ -344,7 +344,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       const style=styles?.[dr]?.[dc];
       changes.push({key:cellKey,value:mode==='formats'?undefined:text,format:(['all','formats','numbers'].includes(mode))&&style?{...cells[cellKey]?.format,...style}:undefined});
     }
-    accept(changes);
+    if(accept(changes)){
+      focusReady.current=true;
+      (editor.current||viewport.current)?.focus({preventScroll:true});
+    }
     return true;
   }
   const c0=Math.min(window.x,colCount),c1=Math.min(colCount,c0+window.columns);

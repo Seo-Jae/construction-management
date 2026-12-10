@@ -487,6 +487,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const result=pasteCells(rows,{r:range.r0,c:range.c0},matrix.map(row=>row.map(storedFormula)));
       change(["all","numbers"].includes(mode)&&styles?withStyles(result):result);
     }catch(error){setErrors([error.message]);}
+    finally{viewport.current?.focus({preventScroll:true});}
   }
   function openCellMenu(event,r,c,selected){
     if(editing||!rows[r])return;

@@ -363,6 +363,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       const matrix=pasteMatrix(popup,text,mode,address,container.current);
       if(pasteText(clipboardTsv(matrix))!==false&&["all","numbers"].includes(mode)&&styles)applyStyles();
     }catch{setError('셀을 선택한 후 Ctrl+V로 붙여넣어 주세요.');}
+    finally{container.current?.focus({preventScroll:true});}
   }
   function removeSelectedRow(){
     onRemove(active.id);
