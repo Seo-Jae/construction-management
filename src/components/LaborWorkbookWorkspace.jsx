@@ -1,3 +1,4 @@
+import {WorkbookZoom} from './WorkbookDimensions';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,formulaEntries} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
@@ -94,6 +95,7 @@ export default function LaborWorkbookWorkspace(props) {
   const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
   const monthList=useMemo(()=>displayed?[...new Set([...Object.keys(displayed.costs),...Array.from({length:12},(_,i)=>displayed.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort():[],[displayed]);
   const viewId=sub||tab;
+  const [contractZoomTarget,setContractZoomTarget]=useState(null);
   const zoomStorageKey='labor-sheet-zoom:'+projectName;
   const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
   const storedZoom=sheetZooms[viewId];
@@ -202,8 +204,14 @@ export default function LaborWorkbookWorkspace(props) {
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','payments'].includes(viewId);
   let totals='';if(displayed){try{if(tab==='ledger')totals='금회 '+money(sum(ledgerRows(displayed),'currentAmount'))+'원 · 누계 '+money(sum(ledgerRows(displayed),'cumulativeAmount'))+'원';if(tab==='payroll')totals='총 노임 '+money(sum(payrollRows(displayed),'gross'))+'원 · 수령액 '+money(sum(payrollRows(displayed),'net'))+'원';if(tab==='split'){const v=splitTotals(displayed);totals='노임 '+money(v.labor)+' + 경비 '+money(v.expenses)+' − 공제분 '+money(v.adjustments)+' = 지급합계 '+money(v.total)+'원';}}catch(e){totals=e.message;}}
   return <div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
-    <nav className="lw-tabs" aria-label="노임 업무 시트">{TABS.map(([id,label])=><button key={id} className={tab===id?'active':''} disabled={id!=='contract'&&!state} onClick={()=>go(id)}>{label}</button>)}</nav>
-    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} monthNavigation={monthNavigation} onSave={saveBoth} onClose={finish} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
+    <footer className="lw-sheet-footer">
+      <nav className="lw-tabs" aria-label="노임 업무 시트">
+        {TABS.map(([id,label])=><button key={id} className={tab===id?'active':''} aria-current={tab===id?'page':undefined}
+          disabled={id!=='contract'&&!state} onClick={()=>go(id)}>{label}</button>)}
+      </nav>
+      {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
+    </footer>
+    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
       <header className="sheet-title">
         <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
@@ -263,7 +271,6 @@ export default function LaborWorkbookWorkspace(props) {
         }} popup={popup} zoom={sheetZoom} onZoom={changeSheetZoom}/>}
       {(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
       {view&&<LaborWorkbookGrid key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='teams'?addConstructionTeam:viewId==='payments'?appendPayment:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
-      <footer className="sheet-footer"><span>{history?'마감본 · 읽기 전용':''}</span><label className="sheet-zoom">배율 <input type="range" min="30" max="150" step="5" value={sheetZoom} onChange={e=>changeSheetZoom(Number(e.target.value))}/>{sheetZoom}%</label></footer>
       <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
     </section>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}

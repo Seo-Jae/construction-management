@@ -30,6 +30,15 @@ export function useWorkbookDimensions(popup,projectName,view){
   return {settings,setSize};
 }
 
+export function WorkbookZoom({value,min,step,disabled,onChange}){
+  return <div className="lw-footer-zoom" role="group" aria-label="시트 배율">
+    <input type="range" aria-label="배율" aria-valuetext={value+'%'} min={min} max={150} step={step}
+      value={value} disabled={disabled} onChange={event=>onChange(Number(event.target.value))}/>
+    <button type="button" title="100% 배율로 복원" aria-label={'현재 배율 '+value+'%, 100%로 복원'}
+      disabled={disabled} onClick={()=>onChange(100)}>{value}%</button>
+  </div>;
+}
+
 export function rowOffsets(rows,height){
   const offsets=[0];
   rows.forEach((row,index)=>offsets.push(offsets.at(-1)+height(row,index)));

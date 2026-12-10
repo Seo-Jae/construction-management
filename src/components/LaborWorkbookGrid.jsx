@@ -289,7 +289,6 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function format(patch){const range=selection();if(!range.length)return;const [r0,r1,c0,c1]=range;onFormat(filtered.slice(r0,r1+1).flatMap(row=>all.slice(c0,c1+1).map(c=>{const k=`${id}:${row.id}:${c.key}`;return {key:k,value:{...formats[k],...patch}};})));}
   const range=selection(),paired=pairedRange(),letter=active?physical.findIndex(p=>p.keys.includes(active.key)):-1;
   const address=active?excelColumn(Math.max(0,letter)+(id==='ledger'&&collapsed?6:0))+(Math.max(0,rows.findIndex(r=>r.id===active.id))*(layout.pair?2:1)+layout.firstRow+(layout.pair&&physical[letter]?.keys.indexOf(active.key)===1?1:0)):'';
-  const status=(()=>{if(!range.length)return '';const [r0,r1,c0,c1]=range;const numbers=filtered.slice(r0,r1+1).flatMap(r=>all.slice(c0,c1+1).filter(c=>c.numeric&&r[c.key]!==''&&r[c.key]!=null).map(c=>n(r[c.key]))).filter(Number.isFinite);return numbers.length?'개수 '+numbers.length+'   합계 '+formatCell(numbers.reduce((a,b)=>a+b,0))+'   평균 '+formatCell(numbers.reduce((a,b)=>a+b,0)/numbers.length):'';})();
   function autoSum(){
     if(!col?.numeric||!canEdit(selected,col))return;
     const index=rows.findIndex(row=>row.id===active.id);
@@ -453,7 +452,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
             </button>}</td></tr>;return <Fragment key={row.id}><tr className={row._subtotal?'lw-subtotal-row':''}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:offsets.at(-1)-offsets[end]}}/></tr>}
           {!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
-          {editable&&onAppendRow&&<tr className="lw-team-append"><th/><td colSpan={physical.length}><div className="lw-append-button-position" style={{width:Math.max(42,Math.min(totalWidth-44,viewportWidth/scale-54))}}><button type="button" aria-label={id==='teams'?'시공팀 행 추가':'노무지급 행 추가'} onClick={appendRow}>+</button></div></td></tr>}
+          {editable&&(onAppendRow||onAdd)&&<tr className="lw-team-append"><th/><td colSpan={physical.length}><div className="lw-append-button-position" style={{width:Math.max(42,Math.min(totalWidth-44,viewportWidth/scale-54))}}><button type="button" aria-label={id==='teams'?'시공팀 행 추가':id==='payments'?'노무지급 행 추가':'행 추가'} onClick={onAppendRow?appendRow:()=>onAdd(1)}>+</button></div></td></tr>}
         </tbody>
         {footer&&<tfoot><tr><th>합계</th><td colSpan={physical.length}>{footer}</td></tr></tfoot>}
       </table></div>{sidePanel}</div>
@@ -481,6 +480,5 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }}/>}
     {headerMenu&&<WorksheetMenu popup={popup} menu={headerMenu} onClose={()=>setHeaderMenu(null)} returnFocus={()=>container.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);container.current?.focus({preventScroll:true});}}/>}
-    <div className="lw-selection-status"><span>{id==='payroll'?filtered.length.toLocaleString()+'명 · '+(filtered.length*2).toLocaleString()+'행':filtered.length.toLocaleString()+'행'} {active?address+' 선택':'준비'} {query?' · 검색 결과':''}</span><span>{status}</span>{onAdd&&!onAppendRow&&<button disabled={!editable} onClick={()=>onAdd(1)}>＋ 행 추가</button>}</div>
   </div>;
 }
