@@ -2521,3 +2521,4 @@
 .lw-format-borders .lw-format-field {grid-template-columns:minmax(0,1fr)}
 
 .lw-workspace td.lw-extra-cell[aria-selected=true]:not([data-extra-selected]) {background-color:#e4efe8}
+.lw-workspace td[data-formula-reference] {background-image:linear-gradient(#3677bc29,#3677bc29);outline:1px solid #3677bc;outline-offset:-1px}

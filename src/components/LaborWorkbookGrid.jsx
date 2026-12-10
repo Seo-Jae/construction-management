@@ -1,3 +1,4 @@
+import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
@@ -455,6 +456,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const addressedRow=active?rows.findIndex(r=>r.id===active.id):-1;
   const address=active&&physical[letter]&&addressedRow>=0?worksheetCellAddress(layout,physical[letter],addressedRow,active.key):'';
+  useFormulaPicking(container,popup,address,editing?.value,value=>setEditing({...editing,value}));
   const groupWidth=id==='ledger'?layout.allPhysicalColumns.slice(0,CLASSIFICATION_COLUMN_COUNT)
     .reduce((width,column)=>width+(settings.columns[column.keys[0]]??column.width),0):0;
   function autoSum(){

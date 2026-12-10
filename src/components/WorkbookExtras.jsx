@@ -1,3 +1,4 @@
+import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellInput from './WorkbookCellInput';
@@ -162,32 +163,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       clearFocus();openBase(target.row,target.column);
     }
   }
-  // Keep the formula editor focused while picking references from either grid.
-  useEffect(()=>{
-    const view=viewport.current;
-    if(!view||!draft)return;
-    let first='',prefix='';
-    const addressOf=e=>{
-      const td=e.target.closest?.('td');
-      return td?.dataset.extraAddress||td?.dataset.noteAddress;
-    };
-    const down=e=>{
-      const address=addressOf(e),current=draftRef.current;
-      if(e.button!==0||!address||!current||!current.value.startsWith('=')||
-        !/[=(,+*/^<>-]\s*$/.test(current.value)||e.target.closest('input'))return;
-      e.preventDefault();e.stopPropagation();first=address;prefix=current.value;
-      setInput({...current,value:prefix+address});
-    };
-    const over=e=>{
-      const address=addressOf(e),current=draftRef.current;
-      if(!first||!e.buttons||!address||!current)return;
-      e.stopPropagation();setInput({...current,value:prefix+first+(first===address?'':':'+address)});
-    };
-    const up=()=>{first='';};
-    view.addEventListener('mousedown',down,true);view.addEventListener('mouseover',over,true);
-    popup.addEventListener('mouseup',up);
-    return ()=>{view.removeEventListener('mousedown',down,true);view.removeEventListener('mouseover',over,true);popup.removeEventListener('mouseup',up);};
-  },[Boolean(draft),viewport,popup]);
+  useFormulaPicking(viewport,popup,draft&&extraAddress(draft),draft?.value,value=>setInput({...draft,value}));
   const left=Math.min(position?.column,rangeEnd?.column??position?.column);
   const right=Math.max(position?.column,rangeEnd?.column??position?.column);
   const top=Math.min(position?.row,rangeEnd?.row??position?.row);

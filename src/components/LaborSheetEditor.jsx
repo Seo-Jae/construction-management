@@ -1,3 +1,4 @@
+import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
@@ -402,6 +403,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     skipBlur.current=false;
     setEditing({r:end.r,c:end.c,value:value??String(displayedFormula(rows[end.r][COLUMNS[end.c][0]])??'')});
   }
+  useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}));
   function commitEdit(dr=0,dc=0) {
     if(!editing)return;
     skipBlur.current=true;
