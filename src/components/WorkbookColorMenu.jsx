@@ -59,10 +59,12 @@ export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,
     function onResize(){close();}
     function keys(event){
       if(!menu.current||!menu.current.contains(event.target)&&event.target!==trigger.current)return;
-      const letter=event.key.toLowerCase();
+      const letter=event.code==='KeyN'?'n':event.code==='KeyM'?'m':event.key.toLowerCase();
+      const canUseMenuKey=!custom&&!event.ctrlKey&&!event.metaKey&&
+        !event.target.matches?.('textarea,input:not([type=checkbox]),[contenteditable="true"]');
       if(event.key==='Escape'){
         event.preventDefault();event.stopPropagation();close(true);
-      }else if(!custom&&event.altKey&&(letter==='m'||letter==='n'&&resetLabel)){
+      }else if(canUseMenuKey&&(letter==='m'||letter==='n'&&resetLabel)){
         event.preventDefault();event.stopPropagation();
         if(letter==='m')setCustom(true);
         else apply('');

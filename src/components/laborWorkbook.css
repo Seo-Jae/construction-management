@@ -271,9 +271,7 @@
 .lw-workspace .sheet-table tbody tr:not(.pad) {height:var(--sheet-row-height,36px)}
 .lw-workspace .sheet-table tbody tr:not(.pad)>:is(th,td) {height:var(--sheet-row-height,36px);max-height:var(--sheet-row-height,36px)}
 .lw-workspace .sheet-table tbody tr:not(.pad)>td {line-height:normal}
-.lw-workspace .sheet-table .sheet-cell-content {height:calc(var(--sheet-row-height,36px) - 7px)}
-.lw-workspace .sheet-table td input {height:min(29px, calc(var(--sheet-row-height,36px) - 7px))}
-.lw-workspace .lw-template tbody td :is(input,select):not(.lw-ime-ready) {height:100%;max-height:19px}
+
 .lw-dimension-dialog label {display:flex;align-items:center;gap:12px}
 .lw-dimension-dialog input {width:105px}
 .lw-dimension-dialog footer {display:flex;margin-top:18px}
@@ -307,7 +305,7 @@
 .lw-ribbon .lw-ribbon-group > small {
   margin-top: 2px;
 }
-.lw-ribbon .lw-ribbon-group :is(.xl-font,.xl-size) {
+.lw-ribbon .lw-ribbon-group :is(.xl-font,.xl-size,.xl-number-format) {
   height: 23px;
   min-height: 23px;
   padding: 0 4px;
@@ -2111,4 +2109,44 @@
     border-top:1px solid #dde2dd;
   }
   .lw-selection-summary {width:max-content;min-width:100%}
+}
+
+/* Keep a one-screen-pixel grid at fractional worksheet zooms. */
+@media screen {
+  .lw-workspace :is(.sheet-table,.lw-paper-layout,.lw-construction-grid) {
+    --lw-grid-line:calc(1.02px / var(--lw-grid-scale,1)) solid #888;
+  }
+}
+
+/* The contents and editor share the cell's interior. The table owns row height. */
+@media screen {
+  .lw-workspace :is(.sheet-table,.lw-template) td[data-fill-row] {
+    --lw-cell-inset-block:2px;
+    --lw-cell-inset-inline:6px;
+  }
+  .lw-workspace :is(.sheet-table,.lw-template) td[data-fill-row] > :is(.sheet-cell-content,.lw-cell) {
+    position:absolute;
+    inset:var(--lw-cell-inset-block) var(--lw-cell-inset-inline);
+    width:auto;
+    height:auto;
+  }
+  .lw-workspace :is(.sheet-table,.lw-template) td[data-fill-row] > .lw-cell-input:not(.lw-ime-ready) {
+    position:absolute;
+    inset-block-start:var(--lw-cell-inset-block);
+    inset-inline-start:var(--lw-cell-inset-inline);
+    width:calc(100% - 2 * var(--lw-cell-inset-inline));
+    height:calc(100% - 2 * var(--lw-cell-inset-block));
+    min-height:0!important;
+    max-height:none;
+    margin:0;
+    padding:0!important;
+    border:0!important;
+    outline:none;
+    border-radius:0;
+    background:transparent;
+  }
+}
+@media print {
+  .lw-workspace .sheet-table .sheet-cell-content {height:calc(var(--sheet-row-height,36px) - 7px)}
+  .lw-workspace .lw-template td[data-fill-row] > .lw-cell {height:calc(var(--lw-content-row-height,var(--lw-row-height)) - 5px)}
 }

@@ -184,7 +184,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
-      <div className="lw-construction-grid" style={{zoom:zoom/100}}>
+      <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
         <table aria-label="공종별 시공현황 골구도">
           <colgroup>
             <col className="lw-map-index"/>

@@ -173,7 +173,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
           </div>
         </div>,'lw-align-group')}
         {group('표시 형식',<>
-          <select aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''}
+          <select className="xl-number-format" aria-label="표시 형식" disabled={disabled} value={['integer','decimal'].includes(meta.numberFormat)?'number':meta.numberFormat||''}
             onChange={e=>onFormat({numberFormat:e.target.value,decimals:''})}>
             {NUMBER_FORMATS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
