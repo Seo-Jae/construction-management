@@ -1,4 +1,4 @@
-import {Children,Fragment,isValidElement,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {Children,Fragment,isValidElement,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import WorkbookInsertIcon from './WorkbookInsertIcon';
 import {pageLayoutGroups} from './WorkbookPageLayout';
@@ -68,6 +68,44 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
   const [insertKind,setInsertKind]=useState(null),[functionGroup,setFunctionGroup]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
   const [tab,setTab]=useState('홈'),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
+  const ribbon=useRef(null);
+  const [paletteShortcut,setPaletteShortcut]=useState(null);
+  const closePalette=useCallback(()=>setPaletteShortcut(null),[]);
+  useEffect(()=>{
+    if(disabled||readonly){closePalette();return;}
+    const root=ribbon.current;
+    const doc=root.ownerDocument,win=doc.defaultView;
+    const sheet=root.closest('.lw-page-sheet,.sheet-app,.lw-grid');
+    const openPalette=event=>{
+      if(!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
+        event.isComposing||event.keyCode===229||!root.getClientRects().length)return;
+      const key=event.key==='2'||['Digit2','Numpad2'].includes(event.code)?'fill':
+        event.key==='3'||['Digit3','Numpad3'].includes(event.code)?'color':null;
+      const target=event.target;
+      const inPalette=target.closest?.('[data-workbook-shortcut]');
+      if(!key||(!sheet?.contains(target)&&!inPalette)||
+        target.closest?.('[role="dialog"]:not(.lw-color-popup)')||
+        !inPalette&&target.matches?.('textarea,select,input:not(.lw-ime-ready),[contenteditable="true"]'))return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.repeat)return;
+      const selected=sheet.querySelector('td[data-active],td.active');
+      const rect=(selected?.getClientRects().length?selected:root).getBoundingClientRect();
+      const position={left:Math.max(4,Math.min(rect.left,win.innerWidth-227)),
+        top:Math.max(4,Math.min(rect.bottom+3,win.innerHeight-323))};
+      const focus=sheet.querySelector('.lw-ime-ready:focus')||sheet.querySelector('.sheet-scroll,.lw-grid-scroll');
+      if(paletteShortcut?.key===key){
+        closePalette();
+        paletteShortcut.focus?.focus({preventScroll:true});
+      }else setPaletteShortcut({key,position,document:doc,focus:paletteShortcut?.focus||focus});
+    };
+    doc.addEventListener('keydown',openPalette,true);
+    return()=>doc.removeEventListener('keydown',openPalette,true);
+  },[disabled,readonly,paletteShortcut,closePalette]);
+
+  const colorProperties=key=>key==='fill'
+    ?{label:'채우기 색',value:meta.fill,fallback:'#ffff00',resetLabel:'채우기 없음',accessKey:'2',onChange:fill=>onFormat({fill})}
+    :{label:'글꼴 색',value:meta.color,fallback:'#ff0000',resetLabel:'자동',accessKey:'3',onChange:color=>onFormat({color})};
   const group=(name,children,cls='')=><div className={'lw-ribbon-group '+cls}><div>{children}</div><small>{name}</small></div>;
   const button=(label,icon,action,off=disabled,pressed,cls='')=><button type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={off} onClick={action} className={cls}>{icon}</button>;
 
@@ -80,7 +118,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
     stats:insertTools?.canWriteFormula&&(()=>openFunction('stats')),
     logic:insertTools?.canWriteFormula&&(()=>openFunction('logic')),
   }};
-  return <div className="lw-ribbon"><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
+  return <div className="lw-ribbon" ref={ribbon}><div className="lw-ribbon-tabs" role="tablist" aria-label="리본 메뉴">{TABS.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>{setTab(t);setFold(false);}}>{t}</button>)}<span className="spacer"/>{(onUndo!==undefined||onRedo!==undefined)&&<div className="lw-ribbon-history" aria-label="편집 이력">{button('실행 취소',<Undo/>,onUndo,!onUndo)}{button('다시 실행',<Redo/>,onRedo,!onRedo)}</div>}<button aria-label={fold?'리본 펼치기':'리본 접기'} onClick={()=>setFold(!fold)}>{fold?'⌄':'⌃'}</button></div>
     {!fold&&<RibbonBody key={tab} tab={tab}>
       {tab==='홈'&&<>
         {group('클립보드',<div className="lw-ribbon-paired lw-ribbon-compact" role="group" aria-label="클립보드 도구">
@@ -110,10 +148,10 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
                 <option value="">기본 테두리</option><option value="all">모든 테두리</option><option value="bottom">아래쪽 테두리</option><option value="double">아래쪽 이중 테두리</option><option value="none">테두리 없음</option>
               </select>
             </label>
-            <WorkbookColorMenu label="채우기 색" icon={<span className="lw-ribbon-glyph lw-fill-glyph" aria-hidden="true"><span/></span>}
-              value={meta.fill} fallback="#ffff00" resetLabel="채우기 없음" disabled={disabled} onChange={fill=>onFormat({fill})}/>
-            <WorkbookColorMenu label="글꼴 색" icon={<span className="lw-ribbon-glyph lw-font-glyph" aria-hidden="true">A</span>}
-              value={meta.color} fallback="#ff0000" resetLabel="자동" disabled={disabled} onChange={color=>onFormat({color})}/>
+            <WorkbookColorMenu {...colorProperties('fill')} disabled={disabled}
+              icon={<span className="lw-ribbon-glyph lw-fill-glyph" aria-hidden="true"><span/></span>}/>
+            <WorkbookColorMenu {...colorProperties('color')} disabled={disabled}
+              icon={<span className="lw-ribbon-glyph lw-font-glyph" aria-hidden="true">A</span>}/>
           </div>
         </>,'xl-font-group')}
         {group('맞춤',<div className="lw-align-tools">
@@ -212,6 +250,8 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         onNormalZoom,onFit,gridlines,onGridlines,formulaBar,onFormulaBar,freeze,onFreeze,pageLayout})}
     </RibbonBody>}
     {insertKind&&insertTools&&(insertKind!=='view'||insertTools.current)&&<WorkbookInsertDialog key={insertKind} kind={insertKind} tools={insertTools} functionGroup={functionGroup} onInserted={()=>setInsertKind('view')} onClose={()=>setInsertKind(null)}/>}
+    {paletteShortcut&&!disabled&&!readonly&&<WorkbookColorMenu key={paletteShortcut.key} {...colorProperties(paletteShortcut.key)}
+      launch={paletteShortcut} onDismiss={closePalette}/>}
     {conditional&&<div className="xl-find"><b>조건부 서식</b><select aria-label="조건 종류" value={rule} onChange={e=>setRule(e.target.value)}><option value="gt">보다 큼</option><option value="lt">보다 작음</option><option value="eq">같음</option><option value="blank">빈 셀</option></select><input type="number" aria-label="조건 기준값" disabled={rule==='blank'} value={threshold} onChange={e=>setThreshold(e.target.value)}/><WorkbookColorMenu label="조건부 채우기 색" icon={<FormatColorFill/>} value={ruleColor} fallback="#ffc7ce" disabled={disabled} onChange={setRuleColor}/><button disabled={disabled||(rule!=='blank'&&(threshold===''||!Number.isFinite(Number(threshold))))} onClick={()=>{onFormat({condition:rule,threshold:Number(threshold),conditionFill:ruleColor});setConditional(false);}}>선택 영역 적용</button><button disabled={disabled} onClick={()=>onFormat({condition:'',threshold:'',conditionFill:''})}>규칙 지우기</button><button onClick={()=>setConditional(false)}>닫기</button></div>}
     {painting&&<div className="xl-find">서식을 적용할 셀을 클릭하세요.<button onClick={()=>onPaint(null)}>취소</button></div>}
     {search&&<div className="xl-find"><Search/><input autoFocus aria-label="찾을 내용" value={find} onChange={e=>{setFind(e.target.value);if(onSearch&&!onFind)onSearch(e.target.value);}} onKeyDown={e=>{if(e.key==='Enter')onFind?.(find);if(e.key==='Escape')setSearch(false);}} placeholder="찾을 내용"/>{onFind&&<button onClick={()=>onFind(find)}>다음 찾기</button>}<button onClick={()=>{setSearch(false);if(onSearch&&!onFind)onSearch('');}}>닫기</button></div>}
