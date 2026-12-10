@@ -12,6 +12,9 @@ import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,ZoomD
 import {useWorksheetPageSettings,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
+import WorkbookSelectionSummary from './WorkbookSelectionSummary';
+import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
+
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectionMark} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt,headerMenuActions,HeaderFormatToolbar,PasteOptions,QuickAnalysis} from './WorkbookCellMenu';
@@ -27,7 +30,7 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget}) {
   const [collapsed,setCollapsed]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useState(true),[gridlines,setGridlines]=useState(true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useState('normal');
@@ -591,20 +594,34 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     setPrintArea({rows:new Set(filtered.slice(r0,r1+1).map(row=>row.id)),
       columns:new Set(physical.filter(group=>group.keys.some(key=>selectedColumns.has(key))).map(group=>group.keys[0]))});
   }
+  function visitSelection(visit){
+    if(!range.length)return;
+    function visitCell(row,column){
+      if(!column||row._heading)return;
+      visit(selectionCellValue(row._placeholder?'':row[column.key],column.numeric));
+    }
+    if(paired){
+      const [top,bottom,left,right]=paired;
+      for(let r=top;r<=bottom;r++){
+        for(let c=left;c<=right;c++){
+          const {row,column,group}=fillCell(r,c);
+          // A merged cell may start above the first selected payroll line.
+          visitCell(row,column||(r===top&&group.columns.length===1?group.columns[0]:null));
+        }
+      }
+    }else{
+      const [r0,r1,c0,c1]=range;
+      const columns=all.slice(c0,c1+1);
+      for(let r=r0;r<=r1;r++){
+        for(const column of columns)visitCell(filtered[r],column);
+      }
+    }
+  }
+  const selectionSummary=selectionTarget&&!printing?summarizeSelection(visitSelection):null;
   function analyzeSelection(){
     const values=[];
-    if(paired)eachPairedCell(paired,(row,column)=>{if(column)values.push(analysisValue(row,column));});
-    else{
-      const [r0,r1,c0,c1]=range;
-      for(const row of filtered.slice(r0,r1+1))
-        for(const column of all.slice(c0,c1+1))values.push(analysisValue(row,column));
-    }
+    visitSelection(value=>values.push(value));
     setAnalysisValues(values);
-  }
-  function analysisValue(row,column){
-    const value=row[column.key];
-    const number=column.numeric&&value!==''&&value!=null?Number(String(value).replaceAll(',','')):NaN;
-    return Number.isFinite(number)?number:value;
   }
   const pageLayout={...page,gridlines,onGridlines:()=>setGridlines(value=>!value),
     setArea:range.length>0&&setSelectedPrintArea,clearArea:printArea&&(()=>setPrintArea(null)),
@@ -686,6 +703,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={viewMode} {...page.sheetData} style={page.sheetStyle} onPaste={e=>{if(editing||!active)return;e.preventDefault();pasteText(e.clipboardData.getData('text/plain'));}} onCopy={e=>{if(editing||!active)return;e.preventDefault();const text=selectedText();headerClipboard.current={text,values:selectedText(true)};e.clipboardData.setData('text/plain',text);}}>
     <LaborWorkbookRibbon insertTools={insertTools} commands={commands} pageLayout={pageLayout} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={setPaint} onSort={id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={cutSelection} meta={meta} disabled={!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={!!active} onFormat={format} onNote={()=>openNoteAt()} onAdd={onAppendRow?appendRow:onAdd} onAutoSum={col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={copySelection} onPaste={()=>pasteSelection()} onClear={clear} onFill={fill} query={query} onSearch={value=>{setQuery(value);setActive(null);container.current.scrollTop=0;}} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>
     {notes.overlay}
+    <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary} meta={meta}/>
     <WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={jumpToAddress} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
       value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'}

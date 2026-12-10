@@ -7,6 +7,9 @@ import {useWorksheetPageSettings,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {CLASSIFICATION_COLUMN_COUNT} from '../utils/laborWorkbookLayout';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
+import WorkbookSelectionSummary from './WorkbookSelectionSummary';
+import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
+
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectionMark} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt,headerMenuActions,HeaderFormatToolbar,PasteOptions,QuickAnalysis} from './WorkbookCellMenu';
@@ -28,7 +31,7 @@ const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(value,false);
-export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
   const [classificationCollapsed,setClassificationCollapsed]=useState(false);
@@ -564,13 +567,18 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       columns:new Set(visibleColumns.filter(column=>column.c>=range.c0&&column.c<=range.c1).map(column=>column.c)),
     });
   }
+  function visitSelection(visit){
+    const columns=visibleColumns.filter(({c})=>c>=range.c0&&c<=range.c1);
+    for(const r of visibleRows){
+      if(r<range.r0||r>range.r1)continue;
+      for(const {c,key} of columns)visit(selectionCellValue(evaluated.rows[r][key],c>=9&&c<=18));
+    }
+  }
+  const selectionSummary=selectionTarget&&hasSelection&&!printing?summarizeSelection(visitSelection):null;
   function analyzeSelection(){
-    setAnalysisValues(visibleRows.filter(r=>r>=range.r0&&r<=range.r1).flatMap(r=>
-      visibleColumns.filter(column=>column.c>=range.c0&&column.c<=range.c1).map(({c,key})=>{
-        const value=evaluated.rows[r]?.[key];
-        const number=c>=9&&c<=18&&value!==''&&value!=null?Number(String(value).replaceAll(',','')):NaN;
-        return Number.isFinite(number)?number:value;
-      })));
+    const values=[];
+    visitSelection(value=>values.push(value));
+    setAnalysisValues(values);
   }
   const pageLayout={...page,gridlines,onGridlines:()=>setGridlines(value=>!value),
     setArea:!editing&&setSelectedPrintArea,clearArea:printArea&&(()=>setPrintArea(null)),
@@ -670,6 +678,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
     {notes.overlay}
+    <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary} meta={insertionMeta}/>
     <WorkbookFormulaBar hidden={!formulaBar} address={cellAddress(end.r,end.c)} onJump={jumpToAddress}
       disabled={!canManage||busy||!hasSelection||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)}
       value={editing?.value??displayedFormula(rows[end.r]?.[COLUMNS[end.c][0]])??''} editing={Boolean(editing)}
