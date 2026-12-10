@@ -1,5 +1,6 @@
 import { normalizeStandardRows, standardIssues } from '../config/laborStatementStandards.js';
 import { COLUMNS, MAX_ROWS } from './laborStatementExcel.js';
+import { CONTRACT_FIRST_DATA_ROW } from './laborSheetFormula.js';
 export const isAmount = col => COLUMNS[col][0].endsWith('_amount');
 export const emptyRow = () => Object.fromEntries(COLUMNS.map(([key]) => [key, '']));
 export const bounds = (a, b) => ({ r0: Math.min(a.r,b.r), r1: Math.max(a.r,b.r), c0: Math.min(a.c,b.c), c1: Math.max(a.c,b.c) });
@@ -28,11 +29,11 @@ export function pasteCells(rows, start, matrix) {
     if (!isAmount(start.c+c)) next[start.r+r][COLUMNS[start.c+c][0]]=value;
   }));
   const normalized=normalizeStandardRows(next);
-  const errors=normalized.flatMap((row,r)=>r>=start.r&&r<start.r+matrix.length?standardIssues(row).map(issue=>(r+1)+'행: '+issue.message):[]);
+  const errors=normalized.flatMap((row,r)=>r>=start.r&&r<start.r+matrix.length?standardIssues(row).map(issue=>(r+CONTRACT_FIRST_DATA_ROW)+'행: '+issue.message):[]);
   if(errors.length)throw new Error(errors.slice(0,5).join('\n'));
   return normalized;
 }
-export function copyCells(rows, range) {
+export function copyCells(rows, range, display=value=>value) {
   const escape = value => /[\t\n\r"]/.test(String(value ?? '')) ? '"' + String(value ?? '').replaceAll('"','""') + '"' : String(value ?? '');
-  return rows.slice(range.r0,range.r1+1).map(row=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>escape(row[key])).join('\t')).join('\r\n');
+  return rows.slice(range.r0,range.r1+1).map(row=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>escape(display(row[key]))).join('\t')).join('\r\n');
 }

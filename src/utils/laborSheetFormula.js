@@ -9,6 +9,7 @@ const numeric = value => {
   if (!Number.isFinite(n)) throw Error('#VALUE!');
   return n;
 };
+export const CONTRACT_FIRST_DATA_ROW = 4;
 export const isFormula = value => typeof value === 'string' && value.startsWith('=');
 export function shiftFormula(value, dr, dc) {
   if (!isFormula(value)) return value;
@@ -16,6 +17,16 @@ export function shiftFormula(value, dr, dc) {
     const m=ref.match(/^(\$?)([A-T])(\$?)(\d+)$/i);
     const c=m[2].toUpperCase().charCodeAt(0)-65+(m[1]?0:dc), r=Number(m[4])+(m[3]?0:dr);
     return c<0||c>19||r<1||r>5000?'#REF!':m[1]+String.fromCharCode(65+c)+m[3]+r;
+  });
+}
+// Stored contract formulas address data rows. The worksheet also has title and heading rows.
+export function contractFormulaAddress(value,toWorksheet) {
+  if(!isFormula(value))return value;
+  const headingRows=CONTRACT_FIRST_DATA_ROW-1;
+  return value.replace(/(?<![\w.$!])(\$?[A-T]\$?)([1-9]\d*)(?![\w.!])/gi, (ref,column,row)=>{
+    const number=Number(row)+(toWorksheet?headingRows:-headingRows);
+    const limit=MAX_ROWS+(toWorksheet?headingRows:0);
+    return number<1||number>limit?'#REF!':column+number;
   });
 }
 export function insertFormulaRows(value, first, count) {

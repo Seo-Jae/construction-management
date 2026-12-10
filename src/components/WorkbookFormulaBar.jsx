@@ -1,0 +1,39 @@
+import {useRef,useState} from 'react';
+
+export default function WorkbookFormulaBar({address,hidden,inputRef,disabled,editing,value,placeholder,onChange,onCommit,onCancel,onJump}){
+  const [draft,setDraft]=useState(null),[expanded,setExpanded]=useState(false);
+  const name=useRef(null),fallback=useRef(null);
+  const field=inputRef||fallback;
+  const selectName=()=>{name.current.focus();name.current.select();};
+  return <div className="sheet-formula lw-formula-bar" hidden={hidden}>
+    <div className="lw-formula-name">
+      <input ref={name} aria-label="셀 주소" value={draft??address} disabled={!onJump}
+        onFocus={event=>event.target.select()} onChange={event=>setDraft(event.target.value)}
+        onBlur={()=>setDraft(null)} onKeyDown={event=>{
+          if(event.key==='Escape'){event.currentTarget.blur();return;}
+          if(event.key!=='Enter')return;
+          event.preventDefault();
+          if(onJump?.((draft??address).trim())!==false)setDraft(null);
+        }}/>
+      <button type="button" aria-label="셀 주소 선택" disabled={!onJump} tabIndex={-1} onClick={selectName}><span aria-hidden="true">▾</span></button>
+    </div>
+    <div className="lw-formula-commands" role="group" aria-label="수식 명령">
+      <button type="button" aria-label="입력 취소" disabled={!editing} onMouseDown={event=>event.preventDefault()} onClick={onCancel}><span aria-hidden="true">×</span></button>
+      <button type="button" aria-label="입력 확인" disabled={!editing} onMouseDown={event=>event.preventDefault()} onClick={onCommit}><span aria-hidden="true">✓</span></button>
+      <button type="button" className="lw-formula-fx" aria-label="수식 입력줄로 이동" onClick={()=>field.current.focus()}>ƒx</button>
+    </div>
+    <div className="lw-formula-entry" data-expanded={expanded}>
+      <textarea ref={field} className="sheet-value" aria-label="수식 입력줄" rows={expanded?3:1} readOnly={disabled}
+        placeholder={placeholder} value={value} onChange={event=>onChange(event.target.value)} onBlur={onCommit}
+        onKeyDown={event=>{
+          if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;
+          if(event.key==='Enter'&&!event.altKey){event.preventDefault();onCommit();}
+          if(event.key==='Escape'&&editing){event.preventDefault();onCancel();}
+        }}/>
+      <button type="button" aria-expanded={expanded} aria-label={expanded?'수식 입력줄 접기':'수식 입력줄 펼치기'}
+        onMouseDown={event=>event.preventDefault()} onClick={()=>setExpanded(open=>!open)}>
+        <span aria-hidden="true">{expanded?'▴':'▾'}</span>
+      </button>
+    </div>
+  </div>;
+}

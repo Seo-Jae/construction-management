@@ -1163,3 +1163,137 @@
   gap:6px;
   margin-top:16px;
 }
+
+.lw-workspace .sheet-title .lw-title-document-actions {
+  margin-left:auto;
+  justify-content:flex-end;
+}
+.lw-workspace .sheet-title-actions .primary {
+  background:#2563eb;
+  border-color:#6ba0ff;
+}
+.lw-workspace .sheet-title-actions .primary:hover:not(:disabled) {
+  background:#1d4ed8;
+}
+
+.lw-workspace .sheet-table .row-number,
+.lw-workspace .sheet-table .lw-contract-letters > th {
+  background:#f1f1f1;
+  color:#666;
+  font-size:11px;
+  font-weight:400;
+  text-align:center;
+}
+.lw-workspace .sheet-table .row-number {
+  width:44px;
+  min-width:44px;
+}
+.lw-workspace .sheet-table .lw-document-title > :is(th,td) {
+  height:100px;
+  max-height:none;
+}
+.lw-workspace .sheet-table .lw-document-title > td {
+  padding-inline:0;
+  overflow:visible;
+  background:white;
+}
+.lw-workspace .sheet-table .lw-document-title .lw-sheet-title-content {
+  position:sticky;
+  left:44px;
+  display:block;
+  width:var(--contract-title-width);
+  max-width:100%;
+  padding-inline:6px;
+}
+@media screen {
+  .lw-workspace .sheet-table > thead > tr:is(.lw-contract-letters,[aria-rowindex="3"]) > th:nth-child(2),
+  .lw-workspace .sheet-table > tbody > tr[aria-rowindex] > td:nth-child(2) {
+    position:sticky;
+    left:44px;
+    z-index:1;
+  }
+  .lw-workspace .sheet-table > thead > tr:is(.lw-contract-letters,[aria-rowindex="3"]) > th:nth-child(2) {z-index:4}
+  .lw-workspace .sheet-table > tbody > tr[aria-rowindex] > td:nth-child(2):not(.selected) {
+    background-color:white;
+  }
+}
+.lw-workspace .sheet-table thead > tr:not(.lw-document-title) > th {
+  line-height:1.15;
+}
+
+.lw-workspace .sheet-formula.lw-formula-bar {
+  box-sizing:border-box;
+  height:auto;
+  min-height:33px;
+  flex-shrink:0;
+  display:grid;
+  grid-template-columns:100px 108px minmax(0,1fr);
+  align-items:start;
+  gap:4px;
+  padding:3px 4px;
+  background:#edf0f3;
+  border-bottom:1px solid #c4ccd5;
+  color:#243447;
+  font-size:12px;
+}
+.lw-workspace .sheet-formula.lw-formula-bar[hidden] {display:none}
+.lw-formula-name,.lw-formula-commands,.lw-formula-entry {
+  min-width:0;
+  display:flex;
+  align-items:stretch;
+  background:white;
+  border:1px solid #c4ccd5;
+}
+.lw-workspace .lw-formula-bar :is(input,textarea,button) {
+  box-sizing:border-box;
+  min-width:0!important;
+  min-height:24px!important;
+  height:24px;
+  margin:0;
+  border:0;
+  border-radius:0;
+  padding:0;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+}
+.lw-workspace .lw-formula-bar :is(input,textarea) {
+  flex:1;
+  padding:3px 6px;
+  outline:none;
+}
+.lw-formula-name:focus-within,.lw-formula-entry:focus-within {
+  border-color:#176387;
+}
+.lw-workspace .lw-formula-bar button {
+  width:18px;
+  flex:none;
+}
+.lw-workspace .lw-formula-bar .lw-formula-commands button {
+  flex:1;
+  font-size:15px;
+}
+.lw-workspace .lw-formula-commands .lw-formula-fx {
+  font-family:Georgia,serif;
+  font-style:italic;
+}
+.lw-workspace .lw-formula-entry textarea {
+  resize:none;
+  white-space:pre;
+}
+.lw-workspace .lw-formula-entry[data-expanded=true] textarea {
+  height:64px;
+  white-space:pre-wrap;
+}
+.lw-workspace .lw-formula-entry > button {
+  align-self:flex-start;
+}
+.lw-workspace .lw-formula-bar button:hover:not(:disabled) {
+  background:#e4eaf0;
+}
+@media (max-width:480px) {
+  .lw-workspace .sheet-formula.lw-formula-bar {grid-template-columns:65px 72px minmax(0,1fr)}
+}
+@media print {
+  .lw-workspace .sheet-formula.lw-formula-bar {display:none!important}
+}

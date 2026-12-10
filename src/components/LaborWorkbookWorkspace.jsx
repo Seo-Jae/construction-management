@@ -205,10 +205,21 @@ export default function LaborWorkbookWorkspace(props) {
     <nav className="lw-tabs" aria-label="노임 업무 시트">{TABS.map(([id,label])=><button key={id} className={tab===id?'active':''} disabled={id!=='contract'&&!state} onClick={()=>go(id)}>{label}</button>)}</nav>
     <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} monthNavigation={monthNavigation} onSave={saveBoth} onClose={finish} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
-      <header className="sheet-title"><div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span><div className="sheet-title-actions"><button disabled={busy} onClick={()=>editor.current?.openHistory()}>적용 이력</button>{monthNavigation}</div></div><span>{dirty?'저장하지 않은 변경사항':'저장 문서'}</span></header>
-      <div className="sheet-toolbar"><button disabled={!editable} onClick={()=>action(saveAll)}>문서 저장</button><button disabled={busy} onClick={()=>action(async()=>{const systemConstruction=history?displayed.systemConstruction:await readConstructionSource(supabase,projectName,buildingConfigs,displayed.month);if(!history)sourceRef.current=systemConstruction;await downloadLaborWorkbook({...displayed,systemConstruction},projectName,popup.document);})}>엑셀 다운로드</button>
-        <span className="spacer"/><button disabled={!editable} onClick={()=>setClosePreview(true)}>월마감</button><button disabled={busy} onClick={requestClose}>닫기</button>
-      </div>
+      <header className="sheet-title">
+        <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
+          <div className="sheet-title-actions"><button disabled={busy} onClick={()=>editor.current?.openHistory()}>적용 이력</button>{monthNavigation}</div>
+        </div>
+        <div className="sheet-title-actions lw-title-document-actions">
+          <button disabled={!editable} onClick={()=>action(saveAll)}>문서 저장</button>
+          <button disabled={busy} onClick={()=>action(async()=>{
+            const systemConstruction=history?displayed.systemConstruction:await readConstructionSource(supabase,projectName,buildingConfigs,displayed.month);
+            if(!history)sourceRef.current=systemConstruction;
+            await downloadLaborWorkbook({...displayed,systemConstruction},projectName,popup.document);
+          })}>엑셀 다운로드</button>
+          <button disabled={!editable} onClick={()=>setClosePreview(true)}>월마감</button>
+          <button disabled={busy} onClick={requestClose}>닫기</button>
+        </div>
+      </header>
       {displayed.basisVersion!==versions[0]?.id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {tab==='process'&&<div className="lw-subtabs"><button onClick={()=>setSub('')}>공종별집계</button><button onClick={()=>setSub('allocations')}>복합공종 노무비 배분</button><span>{processRows(displayed).some(r=>r.unallocated)?'배분되지 않은 복합공종은 집계에서 제외됩니다. 배분을 완료해 주세요.':''}</span></div>}

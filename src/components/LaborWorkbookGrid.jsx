@@ -6,6 +6,7 @@ import { parseTsv } from '../utils/laborSheetGrid';
 import { n } from '../utils/laborWorkbook';
 import {excelColumn,workbookLayout} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
+import WorkbookFormulaBar from './WorkbookFormulaBar';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt} from './WorkbookCellMenu';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {DimensionEditor,SizeHandle,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions} from './WorkbookDimensions';
@@ -332,6 +333,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const index=rowIndex.get(row?.id);
     return index==null||row._heading?null:[index,columnIndex.get(key)];
   }
+  function jumpToAddress(value){
+    const position=resolveInsertPosition(value);
+    if(!position)return false;
+    selectPosition(...position);
+    return true;
+  }
   const canInsert=editable&&!editing&&Boolean(selected)&&!selected._placeholder&&!selected._readonly;
   const canWrite=canInsert&&canEdit(selected,col);
   const insertTools={
@@ -339,7 +346,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     canWriteFormula:canWrite&&Boolean(col?.numeric),canWriteText:canWrite&&!col?.numeric&&!col?.options,
     readRange:readInsertRange,
     validAddress:value=>Boolean(resolveInsertPosition(value)),
-    jump(value){const position=resolveInsertPosition(value);if(position)selectPosition(...position);},
+    jump:jumpToAddress,
     writeValue(value){if(!canWrite)return false;onPatch([{id:active.id,key:active.key,value:converted(value,col)}]);return true;},
     writeObject(inserted){
       if(!canInsert)return false;
@@ -384,7 +391,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   return <div className="lw-grid" onPaste={e=>{if(editing||!active)return;e.preventDefault();pasteText(e.clipboardData.getData('text/plain'));}} onCopy={e=>{if(editing||!active)return;e.preventDefault();e.clipboardData.setData('text/plain',selectedText());}}>
     <LaborWorkbookRibbon insertTools={insertTools} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={setPaint} onSort={id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={cutSelection} meta={meta} disabled={!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={!!active} onFormat={format} onNote={()=>setNote(v=>!v)} onAdd={onAppendRow?appendRow:onAdd} onAutoSum={col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={copySelection} onPaste={pasteSelection} onClear={clear} onFill={fill} query={query} onSearch={value=>{setQuery(value);setActive(null);container.current.scrollTop=0;}} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>
     {note&&active&&<div className="sheet-note-editor"><span>{address} 셀 메모</span><textarea aria-label="셀 메모 내용" readOnly={!editable} value={meta.note||''} onChange={e=>format({note:e.target.value.slice(0,2000)})}/></div>}
-    <div className="sheet-formula" hidden={!formulaBar}><span className="sheet-address">{address||'A1'}</span><span>fx</span><input ref={formula} aria-label="선택 셀 값 또는 계산식" readOnly={!selected||!col||!canEdit(selected,col)} value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'} onChange={e=>startEdit(selected,col,e.target.value,'bar')} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();commit();}}} onBlur={()=>commit()}/>{col?.formula&&<span className="lw-formula-caption" title={col.formula}>{col.formula}</span>}</div>
+    <WorkbookFormulaBar hidden={!formulaBar} address={address||((id==='ledger'&&collapsed?'G':'A')+layout.firstRow)}
+      inputRef={formula} onJump={jumpToAddress} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
+      value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'}
+      onChange={value=>startEdit(selected,col,value,'bar')} onCommit={()=>commit()}
+      onCancel={()=>{committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});}}/>
     {id==='ledger'&&<div className="lw-outline"><button aria-label="A~F열 접기" onClick={()=>{setCollapsed(true);setActive(null);}}>1</button><button aria-label="A~F열 펼치기" onClick={()=>{setCollapsed(false);setActive(null);}}>2</button><button onClick={()=>{setCollapsed(v=>!v);setActive(null);}}>{collapsed?'＋':'−'}</button><span>A~F · 공사위치·공종</span></div>}
     {error&&<div className="sheet-error" role="alert">{error}</div>}
     <div ref={container} className={'lw-grid-scroll '+(!gridlines?'lw-no-grid':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
