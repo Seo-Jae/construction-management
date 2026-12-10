@@ -123,6 +123,21 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
     visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,fillWidth:!sidePanel,
     editable:editable&&Boolean(onExtraCells),cells:extraCells,onUpdate:onExtraCells,repeated,onSave:onDocumentSave,
+    onClearRange:([top,bottom,left,right],nextExtras)=>{
+      const changes=[];
+      for(const row of filtered){
+        const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
+        if(first>bottom||first+lineCount-1<top)continue;
+        for(const group of physical){
+          if(group.index<left||group.index>right)continue;
+          group.columns.forEach((column,i)=>{
+            if((group.columns.length===1||first+i>=top&&first+i<=bottom)&&canEdit(row,column))
+              changes.push({id:row.id,key:column.key,value:''});
+          });
+        }
+      }
+      return changes.length?onPatch(changes,nextExtras)!==false:onExtraCells(nextExtras)!==false;
+    },
     readBaseFormat,readBase:(row,column)=>{const offset=row-layout.firstRow,group=layout.allPhysicalColumns[column];
       if(row===totalRow)return column===0?'합계':column===1?footer:'';
       return rows[Math.floor(offset/lineCount)]?.[group.keys[offset%lineCount]||group.keys[0]];},

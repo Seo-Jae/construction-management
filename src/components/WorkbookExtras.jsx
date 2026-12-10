@@ -17,7 +17,7 @@ const ROWS_AHEAD=10;
 const COLUMNS_AHEAD=4;
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,editable,fillWidth=true,
-  cells=EMPTY_EXTRAS,onUpdate,readBase,readBaseFormat,openBase,repeated,onSave}){
+  cells=EMPTY_EXTRAS,onUpdate,onClearRange,readBase,readBaseFormat,openBase,repeated,onSave}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
@@ -219,7 +219,19 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(accept([{key,format:{...entry?.format,...result}}]))repeated.current={kind:'format',patch};
   }
   function clear(){
-    if(key&&accept([{key,value:''}]))repeated.current={kind:'clear'};
+    if(!editable||!position)return;
+    const changes=[];
+    for(let r=top;r<=bottom;r++){
+      for(let c=left;c<=right;c++){
+        const k=extraKey(r,c,geometry);
+        if(k&&cells[k]?.value)changes.push({key:k,value:''});
+      }
+    }
+    const next=changes.length?updateExtraCells(cells,changes):cells;
+    const applied=top<=geometry.lastRow&&left<geometry.columnCount
+      ?onClearRange([top,bottom,left,right],next)
+      :changes.length&&onUpdate(next)!==false;
+    if(applied)repeated.current={kind:'clear'};
   }
   function arrowTarget(from,step,command){
       const next=p=>({row:Math.min(navigation.lastRow,Math.max(geometry.firstRow,p.row+step[0])),

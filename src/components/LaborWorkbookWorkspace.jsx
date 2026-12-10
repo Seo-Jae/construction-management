@@ -152,7 +152,7 @@ export default function LaborWorkbookWorkspace(props) {
       setToast('통합 문서의 수식을 다시 계산했습니다.');
     }catch(error){setError(error.message);}
   }
-  function patch(changes){
+  function patch(changes,nextExtras){
     try{
       const current=stateRef.current;
       if(viewId==='teams'&&changes.some(change=>change.key==='process'
@@ -163,6 +163,7 @@ export default function LaborWorkbookWorkspace(props) {
         throw Error('배정 또는 지급에 사용 중인 팀의 공종은 변경할 수 없습니다.');
       }
       const next=patchWorkbookCells(clone(current),viewId,changes);
+      if(nextExtras)next.extraCells={...next.extraCells,[viewId]:nextExtras};
       edit(()=>next);
       return true;
     }catch(error){setError(error.message);return false;}

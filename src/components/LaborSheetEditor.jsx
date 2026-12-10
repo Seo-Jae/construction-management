@@ -108,6 +108,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
     visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,
     editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),repeated,onSave:save,
+    onClearRange:([top,bottom,left,right],nextExtras)=>change(rows.map((row,r)=>{
+      if(rowNumber(r)<top||rowNumber(r)>bottom)return row;
+      const next={...row};
+      for(const {c} of visibleColumns)if(c>=left&&c<=right&&!isAmount(c))next[COLUMNS[c][0]]='';
+      return next;
+    }),nextExtras),
     readBaseFormat,readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
   });
