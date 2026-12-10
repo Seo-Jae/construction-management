@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateExpression,shiftExpression,translateExpression,worksheetFunctionNames} from '../src/utils/workbookExpression.js';
+const cells={A1:'tile',A2:'wall',A3:'tile',B1:2,B2:3,B3:4};
+const calc=formula=>evaluateExpression(formula,ref=>cells[ref]??'',{scalar:true});
+test('worksheet functions preserve lookup and criteria ranges',()=>{
+  assert.ok(worksheetFunctionNames.includes('NORM.S.DIST'));
+  assert.equal(calc('=INDEX(B1:B3,MATCH("wall",A1:A3,0))'),3);
+  assert.equal(calc('=XLOOKUP("tile",A1:A3,B1:B3,,0,-1)'),4);
+  assert.equal(calc('=XLOOKUP("missing",A1:A3,B1:B3,"absent")'),'absent');
+  assert.equal(calc('=VLOOKUP("wall",A1:B3,2,FALSE)'),3);
+  assert.equal(calc('=SUMIFS(B1:B3,A1:A3,"tile")'),6);
+  assert.equal(calc('=COUNTIFS(B1:B3,">2")'),2);
+  assert.equal(calc('=IFNA(MATCH("floor",A1:A3,0),"absent")'),'absent');
+  assert.equal(calc('=LOG10(100)'),2);
+  assert.equal(calc('=ROUND(NORM.S.DIST(0,TRUE),2)'),0.5);
+  assert.equal(calc('=YEAR(DATE(2025,7,1))'),2025);
+  assert.equal(calc('=ISERROR(1/0)'),true);
+  assert.equal(shiftExpression('=LOG10(B2)&"B2"',1,0),'=LOG10(B3)&"B2"');
+  assert.equal(translateExpression('=SUMIF(A1:A3,"tile",B1:B3)',ref=>ref),'SUMIF(A1:A3,"tile",B1:B3)');
+});

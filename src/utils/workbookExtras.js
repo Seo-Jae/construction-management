@@ -4,7 +4,7 @@ import {evaluateExpression} from './workbookExpression.js';
 
 export const EXTRA_LIMIT=1000;
 export const EMPTY_EXTRAS=Object.freeze({});
-const FORMULA_ERROR=/^#(?:[A-Z0-9/]+[!?])/;
+const FORMULA_ERROR=/^#(?:N\/A|[A-Z0-9/]+[!?])/;
 
 export function extraKey(row,column,{firstRow,lastRow,columnCount,rowKey}){
   if(row<firstRow||row>lastRow+EXTRA_LIMIT||column<0||column>=columnCount+EXTRA_LIMIT)return null;
@@ -77,7 +77,7 @@ export function extraCellReader(cells,geometry,readBase){
           const next=read(cell.row,cell.column);
           if(typeof next==='string'&&FORMULA_ERROR.test(next))throw Error(next);
           return next;
-        });
+        },{scalar:true});
       }catch(error){result=FORMULA_ERROR.test(error.message)?error.message:'#FORMULA!';}
       visiting.delete(key);
       memo.set(key,result);

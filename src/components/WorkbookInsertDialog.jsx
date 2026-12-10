@@ -1,3 +1,4 @@
+import {worksheetFunctionNames} from '../utils/workbookExpression';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {MAX_INSERT_IMAGE_BYTES,SHAPES,RANGE_KINDS,cleanInsertedObject,seriesFromRows,summarizeInsertedRows} from '../utils/laborWorkbookInsert';
 import {parseFormula} from '../utils/workbookExpression';
@@ -209,8 +210,8 @@ export default function WorkbookInsertDialog({kind,tools,onClose,onInserted,func
             {functionGroup&&<label>함수 <select aria-label="함수 선택" value=""
               onChange={event=>{if(event.target.value)setText('='+event.target.value+'()');}}>
               <option value="">함수를 선택하세요</option>
-              {(FUNCTION_GROUPS[functionGroup]||Object.values(FUNCTION_GROUPS).flat()).map(([name,args])=>
-                <option key={name} value={name}>{name}({args})</option>)}
+              {(FUNCTION_GROUPS[functionGroup]||worksheetFunctionNames.map(name=>[name])).map(([name,args])=>
+                <option key={name} value={name}>{args?name+"("+args+")":name}</option>)}
             </select></label>}
             <label>수식 <input required maxLength={1000} value={text} onChange={e=>setText(e.target.value)} placeholder="=SUM(A1:A5)"/></label>
           </> }
