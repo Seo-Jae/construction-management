@@ -235,6 +235,20 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       }
     return target;
   }
+  function extendClick(event,getBaseAnchor){
+    if(event.button!==0||!event.shiftKey||draftRef.current)return;
+    const td=event.target.closest?.('td[data-extra-address],td[data-note-address]');
+    if(!td||(!position&&!td.dataset.extraAddress))return;
+    const target=parseInsertAddress(td.dataset.extraAddress||td.dataset.noteAddress);
+    const start=position?anchor:parseInsertAddress(getBaseAnchor());
+    if(!target||!start)return;
+    event.preventDefault();event.stopPropagation();
+    if(!position){
+      select(target,false);
+      setBaseAnchor(start);
+    }
+    setRangeEnd(target);
+  }
   function crossBoundary(event,address,start=address){
     if(!event.shiftKey||event.altKey)return false;
     const step={ArrowRight:[0,1],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowUp:[-1,0]}[event.key];
@@ -411,7 +425,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       try{await popup.navigator.clipboard.writeText(data.getData('text/plain'));}catch{popup.alert('Ctrl+C로 복사해 주세요.');}
     }},{label:'붙여넣기',disabled:!editable},{label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable}],
     pasteModes:async mode=>{try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}}
-  }} onClose={()=>setPasteOptions(false)} returnFocus={focus}/>,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+  }} onClose={()=>setPasteOptions(false)} returnFocus={focus}/>,extendClick,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable,editing:Boolean(draft),value,

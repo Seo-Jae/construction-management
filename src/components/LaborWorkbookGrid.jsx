@@ -793,7 +793,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
       gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}
     {error&&<div className="sheet-error" role="alert">{error}</div>}
-    <div ref={container} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
+    <div ref={container} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,()=>{
+      const group=anchor&&physical.find(p=>p.keys.includes(anchor.key));
+      return group?worksheetCellAddress(layout,group,sourceRowIndex.get(anchor.id),anchor.key):address;
+    });}} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
       if(extras.handleKey(e))return;
       if(editing||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
       const command=e.ctrlKey||e.metaKey;
