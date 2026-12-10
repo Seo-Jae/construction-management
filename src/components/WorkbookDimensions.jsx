@@ -108,6 +108,27 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
     return ()=>popup.document.removeEventListener('pointerdown',closeOutside);
   },[popup,onClose]);
   const left=Math.max(4,Math.min(menu.x,popup.innerWidth-(menu.toolbar?252:menu.compact?180:204)));
+  useLayoutEffect(()=>{
+    const root=element.current;
+    if(!menu.pasteModes||!root)return;
+    root.focus({preventScroll:true});
+    const route=event=>{
+      if(event.ctrlKey||event.metaKey||event.isComposing||event.target.closest?.('.lw-menu-search input,select,.lw-color-popup'))return;
+      const letter=/^Key[A-Z]$/.test(event.code)?event.code.slice(3):event.key.toUpperCase();
+      const palette=root.querySelector('.lw-paste-palette');
+      const opener=palette?.querySelector('[data-menu-key="S"]');
+      if(!opener)return;
+      const opened=opener.getAttribute('aria-expanded')==='true';
+      const button=letter==='S'?opener:opened?palette.querySelector('[data-paste-key="'+(/^[A-Z]$/.test(letter)?letter:'')+'"]'):null;
+      if(button){
+        event.preventDefault();event.stopImmediatePropagation();button.focus({preventScroll:true});button.click();
+      }else if(!root.contains(event.target)&&event.key.length===1){
+        event.preventDefault();event.stopImmediatePropagation();root.focus({preventScroll:true});
+      }
+    };
+    popup.addEventListener('keydown',route,true);
+    return ()=>popup.removeEventListener('keydown',route,true);
+  },[popup,menu.x,menu.y,Boolean(menu.pasteModes)]);
   function keyCommand(event){
     if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return false;
     const search=event.target.matches?.('.lw-menu-search input');
@@ -127,7 +148,7 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
     else buttons[(buttons.indexOf(popup.document.activeElement)+1)%buttons.length].focus();
     return true;
   }
-  return createPortal(<div ref={element} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}
+  return createPortal(<div ref={element} tabIndex={-1} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.stopPropagation();onClose();returnFocus();return;}
       if(keyCommand(event))return;

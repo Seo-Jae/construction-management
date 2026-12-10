@@ -1,3 +1,4 @@
+import {PasteOptions} from './WorkbookCellMenu';
 import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
@@ -275,6 +276,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     if(!position)return false;
     if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
     const command=event.ctrlKey||event.metaKey;
+    if(command&&event.altKey&&event.key.toLowerCase()==='v'&&editable&&!draft){
+      event.preventDefault();setPasteOptions(true);return true;
+    }
     if(command&&event.key==='1'&&!event.altKey&&!event.shiftKey){event.preventDefault();event.stopPropagation();toggleMerge();return true;}
     if(command&&['z','y'].includes(event.key.toLowerCase()))return false;
     if(command&&['c','v','s'].includes(event.key.toLowerCase()))return true;
@@ -342,7 +346,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       const cellKey=extraKey(position.row+dr,position.column+dc,geometry);
       if(!cellKey)return true;
       const style=styles?.[dr]?.[dc];
-      changes.push({key:cellKey,value:mode==='formats'?undefined:text,format:(['all','formats','numbers'].includes(mode))&&style?{...cells[cellKey]?.format,...style}:undefined});
+      changes.push({key:cellKey,value:mode==='formats'?undefined:text,format:(['all','formats','numbers','formulaNumbers'].includes(mode))&&style?{...cells[cellKey]?.format,...style}:undefined});
     }
     if(accept(changes)){
       focusReady.current=true;
@@ -434,12 +438,15 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     const p=parseInsertAddress(address);
     return p&&p.row>=top&&p.row<=bottom&&p.column>=left&&p.column<=right?'lw-cross-selected':'';
   }
-  return {pasteDialog:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
+  async function applyPasteOption(mode){
+    try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}
+  }
+  return {pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
     actions:[{label:'복사',accessKey:'C',run:async()=>{
       const data=new popup.DataTransfer();copy({preventDefault(){},clipboardData:data});
       try{await popup.navigator.clipboard.writeText(data.getData('text/plain'));}catch{popup.alert('Ctrl+C로 복사해 주세요.');}
     }},{label:'붙여넣기',disabled:!editable},{label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable}],
-    pasteModes:async mode=>{try{pasteBlock(await popup.navigator.clipboard.readText(),mode);}catch(error){popup.alert(error.message);}}
+    pasteModes:applyPasteOption
   }} onClose={()=>setPasteOptions(false)} returnFocus={focus}/>,extendClick,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,width:colCount*WIDTH,

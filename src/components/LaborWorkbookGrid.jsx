@@ -361,7 +361,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       };
       if(mode==="formats"){applyStyles();return;}
       const matrix=pasteMatrix(popup,text,mode,address,container.current);
-      if(pasteText(clipboardTsv(matrix))!==false&&["all","numbers"].includes(mode)&&styles)applyStyles();
+      if(pasteText(clipboardTsv(matrix))!==false&&["all","numbers","formulaNumbers"].includes(mode)&&styles)applyStyles();
     }catch{setError('셀을 선택한 후 Ctrl+V로 붙여넣어 주세요.');}
     finally{container.current?.focus({preventScroll:true});}
   }
@@ -818,6 +818,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       const command=e.ctrlKey||e.metaKey;
       if(command&&e.key==='1'&&active&&editable){e.preventDefault();setShowFormat(true);return;}
       const key=e.key.toLowerCase();
+      if(command&&e.altKey&&key==='v'&&canWrite){e.preventDefault();setShowPasteOptions(true);return;}
       if(command&&(key==='z'||key==='y')){
         e.preventDefault();
         if(key==='y'||e.shiftKey)onRedo?.();

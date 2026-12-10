@@ -485,7 +485,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if(mode==='formats'){change(withStyles(rows));return;}
       const matrix=pasteMatrix(popup,text,mode,cellAddress(range.r0,range.c0),viewport.current);
       const result=pasteCells(rows,{r:range.r0,c:range.c0},matrix.map(row=>row.map(storedFormula)));
-      change(["all","numbers"].includes(mode)&&styles?withStyles(result):result);
+      change(["all","numbers","formulaNumbers"].includes(mode)&&styles?withStyles(result):result);
     }catch(error){setErrors([error.message]);}
     finally{viewport.current?.focus({preventScroll:true});}
   }
@@ -499,6 +499,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(extras.handleKey(event))return;
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
+    if(ctrl&&event.altKey&&event.key.toLowerCase()==='v'&&canInsert){event.preventDefault();setShowPasteOptions(true);return;}
     if(ctrl&&event.key==='1'&&hasSelection&&canManage&&!busy){event.preventDefault();setShowFormat(true);return;}
     if(ctrl&&['b','i','u'].includes(event.key.toLowerCase())&&canManage&&!busy){event.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];format({[k]:!rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.[k]});return;}
     if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){

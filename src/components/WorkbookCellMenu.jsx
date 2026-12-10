@@ -1,3 +1,4 @@
+import {pasteGroups,pasteKeys} from './PastePalette';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import {FONTS,FONT_SIZES} from '../utils/laborSheetFormatting';
 
@@ -125,15 +126,20 @@ export function HeaderFormatToolbar({meta={},onFormat}){
 export function PasteOptions({onClose,onPaste}){
   return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="선택하여 붙여넣기"
-      onKeyDown={event=>{if(event.key==='Escape')onClose();}}>
+      onKeyDown={event=>{
+        event.stopPropagation();
+        if(event.key==='Escape'){event.preventDefault();onClose();return;}
+        const key=event.code?.replace(/^Key/,'')||event.key.toUpperCase();
+        if(!event.ctrlKey&&/^[A-Z]$/.test(key)){
+          const choice=event.currentTarget.querySelector('[data-paste-key="'+key+'"]');
+          if(choice){event.preventDefault();choice.focus();}
+        }
+      }}>
       <h3>선택하여 붙여넣기</h3>
-      <div className="lw-paste-choices"><button autoFocus type="button" onClick={()=>onPaste("all")}>붙여넣기</button>
-      <button type="button" onClick={()=>onPaste("values")}>값</button>
-      <button type="button" onClick={()=>onPaste("numbers")}>값 및 숫자 서식</button>
-      <button type="button" onClick={()=>onPaste("formulas")}>수식</button>
-      <button type="button" onClick={()=>onPaste("formats")}>서식만</button>
-      <button type="button" onClick={()=>onPaste("link")}>연결하여 붙여넣기</button>
-      <button type="button" onClick={()=>onPaste("transpose")}>행/열 바꿈</button></div>
+      <div className="lw-paste-choices">{pasteGroups.flatMap(group=>group[1]).map(([mode,label])=>
+        <button key={mode} autoFocus={mode==='all'} type="button" data-paste-key={pasteKeys[mode]} onClick={()=>onPaste(mode)}>
+          {label} ({pasteKeys[mode]})
+        </button>)}</div>
       <button type="button" onClick={onClose}>취소</button>
     </div>
   </div>;

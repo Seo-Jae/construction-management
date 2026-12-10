@@ -57,7 +57,7 @@ export function rememberCopy(view,text,values,readFormat,start){
 export function copiedFormats(win,text,mode){
   const clip=clips.get(win);
   if(clip?.text!==text||!clip.formats)return null;
-  if(mode!=='numbers')return clip.formats;
+  if(mode!=='numbers'&&mode!=='formulaNumbers')return clip.formats;
   const fields=['numberFormat','decimals','thousands','symbol','customFormat'];
   return clip.formats.map(row=>row.map(style=>Object.fromEntries(fields.filter(k=>k in style).map(k=>[k,style[k]]))));
 }
