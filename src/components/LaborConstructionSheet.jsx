@@ -1,3 +1,4 @@
+import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
@@ -36,7 +37,7 @@ function MapOutline({occupancy,row,start,end}) {
 }
 
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
-  const [viewMode,setViewMode]=useState('normal');
+  const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);

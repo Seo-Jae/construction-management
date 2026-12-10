@@ -1,3 +1,4 @@
+import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import {parseFormula,shiftExpression} from '../utils/workbookExpression';
@@ -36,7 +37,7 @@ function fittedSize(text,width,size,font,popup){
 export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
   const [collapsed,setCollapsed]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useState(true),[gridlines,setGridlines]=useState(true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
-  const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useState('normal');
+  const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode(id);
   const [cellMenu,setCellMenu]=useState(null),[showFormat,setShowFormat]=useState(false),[showPasteOptions,setShowPasteOptions]=useState(false),[headerMenu,setHeaderMenu]=useState(null),[headerAxis,setHeaderAxis]=useState(null),[printArea,setPrintArea]=useState(null),[pageBreaks,setPageBreaks]=useState(()=>new Set());
   const [headerLines,setHeaderLines]=useState(null);
   const [paint,setPaint]=useState(null),[sort,setSort]=useState(null);
@@ -82,14 +83,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const filtered=useMemo(()=>{
     const filters=Object.entries(columnFilters);
     const result=rows.filter(row=>
-      !hidden.rows.has(row.id)&&(!printRows||printRows.has(row.id))
+      (!paginated||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
+        String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note))))
+      &&!hidden.rows.has(row.id)&&(!printRows||printRows.has(row.id))
       &&(!emptySplit.ids.has(row.id)||openSplitSections[row._source])
       &&(!query||all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase())))
       &&filters.every(([key,values])=>values.includes(String(row[key]??''))));
     if(!sort)return result;
     const numeric=all.find(c=>c.key===sort.key)?.numeric;
     return [...result].sort((a,b)=>(numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));
-  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,hidden.rows,printRows]);
+  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,hidden.rows,printRows,paginated,id,formats]);
   function toggleEmptySplit(section){
     if(openSplitSections[section]&&emptySplit.ids.has(active?.id)&&rowMap.get(active.id)?._source===section){
       setActive(null);
@@ -865,7 +868,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
               {openSplitSections[SPLIT_SECTIONS[row.id]]?'빈 행 숨기기':`빈 행 ${emptySplit.counts[SPLIT_SECTIONS[row.id]]}개 펼치기`}
             </button>}</td>{extras.extrasFor(layout.firstRow+sourceIndex)}</tr>;return <Fragment key={row.id}><tr className={row._subtotal?'lw-subtotal-row':''} data-page-break={pageBreaks.has(row.id)||undefined}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount)}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount+1)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+1} style={{height:offsets.at(-1)-offsets[end]}}/></tr>}
-          {!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
+          {!paginated&&!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
           {totalRow!==null&&<tr className="lw-form-total" aria-rowindex={totalRow}>
             <th scope="row" className="lw-row-number">{totalRow}</th>
             <td className="lw-total-label">합계</td>

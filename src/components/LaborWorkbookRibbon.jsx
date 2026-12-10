@@ -1,3 +1,4 @@
+import {useWorkbookRibbonTab} from './WorkbookViewState';
 import {Children,Fragment,isValidElement,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import WorkbookInsertIcon from './WorkbookInsertIcon';
@@ -67,7 +68,7 @@ function RibbonBody({tab,children}){
 export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,commands,tabTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null),[functionGroup,setFunctionGroup]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
-  const [tab,setTab]=useState('홈'),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
+  const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
   const ribbon=useRef(null);
   const [paletteShortcut,setPaletteShortcut]=useState(null);
   const closePalette=useCallback(()=>setPaletteShortcut(null),[]);

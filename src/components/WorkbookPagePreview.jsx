@@ -6,7 +6,7 @@ function bands(items,capacity,firstTitle=0,repeatTitle=0){
   const result=[];
   let start=0,size=firstTitle,used=firstTitle;
   for(const item of items){
-    if(size>0&&(item.manual||used+item.size>capacity)&&size!==(result.length?0:firstTitle)){
+    if(size>0&&(item.manual||used+item.size>capacity+0.5)&&size!==(result.length?0:firstTitle)){
       result.push({start,size});
       start+=size;size=0;used=repeatTitle;
     }

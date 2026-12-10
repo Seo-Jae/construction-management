@@ -1,3 +1,4 @@
+import {WorkbookViewProvider} from './WorkbookViewState';
 import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
@@ -279,7 +280,7 @@ export default function LaborWorkbookWorkspace(props) {
       <button aria-pressed={sub==='teams'} onClick={()=>setSub('teams')}>시공팀 관리</button>
     </>,
   })[tab];
-  return <div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
+  return <WorkbookViewProvider><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <footer className="lw-sheet-footer">
       <WorkbookSheetTabs definitions={TABS} popup={popup} projectName={projectName} active={tab} ready={Boolean(state)} onChange={go}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
@@ -355,5 +356,5 @@ export default function LaborWorkbookWorkspace(props) {
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {closePreview&&state&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-close-preview"><h3>{state.month} 월마감</h3><p>금회 기성 {money(sum(ledgerRows(state),'currentAmount'))}원<br/>노임분할표 지급합계 {money(splitTotals(state).total)}원</p><p>현재 월을 수정할 수 없는 마감본으로 보관하고, 누계기성과 시공현황을 다음 달로 이월합니다.</p>{validateWorkbook(state,{closing:true}).map(issue=><p className="lw-issue" key={issue}>{issue}</p>)}{error&&<p className="lw-issue">{error}</p>}<button className="primary" disabled={busy||validateWorkbook(state,{closing:true}).length>0} onClick={()=>action(closeMonth)}>마감 및 다음 달 이월</button><button disabled={busy} onClick={()=>setClosePreview(false)}>취소</button></div></div>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율·작성자 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly={!editable} value={displayed.author} onChange={e=>edit(next=>({...next,author:e.target.value}))}/></label><label>결재자<input readOnly={!editable} value={displayed.approver} onChange={e=>edit(next=>({...next,approver:e.target.value}))}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
-  </div>;
+  </div></WorkbookViewProvider>;
 }

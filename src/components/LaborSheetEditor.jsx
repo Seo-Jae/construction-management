@@ -1,3 +1,4 @@
+import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import {createPortal,flushSync} from 'react-dom';
@@ -44,7 +45,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [showPasteOptions,setShowPasteOptions]=useState(false),[printArea,setPrintArea]=useState(null),[printing,setPrinting]=useState(false),[pageBreaks,setPageBreaks]=useState(()=>new Set());
   const [columnFilters,setColumnFilters]=useState({}),[filterColumn,setFilterColumn]=useState(null);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
-  const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useState('normal'),[freeze,setFreeze]=useState(true);
+  const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode('contract'),[freeze,setFreeze]=useState(true);
   const evaluated=useMemo(()=>evaluateSheet(rows),[rows]);
   const {hidden,hide,unhide}=useWorksheetVisibility();
   const preview=viewMode==='breaks'&&!printing;
@@ -57,9 +58,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const firstColumn=visibleColumns[0]?.c??firstGroupColumn,lastColumn=visibleColumns.at(-1)?.c??firstColumn;
   const visibleRows=useMemo(()=>{
     const filters=Object.entries(columnFilters).map(([key,values])=>[key,new Set(values)]);
-    return evaluated.rows.flatMap((row,r)=>!hidden.rows.has(r)&&(!printRows||printRows.has(r))&&
+    return evaluated.rows.flatMap((row,r)=>(!paginated||COLUMNS.some(([key])=>String(rows[r]?.[key]??'').trim()!==''||rows[r]?._cells?.[key]?.note||rows[r]?._cells?.[key]?.formula))&&!hidden.rows.has(r)&&(!printRows||printRows.has(r))&&
       filters.every(([key,values])=>values.has(String(row[key]??'')))?[r]:[]);
-  },[evaluated,hidden.rows,printRows,columnFilters]);
+  },[evaluated,rows,paginated,hidden.rows,printRows,columnFilters]);
   const visibleRowIndex=useMemo(()=>new Map(visibleRows.map((row,index)=>[row,index])),[visibleRows]);
   const [showHistory,setShowHistory]=useState(false);
   const [historyView,setHistoryView]=useState(null);
