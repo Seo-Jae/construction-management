@@ -149,8 +149,12 @@ export function pasteGrid(source,mode,height,width,addressAt,view){
   const sourceHeight=table.length,sourceWidth=Math.max(1,...table.map(row=>row.length));
   const transpose=mode==='transpose';
   const blockHeight=transpose?sourceWidth:sourceHeight,blockWidth=transpose?sourceHeight:sourceWidth;
-  const repeated=height>1||width>1;
-  if(repeated&&(height%blockHeight||width%blockWidth))throw Error('붙여넣을 범위를 원본 크기의 배수로 선택하거나 시작 셀 하나를 선택해 주세요.');
+  const singleTarget=height===1&&width===1;
+  if(!singleTarget&&(height<blockHeight||width<blockWidth)){
+    throw Error('원본이 들어갈 범위를 선택하거나 시작 셀 하나를 선택해 주세요.');
+  }
+  // Excel repeats only complete blocks. Otherwise, paste one block at the selection's start.
+  const repeated=!singleTarget&&height%blockHeight===0&&width%blockWidth===0;
   const rows=repeated?height:blockHeight,columns=repeated?width:blockWidth;
   const keepStyles=['all','formats','numbers','formulaNumbers','transpose'].includes(mode);
   return Array.from({length:rows},(_,r)=>Array.from({length:columns},(_,c)=>{
