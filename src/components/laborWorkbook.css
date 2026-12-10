@@ -2503,3 +2503,19 @@
 .lw-border-preview-labels {display:grid;position:absolute;inset:0;pointer-events:none;align-items:center;text-align:center}
 .lw-workspace .lw-format-window .lw-format-border-layout [data-edge=left] {justify-self:start}
 .lw-workspace .lw-format-window .lw-format-border-layout [data-edge=right] {justify-self:end}
+
+.lw-format-line-list {
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:3px;
+  border:1px solid #b8c8be;border-radius:3px;
+}
+.lw-format-line-list,.lw-format-borders .lw-color-control,.lw-format-borders .lw-color-arrow {
+  width:100%;box-sizing:border-box;
+}
+.lw-workspace .lw-format-window .lw-format-body .lw-format-line-list button {
+  display:grid;align-items:center;height:22px;min-width:0;padding:0 4px;
+  border-color:transparent;background:white;
+}
+.lw-workspace .lw-format-window .lw-format-body .lw-format-line-list button[aria-pressed=true] {
+  border-color:#217346;background:#e6f2ea;
+}
+.lw-format-borders .lw-format-field {grid-template-columns:minmax(0,1fr)}

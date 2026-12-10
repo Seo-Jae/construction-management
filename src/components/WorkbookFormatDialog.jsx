@@ -16,7 +16,7 @@ const fonts=FONTS.filter(font=>font!=='기본 글꼴').sort((a,b)=>a.localeCompa
 const fontStyles=[['normal','보통'],['italic','기울임꼴'],['bold','굵게'],['boldItalic','굵은 기울임꼴']];
 const vertical=[['top','위쪽'],['middle','가운데'],['bottom','아래쪽']];
 const alignment=[['','일반'],['left','왼쪽'],['center','가운데'],['right','오른쪽']];
-const styles=[['none','없음'],['thin','가는 실선'],['hair','가는 점선'],['dotted','점선'],['dashed','파선'],['medium','중간 실선'],['mediumDashed','굵은 파선'],['bold','굵은 실선'],['double','이중선']];
+const styles=[['none','없음'],['thin','가는 실선'],['hair','가는 점선'],['medium','중간 실선'],['dotted','점선'],['bold','굵은 실선'],['dashed','파선'],['double','이중선'],['mediumDashed','굵은 파선']];
 const fillPatterns=[['','없음'],['horizontal','가로줄'],['vertical','세로줄'],['stripe','대각선'],['cross','격자'],['gradient','그라데이션']];
 
 function Options({options}){
