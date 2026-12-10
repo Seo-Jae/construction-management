@@ -126,6 +126,16 @@ export default function LaborWorkbookWorkspace(props) {
   const dirtySet=value=>{dirtyRef.current=value;setDirty(value);};
   function edit(fn){if(!editable||!stateRef.current)return;try{const previous=stateRef.current,next=recalculateWorkbook(fn(clone(previous)));setUndo(list=>[...list.slice(-19),previous]);setRedo([]);stateRef.current=next;setState(next);dirtySet(true);setError('');}catch(e){setError(e.message);}}
   function restore(which){const list=which==='undo'?undo:redo;if(!list.length||!editable)return;const previous=stateRef.current,next=list.at(-1);if(which==='undo'){setUndo(list.slice(0,-1));setRedo(r=>[...r,previous]);}else{setRedo(list.slice(0,-1));setUndo(r=>[...r,previous]);}stateRef.current=next;setState(next);dirtySet(true);}
+  function recalculate(){
+    if(!stateRef.current||history)return;
+    try{
+      const next=recalculateWorkbook(clone(stateRef.current));
+      stateRef.current=next;
+      setState(next);
+      setError('');
+      setToast('통합 문서의 수식을 다시 계산했습니다.');
+    }catch(error){setError(error.message);}
+  }
   function patch(changes){
     try{
       const current=stateRef.current;
@@ -270,7 +280,7 @@ export default function LaborWorkbookWorkspace(props) {
           setSub('payments');
         }} popup={popup} zoom={sheetZoom} onZoom={changeSheetZoom}/>}
       {(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
-      {view&&<LaborWorkbookGrid key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='teams'?addConstructionTeam:viewId==='payments'?appendPayment:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
+      {view&&<LaborWorkbookGrid onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='teams'?addConstructionTeam:viewId==='payments'?appendPayment:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
       <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
     </section>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}

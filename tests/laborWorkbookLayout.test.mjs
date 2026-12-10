@@ -1,3 +1,4 @@
+import {formulaReferences,referencesWorksheetCell} from '../src/utils/workbookExpression.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {constructionPeriod,buildConstructionSource,readConstructionSource} from '../src/utils/laborConstructionSource.js';
@@ -81,4 +82,16 @@ test('print settings validate saved options and fit worksheet dimensions to the 
   assert.equal(landscape.pageWidth,297);
   assert.equal(landscape.scale,.75);
   assert.equal(normalizePageSettings({paper:'invalid',scale:-1}).paper,'A3');
+});
+
+
+test('formula tracing preserves ranges and distinguishes local and cross-sheet references',()=>{
+  const references=formulaReferences("=IF($A$5>0,SUM(C8:B5),'다른 시트'!B6)");
+  assert.deepEqual(references,[{from:'$A$5'},{from:'C8',to:'B5'},{from:"'다른 시트'!B6"}]);
+  assert.equal(referencesWorksheetCell(references[0],'A5'),true);
+  assert.equal(referencesWorksheetCell(references[1],'B6'),true);
+  assert.equal(referencesWorksheetCell(references[1],'C9'),false);
+  assert.equal(referencesWorksheetCell(references[2],'B6'),false);
+  assert.deepEqual(formulaReferences('=#REF!'),[]);
+  assert.equal(referencesWorksheetCell({from:'Z99999999'},'B6'),false);
 });

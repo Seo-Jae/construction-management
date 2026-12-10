@@ -1623,3 +1623,83 @@
   .lw-page-sheet[data-print-gridlines=true] :is(.lw-template,.sheet-table) tbody td {border-color:#888}
   .lw-page-sheet .sheet-dialog-backdrop {display:none!important}
 }
+
+.lw-ribbon .lw-command-group .lw-tab-command-list {
+  display:flex;
+  align-items:stretch;
+  gap:2px;
+}
+.lw-ribbon .lw-command-group .lw-tab-command {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  align-items:center;
+  width:62px;
+  height:62px;
+  padding:4px 2px 2px;
+  gap:4px;
+}
+.lw-ribbon .lw-command-group .lw-command-icon {
+  flex:none;
+  width:26px;
+  height:26px;
+}
+.lw-ribbon .lw-command-group .lw-tab-command span {
+  font-size:11px;
+  line-height:1.15;
+  text-align:center;
+  white-space:normal;
+  word-break:keep-all;
+  color:inherit;
+}
+.lw-command-options {
+  display:grid;
+  gap:4px;
+  font-size:12px;
+}
+.lw-command-options label {
+  display:flex;
+  align-items:center;
+  gap:5px;
+}
+.lw-command-options input {margin:0;accent-color:var(--lw-shell-green)}
+.lw-command-dialog {
+  width:min(450px,calc(100vw - 24px));
+  max-height:82vh;
+  overflow:auto;
+}
+.lw-command-dialog ul {list-style:none;padding:0;margin:8px 0;max-height:45vh;overflow:auto}
+.lw-command-dialog li {
+  display:grid;
+  grid-template-columns:minmax(88px,auto) minmax(0,1fr);
+  align-items:start;
+  gap:8px;
+  padding:6px 2px;
+  border-bottom:1px solid #dde5ed;
+}
+.lw-command-dialog li span {white-space:pre-wrap;overflow-wrap:anywhere}
+.lw-command-dialog footer {display:flex;gap:6px;margin-top:12px}
+.lw-command-dialog .lw-team-filter-values {margin-block:8px}
+@media screen {
+  .lw-page-sheet[data-view-mode=page] :is(.sheet-scroll,.lw-grid-scroll) {
+    padding:14px;
+    background:#e8edf2;
+  }
+  .lw-page-sheet[data-view-mode=page] :is(.sheet-table,.lw-template) {
+    background:white;
+    box-shadow:0 0 0 1px #9eabb6,0 3px 10px #293e5526;
+  }
+  .lw-page-sheet[data-view-mode=breaks] :is(.sheet-table,.lw-template) {outline:2px solid #4b84ba;outline-offset:-2px}
+  .lw-page-sheet[data-view-mode=breaks] tr[data-page-break]>:is(th,td) {box-shadow:inset 0 2px #4b84ba}
+  .lw-page-sheet[data-view-mode=breaks] :is(td[data-print-excluded],td[data-print-excluded].selected) {
+    background:#e8edf2!important;
+    color:#536170;
+  }
+  .lw-workspace .lw-page-sheet[data-freeze=false] .sheet-table > thead,
+  .lw-workspace .lw-page-sheet[data-freeze=false] .sheet-table > thead > tr > th,
+  .lw-workspace .lw-page-sheet[data-freeze=false] .sheet-table > tbody > tr > :is(th.row-number,td:nth-child(2)) {
+    position:relative;
+    inset:auto;
+    z-index:auto;
+  }
+}

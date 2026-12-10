@@ -36,6 +36,26 @@ export function parseFormula(source) {
   }
   const ast=expression(0);if(pos!==ts.length)throw Error('#FORMULA!');return ast;
 }
+export function formulaReferences(expression){
+  const references=[];
+  function visit(node){
+    if(node.range)references.push({from:node.range[0],to:node.range[1]});
+    else if(node.ref)references.push({from:node.ref});
+    else node.args?.forEach(visit);
+  }
+  if(typeof expression==='string'&&expression.startsWith('=')){
+    try{visit(parseFormula(expression));}catch{/* Invalid formulas are reported by the calculation engine. */}
+  }
+  return references;
+}
+export function referencesWorksheetCell(reference,address){
+  const from=splitReference(reference.from),to=reference.to?splitReference(reference.to):from;
+  if(from.sheet||to.sheet)return false;
+  try{
+    const [r,c]=coordinates(address),[r0,c0]=coordinates(from.address),[r1,c1]=coordinates(to.address);
+    return r>=Math.min(r0,r1)&&r<=Math.max(r0,r1)&&c>=Math.min(c0,c1)&&c<=Math.max(c0,c1);
+  }catch{return false;}
+}
 export function evaluateExpression(source,resolve=()=>{throw Error("#REF!");}) {
   let steps=0;
   function evalNode(node) {

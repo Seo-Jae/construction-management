@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import {MAX_INSERT_IMAGE_BYTES,SHAPES,RANGE_KINDS,cleanInsertedObject,seriesFromRows,summarizeInsertedRows} from '../utils/laborWorkbookInsert';
 import {parseFormula} from '../utils/workbookExpression';
+import {FUNCTION_GROUPS} from './WorkbookCommandTabs';
 
 const LABELS={table:'표',pivot:'피벗 집계',pivotChart:'피벗 차트',recommend:'추천 차트',image:'그림',shape:'도형',diagram:'흐름도',bar:'막대 차트',line:'꺾은선 차트',pie:'원형 차트',
   sparkLine:'꺾은선 스파크라인',sparkColumn:'열 스파크라인',sparkWin:'승패 스파크라인',
@@ -122,7 +123,7 @@ function InsertedView({object,tools,onClose}){
   return <div className={'lw-insert-text '+(object.kind==='wordArt'?'lw-insert-word-art':'')}>{object.text}</div>;
 }
 
-export default function WorkbookInsertDialog({kind,tools,onClose,onInserted}){
+export default function WorkbookInsertDialog({kind,tools,onClose,onInserted,functionGroup}){
   const dialog=useRef(null);
   useLayoutEffect(()=>{dialog.current?.focus({preventScroll:true});},[]);
   const current=tools.current;
@@ -204,7 +205,15 @@ export default function WorkbookInsertDialog({kind,tools,onClose,onInserted}){
           {['text','wordArt','shape','diagram'].includes(kind)&&<label>{kind==='diagram'?'단계별 텍스트 (한 줄에 한 단계)':'내용'}
             <textarea rows={4} maxLength={1000} value={text} onChange={e=>setText(e.target.value)}/></label>}
           {kind==='link'&&<label>현재 시트의 이동 주소 <input required placeholder="A1" maxLength={9} value={text} onChange={e=>setText(e.target.value)}/></label>}
-          {kind==='formula'&&<label>수식 <input required maxLength={1000} value={text} onChange={e=>setText(e.target.value)} placeholder="=SUM(A1:A5)"/></label>}
+          {kind==='formula'&&<>
+            {functionGroup&&<label>함수 <select aria-label="함수 선택" value=""
+              onChange={event=>{if(event.target.value)setText('='+event.target.value+'()');}}>
+              <option value="">함수를 선택하세요</option>
+              {(FUNCTION_GROUPS[functionGroup]||Object.values(FUNCTION_GROUPS).flat()).map(([name,args])=>
+                <option key={name} value={name}>{name}({args})</option>)}
+            </select></label>}
+            <label>수식 <input required maxLength={1000} value={text} onChange={e=>setText(e.target.value)} placeholder="=SUM(A1:A5)"/></label>
+          </> }
           {kind==='symbol'&&<div className="lw-insert-symbols" role="group" aria-label="기호 선택">{SYMBOLS.map(symbol=>
             <button type="button" key={symbol} aria-pressed={text===symbol} onClick={()=>setText(symbol)}>{symbol}</button>)}</div>}
           {error&&<p role="alert" className="lw-issue">{error}</p>}
