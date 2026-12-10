@@ -40,7 +40,15 @@ export function rememberCopy(view,text,values,readFormat,start){
     for(const td of view.querySelectorAll('[data-copy-edges]'))delete td.dataset.copyEdges;
     clips.delete(win);
   }
-  function key(e){if(e.key==='Escape')stop();}
+  function key(e){
+    if(e.key!=='Escape')return;
+    stop();
+    const target=e.target;
+    const grid=target.closest?.('.sheet-scroll,.lw-grid-scroll');
+    if(!grid||target.matches?.('input:not(.lw-ime-ready):not(.lw-extra-ime-ready),textarea,select'))return;
+    // Ending copy mode must preserve both the active cell and its selection.
+    e.preventDefault();e.stopPropagation();
+  }
   const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>copyFormat(readFormat(origin.row+i,origin.column+j)??{}))):null;
   clips.set(win,{text,values,origin,view,formats,stop,token:win.crypto.randomUUID()});
   observer.observe(view,{childList:true,subtree:true});draw();
