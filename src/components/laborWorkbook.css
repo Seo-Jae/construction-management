@@ -2424,7 +2424,7 @@
 }
 
 /* Worksheet zoom scales all axis labels from the same size as spare rows. */
-.lw-workspace table:is(.lw-template, .sheet-table, .lw-construction-grid, .lw-building) :is(
+.lw-workspace :is(table.lw-template, table.sheet-table, .lw-construction-grid table, table.lw-building) :is(
   .lw-row-number, .row-number, .lw-extra-index, .lw-extra-letter,
   .lw-map-row-number, .lw-construction-row-index,
   .lw-contract-letters > th, .lw-letters > th, .lw-construction-letters > th
