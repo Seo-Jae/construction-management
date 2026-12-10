@@ -2175,9 +2175,6 @@
 }
 .lw-workspace .lw-select-all:hover,.lw-workspace .lw-select-all[aria-pressed=true] {background:#dbe9df}
 .lw-sheet-footer .lw-tabs button[data-grouped] {background:#dbe9df;color:#174731}
-.lw-sheet-footer .lw-tabs button[style*="--lw-sheet-tab-color"] {
-  box-shadow:inset 0 -3px var(--lw-sheet-tab-color);
-}
 .lw-sheet-tab-popup .lw-header-menu {width:176px;padding:3px}
 .lw-sheet-tab-popup .lw-header-menu button {min-height:23px;padding:2px 10px}
 .lw-sheet-tab-dialog {width:min(340px,92vw)}
@@ -2217,3 +2214,155 @@
   .lw-extra-body,.lw-extra-cell,.lw-extra-letter,.lw-extra-gap {display:none!important}
 }
 .lw-extra-cell .lw-extra-ime-ready {opacity:0;pointer-events:none}
+
+.lw-save-progress {
+  box-sizing:border-box;
+  width:min(395px,calc(100vw - 36px));
+  padding:22px 24px;
+  border:1px solid #d3e0d7;
+  border-radius:14px;
+  background:#fff;
+  color:#193326;
+  box-shadow:0 16px 56px #102c2256;
+}
+.lw-save-progress::backdrop {background:#172b2580}
+.lw-save-progress-header {display:flex;align-items:center;gap:13px}
+.lw-save-progress h2 {margin:0;font-size:17px;line-height:1.3}
+.lw-save-progress p {margin:4px 0 0;color:#496154;font-size:12px}
+.lw-save-mark {
+  display:grid;
+  width:38px;
+  height:38px;
+  flex:none;
+  place-items:center;
+  border-radius:10px;
+  background:#e2f1e8;
+  color:#1d6641;
+  font-size:20px;
+  font-weight:700;
+}
+.lw-save-mark[data-state=error] {background:#fbe9e2;color:#9b3228}
+.lw-save-progress-scale {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 44px;
+  gap:12px;
+  align-items:center;
+  margin-top:18px;
+}
+.lw-save-progress-scale strong {font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.lw-save-progress progress {
+  width:100%;
+  height:8px;
+  appearance:none;
+  overflow:hidden;
+  border:0;
+  border-radius:99px;
+  background:#e7eee9;
+  accent-color:#217346;
+}
+.lw-save-progress progress::-webkit-progress-bar {background:#e7eee9}
+.lw-save-progress progress::-webkit-progress-value {background:#258556;border-radius:99px;transition:width 180ms ease-out}
+.lw-save-progress progress::-moz-progress-bar {background:#258556;border-radius:99px}
+.lw-save-progress-error p {white-space:pre-line;max-height:150px;overflow:auto;color:#9b3228;margin:12px 0}
+.lw-save-progress-error button {display:block;margin-left:auto}
+@media (prefers-reduced-motion:reduce) {
+  .lw-save-progress progress::-webkit-progress-value {transition:none}
+}
+
+@media screen {
+  .lw-workspace .lw-page-sheet[data-freeze] .sheet-table > thead > .lw-contract-letters > .lw-contract-corner {
+    position:sticky;
+    left:0;
+    top:auto;
+    z-index:8;
+    padding:0;
+    background:#e9eeea;
+  }
+  .lw-workspace .lw-contract-corner > .lw-select-all {z-index:1}
+  .lw-workspace .lw-contract-corner .lw-select-all:focus-visible {
+    outline:2px solid #217346;
+    outline-offset:-2px;
+  }
+}
+
+.lw-sheet-footer .lw-tabs button[data-colored]:not(.active) {
+  background:var(--lw-sheet-tab-color);
+  color:var(--lw-sheet-tab-text);
+  box-shadow:none;
+}
+.lw-sheet-footer .lw-tabs button[data-colored].active {
+  background:linear-gradient(#fff 15%,color-mix(in srgb,var(--lw-sheet-tab-color) 38%,#fff));
+  color:var(--lw-shell-green);
+  box-shadow:none;
+}
+.lw-sheet-footer .lw-tabs button[data-colored][data-grouped] {outline:1px solid #217346;outline-offset:-2px}
+
+.lw-workspace .standards-panel {
+  font-size:11px;
+  gap:7px;
+  overflow:hidden;
+}
+.lw-workspace .standards-heading h2 {font-size:inherit;margin:5px 0}
+.lw-workspace .standards-panel :is(button,input,small,.standards-badge,.standard-check) {font-size:inherit}
+.lw-workspace .standards-target {padding:6px 8px}
+.lw-workspace .standards-search {height:27px;min-height:27px}
+.lw-workspace .standards-list {flex:1;min-height:0;max-height:none}
+.lw-workspace .standard-option {min-height:30px;padding:4px 7px}
+.lw-workspace .standard-code {padding:2px 5px}
+.lw-workspace .standards-issues {max-height:72px;overflow:auto}
+
+.lw-workspace .lw-main > .lw-title-has-tools {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+}
+.lw-title-has-tools .sheet-title-content {min-width:0}
+.lw-workspace .lw-title-has-tools .lw-title-document-actions {justify-self:end}
+.lw-sheet-tools {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
+.lw-workspace .lw-main > .sheet-title .lw-sheet-tools button {
+  height:25px;
+  min-height:25px;
+  padding:0 9px;
+  background:#fff;
+  color:#1c432f;
+  border:1px solid #c8dfd1;
+  border-radius:4px;
+  font-size:11px;
+  font-weight:500;
+  white-space:nowrap;
+}
+.lw-workspace .lw-main > .sheet-title .lw-sheet-tools button[aria-pressed=true] {
+  background:#e1f0e6;
+  border-color:#a0cbb1;
+  font-weight:700;
+}
+.lw-sheet-help {position:relative}
+.lw-workspace .lw-main > .sheet-title .lw-sheet-help button {
+  width:19px;
+  height:19px;
+  min-height:19px;
+  padding:0;
+  border-radius:50%;
+  font-weight:700;
+}
+.lw-sheet-help-card {
+  position:absolute;
+  z-index:60;
+  top:calc(100% + 8px);
+  right:0;
+  width:230px;
+  max-width:70vw;
+  padding:9px 11px;
+  border:1px solid #b9cebf;
+  border-radius:6px;
+  background:white;
+  color:#274435;
+  font-size:11px;
+  line-height:1.6;
+  box-shadow:0 6px 18px #182d253a;
+}
+@media (max-width:1280px) {
+  .lw-workspace .lw-main > .lw-title-has-tools {grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
+  .lw-title-has-tools .lw-sheet-tools {grid-column:1/-1;grid-row:2}
+}

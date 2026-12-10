@@ -29,3 +29,15 @@ test('outline and inner styles resolve per edge and survive contract restore',()
   assert.equal(metadata.noteVisible,true);
   assert.equal(copyFormat(metadata).noteVisible,undefined);
 });
+
+test('reapplying all borders replaces cleared edges and restores interior lines',()=>{
+  const first={top:true,left:true,right:false,bottom:false};
+  const next={top:false,left:false,right:true,bottom:true};
+  const cleared=resolveFormatPatch({borderPlan:{reset:true}},first);
+  const firstStyle=cellStyle({...cleared,...resolveFormatPatch({border:'all'},first)});
+  const nextStyle=cellStyle({...cleared,...resolveFormatPatch({border:'all'},next)});
+  assert.equal(firstStyle.borderBottom,'1px solid #555555');
+  assert.equal(firstStyle.borderRight,'1px solid #555555');
+  assert.equal(nextStyle.borderTop,'1px solid transparent');
+  assert.equal(nextStyle.borderLeft,'1px solid transparent');
+});

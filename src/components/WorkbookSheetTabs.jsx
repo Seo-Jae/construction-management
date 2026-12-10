@@ -20,6 +20,13 @@ function restoreTabs(popup,key,defaults){
   } catch {return defaults;}
 }
 
+function tabTextColor(color){
+  const channels=[1,3,5].map(index=>parseInt(color.slice(index,index+2),16)/255);
+  const light=channels.reduce((sum,channel,index)=>sum+(channel<=0.04045?channel/12.92:((channel+0.055)/1.055)**2.4)*
+    [0.2126,0.7152,0.0722][index],0);
+  return light>0.179?'#131d16':'#ffffff';
+}
+
 const action=(label,accessKey,run,options={})=>({label,accessKey,run,disabled:!run,...options});
 
 export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready}){
@@ -78,7 +85,8 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
     <nav className="lw-tabs" aria-label="노임 업무 시트">
       {visible.map(sheet=><button key={sheet.id} type="button" className={active===sheet.id?'active':''}
         aria-current={active===sheet.id?'page':undefined} data-grouped={group.includes(sheet.id)||undefined}
-        style={{'--lw-sheet-tab-color':sheet.color||undefined}}
+        data-colored={sheet.color?true:undefined}
+        style={sheet.color?{'--lw-sheet-tab-color':sheet.color,'--lw-sheet-tab-text':tabTextColor(sheet.color)}:undefined}
         disabled={sheet.id!=='contract'&&!ready}
         onClick={()=>{setGroup([]);onChange(sheet.id);}}
         onContextMenu={event=>openMenu(event,sheet)}

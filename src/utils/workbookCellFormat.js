@@ -12,7 +12,14 @@ const validColor=value=>/^#[0-9a-f]{6}$/i.test(value);
 const allowedLine=value=>/^(1|2|3)px (solid|dotted|dashed|double) #[0-9a-f]{6}$/i.test(value);
 
 export function resolveFormatPatch(patch,{top,bottom,left,right}){
-  if(!patch.borderPlan)return patch;
+  if(!patch.borderPlan){
+    if(!Object.hasOwn(patch,'border'))return patch;
+    const cleared=Object.fromEntries(BORDER_FIELDS.map(field=>[field,'']));
+    if(patch.border==='all'&&!BORDER_FIELDS.some(field=>Object.hasOwn(patch,field))){
+      return {...cleared,...patch,borderTop:top?'1px solid #555555':'none',borderLeft:left?'1px solid #555555':'none'};
+    }
+    return {...cleared,...patch};
+  }
   const {borderPlan,...result}=patch;
   const {innerRows,innerColumns,reset,...edges}=borderPlan;
   if(reset){
@@ -20,7 +27,8 @@ export function resolveFormatPatch(patch,{top,bottom,left,right}){
     for(const key of BORDER_FIELDS)result[key]='none';
   }
   for(const [side,outer,inner] of [
-    ['Top',top,innerRows],['Bottom',bottom,innerRows],['Left',left,innerColumns],['Right',right,innerColumns],
+    ['Top',top,innerRows===undefined?undefined:'none'],['Bottom',bottom,innerRows],
+    ['Left',left,innerColumns===undefined?undefined:'none'],['Right',right,innerColumns],
   ]){
     const line=outer?edges[side.toLowerCase()]:inner;
     if(line!==undefined)result['border'+side]=line;
@@ -32,12 +40,20 @@ export function resolveFormatPatch(patch,{top,bottom,left,right}){
 }
 
 export function additionalCellStyle(meta){
-  if(!meta.underlineStyle&&!meta.pattern&&!BORDER_FIELDS.some(field=>meta[field]))return undefined;
+  if(!meta.underlineStyle&&!meta.pattern&&!meta.border&&!BORDER_FIELDS.some(field=>meta[field]))return undefined;
   const result={};
   if(meta.underline&&meta.underlineStyle==='double')result.textDecorationStyle='double';
   for(const side of BORDER_SIDES){
     const value=meta['border'+side];
-    if(value==='none'||allowedLine(value))result['border'+side]=value==='none'?'1px solid transparent':value;
+    if(value==='none'||allowedLine(value)){
+      result['border'+side]=value==='none'?'1px solid transparent':value;
+    }else if(meta.border==='all'){
+      result['border'+side]='1px solid #555555';
+    }else if(meta.border==='none'){
+      result['border'+side]='1px solid transparent';
+    }else if(side==='Bottom'&&(meta.border==='bottom'||meta.border==='double')){
+      result.borderBottom=meta.border==='double'?'3px double #555555':'1px solid #555555';
+    }
   }
   const ink=validColor(meta.patternColor)?meta.patternColor:'#808080';
   const patterns={

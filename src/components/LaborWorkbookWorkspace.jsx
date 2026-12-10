@@ -1,5 +1,7 @@
 import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
+import WorkbookSaveProgress from './WorkbookSaveProgress';
+import WorkbookSheetHelp from './WorkbookSheetHelp';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,formulaEntries} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
@@ -98,6 +100,8 @@ export default function LaborWorkbookWorkspace(props) {
   const viewId=sub||tab;
   const [contractZoomTarget,setContractZoomTarget]=useState(null);
   const [selectionTarget,setSelectionTarget]=useState(null);
+  const [saveProgress,setSaveProgress]=useState(null);
+  const savingDocument=useRef(null);
   const zoomStorageKey='labor-sheet-zoom:'+projectName;
   const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
   const storedZoom=sheetZooms[viewId];
@@ -185,22 +189,65 @@ export default function LaborWorkbookWorkspace(props) {
     if(viewId==='units'&&Object.values(next.units.find(u=>u.id===id)?.status||{}).some(v=>n(v)!==0))throw Error('시공이 기록된 세대는 삭제할 수 없습니다.');
     next[viewId]=next[viewId].filter(r=>r.id!==id);if(next.cellFormulas)next.cellFormulas.entries=formulaEntries(next).filter(f=>!(f.sheet===viewId&&String(f.row)===String(id)));return next;
   });}
-  async function saveWorkspace(){
+  function runSaveProgress(save){
+    if(savingDocument.current)return savingDocument.current;
+    const report=(percent,detail)=>setSaveProgress({percent,detail});
+    report(0,'저장할 문서를 준비하고 있습니다.');
+    const task=(async()=>{
+      try{
+        // Give the popup a frame before synchronous validation starts.
+        await new Promise(resolve=>{
+          const fallback=popup.setTimeout(resolve,60);
+          popup.requestAnimationFrame(()=>popup.requestAnimationFrame(()=>{
+            popup.clearTimeout(fallback);
+            resolve();
+          }));
+        });
+        const result=await save(report);
+        report(100,'변경한 내용을 저장했습니다.');
+        await new Promise(resolve=>popup.setTimeout(resolve,450));
+        setSaveProgress(null);
+        return result;
+      }catch(error){
+        setSaveProgress(previous=>({percent:previous?.percent??0,detail:'저장을 완료하지 못했습니다.',error:error.message||String(error)}));
+        throw error;
+      }finally{savingDocument.current=null;}
+    })();
+    savingDocument.current=task;
+    return task;
+  }
+  async function saveWorkspace(report=()=>{}){
+    report(15,'노임 문서를 확인하고 있습니다.');
     if(!stateRef.current)throw Error('노임 문서를 아직 불러오지 못했습니다.');
     const original=stateRef.current,snapshot=sourceRef.current?.month===original.month?{...original,systemConstruction:sourceRef.current}:original,issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
+    report(45,'노임 문서를 서버에 저장하고 있습니다.');
     const {data,error:failure}=await supabase.rpc('save_labor_workbook_v1',{p_project:projectName,p_snapshot:snapshot,p_expected_revision:revision.current});if(failure)throw failure;
     revision.current=data.revision;setPersisted(true);if(stateRef.current===original){stateRef.current=snapshot;setState(snapshot);dirtySet(false);}return snapshot;
   }
-  async function saveBoth(snapshot){if(dirtyRef.current||sourceRef.current?.month===stateRef.current?.month)await saveWorkspace();return onSave(snapshot);}
+  async function saveBoth(snapshot,{showProgress=true}={}){
+    const save=async(report=()=>{})=>{
+      if(stateRef.current&&(dirtyRef.current||sourceRef.current?.month===stateRef.current?.month))await saveWorkspace(report);
+      report(78,'계약·실행내역을 저장하고 있습니다.');
+      return onSave(snapshot);
+    };
+    return showProgress?runSaveProgress(save):save();
+  }
   async function action(fn){if(operation.current)return;operation.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(e.message);}finally{operation.current=false;if(mounted.current)setBusy(false);}}
-  async function saveAll(){if(editor.current?.dirty){const ok=await editor.current.save();if(!ok)throw Error('계약·실행내역 저장을 완료하지 못했습니다.');}else await saveWorkspace();setToast('노임 문서를 저장했습니다.');}
+  async function saveAll({showProgress=true}={}){
+    if(editor.current?.dirty){
+      const ok=await editor.current.save({showProgress});
+      if(!ok)throw Error('계약·실행내역 저장을 완료하지 못했습니다.');
+    }else if(showProgress)await runSaveProgress(saveWorkspace);
+    else await saveWorkspace();
+    setToast('노임 문서를 저장했습니다.');
+  }
   function finish(){approved.current=true;dirtySet(false);onClose();}
   function requestClose(){if(editor.current?.dirty||dirtyRef.current)setTab('contract');editor.current?.close();}
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
   async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(data.snapshot);setHistoryMonth(month);setSub('');}
   async function moveMonth(month){
     if(!stateRef.current||month===(historyMonth||stateRef.current.month))return;
-    if(!history)await saveAll();
+    if(!history)await saveAll({showProgress:false});
     if(archives.some(row=>row.month===month)){await loadHistory(month);return;}
     const previous=stateRef.current.month;
     const {data,error:failure}=await supabase.rpc('switch_labor_workbook_month_v1',{p_project:projectName,p_month:month,p_expected_revision:revision.current});
@@ -211,11 +258,27 @@ export default function LaborWorkbookWorkspace(props) {
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');
   }
   const monthNavigation=displayed&&<LaborMonthNavigation month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>;
-  async function closeMonth(){sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);await saveAll();const issues=validateWorkbook(stateRef.current,{closing:true});if(issues.length)throw Error(issues.join('\n'));const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(stateRef.current)});if(failure)throw failure;data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');}
+  async function closeMonth(){sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);await saveAll({showProgress:false});const issues=validateWorkbook(stateRef.current,{closing:true});if(issues.length)throw Error(issues.join('\n'));const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(stateRef.current)});if(failure)throw failure;data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');}
   async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
   function go(next){setTab(next);setSub('');setError('');}
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','payments'].includes(viewId);
   let totals='';if(displayed){try{if(tab==='ledger')totals='금회 '+money(sum(ledgerRows(displayed),'currentAmount'))+'원 · 누계 '+money(sum(ledgerRows(displayed),'cumulativeAmount'))+'원';if(tab==='payroll')totals='총 노임 '+money(sum(payrollRows(displayed),'gross'))+'원 · 수령액 '+money(sum(payrollRows(displayed),'net'))+'원';if(tab==='split'){const v=splitTotals(displayed);totals='노임 '+money(v.labor)+' + 경비 '+money(v.expenses)+' − 공제분 '+money(v.adjustments)+' = 지급합계 '+money(v.total)+'원';}}catch(e){totals=e.message;}}
+  const sheetTools=displayed&&({
+    process:<>
+      <button aria-pressed={!sub} onClick={()=>setSub('')}>공종별집계</button>
+      <button aria-pressed={sub==='allocations'} onClick={()=>setSub('allocations')}>복합공종 노무비 배분</button>
+      {tab==='process'&&processRows(displayed).some(row=>row.unallocated)&&<WorkbookSheetHelp text="배분되지 않은 복합공종은 집계에서 제외됩니다. 복합공종 노무비 배분에서 확인할 수 있습니다."/>}
+    </>,
+    workers:<>
+      <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
+      <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
+    </>,
+    construction:<>
+      <button aria-pressed={!sub} onClick={()=>setSub('')}>시스템 시공현황</button>
+      <button aria-pressed={sub==='payments'} onClick={()=>setSub('payments')}>노무지급 작성</button>
+      <button aria-pressed={sub==='teams'} onClick={()=>setSub('teams')}>시공팀 관리</button>
+    </>,
+  })[tab];
   return <div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <footer className="lw-sheet-footer">
       <WorkbookSheetTabs definitions={TABS} popup={popup} projectName={projectName} active={tab} ready={Boolean(state)} onChange={go}/>
@@ -224,10 +287,11 @@ export default function LaborWorkbookWorkspace(props) {
     </footer>
     <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} selectionTarget={tab==='contract'?selectionTarget:null} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
-      <header className="sheet-title">
+      <header className={'sheet-title'+(sheetTools?' lw-title-has-tools':'')}>
         <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
           <div className="sheet-title-actions"><button disabled={busy} onClick={()=>editor.current?.openHistory()}>적용 이력</button>{monthNavigation}</div>
         </div>
+        {sheetTools&&<div className="lw-sheet-tools" role="group" aria-label="시트 작업">{sheetTools}</div>}
         <div className="sheet-title-actions lw-title-document-actions">
           <button disabled={!editable} onClick={()=>action(saveAll)}>문서 저장</button>
           <button disabled={busy} onClick={()=>action(async()=>{
@@ -241,9 +305,6 @@ export default function LaborWorkbookWorkspace(props) {
       </header>
       {displayed.basisVersion!==versions[0]?.id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
-      {tab==='process'&&<div className="lw-subtabs"><button onClick={()=>setSub('')}>공종별집계</button><button onClick={()=>setSub('allocations')}>복합공종 노무비 배분</button><span>{processRows(displayed).some(r=>r.unallocated)?'배분되지 않은 복합공종은 집계에서 제외됩니다. 배분을 완료해 주세요.':''}</span></div>}
-      {tab==='workers'&&<div className="lw-subtabs"><button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button><button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button></div>}
-      {tab==='construction'&&<div className="lw-subtabs"><button className={!sub?'active':''} onClick={()=>setSub('')}>시스템 시공현황</button><button className={sub==='payments'?'active':''} onClick={()=>setSub('payments')}>노무지급 작성</button><button className={sub==='teams'?'active':''} onClick={()=>setSub('teams')}>시공팀 관리</button></div>}
       {tab==='construction'&&!sub&&<LaborConstructionSheet projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} editable={editable}
         onManageTeams={process=>{setProcess(constructionPaymentProcess(process));setSub('teams');}}
@@ -288,6 +349,7 @@ export default function LaborWorkbookWorkspace(props) {
         }):undefined} onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='teams'?addConstructionTeam:viewId==='payments'?appendPayment:null} onRemove={addable||viewId==='teams'?remove:null} formats={displayed.formats} onFormat={changes=>edit(next=>{for(const {key,value} of changes)next.formats[key]=value;return next;})} zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
       <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
     </section>}
+    {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>setSaveProgress(null)}/>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {error&&tab==='contract'&&<div className="lw-floating-error" role="alert">{error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
