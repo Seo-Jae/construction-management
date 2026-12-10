@@ -1,4 +1,5 @@
-import {writeWorkbookCopy,readWorkbookCopy,readPasteText,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {useWorkbookPaste} from './WorkbookPaste';
+import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -8,7 +9,6 @@ import {flushSync} from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
-import { parseTsv } from '../utils/laborSheetGrid';
 import { n } from '../utils/laborWorkbook';
 import {CLASSIFICATION_COLUMN_COUNT,excelColumn,filterWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
@@ -130,12 +130,17 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       });
       return changes.length?onPatch(changes,nextExtras)!==false:onExtraCells(nextExtras)!==false;
     },
-    onFillRange:(bounds,read,nextExtras)=>{
-      const changes=[];
+    onWriteRange:(bounds,read,nextExtras)=>{
+      const changes=[],styles=[];
       eachBaseCell(bounds,(row,column,_edges,r,c)=>{
-        if(canEdit(row,column))changes.push({id:row.id,key:column.key,value:converted(read(r,c),column)});
+        const {value,format}=read(r,c);
+        if(value!==undefined&&canEdit(row,column))changes.push({id:row.id,key:column.key,value:converted(value,column)});
+        if(format){
+          const key=id+':'+row.id+':'+column.key;
+          styles.push({key,value:{...formats[key],...format}});
+        }
       });
-      return changes.length?applyChanges(changes,nextExtras):onExtraCells(nextExtras)!==false;
+      return changes.length||styles.length?applyChanges(changes,nextExtras,styles):onExtraCells(nextExtras)!==false;
     },
     onFormatRange:(bounds,patch,nextExtras)=>{
       const updates=[];
@@ -343,23 +348,6 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       for(let c=left;c<=right;c++)visit(filtered[Math.floor(r/2)],physical[c]?.columns[r%2],r-top,c-left);
     }
   }
-  function pasteText(text){if(!active||!editable)return;try{const table=parseTsv(text);
-    if(layout.pair){
-      const bounds=headerAxis&&pairedRange();
-      const start=bounds?{row:bounds[0],column:bounds[2]}:physicalPosition(active);
-      const width=Math.max(...table.map(row=>row.length));
-      if(start.row+table.length>filtered.length*2||start.column+width>physical.length)throw Error('붙여넣을 범위를 초과했습니다.');
-      const patches=[];
-      eachPairedCell([start.row,start.row+table.length-1,start.column,start.column+width-1],(row,c,r,i)=>{
-        if(i<table[r].length&&canEdit(row,c))patches.push({id:row.id,key:c.key,value:converted(table[r][i],c)});
-      });
-      if(patches.length)onPatch(patches);
-      setError('');
-      return;
-    }
-    const bounds=headerAxis&&selection();
-    const r=bounds?.length?bounds[0]:rowIndex.get(active.id),c=bounds?.length?bounds[2]:columnIndex.get(active.key);
-    if(table.length+r>filtered.length)throw Error('붙여넣을 행을 먼저 추가해 주세요. 홈의 셀 메뉴에서 행을 추가할 수 있습니다.');const patches=[];table.forEach((values,ri)=>values.forEach((value,ci)=>{const row=filtered[r+ri],column=all[c+ci];if(!column)throw Error('붙여넣을 열 범위를 초과했습니다.');if(canEdit(row,column))patches.push({id:row.id,key:column.key,value:converted(value,column)});}));onPatch(patches);setError('');}catch(e){setError(e.message);return false;}}
   function readBaseFormat(r,c){const offset=r-layout.firstRow,group=layout.allPhysicalColumns[c],row=rows[Math.floor(offset/lineCount)],key=group?.keys[offset%lineCount]??group?.keys[0];
     return row&&key?formats[id+':'+row.id+':'+key]:null;}
   async function copySelection(){
@@ -373,25 +361,35 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     try{await popup.navigator.clipboard.writeText(selectedText());headerClipboard.current=null;clear();}
     catch{setError('잘라내지 못했습니다. 클립보드 권한을 확인하세요.');}
   }
-  async function pasteSelection(mode='all',provided){
-    try{
-      const text=provided??await readPasteText(popup);
-      const styles=copiedFormats(popup,text,mode);
-      if(mode==='formats'&&!styles)throw Error('서식을 붙여넣으려면 셀을 다시 복사하세요.');
-      const applyStyles=()=>{
-        const start=layout.pair?physicalPosition(active):{row:rowIndex.get(active.id),column:columnIndex.get(active.key)},changes=[];
-        styles.forEach((line,r)=>line.forEach((style,c)=>{
-          const {row,column}=fillCell(start.row+r,start.column+c);
-          if(row&&column){const key=id+':'+row.id+':'+column.key;changes.push({key,value:{...formats[key],...style}});}
-        }));
-        if(changes.length)onFormat(changes);
-      };
-      if(mode==="formats"){applyStyles();return;}
-      const matrix=pasteMatrix(popup,text,mode,address,container.current);
-      if(pasteText(clipboardTsv(matrix))!==false&&["all","numbers","formulaNumbers"].includes(mode)&&styles)applyStyles();
-    }catch(error){setError(error.message);}
-    finally{container.current?.focus({preventScroll:true});}
+  function applyPaste(source,mode){
+    const bounds=pairedRange()??selection();
+    if(!editable||!bounds.length)return;
+    const [top,bottom,left,right]=bounds;
+    const addressAt=(r,c)=>{
+      const {row,column,group}=fillCell(top+r,left+c);
+      return row&&group?{
+        row:layout.firstRow+sourceRowIndex.get(row.id)*lineCount+(layout.pair?(top+r)%2:0),column:group.index,
+      }:null;
+    };
+    const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current);
+    if(top+block.length>filtered.length*lineCount||
+      left+block[0].length>(layout.pair?physical.length:all.length)){
+      throw Error('붙여넣을 범위를 초과했습니다.');
+    }
+    const changes=[],styles=[];
+    block.forEach((line,r)=>line.forEach(({value,format},c)=>{
+      const {row,column}=fillCell(top+r,left+c);
+      if(!row||!column||row._heading)return;
+      if(value!==undefined&&canEdit(row,column))changes.push({id:row.id,key:column.key,value:converted(value,column)});
+      if(format){
+        const key=id+':'+row.id+':'+column.key;
+        styles.push({key,value:{...formats[key],...format}});
+      }
+    }));
+    if(changes.length||styles.length)applyChanges(changes,undefined,styles);
   }
+  const {paste:pasteSelection,capture:pasteCapture}=useWorkbookPaste(popup,applyPaste,setError,
+    ()=>container.current?.focus({preventScroll:true}));
   function removeSelectedRow(){
     onRemove(active.id);
     setActive(null);
@@ -417,7 +415,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return output.map(row=>row.join('\t')).join('\n');
     }
     const range=selection();if(!range.length)return '';const [r0,r1,c0,c1]=range;return filtered.slice(r0,r1+1).map(r=>all.slice(c0,c1+1).map(c=>'"'+String(value(r,c.key)).replaceAll('"','""')+'"').join('\t')).join('\n');}
-  function applyChanges(changes,nextExtras){try{const applied=onPatch(changes,nextExtras);setError('');return applied!==false;}catch(e){setError(e.message);return false;}}
+  function applyChanges(changes,nextExtras,styles){try{const applied=onPatch(changes,nextExtras,styles);setError('');return applied!==false;}catch(e){setError(e.message);return false;}}
   function clear(){
     if(extras.active)return extras.clear();
     const bounds=pairedRange();
@@ -975,6 +973,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);container.current?.focus({preventScroll:true});
     }}/>}
+    {pasteCapture}
+    {extras.pasteCapture}
     {extras.pasteDialog}
     {extras.formatDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}

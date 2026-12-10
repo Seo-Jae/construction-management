@@ -152,7 +152,7 @@ export default function LaborWorkbookWorkspace(props) {
       setToast('통합 문서의 수식을 다시 계산했습니다.');
     }catch(error){setError(error.message);}
   }
-  function patch(changes,nextExtras){
+  function patch(changes,nextExtras,formats){
     try{
       const current=stateRef.current;
       if(viewId==='teams'&&changes.some(change=>change.key==='process'
@@ -164,6 +164,7 @@ export default function LaborWorkbookWorkspace(props) {
       }
       const next=patchWorkbookCells(clone(current),viewId,changes);
       if(nextExtras)next.extraCells={...next.extraCells,[viewId]:nextExtras};
+      for(const {key,value} of formats??[])next.formats[key]=value;
       edit(()=>next);
       return true;
     }catch(error){setError(error.message);return false;}

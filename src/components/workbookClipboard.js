@@ -8,42 +8,43 @@ const clips=new WeakMap();
 const clipboardType='application/x-labor-workbook-copy';
 const normalizeText=text=>text.replace(/\r\n/g,'\n');
 
-export async function readPasteText(win){
-  const {clipboard,permissions}=win.navigator;
-  if(clips.has(win)){
-    // Avoid prompting for clipboard access while the workbook's copy mode is active.
-    const permission=await permissions?.query({name:'clipboard-read'}).catch(()=>null);
-    const clip=clips.get(win);
-    if(clip&&permission?.state!=='granted')return clip.text;
-  }
-
-  let text;
-  try{
-    text=await clipboard.readText();
-  }catch{
-    const clip=clips.get(win);
-    if(clip)return clip.text;
-    throw Error('클립보드 읽기가 제한되어 있습니다. 대상 셀에서 Ctrl+V를 눌러 붙여넣어 주세요.');
-  }
-
-  const clip=clips.get(win);
-  if(clip&&normalizeText(text)===normalizeText(clip.text))return clip.text;
-  if(!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
-  clip?.stop();
-  return text;
-}
 export function writeWorkbookCopy(win,data,text){
   data.setData('text/plain',text);
   const clip=clips.get(win);
   if(clip)data.setData(clipboardType,clip.token);
 }
-export function readWorkbookCopy(win,data){
+
+function pasteSource(win,text,html='',token=''){
   const clip=clips.get(win);
-  if(clip&&data.getData(clipboardType)===clip.token)return clip.text;
-  const text=data.getData('text/plain');
-  if(clip&&normalizeText(text)===normalizeText(clip.text))return clip.text;
-  if(clip&&text)clip.stop();
-  return normalizeText(text);
+  if(clip&&(clip.token===token||!html&&typeof text==='string'&&normalizeText(text)===normalizeText(clip.text)))return {clip};
+  if(text||html)clip?.stop();
+  return {text:text??'',html};
+}
+export function readWorkbookCopy(win,data){
+  return pasteSource(win,data.getData('text/plain'),data.getData('text/html'),data.getData(clipboardType));
+}
+
+export async function readPasteSource(win){
+  const {clipboard,permissions}=win.navigator;
+  if(clips.has(win)){
+    const permission=await permissions?.query({name:'clipboard-read'}).catch(()=>null);
+    const clip=clips.get(win);
+    if(clip&&permission?.state!=='granted')return clip.needsConfirmation?null:{clip};
+  }
+  try{
+    if(clipboard?.read){
+      const items=await clipboard.read();
+      const item=items.find(item=>item.types.some(type=>type==='text/plain'||type==='text/html'));
+      if(!item)return {text:''};
+      const read=async type=>item.types.includes(type)?(await item.getType(type)).text():'';
+      const [text,html]=await Promise.all([read('text/plain'),read('text/html')]);
+      return pasteSource(win,text,html);
+    }
+    return pasteSource(win,await clipboard.readText());
+  }catch{
+    const clip=clips.get(win);
+    return clip&&!clip.needsConfirmation?{clip}:null;
+  }
 }
 export function rememberCopy(view,text,values,readFormat,start){
   const win=view.ownerDocument.defaultView;
@@ -64,7 +65,11 @@ export function rememberCopy(view,text,values,readFormat,start){
     }
   }
   const observer=new win.MutationObserver(draw);
+  function requireClipboardCheck(){
+    clip.needsConfirmation=true;
+  }
   function stop(){
+    win.removeEventListener('blur',requireClipboardCheck);
     observer.disconnect();win.removeEventListener('keydown',key,true);win.removeEventListener('pagehide',stop);
     for(const td of view.querySelectorAll('[data-copy-edges]'))delete td.dataset.copyEdges;
     clips.delete(win);
@@ -79,28 +84,90 @@ export function rememberCopy(view,text,values,readFormat,start){
     e.preventDefault();e.stopPropagation();
   }
   const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>copyFormat(readFormat(origin.row+i,origin.column+j)??{}))):null;
-  clips.set(win,{text,values,origin,view,formats,stop,token:win.crypto.randomUUID()});
+  const clip={text,values,origin,view,formats,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
+  clips.set(win,clip);
+  win.addEventListener('blur',requireClipboardCheck);
   observer.observe(view,{childList:true,subtree:true});draw();
   win.addEventListener('keydown',key,true);win.addEventListener('pagehide',stop);
 }
-export function copiedFormats(win,text,mode){
-  const clip=clips.get(win);
-  if(clip?.text!==text||!clip.formats)return null;
-  if(mode!=='numbers'&&mode!=='formulaNumbers')return clip.formats;
-  const fields=['numberFormat','decimals','thousands','symbol','customFormat'];
-  return clip.formats.map(row=>row.map(style=>Object.fromEntries(fields.filter(k=>k in style).map(k=>[k,style[k]]))));
+const numberFields=['numberFormat','decimals','thousands','symbol','negativeStyle','dateStyle','timeStyle','customMask'];
+function externalTable(view,html){
+  if(!html)return null;
+  const template=view.ownerDocument.createElement('template');
+  template.innerHTML=html;
+  const rows=[...(template.content.querySelector('table')?.rows??[])];
+  if(!rows.length)return null;
+  const values=[],formats=[];
+  rows.forEach((row,r)=>{
+    values[r]??=[];
+    formats[r]??=[];
+    let c=0;
+    for(const cell of row.cells){
+      while(values[r][c]!==undefined)c++;
+      const display=cell.textContent.trim();
+      const raw=cell.getAttribute('x:num');
+      const numeric=raw!=null&&raw.trim()!==''&&Number.isFinite(Number(raw));
+      const value=numeric?String(Number(raw)):cell.textContent;
+      const format={};
+      const inline=cell.getAttribute('style')??'';
+      const numberMask=inline.match(/(?:^|;)\s*mso-number-format\s*:\s*([^;]+)/i)?.[1]??'';
+      if(numeric||/^[+-]?\d+(?:\.\d+)?%$/.test(display)){
+        if(display.endsWith('%')||numberMask.includes('%'))format.numberFormat='percent';
+        else if(/#,##0/.test(numberMask)||/^[-+]?\d{1,3}(,\d{3})+/.test(display))format.numberFormat='comma';
+        else if(/0\.0/.test(numberMask))format.numberFormat='number';
+        if(format.numberFormat)format.decimals=display.match(/\.(\d+)%?$/)?.[1].length??0;
+      }
+      const {textAlign,fontWeight,fontStyle}=cell.style;
+      if(['left','center','right'].includes(textAlign))format.align=textAlign;
+      if(fontWeight==='bold'||Number(fontWeight)>=600)format.bold=true;
+      if(fontStyle==='italic')format.italic=true;
+      values[r][c]=value;
+      formats[r][c]=Object.keys(format).length?format:undefined;
+      for(let dr=0;dr<Math.min(cell.rowSpan,rows.length-r);dr++){
+        for(let dc=0;dc<cell.colSpan;dc++){
+          if(dr===0&&dc===0)continue;
+          (values[r+dr]??=[])[c+dc]='';
+        }
+      }
+      c+=cell.colSpan;
+    }
+  });
+  return {values,formats};
 }
-export function pasteMatrix(win,text,mode,destination,view){
-  const clip=clips.get(win),same=clip?.text===text;
-  if(mode==='link'&&(!same||!clip.origin||clip.view!==view))throw Error('연결하여 붙여넣기는 같은 시트에서 복사한 셀을 선택하세요.');
-  const table=parseTsv(same&&['values','numbers'].includes(mode)?clip.values:text);
-  if(!same&&['values','numbers'].includes(mode)&&table.some(row=>row.some(v=>v.startsWith('='))))throw Error('계산된 값을 붙여넣으려면 원본 셀을 다시 복사하세요.');
-  const target=parseInsertAddress(destination);
-  return (mode==='transpose'?Array.from({length:Math.max(...table.map(row=>row.length))},(_,i)=>table.map(row=>row[i]??'')):table)
-    .map((row,r)=>row.map((v,c)=>{
-      if(mode==='link')return '=$'+excelColumn(clip.origin.column+c)+'$'+(clip.origin.row+r);
-      if(['values','numbers'].includes(mode)||!same||!target||!clip.origin||!v.startsWith('='))return v;
-      return shiftExpression(v,target.row-clip.origin.row+(mode==='transpose'?r-c:0),target.column-clip.origin.column+(mode==='transpose'?c-r:0));
-    }));
+
+export function pasteGrid(source,mode,height,width,addressAt,view){
+  const {clip}=source;
+  const valuesOnly=['values','numbers'].includes(mode);
+  if(mode==='link'&&(!clip?.origin||clip.view!==view))throw Error('연결하여 붙여넣기는 같은 시트에서 복사한 셀을 선택하세요.');
+  const external=source.html&&mode!=='formulas'&&mode!=='formulaNumbers'?externalTable(view,source.html):null;
+  const text=clip?(valuesOnly?clip.values:clip.text):source.text;
+  if(!clip&&!external&&!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
+  const table=external?.values??parseTsv(text??'');
+  const formats=clip?.formats??external?.formats;
+  if(mode==='formats'&&!formats?.some(row=>row.some(Boolean)))throw Error('복사한 데이터에 적용할 수 있는 셀 서식이 없습니다.');
+  if(!clip&&valuesOnly&&table.some(row=>row.some(v=>v.trimStart().startsWith('='))))throw Error('복사한 데이터에 계산된 값이 없습니다. 원본에서 값으로 복사해 주세요.');
+  const sourceHeight=table.length,sourceWidth=Math.max(1,...table.map(row=>row.length));
+  const transpose=mode==='transpose';
+  const blockHeight=transpose?sourceWidth:sourceHeight,blockWidth=transpose?sourceHeight:sourceWidth;
+  const repeated=height>1||width>1;
+  if(repeated&&(height%blockHeight||width%blockWidth))throw Error('붙여넣을 범위를 원본 크기의 배수로 선택하거나 시작 셀 하나를 선택해 주세요.');
+  const rows=repeated?height:blockHeight,columns=repeated?width:blockWidth;
+  const keepStyles=['all','formats','numbers','formulaNumbers','transpose'].includes(mode);
+  return Array.from({length:rows},(_,r)=>Array.from({length:columns},(_,c)=>{
+    const dr=r%blockHeight,dc=c%blockWidth;
+    const sr=transpose?dc:dr,sc=transpose?dr:dc;
+    let value=table[sr]?.[sc]??'';
+    if(mode==='link')value='=$'+excelColumn(clip.origin.column+sc)+'$'+(clip.origin.row+sr);
+    else if(mode==='formats')value=undefined;
+    else if(clip?.origin&&!valuesOnly&&value.startsWith('=')){
+      const address=addressAt(r,c);
+      if(address)value=shiftExpression(value,address.row-clip.origin.row-sr,address.column-clip.origin.column-sc);
+    }
+    let format=keepStyles?formats?.[sr]?.[sc]:undefined;
+    if(format&&['numbers','formulaNumbers'].includes(mode)){
+      format=Object.fromEntries(numberFields.filter(key=>key in format).map(key=>[key,format[key]]));
+    }
+    return {value,format};
+  }));
 }
 export const clipboardTsv=matrix=>matrix.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join('\t')).join('\n');

@@ -1,4 +1,5 @@
-import {writeWorkbookCopy,readWorkbookCopy,readPasteText,rememberCopy,copiedFormats,pasteMatrix,clipboardTsv} from './workbookClipboard';
+import {useWorkbookPaste} from './WorkbookPaste';
+import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -29,7 +30,7 @@ import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement } from '../utils/laborStatementExcel';
-import { bounds, copyCells, emptyRow, isAmount, parseTsv, pasteCells } from '../utils/laborSheetGrid';
+import { bounds, copyCells, emptyRow, isAmount, pasteCells } from '../utils/laborSheetGrid';
 
 const defaultWidths = COLUMNS.map(([key]) => key === 'specification' ? 260 : key === 'item_name' ? 180 : key === 'note' ? 180 : 110);
 const letters = COLUMNS.map((_,i)=>String.fromCharCode(65+i));
@@ -114,11 +115,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       for(const {c} of visibleColumns)if(c>=left&&c<=right&&!isAmount(c))next[COLUMNS[c][0]]='';
       return next;
     }),nextExtras),
-    onFillRange:([top,bottom,left,right],read,nextExtras)=>change(rows.map((row,r)=>{
+    onWriteRange:([top,bottom,left,right],read,nextExtras)=>change(rows.map((row,r)=>{
       const rowIndex=rowNumber(r);
       if(rowIndex<top||rowIndex>bottom)return row;
-      const next={...row};
-      for(const {c,key} of visibleColumns)if(c>=left&&c<=right&&!isAmount(c))next[key]=storedFormula(read(rowIndex,c));
+      const next={...row,_cells:{...row._cells}};
+      for(const {c,key} of visibleColumns){
+        if(c<left||c>right)continue;
+        const {value,format}=read(rowIndex,c);
+        if(value!==undefined&&!isAmount(c))next[key]=storedFormula(value);
+        if(format)next._cells[key]={...next._cells[key],...format};
+      }
       return next;
     }),nextExtras),
     onFormatRange:([top,bottom,left,right],patch,nextExtras)=>change(rows.map((row,r)=>{
@@ -491,24 +497,28 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       clearCells();
     }catch{setErrors(['잘라내지 못했습니다. 클립보드 권한을 확인하세요.']);}
   }
-  async function pasteSelection(mode='all',provided){
-    try{
-      const text=provided??await readPasteText(popup);
-      const styles=copiedFormats(popup,text,mode);
-      if(mode==='formats'&&!styles)throw Error('서식을 붙여넣으려면 셀을 다시 복사하세요.');
-      const withStyles=source=>source.map((row,r)=>{
-          const line=styles[r-range.r0];if(!line)return row;
-          const cells={...row._cells};
-          line.forEach((style,i)=>{const key=COLUMNS[range.c0+i]?.[0];if(key)cells[key]={...cells[key],...style};});
-          return {...row,_cells:cells};
-        });
-      if(mode==='formats'){change(withStyles(rows));return;}
-      const matrix=pasteMatrix(popup,text,mode,cellAddress(range.r0,range.c0),viewport.current);
-      const result=pasteCells(rows,{r:range.r0,c:range.c0},matrix.map(row=>row.map(storedFormula)));
-      change(["all","numbers","formulaNumbers"].includes(mode)&&styles?withStyles(result):result);
-    }catch(error){setErrors([error.message]);}
-    finally{viewport.current?.focus({preventScroll:true});}
+  function applyPaste(source,mode){
+    if(!canManage||busy||!hasSelection)return;
+    const {r0,r1,c0,c1}=range;
+    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,
+      (r,c)=>({row:rowNumber(r0+r),column:c0+c}),viewport.current);
+    if(c0+block[0].length>COLUMNS.length)throw Error('붙여넣을 열 범위를 초과했습니다.');
+    const updated=mode==='formats'?rows:pasteCells(rows,{r:r0,c:c0},
+      block.map(line=>line.map(({value})=>storedFormula(value))));
+    const next=updated.map((row,r)=>{
+      const line=block[r-r0];
+      if(!line?.some(cell=>cell.format))return row;
+      const cells={...row._cells};
+      line.forEach(({format},i)=>{
+        const key=COLUMNS[c0+i][0];
+        if(format)cells[key]={...cells[key],...format};
+      });
+      return {...row,_cells:cells};
+    });
+    change(next);
   }
+  const {paste:pasteSelection,capture:pasteCapture}=useWorkbookPaste(popup,applyPaste,
+    message=>setErrors([message]),()=>viewport.current?.focus({preventScroll:true}));
   function openCellMenu(event,r,c,selected){
     if(editing||!rows[r])return;
     if(event.target.closest?.('td.lw-cross-selected'))return extras.openMenu(event);
@@ -866,6 +876,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);viewport.current?.focus({preventScroll:true});
     }}/>}
+    {pasteCapture}
+    {extras.pasteCapture}
     {extras.pasteDialog}
     {extras.formatDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
