@@ -313,7 +313,7 @@ export default function LaborWorkbookWorkspace(props) {
       </header>
       {displayed.basisVersion!==versions[0]?.id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
-      {tab==='construction'&&!sub&&<LaborConstructionSheet projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
+      {tab==='construction'&&!sub&&<LaborConstructionSheet selectionTarget={selectionTarget} projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} editable={editable}
         onManageTeams={process=>{setProcess(constructionPaymentProcess(process));setSub('teams');}}
         onAssign={(units,process,team)=>{

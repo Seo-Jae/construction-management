@@ -1,4 +1,4 @@
-import {flushSync} from 'react-dom';
+import {createPortal,flushSync} from 'react-dom';
 import {useWorksheetPageSettings,useWorksheetPrintGuides} from './WorkbookPageLayout';
 import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -38,7 +38,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams,selectionTarget}){
   const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
   const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
@@ -358,13 +358,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>
     </div>}
-    {quantitySummary?.count>0&&<div className="lw-construction-range-summary" role="status" aria-label="선택 세대 물량 요약">
-      <span>선택 {quantitySummary.count.toLocaleString()}세대</span>
+    {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary" role="status" aria-label="선택 세대 물량 요약">
+      <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
       {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
         합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
       </span>)}
       {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
-    </div>}
+    </div>,selectionTarget)}
     {selected&&<aside className="lw-map-popover" aria-label="세대 시공 정보" style={{left:selected.left,top:selected.top,width:selected.width}}>
       <header><strong>{selected.unit.building} {selected.unit.unit}호</strong><button aria-label="세대 정보 닫기" onClick={()=>setSelected(null)}>×</button></header>
       <div>{selected.unit.unitType} · {LABELS[mapState(selected.unit.status)]}</div>

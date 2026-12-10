@@ -2581,6 +2581,3 @@
 
 .lw-construction-grid [data-map-point] {user-select:none}
 .lw-construction-grid [data-quantity-selected] {box-shadow:inset 0 0 0 2px #217346;color:#134d31}
-.lw-construction-range-summary {flex:none;display:flex;align-items:center;justify-content:flex-end;gap:16px;
-  min-height:26px;padding:2px 11px;background:#f2f2f2;border-top:1px solid #c7ccc9;color:#26382c}
-@media print {.lw-construction-range-summary {display:none}}
