@@ -530,7 +530,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll">
-      <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
+      <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
         <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
@@ -567,7 +567,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             </td></tr>
           </thead>
           <tbody>
-            {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i}>
+            {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i} className="lw-map-spacer">
               <th scope="row" className="lw-construction-row-index">{i+5}</th>
               <td colSpan={columnCount} className="lw-map-empty"/>
             </tr>)}

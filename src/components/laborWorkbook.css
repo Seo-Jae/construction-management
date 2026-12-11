@@ -424,7 +424,7 @@
   .lw-sheet-title-content>div{display:flex;justify-content:space-between}
 }
 
-.lw-construction-grid{width:max-content;min-width:100%;background:#fff}
+.lw-construction-grid{width:max-content;min-width:100%;background:#fff;--lw-map-row-height:25px}
 .lw-construction-grid table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;font-size:11px}
 .lw-construction-grid col{width:76px}
 .lw-construction-grid :is(col.lw-map-index,col.lw-map-gutter){width:36px}
@@ -438,13 +438,20 @@
 .lw-construction-grid .lw-construction-metrics{margin:0;padding:4px 8px}
 .lw-construction-grid .lw-construction-metrics :is(b,strong,span){padding:3px 4px;font-size:inherit}
 .lw-construction-grid .lw-construction-legend{justify-content:flex-start;padding:4px 10px}
-.lw-construction-grid tbody tr,.lw-construction-grid tbody td{height:25px}
+.lw-construction-grid tbody tr,.lw-construction-grid tbody td{height:var(--lw-map-row-height)}
 .lw-construction-grid :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti){border-right:var(--lw-grid-line);border-bottom:var(--lw-grid-line);text-align:center}
 .lw-construction-grid .lw-construction-floor{background:#edf2f6}
 .lw-construction-grid .lw-construction-unit button{display:block;width:100%;height:24px;min-height:0;border:0;border-radius:0;padding:0;font-size:11px;white-space:nowrap}
 .lw-construction-grid .lw-map-empty{border:0;background:white}
 .lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty){background:#e2e8f0;text-align:center;font-weight:700}
 @media screen{
+  .lw-construction-scroll{container-type:size}
+  .lw-construction-sheet:not([data-printing]) .lw-map-spacer:first-child{display:none}
+  .lw-construction-sheet:not([data-printing]) .lw-map-spacer,
+  .lw-construction-sheet:not([data-printing]) .lw-map-spacer > td{
+    /* Use the space left above the floors after reserving the horizontal scrollbar. */
+    height:clamp(0px,calc(((100cqh - 18px) / var(--lw-grid-scale) - var(--lw-map-content-rows) * (var(--lw-map-row-height) + 0.5px)) / 4),var(--lw-map-row-height));
+  }
   .lw-construction-grid thead{position:sticky;top:0;z-index:4}
   .lw-construction-grid .lw-construction-row-index{position:sticky;left:0;z-index:3}
   .lw-construction-grid thead td>div,.lw-construction-grid thead h2{width:min(calc(100vw - 65px),100%);box-sizing:border-box}
