@@ -167,6 +167,40 @@
 .lw-map-batch-actions .lw-batch-apply:hover:not(:disabled) {background:#195b39;border-color:#195b39}
 @media print{.lw-map-popover,.lw-map-column-strip{display:none}}
 
+.lw-team-manager {
+  box-sizing:border-box;width:min(1600px,calc(100vw - clamp(24px,10vw,160px)));
+  height:min(640px,calc(100dvh - 36px));max-width:none;max-height:none;padding:0;
+  overflow:hidden;border:1px solid #a9c4b5;border-radius:12px;background:#fff;color:#20332a;
+  box-shadow:0 20px 60px #102c2256;
+}
+.lw-team-manager[open] {display:flex;flex-direction:column}
+.lw-team-manager::backdrop {background:#172b2559}
+.lw-team-manager > header,.lw-team-manager > footer {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;flex:none;
+}
+.lw-team-manager > header {background:#194e38;color:#fff}
+.lw-team-manager h2 {margin:0;font-size:16px}
+.lw-team-manager > header button {
+  display:grid;place-items:center;width:32px;height:32px;padding:0;
+  border:1px solid transparent;background:transparent;color:#fff;font-size:20px;line-height:1;
+}
+.lw-team-manager > header button:hover {background:#ffffff24}
+.lw-team-manager > header button:focus-visible {outline:2px solid #b6e3c8;outline-offset:1px}
+.lw-team-manager > footer {flex-wrap:wrap;background:#f2f7f4;border-top:1px solid #d7e4db;color:#416053}
+.lw-team-manager > footer > div {display:flex;gap:8px;margin-left:auto}
+.lw-team-manager > footer .lw-team-manager-save {background:#217346;border-color:#217346;color:#fff}
+.lw-team-manager > footer .lw-team-manager-save:hover {background:#195b39;border-color:#195b39}
+.lw-team-manager > .lw-grid > .lw-grid-scroll {flex:1;min-height:0}
+@media print {
+  .lw-main:has(> .lw-team-manager[open]) > :not(.lw-team-manager),
+  .lw-team-manager > :is(header,footer,.sheet-error) {display:none!important}
+  .lw-team-manager[open] {
+    position:static;margin:0;width:auto;height:auto;overflow:visible;
+    border:0;border-radius:0;box-shadow:none;
+  }
+  .lw-team-manager::backdrop {display:none}
+}
+
 @media screen {
   /* Keep the header rows and the worksheet coordinates in view. */
   .lw-workspace .lw-template > thead > tr > th,

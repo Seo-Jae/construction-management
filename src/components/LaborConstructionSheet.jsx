@@ -70,7 +70,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams,selectionTarget}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams,onProcessChange,selectionTarget}){
   const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
   const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
@@ -91,6 +91,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const popoverDrag=useRef(null);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
+  const loadedData=useRef(data);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
   const [preferences,setPreferences]=useState(()=>{
@@ -120,15 +121,20 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   useEffect(()=>{
     let cancelled=false;
-    resetBatch();
+    function showSource(next){
+      if(loadedData.current===next)return;
+      loadedData.current=next;
+      resetBatch();
+      setData(next);
+    }
     setError('');
-    if(history){setData(source||null);setBusy(false);return;}
-    if(sourceReady&&refresh===0){setData(source);setBusy(false);return;}
-    setData(current=>current?.month===month?current:source?.month===month?source:null);
+    if(history){showSource(source||null);setBusy(false);return;}
+    if(sourceReady&&refresh===0){showSource(source);setBusy(false);return;}
+    if(loadedData.current?.month!==month)showSource(source?.month===month?source:null);
     setBusy(true);
     loadSource().then(result=>{
       if(cancelled)return;
-      setData(result);
+      showSource(result);
       setProcess(value=>result.processes.includes(value)?value:'');
     }).catch(error=>{
       if(!cancelled)setError('시공현황을 불러오지 못했습니다: '+error.message);
@@ -137,6 +143,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[projectName,buildingConfigs,month,history,source,sourceReady,refresh]);
   function refreshSource(){
     if(history)return;
+    resetBatch();
     loadSource(true).catch(()=>{});
     setRefresh(value=>value+1);
   }
@@ -205,7 +212,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   useEffect(()=>{
     if(!popoverOpen&&!quantityRange)return;
     const dismiss=event=>{
-      if(event.key==='Escape'){closePopover();setQuantityRange(null);anchor.current=null;}
+      if(event.key==='Escape'&&!event.target?.closest?.('dialog[open]')){closePopover();setQuantityRange(null);anchor.current=null;}
       if(event.type==='resize')closePopover();
     };
     popup.addEventListener('keydown',dismiss);
@@ -220,6 +227,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const hidden=Array.isArray(preferences.hidden)?preferences.hidden:EMPTY_ROWS;
   const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
   const actual=visibleProcesses.includes(process)?process:visibleProcesses[0]||'';
+  const paymentProcess=constructionPaymentProcess(actual);
+  useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
   function toggleProcess(name){
     setPreferences(current=>({...current,hidden:hidden.includes(name)?hidden.filter(item=>item!==name):[...hidden,name]}));
     if(actual===name)resetBatch();
@@ -236,7 +245,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setMenuOpen(false);
     resetBatch();
   }
-  const teamOptions=teams.filter(team=>team.process===constructionPaymentProcess(actual)&&team.name?.trim());
+  const teamOptions=teams.filter(team=>team.process===paymentProcess&&team.name?.trim());
   const teamsById=useMemo(()=>new Map(teams.map(team=>[team.id,team])),[teams]);
   const assigned=selected?assignments?.[constructionAssignmentKey(selected.unit,actual)]||'':'';
   const selectedStatus=selected&&mapState(selected.unit.status);
@@ -280,7 +289,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       buildingRight:columns[last.start+last.max+1].getBoundingClientRect().right,
     };
   }
-  const selectable=editable&&!busy&&!error&&Boolean(constructionPaymentProcess(actual));
+  const selectable=editable&&!busy&&!error&&Boolean(paymentProcess);
   function unitPoint(target){
     const point=target?.closest('[data-map-point]')?.dataset.mapPoint;
     if(!point)return null;
@@ -583,13 +592,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           <div><dt>{selected.batch?'세대 물량':'물량'}</dt><dd title={selectedQuantity}>{selectedQuantity}</dd></div>
           <div><dt>완료일</dt><dd>{selected.unit.date||'미등록'}</dd></div>
         </dl>
-        {constructionPaymentProcess(actual)&&<div className="lw-map-popover-team">
+        {paymentProcess&&<div className="lw-map-popover-team">
           <label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
             onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
             <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
             {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
           </select></label>
-          {editable&&<button type="button" className="lw-map-popover-manage" onClick={()=>onManageTeams(actual)}>시공팀 관리</button>}
+          {editable&&<button type="button" className="lw-map-popover-manage" aria-haspopup="dialog" onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
           {selectable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
             <button type="button" onClick={()=>onPayment(selected.unit,actual,assigned)}>노무지급 행 만들기</button>}
         </div>}
