@@ -154,7 +154,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const popoverDrag=useRef(null);
-  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
+  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const loadedData=useRef(data);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -199,7 +199,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     loadSource().then(result=>{
       if(cancelled)return;
       showSource(result);
-      setProcess(value=>result.processes.includes(value)?value:'');
     }).catch(error=>{
       if(!cancelled)setError('시공현황을 불러오지 못했습니다: '+error.message);
     }).finally(()=>{if(!cancelled)setBusy(false);});
@@ -290,11 +289,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[data,preferences.order]);
   const hidden=Array.isArray(preferences.hidden)?preferences.hidden:EMPTY_ROWS;
   const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
-  const actual=visibleProcesses.includes(process)?process:visibleProcesses[0]||'';
+  const preferredProcess=preferences.activeProcess;
+  const actual=visibleProcesses.includes(preferredProcess)?preferredProcess:visibleProcesses[0]||'';
   const paymentProcess=constructionPaymentProcess(actual);
   useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
   function toggleProcess(name){
-    setPreferences(current=>({...current,hidden:hidden.includes(name)?hidden.filter(item=>item!==name):[...hidden,name]}));
+    setPreferences(current=>{
+      const previous=Array.isArray(current.hidden)?current.hidden:EMPTY_ROWS;
+      const hidden=previous.includes(name)?previous.filter(item=>item!==name):[...previous,name];
+      const activeProcess=actual&&!hidden.includes(actual)?actual:ordered.find(item=>!hidden.includes(item))||'';
+      return {...current,hidden,activeProcess};
+    });
     if(actual===name)resetBatch();
   }
   function moveProcess(direction){
@@ -305,11 +310,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPreferences(current=>({...current,order}));
   }
   function showProcess(name){
-    setPreferences(current=>Array.isArray(current.hidden)&&current.hidden.includes(name)
-      ?{...current,hidden:current.hidden.filter(item=>item!==name)}
-      :current);
+    setPreferences(current=>({...current,activeProcess:name,
+      hidden:Array.isArray(current.hidden)?current.hidden.filter(item=>item!==name):EMPTY_ROWS}));
     setOrderTarget(name);
-    setProcess(name);
     setMenuOpen(false);
     resetBatch();
   }
