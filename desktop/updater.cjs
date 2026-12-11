@@ -1,7 +1,7 @@
 // Only the local application shell controls updates; no URL or token comes from the web page.
-module.exports = function createUpdater({ autoUpdater, enabled, publish, confirmRestart, requestRestart }) {
+module.exports = function createUpdater({ autoUpdater, enabled, publish, confirmRestart, requestRestart, notifyResult = async () => {} }) {
   let state = { phase: 'idle' };
-  let checking = false;
+  let checkRequest = null;
   let confirming = false;
   const send = value => { state = { ...state, ...value }; publish(state); };
   autoUpdater.autoDownload = true;
@@ -15,22 +15,26 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
   autoUpdater.on('update-not-available', () => send({ phase: 'current' }));
   autoUpdater.on('update-downloaded', info => send({ phase: 'ready', version: info.version, percent: 100 }));
   autoUpdater.on('error', () => send({ phase: 'error' }));
-  async function check() {
-    if (!enabled) { send({ phase: 'development' }); return; }
-    if (checking || ['downloading', 'ready', 'installing'].includes(state.phase)) return;
-    checking = true;
-    try {
+  function check() {
+    if (!enabled) { send({ phase: 'development' }); return Promise.resolve(); }
+    if (checkRequest) return checkRequest;
+    if (['ready', 'installing'].includes(state.phase)) return Promise.resolve();
+    checkRequest = Promise.resolve().then(async () => {
       const result = await autoUpdater.checkForUpdates();
       if (result?.downloadPromise) await result.downloadPromise;
-    } catch { send({ phase: 'error' }); }
-    finally { checking = false; }
+    }).catch(() => send({ phase: 'error' })).finally(() => { checkRequest = null; });
+    return checkRequest;
   }
   async function activate() {
-    if (state.phase !== 'ready') return check();
-    if (confirming) return;
+    if (confirming || state.phase === 'installing') return;
     confirming = true;
     try {
-      if (await confirmRestart(state.version)) requestRestart();
+      await check();
+      if (state.phase === 'ready') {
+        if (await confirmRestart(state.version)) requestRestart();
+      } else {
+        await notifyResult(state.phase);
+      }
     } finally { confirming = false; }
   }
   function installDownloaded() {

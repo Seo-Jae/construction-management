@@ -31,6 +31,7 @@ const notifications = new Map();
 const notificationPreload = path.join(__dirname, 'notification-preload.cjs');
 const chromeUrl = pathToFileURL(path.join(__dirname, 'chrome/index.html')).href;
 const CHROME_HEIGHT = 54;
+const PROGRAM_RELEASES = 'https://github.com/Seo-Jae/construction-management/releases/latest';
 const ownerWindow = contents => contents === pageView?.webContents ? mainWindow : BrowserWindow.fromWebContents(contents);
 const pageContents = window => window === mainWindow ? pageView?.webContents : window?.webContents;
 let externalPrompt = false;
@@ -41,7 +42,7 @@ function publishUpdateState() {
   const programItem = applicationMenu?.getMenuItemById('program-update');
   if (programItem) {
     programItem.label = ({ checking: '프로그램 업데이트 확인 중', downloading: `프로그램 업데이트 다운로드 ${programState.percent || 0}%`, ready: '프로그램 업데이트 적용 (재시작)', installing: '프로그램 업데이트 적용 중' })[programState.phase] || '프로그램 업데이트 확인 / 적용';
-    programItem.enabled = !['checking', 'downloading', 'installing'].includes(programState.phase);
+    programItem.enabled = programState.phase !== 'installing';
   }
   mainWindow.webContents.send('desktop-update-state', {
     ...programState,
@@ -371,9 +372,25 @@ else {
       confirmRestart: async version => {
         const answer = await dialog.showMessageBox(mainWindow, { type: 'question', title: '프로그램 업데이트',
           message: `${version} 버전으로 지금 업데이트하시겠습니까?`,
-          detail: '작성 중인 내용을 저장한 후 진행해주세요. 업데이트 후 프로그램이 다시 열립니다.',
+          detail: '작성 중인 내용을 저장한 후 진행해 주세요. Windows에서 관리자 권한 확인이 나타나면 승인해 주세요. 설치가 끝나면 프로그램이 다시 열립니다.',
           buttons: ['재시작하여 업데이트', '나중에'], defaultId: 1, cancelId: 1, noLink: true });
         return answer.response === 0;
+      },
+      notifyResult: async phase => {
+        if (phase === 'error') {
+          const { response } = await dialog.showMessageBox(mainWindow, {
+            type: 'warning', title: '프로그램 업데이트', message: '업데이트를 확인하거나 내려받지 못했습니다.',
+            detail: '잠시 후 다시 시도하거나 공식 배포 페이지에서 설치 파일을 받을 수 있습니다.',
+            buttons: ['닫기', '설치 파일 보기'], defaultId: 0, cancelId: 0, noLink: true,
+          });
+          if (response === 1) await shell.openExternal(PROGRAM_RELEASES);
+        } else {
+          await dialog.showMessageBox(mainWindow, {
+            type: 'info', title: '프로그램 업데이트',
+            message: phase === 'current' ? `현재 최신 프로그램입니다. (${app.getVersion()})` : '설치된 Windows 앱에서 프로그램 업데이트를 사용할 수 있습니다.',
+            buttons: ['확인'], noLink: true,
+          });
+        }
       },
       requestRestart: () => { pendingUpdateInstall = true; quitting = true; app.quit(); },
     });

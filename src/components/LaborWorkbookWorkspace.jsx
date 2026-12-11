@@ -302,17 +302,13 @@ export default function LaborWorkbookWorkspace(props) {
   }
   function requestClose(){
     if(operation.current||savingDocument.current||editor.current?.busy||editor.current?.closing)return;
-    flushSync(()=>popup.document.activeElement?.blur?.());
-    if(!confirmDiscardPayment())return;
-    if(editor.current?.dirty||dirtyRef.current){
-      setSaveProgress(null);
-      setClosePreview(false);
-      setSettings(false);
-      setWorkerTarget(null);
-      setTeamManager(false);
-      setTab('contract');
+    const focused=popup.document.activeElement;
+    if(focused?.matches('input, select, textarea')){
+      const grid=focused.closest('.sheet-scroll, .lw-grid-scroll');
+      flushSync(()=>focused.blur());
+      if(popup.document.activeElement===popup.document.body)grid?.focus({preventScroll:true});
     }
-    editor.current?.close();
+    editor.current?.close({pendingPayment:pendingPayment.current});
   }
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
   async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(data.snapshot);setHistoryMonth(month);setSub('');}

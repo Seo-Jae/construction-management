@@ -647,7 +647,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     approvedClose.current=true;
     onClose();
   }
-  function close() {if(dirty||additionalDirty){setClosing(true);return;}finishClose();}
+  function close({pendingPayment=false}={}){
+    if(dirty||additionalDirty||pendingPayment){setClosing({pendingPayment});return;}
+    finishClose();
+  }
   useEffect(()=>{onController?.({save,close,dirty,busy,closing,openHistory:()=>setShowHistory(true)});});
   const closeDialog=useRef(null),closeTitleId=useId(),closeDescriptionId=useId();
   useLayoutEffect(()=>{
@@ -656,7 +659,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   function cancelClose(){
     closeDialog.current.close();
     setClosing(false);
-    viewport.current?.focus({preventScroll:true});
   }
   function validAddress(value){
     const position=parseInsertAddress(value);
@@ -915,21 +917,22 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);viewport.current?.focus({preventScroll:true});}}/>}
-    {closing&&<dialog ref={closeDialog} className="lw-close-dialog"
+    {closing&&createPortal(<dialog ref={closeDialog} className="lw-close-dialog"
       aria-labelledby={closeTitleId} aria-describedby={closeDescriptionId}
       onCancel={event=>{event.preventDefault();if(!busy)cancelClose();}}>
       <div className="lw-close-dialog-content">
         <h2 id={closeTitleId}>변경 내용을 저장할까요?</h2>
         <p id={closeDescriptionId}>셀 내용, 수식, 서식, 메모를 문서에 저장합니다. 시스템 적용은 별도로 진행됩니다.</p>
+        {closing.pendingPayment&&<p className="lw-close-dialog-notice">노무지급 입력을 저장하려면 취소한 뒤 ‘문서에 반영’을 눌러 주세요.</p>}
         {errors.length>0&&<p className="lw-close-dialog-error" role="alert">{errors[0]}</p>}
       </div>
       <div className="lw-close-dialog-actions" aria-busy={busy}>
         <button type="button" disabled={busy} onClick={cancelClose}>취소</button>
         <button type="button" className="lw-close-discard" disabled={busy}
           onClick={()=>{onDiscard?.();setDirty(false);finishClose();}}>저장하지 않고 닫기</button>
-        <button type="button" className="lw-close-save" disabled={busy}
+        <button type="button" className="lw-close-save" disabled={busy||closing.pendingPayment}
           onClick={async()=>{if(await save({showProgress:false}))finishClose();}}>{busy?'저장 중…':'저장 후 닫기'}</button>
       </div>
-    </dialog>}
+    </dialog>,popup.document.body)}
   </div>;
 }

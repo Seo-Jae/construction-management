@@ -34,12 +34,42 @@ test('check errors remain retryable and concurrent requests do not start duplica
   const f = fixture();
   let reject;
   f.engine.checkForUpdates = () => { f.calls.push('check'); return new Promise((_resolve, fail) => { reject = fail; }); };
-  const first = f.controller.check(); await f.controller.check();
+  const first = f.controller.check();
+  assert.equal(f.controller.check(), first);
+  await Promise.resolve();
   reject(new Error('offline')); await first;
   assert.deepEqual(f.calls, ['check']);
   assert.equal(f.controller.getState().phase, 'error');
   f.engine.checkForUpdates = async () => { f.calls.push('retry'); f.engine.emit('update-not-available'); };
   await f.controller.check(); assert.equal(f.controller.getState().phase, 'current');
+});
+test('a manual update waits for an ongoing download and prompts for restart once', async () => {
+  const f = fixture();
+  let downloaded;
+  f.options.confirmRestart = async version => { f.calls.push(['confirm', version]); return true; };
+  const controller = createUpdater(f.options);
+  f.engine.checkForUpdates = async () => {
+    f.calls.push('check');
+    f.engine.emit('update-available', { version: '0.2.0' });
+    return { downloadPromise: new Promise(resolve => { downloaded = resolve; }) };
+  };
+  const automatic = controller.check();
+  const manual = controller.activate();
+  await controller.activate();
+  assert.deepEqual(f.calls, ['check']);
+  f.engine.emit('update-downloaded', { version: '0.2.0' });
+  downloaded();
+  await Promise.all([automatic, manual]);
+  assert.deepEqual(f.calls, ['check', ['confirm', '0.2.0'], 'restart']);
+});
+test('a manual update reports the latest version or a download failure and permits retry', async () => {
+  const f = fixture();
+  f.options.notifyResult = async phase => f.calls.push(phase);
+  const controller = createUpdater(f.options);
+  await controller.activate();
+  f.engine.checkForUpdates = async () => { f.calls.push('retry'); throw new Error('offline'); };
+  await controller.activate();
+  assert.deepEqual(f.calls, ['check', 'current', 'retry', 'error']);
 });
 test('restart confirmation requests graceful exit before installer execution', async () => {
   const engine = new EventEmitter(); let restarts = 0; let installs = 0;

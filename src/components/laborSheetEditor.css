@@ -24,6 +24,7 @@
 .lw-close-dialog-content {padding:22px 24px 20px}
 .lw-close-dialog h2 {margin:0 0 9px;font-size:19px;line-height:1.4}
 .lw-close-dialog p {margin:0;color:#46594f;font-size:13px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+.lw-close-dialog .lw-close-dialog-notice {margin-top:12px;color:#795013}
 .lw-close-dialog .lw-close-dialog-error {margin-top:14px;padding:8px 10px;border-radius:6px;background:#fff2f0;color:#8b2823}
 .lw-close-dialog-actions {
   display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;
