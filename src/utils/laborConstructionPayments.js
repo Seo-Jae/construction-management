@@ -81,9 +81,15 @@ function measuredPaymentQuantity(line,unit){
   return values.length?values.reduce((total,[,value])=>total+value,0):null;
 }
 
+function defaultPaymentUnit(line){
+  const measures=[...line.amounts.keys()];
+  const first=measures[0],normalized=normalizedUnit(first);
+  return !line.missing&&normalized&&measures.every(unit=>normalizedUnit(unit)===normalized)?first:'세대';
+}
+
 export function constructionPaymentBasis(line,draft){
   const payment=line.payment;
-  const unit=draft?.unit??payment?.unit??'';
+  const unit=draft?.unit??(payment?payment.unit??'':defaultPaymentUnit(line));
   const normalized=normalizedUnit(unit);
   const measured=measuredPaymentQuantity(line,normalized);
   const sameUnit=normalized===normalizedUnit(payment?.unit);

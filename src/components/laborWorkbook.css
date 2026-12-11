@@ -415,7 +415,21 @@
 
 .lw-construction-grid .lw-piloti{position:relative;background:white}
 .lw-construction-grid .lw-piloti-cross{display:block;position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#788492;stroke-width:1;pointer-events:none}
-.lw-construction-unit .lw-team-mark{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.lw-construction-unit .lw-team-mark {
+  display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px;
+  background-color:var(--lw-map-team-color);
+}
+.lw-construction-unit [data-team-assigned] {position:relative}
+.lw-construction-unit [data-team-assigned]::before {
+  content:"";position:absolute;inset:1px;pointer-events:none;opacity:.26;background-size:12px 12px;
+  background-image:linear-gradient(-45deg,transparent 25%,var(--lw-map-team-color) 25% 38%,
+    transparent 38% 75%,var(--lw-map-team-color) 75% 88%,transparent 88%);
+}
+.lw-construction-unit .lw-map-unit-value {position:relative}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .lw-construction-unit [data-team-assigned]::before {animation:lw-map-team-stripes 1.25s linear infinite}
+}
+@keyframes lw-map-team-stripes {to {background-position:12px 0}}
 
 .lw-process-menu{position:relative}
 .lw-process-popover{position:absolute;top:100%;left:0;z-index:15;width:300px;max-width:90vw;background:white;border:1px solid #bac9c0;border-radius:5px;box-shadow:0 5px 14px #0002;padding:6px}

@@ -119,7 +119,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentPanelId=useId(),detailPanelId=useId();
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
-  const paymentRevision=useRef(0);
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
@@ -298,7 +297,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
   },[selected,batchCells,actual]);
   function openSelectedPayments(){
-    if(!pendingPayment.current)setPaymentRequest({revision:++paymentRevision.current,month});
+    setPaymentRequest({month});
     setPaymentCollapsed(false);
   }
   function focusPaymentPanel(){
@@ -404,7 +403,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function applyTeam(){
     if(!selectable||!batchTeam||!batchCells.length)return;
-    if(onAssign(batchCells.map(cell=>cell.unit),actual,batchTeam==='unassigned'?'':batchTeam))setBatchTeam('');
+    const team=batchTeam==='unassigned'?'':batchTeam;
+    if(!onAssign(batchCells.map(cell=>cell.unit),actual,team))return;
+    setBatchTeam('');
+    if(team)openSelectedPayments();
   }
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
   const firstFloorRow=10;
@@ -542,11 +544,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                         {cell.type==='piloti'?<svg className="lw-piloti-cross" role="img" aria-label="필로티" viewBox="0 0 100 100" preserveAspectRatio="none">
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
+                          data-team-assigned={team?true:undefined} style={team?{'--lw-map-team-color':team.color||'#217346'}:undefined}
                           data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
                           data-quantity-selected={inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
                           aria-controls={detailPanelId} aria-expanded={!selected?.batch&&selected?.unit.id===unit.id}
                           aria-pressed={selected?.batch?picked.has(unit.id)||Boolean(inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)):undefined}
-                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>{team&&<i className="lw-team-mark" aria-hidden="true" style={{backgroundColor:team.color||'#217346'}}/>}{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</button>:null}
+                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>
+                          <span className="lw-map-unit-value">
+                            {team&&<i className="lw-team-mark" aria-hidden="true"/>}
+                            {unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}
+                          </span>
+                        </button>:null}
                       </td>;
                     }):<td colSpan={group.max} className="lw-map-empty"/>}
                   </Fragment>;
@@ -567,8 +575,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </div>
       </div>
     </div>}
-    <WorkbookConstructionPayments id={paymentPanelId} key={month+":"+(paymentSelectionRequest?.revision??0)}
-      popup={popup} month={month} process={actual} availableSelection={paymentSelection} initialScope={paymentSelectionRequest?"selection":"month"}
+    <WorkbookConstructionPayments id={paymentPanelId} key={month}
+      popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
       editable={editable&&!busy} documentDirty={documentDirty} collapsed={paymentCollapsed} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>

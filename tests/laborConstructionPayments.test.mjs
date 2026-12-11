@@ -35,6 +35,26 @@ test('selection and full month include current supported work with independently
   assert.equal(month.lines.length,2);
 });
 
+test('new payment lines show a default quantity while keeping the payment unit editable',()=>{
+  const state=setup();
+  const [incomplete]=scope(state,selected).lines;
+  assert.deepEqual([constructionPaymentBasis(incomplete).unit,constructionPaymentBasis(incomplete).quantity],['세대',2]);
+
+  const complete=new Set([key('101')]);
+  const [measured]=scope(state,complete).lines;
+  const defaultBasis=constructionPaymentBasis(measured);
+  assert.equal(defaultBasis.unit,'M2');
+  assert.equal(defaultBasis.quantity,22);
+  assert.equal(constructionPaymentBasis(measured,{unit:'세대'}).quantity,1);
+  const paid=applyConstructionPaymentAmounts(state,units,complete,[update(measured,{rate:'1000'})]);
+  assert.deepEqual([paid.payments[0].unit,paid.payments[0].quantity,paymentResult(paid.payments[0]).gross],['M2',22,22000]);
+
+  const aliases={...measured,households:2,amounts:new Map([['M2',22],['㎡',0]])};
+  assert.equal(constructionPaymentBasis(aliases).quantity,22);
+  const mixed={...aliases,amounts:new Map([['M2',22],['EA',5]])};
+  assert.deepEqual([constructionPaymentBasis(mixed).unit,constructionPaymentBasis(mixed).quantity],['세대',2]);
+});
+
 test('a household rate covers the selected households once and subset edits preserve the saved quantity',()=>{
   let state=setup();
   state=applyConstructionPaymentAmounts(state,units,selected,[update(scope(state,selected).lines[0],{unit:'세대',rate:'50,000'})]);

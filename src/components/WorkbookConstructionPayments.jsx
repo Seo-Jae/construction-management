@@ -80,17 +80,20 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,initialScope,monthUnits,teams,assignments,payments,
+export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,monthUnits,teams,assignments,payments,
   editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft}){
   const title=useId(),content=useId();
-  const [scope,setScope]=useState(initialScope);
+  const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
   const [drafts,setDrafts]=useState({});
   const [feedback,setFeedback]=useState(null);
   const inputs=Object.values(drafts);
   const hasChanges=inputs.length>0;
-  const activeRange=hasChanges?draftContext:{keys:availableSelection,process};
-  const selection=scope==='selection'&&activeRange?.keys.size?activeRange.keys:null;
+  const requestedMode=selectionRequest&&scopeChoice.request!==selectionRequest?'selection':scopeChoice.mode;
+  const activeRange=hasChanges?draftContext:{mode:requestedMode,keys:availableSelection,process,request:selectionRequest};
+  const selection=activeRange.mode==='selection'&&activeRange.keys.size?activeRange.keys:null;
+  const switchQueued=hasChanges&&selectionRequest&&draftContext.request!==selectionRequest&&
+    (!selection||draftContext.keys!==availableSelection);
   const {lines,unassigned,eligible}=useMemo(()=>constructionPaymentScope(monthUnits,selection,teams,assignments,payments),
     [monthUnits,selection,teams,assignments,payments]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
@@ -106,10 +109,10 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
     if(next===(selection?"selection":"month")||!confirmDiscard())return;
     setDrafts({});
     setFeedback(null);
-    setScope(next);
+    setScopeChoice({mode:next,request:selectionRequest});
   }
   function changeField(line,field,value){
-    if(!hasChanges)setDraftContext(selection?activeRange:null);
+    if(!hasChanges)setDraftContext(activeRange);
     setDrafts(current=>{
       const next={...current};
       const change={...(current[line.id]??{id:line.id,signature:line.signature}),[field]:value};
@@ -163,7 +166,8 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
   });
   const stale=inputs.some(draft=>!lines.some(line=>line.id===draft.id&&line.signature===draft.signature));
   const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
-    feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):firstError;
+    firstError||(switchQueued?'입력 중인 지급 내역을 반영하면 선택 범위로 이동합니다.':
+      feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):'');
 
   const headingProcess=selection?activeRange.process:process;
   return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
