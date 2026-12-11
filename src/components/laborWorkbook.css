@@ -168,8 +168,8 @@
 @media print{.lw-map-popover,.lw-map-column-strip{display:none}}
 
 .lw-team-manager {
-  box-sizing:border-box;width:min(1600px,calc(100vw - clamp(24px,10vw,160px)));
-  height:min(640px,calc(100dvh - 36px));max-width:none;max-height:none;padding:0;
+  box-sizing:border-box;width:min(490px,calc(100vw - 24px));
+  height:min(720px,calc(100dvh - 36px));max-width:none;max-height:none;padding:0;
   overflow:hidden;border:1px solid #a9c4b5;border-radius:12px;background:#fff;color:#20332a;
   box-shadow:0 20px 60px #102c2256;
 }
@@ -191,9 +191,30 @@
 .lw-team-manager > footer .lw-team-manager-save {background:#217346;border-color:#217346;color:#fff}
 .lw-team-manager > footer .lw-team-manager-save:hover {background:#195b39;border-color:#195b39}
 .lw-team-manager > .lw-grid > .lw-grid-scroll {flex:1;min-height:0}
+.lw-team-actions {
+  display:flex;gap:5px;align-items:center;flex:none;padding:8px 10px;
+  border-bottom:1px solid #cbdcd1;background:#f2f7f4;
+}
+.lw-team-actions > span {flex:1}
+.lw-workspace .lw-team-actions button {font-size:12px;padding:4px 7px;min-height:28px;white-space:nowrap}
+.lw-team-manager .lw-template-teams .lw-header th {top:0;height:34px;max-height:34px}
+.lw-team-manager .lw-template-teams .lw-team-color {
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;
+  width:100%;min-height:0;padding:0 6px;border:0;border-radius:0;background:transparent;
+}
+.lw-team-color > span {
+  display:grid;place-items:center;width:18px;height:18px;border-radius:3px;
+  background:#ffffffe8;color:#213b30;font-size:12px;
+}
+.lw-team-color:disabled > span {visibility:hidden}
+.lw-team-color:focus-visible {outline:2px solid #217346;outline-offset:-2px}
+@media (max-width:420px) {
+  .lw-team-actions {flex-wrap:wrap}
+  .lw-team-actions > span {display:none}
+}
 @media print {
   .lw-main:has(> .lw-team-manager[open]) > :not(.lw-team-manager),
-  .lw-team-manager > :is(header,footer,.sheet-error) {display:none!important}
+  .lw-team-manager > :is(header,footer,.sheet-error),.lw-team-actions {display:none!important}
   .lw-team-manager[open] {
     position:static;margin:0;width:auto;height:auto;overflow:visible;
     border:0;border-radius:0;box-shadow:none;
@@ -725,8 +746,12 @@
 }
 
 .lw-edit-tools {
-  grid-template-rows:repeat(3, 24px);
-  row-gap:2px;
+  grid-template-rows:repeat(3, 20px);
+  row-gap:1px;
+}
+.lw-ribbon .lw-ribbon-group .lw-edit-tools button {
+  height:20px;
+  min-height:20px;
 }
 .lw-ribbon .lw-edit-glyph {
   position:relative;
@@ -803,14 +828,14 @@
 .lw-edit-select .lw-edit-glyph {
   position:absolute;
   left:5px;
-  top:4px;
+  top:2px;
   pointer-events:none;
 }
 .lw-workspace .lw-ribbon .lw-edit-select select {
   appearance:none;
   width:100%;
-  height:24px;
-  min-height:24px;
+  height:20px;
+  min-height:20px;
   border:1px solid transparent;
   border-radius:2px;
   padding:0 16px 0 23px;
@@ -826,7 +851,7 @@
   content:'';
   position:absolute;
   right:6px;
-  top:8px;
+  top:6px;
   width:5px;
   height:5px;
   border-right:1px solid currentColor;
@@ -2328,7 +2353,7 @@
   border:none!important;
 }
 .lw-extra-index {text-align:center;background:#f1f1f1;font-weight:400;color:#555;border-left:var(--lw-grid-line)}
-.lw-extra-active td:not(.lw-extra-cell) .lw-selection-edge,.lw-extra-active td:not(.lw-extra-cell) .lw-fill-handle {display:none}
+.lw-extra-active :is(.sheet-table,.lw-contract-table) td:not(.lw-extra-cell) :is(.lw-selection-edge,.lw-fill-handle) {display:none}
 .lw-workspace .lw-extra-active td[data-fill-row].selected {background-image:none}
 .lw-workspace .lw-form-total > :is(.lw-total-label,.lw-total-values) {
   background:#fff2cc;font-weight:700;height:var(--lw-row-height);

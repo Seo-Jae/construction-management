@@ -142,6 +142,6 @@ export default function WorkbookColorMenu({label,icon,value,fallback,resetLabel,
         <div className="lw-palette-actions">{resetLabel&&<button type="button" onClick={()=>apply('')}><i/> {resetLabel}(<u>N</u>)</button>}
           <button type="button" aria-label="다른 색…" onClick={()=>setCustom(true)}><i className="lw-color-spectrum"/> 다른 색(<u>M</u>)…</button></div>
       </>}
-    </div>,ownerDocument.body)}
+    </div>,(launch?.focus||trigger.current)?.closest('dialog[open]')||ownerDocument.body)}
   </span>;
 }

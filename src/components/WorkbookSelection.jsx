@@ -6,21 +6,21 @@ export function WorkbookSelectAll({onSelect,pressed}){
     aria-pressed={pressed} onClick={onSelect}/>;
 }
 
-export function withinSelection(bounds,row,column,lastRow=row){
-  return bounds&&lastRow>=bounds[0]&&row<=bounds[1]&&column>=bounds[2]&&column<=bounds[3];
+export function withinSelection(bounds,row,column,lastRow=row,lastColumn=column){
+  return bounds&&lastRow>=bounds[0]&&row<=bounds[1]&&lastColumn>=bounds[2]&&column<=bounds[3];
 }
 
-export function WorkbookSelectionMark({bounds,preview,row,lastRow=row,column,handle}){
+export function WorkbookSelectionMark({bounds,preview,row,lastRow=row,column,lastColumn=column,handle}){
   function edges(area){
     return {
       'data-top':row<=area[0]||undefined,'data-bottom':lastRow>=area[1]||undefined,
-      'data-left':column===area[2]||undefined,'data-right':column===area[3]||undefined,
+      'data-left':column<=area[2]||undefined,'data-right':lastColumn>=area[3]||undefined,
     };
   }
   return <>
-    {withinSelection(bounds,row,column,lastRow)&&<span aria-hidden="true" className="lw-selection-edge" {...edges(bounds)}/>}
-    {withinSelection(preview,row,column,lastRow)&&<span aria-hidden="true" className="lw-selection-edge lw-fill-preview" {...edges(preview)}/>}
-    {handle&&lastRow>=bounds[1]&&row<=bounds[1]&&column===bounds[3]&&
+    {withinSelection(bounds,row,column,lastRow,lastColumn)&&<span aria-hidden="true" className="lw-selection-edge" {...edges(bounds)}/>}
+    {withinSelection(preview,row,column,lastRow,lastColumn)&&<span aria-hidden="true" className="lw-selection-edge lw-fill-preview" {...edges(preview)}/>}
+    {handle&&lastRow>=bounds[1]&&row<=bounds[1]&&column<=bounds[3]&&lastColumn>=bounds[3]&&
       <span role="button" tabIndex={-1} aria-label="채우기 핸들" className="lw-fill-handle"
         onPointerDown={handle.start} onMouseDown={event=>{event.preventDefault();event.stopPropagation();}}
         onDoubleClick={handle.doubleClick} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>}

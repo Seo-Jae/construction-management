@@ -29,7 +29,7 @@ function printExtraOffsets(area,prefix,used){
   }).sort((a,b)=>a-b);
 }
 
-export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,
+export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,compact=false,expandBaseBounds,
   cells=EMPTY_EXTRAS,onUpdate,onClearRange,onFormatRange,onWriteRange,onPasteError,readBaseInput,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
@@ -52,7 +52,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const printRows=printExtraOffsets(printArea?.rows,'extra-row:',printing?usedExtent.rows:0);
   const printColumns=printExtraOffsets(printArea?.columns,'extra-column:',printing?usedExtent.columns:0);
   const rowCount=printing?printRows.length:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,(printRows.at(-1)??-1)+1,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
-  const colCount=printing?printColumns.length:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,(printColumns.at(-1)??-1)+1,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
+  const colCount=compact?0:printing?printColumns.length:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,(printColumns.at(-1)??-1)+1,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
   const reader=extraCellReader(cells,geometry,readBase);
   const position=active&&extraKey(active.row,active.column,geometry)?active:null;
   const key=position&&extraKey(position.row,position.column,geometry);
@@ -118,7 +118,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     (editor.current??viewport.current)?.focus({preventScroll:true});
   }
   function select(target,jump=true,keepFocus=false){
-    if(!extraKey(target.row,target.column,geometry))return false;
+    if(target.column>navigation.lastColumn||!extraKey(target.row,target.column,geometry))return false;
     commit();
     setActive(target);setBaseAnchor(null);setRangeEnd(null);
     focusReady.current=true;
@@ -195,7 +195,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     }
   }
   const navigation={
-    lastRow:geometry.lastRow+EXTRA_LIMIT,lastColumn:geometry.columnCount+EXTRA_LIMIT-1,
+    lastRow:geometry.lastRow+EXTRA_LIMIT,lastColumn:geometry.columnCount+(compact?0:EXTRA_LIMIT)-1,
     occupied:({row,column})=>{
       const key=extraKey(row,column,geometry);
       const value=key?cells[key]?.value:reader(row,column);
@@ -204,10 +204,24 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   };
   useFormulaPicking(viewport,popup,draft&&extraAddress(draft),draft?.value,value=>setInput({...draft,value}),navigation);
   const anchor=baseAnchor??position;
-  const left=Math.min(anchor?.column,rangeEnd?.column??anchor?.column);
-  const right=Math.max(anchor?.column,rangeEnd?.column??anchor?.column);
-  const top=Math.min(anchor?.row,rangeEnd?.row??anchor?.row);
-  const bottom=Math.max(anchor?.row,rangeEnd?.row??anchor?.row);
+  let left=Math.min(anchor?.column,rangeEnd?.column??anchor?.column);
+  let right=Math.max(anchor?.column,rangeEnd?.column??anchor?.column);
+  let top=Math.min(anchor?.row,rangeEnd?.row??anchor?.row);
+  let bottom=Math.max(anchor?.row,rangeEnd?.row??anchor?.row);
+  if(position){
+    // An edge crossing a merged cell must include the entire span.
+    let previousLeft,previousRight;
+    do{
+      previousLeft=left;
+      previousRight=right;
+      for(let row=Math.max(top,geometry.lastRow+1);row<=bottom;row++){
+        const first=mergeInfo(row,left),last=mergeInfo(row,right);
+        if(first)left=first.start;
+        if(last)right=last.start+last.width-1;
+      }
+    }while(left!==previousLeft||right!==previousRight);
+    if(expandBaseBounds)[top,bottom,left,right]=expandBaseBounds([top,bottom,left,right]);
+  }
   function mergeInfo(row,column){
     if(row<=geometry.lastRow||column>=geometry.columnCount)return null;
     for(const c of visibleColumns){
@@ -521,7 +535,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
       {!choice&&!isEditing&&<span style={{...formattedTextStyle(meta),paddingInlineStart:(Number(meta.indent)||0)*8,
         whiteSpace:meta.wrap||meta.orientation==='vertical'?'normal':undefined,
         overflowWrap:meta.wrap?'anywhere':undefined}}>{display}</span>}
-      {!isEditing&&bounds&&<WorkbookSelectionMark bounds={bounds} preview={fill.preview} row={row} column={column}
+      {!isEditing&&bounds&&<WorkbookSelectionMark bounds={bounds} preview={fill.preview} row={row} column={column} lastColumn={column+(owner?.width??1)-1}
         handle={editable&&!merged?fill.handle:null}/>}
     </td>;
   }
@@ -545,7 +559,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   </>:null;
   const padding=(count,key)=>count>0&&<tr key={key} className="lw-extra-row-gap" aria-hidden="true"
     style={{height:rowHeight*count,'--lw-extra-row-height':rowHeight+'px'}}>
-    <th className="lw-extra-index"/>
+    {!compact&&<th className="lw-extra-index"/>}
     {visibleColumns.map(column=><td key={column}/>)}
     {colCount>0&&<td className="lw-extra-column-gap" colSpan={colCount} style={{'--lw-extra-column-width':WIDTH+'px'}}/>}
   </tr>;
@@ -553,7 +567,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     {padding(r0,'before')}
     {Array.from({length:r1-r0},(_,i)=>{
       const offset=printing?printRows[i]:r0+i,row=geometry.lastRow+1+offset;
-      return <tr key={row} style={{height:rowHeight}} data-page-break={printRowBreaks?.has(printExtraRow(offset))||undefined}><th className="lw-extra-index">{row}</th>
+      return <tr key={row} style={{height:rowHeight}} data-page-break={printRowBreaks?.has(printExtraRow(offset))||undefined}>{!compact&&<th className="lw-extra-index">{row}</th>}
         {visibleColumns.map(column=>cell(row,column))}{extrasFor(row)}</tr>;
     })}
     {padding(rowCount-r1,'after')}
@@ -587,7 +601,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
         if(Object.keys(patch).length)format(patch);
         setShowFormat(false);focus();
       }}/>,
-    fillDown:top!==bottom?fillDown:undefined,autoSum,copySelection,cutSelection,applyPasteOption,openMenu,extendClick,extendDrag,crossBoundary,rangeClass,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
+    fillDown:top!==bottom?fillDown:undefined,autoSum,copySelection,cutSelection,applyPasteOption,openMenu,extendClick,extendDrag,crossBoundary,rangeClass,baseSelectionBounds:rangeEnd?bounds:null,headerCells:extrasFor(0,'header'),active:position,editing:Boolean(draft),value,meta:entry?.format??{},canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,columns,rows,extrasFor,colCount,rowCount,usedExtent,rightUsed:row=>rightRows.has(geometry.rowKey(row)),columnWidth:WIDTH,width:colCount*WIDTH,
     formula:{address:position?extraAddress(position):'',disabled:!editable||Boolean(position&&hasNextRowChoice(position.row,position.column,entry)),editing:Boolean(draft),value,
