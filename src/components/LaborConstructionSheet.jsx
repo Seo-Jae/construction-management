@@ -7,7 +7,7 @@ import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
-import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
@@ -17,6 +17,7 @@ const COMPACT_OVERVIEW='(max-width: 840px) and (max-height: 800px)';
 const POPOVER_BOTTOM_GAP=108; // Leave room for the workbook status toast.
 const POPOVER_INSET=8;
 const POPOVER_SELECTION_GAP=8;
+const popoverHeight=batch=>batch?390:280;
 const POPOVER_KEY_OFFSETS={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]};
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
@@ -149,7 +150,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return ()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};
   },[popup]);
   const [quantityRange,setQuantityRange]=useState(null);
-  const [paymentRequest,setPaymentRequest]=useState(null),[paymentMinimized,setPaymentMinimized]=useState(false);
+  const paymentPanelId=useId();
+  const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
+  const paymentPanelOpen=paymentRequest?.month===month;
   const paymentRevision=useRef(0);
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
@@ -206,10 +209,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function openUnit(rect,unit,batch=false){
     const width=Math.min(batch?342:296,popup.innerWidth-2*POPOVER_INSET);
-    const height=batch?390:280;
+    const {topEdge,bottomEdge}=popoverBounds();
+    const height=Math.min(popoverHeight(batch),bottomEdge-topEdge);
     const map=viewport.current?.querySelector('table')?.getBoundingClientRect();
     const rightEdge=popup.innerWidth-POPOVER_INSET;
-    const bottomEdge=popup.innerHeight-POPOVER_BOTTOM_GAP;
     const adjacent=(left,right)=>{
       if(right+POPOVER_SELECTION_GAP+width<=rightEdge)return right+POPOVER_SELECTION_GAP;
       if(left-POPOVER_SELECTION_GAP-width>=POPOVER_INSET)return left-POPOVER_SELECTION_GAP-width;
@@ -219,19 +222,29 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const beside=outsideMap??adjacent(rect.buildingLeft??rect.left,rect.buildingRight??rect.right)??adjacent(rect.left,rect.right);
     const above=rect.top-POPOVER_SELECTION_GAP-height;
     const below=rect.bottom+POPOVER_SELECTION_GAP;
-    const aboveRoom=rect.top-POPOVER_SELECTION_GAP-POPOVER_INSET;
+    const aboveRoom=rect.top-POPOVER_SELECTION_GAP-topEdge;
     const belowRoom=bottomEdge-below;
     const stackedTop=belowRoom>=height||aboveRoom<height&&belowRoom>=aboveRoom?below:above;
     const stackedLeft=Math.min(rect.left,rightEdge-width);
     const spareSide=rect.left-POPOVER_INSET>rightEdge-rect.right?POPOVER_INSET:rightEdge-width;
     const left=beside??(Math.max(aboveRoom,belowRoom)>=height?stackedLeft:spareSide);
     const preferredTop=beside===null?stackedTop:rect.top;
-    const top=Math.max(POPOVER_INSET,Math.min(preferredTop,bottomEdge-height));
+    const top=Math.max(topEdge,Math.min(preferredTop,bottomEdge-height));
     setBatchTeam('');
     popoverDrag.current=null;
-    setSelected({unit,batch,left:Math.max(POPOVER_INSET,left),top,width,maxHeight:bottomEdge-top});
+    setSelected({unit,batch,left:Math.max(POPOVER_INSET,left),top,width,maxHeight:popup.innerHeight-POPOVER_BOTTOM_GAP-top});
+  }
+  function popoverBounds(){
+    const map=paymentPanelOpen?viewport.current?.getBoundingClientRect():null;
+    const topEdge=map?map.top+POPOVER_INSET:POPOVER_INSET;
+    const bottomEdge=map?Math.max(topEdge,map.bottom-POPOVER_INSET):popup.innerHeight-POPOVER_BOTTOM_GAP;
+    return {topEdge,bottomEdge};
   }
   function clampPopoverPosition(left,top,width,height){
+    if(paymentPanelOpen){
+      const {topEdge,bottomEdge}=popoverBounds();
+      top=Math.max(topEdge,Math.min(top,bottomEdge-height));
+    }
     const clamp=(position,space,size)=>Math.max(POPOVER_INSET,Math.min(position,space-size-POPOVER_INSET));
     return {left:clamp(left,popup.innerWidth,width),top:clamp(top,popup.innerHeight,height)};
   }
@@ -266,6 +279,29 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setSelected(current=>current&&{...current,...position});
   }
   const popoverOpen=Boolean(selected);
+  const popoverElement=useRef(null);
+  useLayoutEffect(()=>{
+    const map=viewport.current,element=popoverElement.current;
+    if(!map||!element)return;
+    if(!paymentPanelOpen){
+      element.style.top=selected.top+"px";
+      element.style.maxHeight=selected.maxHeight+"px";
+      return;
+    }
+    function keepPopoverAbovePanel(){
+      const {top,bottom}=map.getBoundingClientRect();
+      const minTop=top+POPOVER_INSET,maxBottom=Math.max(minTop,bottom-POPOVER_INSET);
+      const room=maxBottom-minTop;
+      const dialogHeight=element.scrollHeight+element.offsetHeight-element.clientHeight;
+      const position=Math.max(minTop,Math.min(selected.top,maxBottom-Math.min(room,dialogHeight)));
+      element.style.top=position+"px";
+      element.style.maxHeight=maxBottom-position+"px";
+    }
+    const observer=new popup.ResizeObserver(keepPopoverAbovePanel);
+    observer.observe(map);
+    keepPopoverAbovePanel();
+    return ()=>observer.disconnect();
+  },[popup,paymentPanelOpen,selected]);
   useEffect(()=>{
     if(!popoverOpen&&!quantityRange)return;
     const dismiss=event=>{
@@ -408,11 +444,11 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const batchCells=picked.size?mapCells.filter(cell=>picked.has(cell.unit.id)):selectedCells;
   const monthPaymentUnits=useMemo(()=>constructionMonthPaymentUnits(data),[data]);
   function openPayments(units){
-    if(!paymentRequest||!paymentMinimized&&!pendingPayment.current){
+    if(!paymentPanelOpen||!paymentCollapsed&&!pendingPayment.current){
       const keys=new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
       setPaymentRequest({revision:++paymentRevision.current,keys,process:actual,month});
     }
-    setPaymentMinimized(false);
+    setPaymentCollapsed(false);
   }
   function openPaymentsFromToolbar(){
     openPayments(batchCells.length?batchCells.map(cell=>cell.unit):selected?[selected.unit]:EMPTY_ROWS);
@@ -561,6 +597,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <button type="button" onClick={retryPreferences}>공정 설정 다시 시도</button>
     </div>}
     {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
+    <div className="lw-construction-body">
     {data&&actual&&<div className="lw-construction-viewport">
       <div ref={viewport} className="lw-construction-scroll" onScroll={()=>{if(selected&&!selected.batch)closePopover();}}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
@@ -651,13 +688,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </div>
       <ConstructionOverview key={projectName} process={actual} period={period} metrics={metrics} popup={popup} projectName={projectName}/>
     </div>}
-    {paymentTarget&&createPortal(<button type="button" aria-haspopup="dialog"
-      disabled={preferencesLoading} onClick={openPaymentsFromToolbar}>노무지급 작성</button>,paymentTarget)}
-    {paymentRequest?.month===month&&<WorkbookConstructionPayments key={paymentRequest.revision}
+    {paymentPanelOpen&&<WorkbookConstructionPayments id={paymentPanelId} key={paymentRequest.revision}
       popup={popup} month={month} process={paymentRequest.process} initialSelection={paymentRequest.keys}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
-      editable={editable&&!busy} documentDirty={documentDirty} minimized={paymentMinimized} onMinimize={()=>setPaymentMinimized(value=>!value)}
-      onClose={()=>setPaymentRequest(null)} onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>}
+      editable={editable&&!busy} documentDirty={documentDirty} collapsed={paymentCollapsed} onToggle={()=>setPaymentCollapsed(value=>!value)}
+      onClose={()=>{setPaymentRequest(null);paymentTarget?.querySelector('button')?.focus({preventScroll:true});}}
+      onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>}
+    </div>
+    {paymentTarget&&createPortal(<button type="button" aria-expanded={paymentPanelOpen&&!paymentCollapsed}
+      aria-controls={paymentPanelOpen?paymentPanelId:undefined} disabled={preferencesLoading}
+      onClick={openPaymentsFromToolbar}>노무지급 작성</button>,paymentTarget)}
     {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
@@ -672,7 +712,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </button>
       {rangeError&&<span role="alert">{rangeError}</span>}
     </div>,selectionTarget)}
-    {selected&&<aside role="dialog" className="lw-map-popover" aria-label={selected.batch?'선택 세대 시공 정보':'세대 시공 정보'}
+    {selected&&<aside ref={popoverElement} role="dialog" className="lw-map-popover" aria-label={selected.batch?'선택 세대 시공 정보':'세대 시공 정보'}
       style={{left:selected.left,top:selected.top,width:selected.width,maxHeight:selected.maxHeight}}>
       <header tabIndex={0} aria-label="팝업 이동" title="제목줄을 끌거나 방향키로 팝업 이동"
         onPointerDown={startPopoverDrag} onPointerMove={movePopover} onPointerUp={stopPopoverDrag}

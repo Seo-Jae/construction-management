@@ -1,7 +1,6 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
   from '../utils/laborConstructionPayments.js';
-import {useWorkbookPanelDrag} from './useWorkbookPanelDrag';
 
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const quantity=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:6});
@@ -27,11 +26,10 @@ function PaymentUnitInput({label,unit,options,onChange}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({popup,month,process,initialSelection,monthUnits,teams,assignments,payments,
-  editable,documentDirty,minimized,onMinimize,onClose,onOpenSheet,onApply,pendingDraft}){
+export default function WorkbookConstructionPayments({id,popup,month,process,initialSelection,monthUnits,teams,assignments,payments,
+  editable,documentDirty,collapsed,onToggle,onClose,onOpenSheet,onApply,pendingDraft}){
   const title=useId(),content=useId();
-  const panel=useRef(null),titleBar=useRef(null);
-  const movement=useWorkbookPanelDrag(panel,minimized);
+  const collapseButton=useRef(null);
   const [scope,setScope]=useState(initialSelection.size?'selection':'month');
   const [drafts,setDrafts]=useState({});
   const [feedback,setFeedback]=useState(null);
@@ -45,7 +43,7 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
     pendingDraft.current=hasChanges;
     return ()=>{pendingDraft.current=false;};
   },[pendingDraft,hasChanges]);
-  useLayoutEffect(()=>{titleBar.current?.focus({preventScroll:true});},[]);
+  useLayoutEffect(()=>{collapseButton.current?.focus({preventScroll:true});},[]);
 
   function confirmDiscard(){
     return !hasChanges||popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
@@ -112,23 +110,23 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
   const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
     feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):firstError;
 
-  return <aside ref={panel} className="lw-construction-payments" data-minimized={minimized}
-    role="dialog" aria-labelledby={title} style={movement.style}
+  return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
+    aria-labelledby={title}
     onKeyDown={event=>{
       if(event.key!=='Escape')return;
       event.preventDefault();event.stopPropagation();
       if(confirmDiscard())onClose();
     }}>
-    <header ref={titleBar} tabIndex={0} title="제목 표시줄을 끌거나 방향키로 창 이동" {...movement.header}>
+    <header>
       <div><h2 id={title}>노무지급 작성</h2><p>{month.replace('-','년 ')}월{selection&&process?' · '+process:''}</p></div>
-      <div className="lw-payment-window-actions">
-        <button type="button" aria-expanded={!minimized} aria-controls={content}
-          onClick={onMinimize}>{minimized?'펼치기':'최소화'}</button>
+      <div className="lw-payment-panel-actions">
+        <button ref={collapseButton} type="button" aria-expanded={!collapsed} aria-controls={content}
+          onClick={onToggle}>{collapsed?'펼치기':'접기'}</button>
         <button type="button" className="lw-payment-close" aria-label="노무지급 작성 닫기"
           onClick={()=>{if(confirmDiscard())onClose();}}>×</button>
       </div>
     </header>
-    <form id={content} hidden={minimized} onSubmit={apply}>
+    <form id={content} hidden={collapsed} onSubmit={apply}>
       <div className="lw-payment-scope">
         <div role="group" aria-label="노무지급 작성 범위">
           <button type="button" aria-pressed={scope==='selection'} onClick={()=>chooseScope('selection')}
@@ -190,5 +188,5 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
         </div>
       </footer>
     </form>
-  </aside>;
+  </section>;
 }
