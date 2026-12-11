@@ -226,6 +226,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(scroller&&(headerHeight+offsets[index+1])*scale>scroller.scrollTop+scroller.clientHeight)scroller.scrollTop=Math.max(0,top-headerHeight*scale);
     setNewRowId(null);
   },[newRowId,rowIndex,headerHeight,offsets,scale]);
+  useLayoutEffect(()=>{
+    if(!processColumn||!active||rowMap.has(active.id))return;
+    setActive(null);
+    setAnchor(null);
+    setHeaderAxis(null);
+    extras.enter(excelColumn(processColumn.index)+(lastDataRow+1));
+  },[processColumn,active,rowMap,lastDataRow]);
   function addRow(count=1){
     if(!onAdd)return;
     onAdd(count);
@@ -434,8 +441,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const {paste:pasteSelection,capture:pasteCapture}=useWorkbookPaste(popup,applyPaste,setError,
     ()=>container.current?.focus({preventScroll:true}));
   function removeSelectedRow(){
-    onRemove(active.id);
-    setActive(null);
+    if(onRemove(active.id)!==false&&!processColumn)setActive(null);
   }
   function openCellMenu(event,row,column,inSelection){
     if(editing||!row||!column)return;

@@ -1,10 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankWorkbook,payrollRows,splitTotals,ledgerRows} from '../src/utils/laborWorkbook.js';
-import {patchWorkbookCells,recalculateWorkbook,sheetCells,cellFormula,withCellFormulas} from '../src/utils/laborWorkbookCells.js';
+import {patchWorkbookCells,recalculateWorkbook,sheetCells,cellFormula,withCellFormulas,pruneEmptyConstructionTeams} from '../src/utils/laborWorkbookCells.js';
 import {evaluateExpression,shiftExpression} from '../src/utils/workbookExpression.js';
 function example(){const s=blankWorkbook('2025-07');s.workers=[{id:'w',name:'test'}];s.payroll=[{id:'p1',workerId:'w',rate:100,days:[1,2]},{id:'p2',workerId:'w',rate:200,days:[1]}];return s;}
 const patch=(s,sheet,id,key,value)=>patchWorkbookCells(s,sheet,[{id,key,value}]);
+test('cleared team rows release their addresses and referenced teams remain',()=>{
+ const s=blankWorkbook('2025-07');
+ s.teams=[
+  {id:'cleared',process:'',name:' ',color:'#2563eb'},
+  {id:'map',process:'P01',name:'지도 배정'},
+  {id:'legacy',process:'P02',name:'기존 배정'},
+  {id:'payment',process:'',name:''},
+ ];
+ s.constructionTeams={'["101","401","먹매김"]':'map'};
+ s.units=[{id:'unit',teams:{P02:'legacy'}}];
+ s.payments=[{team:'payment'}];
+ pruneEmptyConstructionTeams(s);
+ assert.deepEqual(s.teams.map(team=>team.id),['map','legacy','payment']);
+ const {addresses}=sheetCells(s,'teams');
+ assert.equal(addresses.get('A4').row,'map');
+ assert.equal(addresses.get('A6').row,'payment');
+ assert.equal(addresses.has('A7'),false);
+ s.teams.push({id:'draft',process:'P01',name:''});
+ pruneEmptyConstructionTeams(s);
+ assert.equal(sheetCells(s,'teams').addresses.get('A7').row,'draft');
+});
 test('physical payroll addresses use two rows and merged lower halves stay blank',()=>{
  const s=example(),cells=sheetCells(s,'payroll');
  assert.equal(cells.addresses.get('AN5').row,'p1');assert.equal(cells.addresses.get('AN7').row,'p2');assert.equal(cells.addresses.has('AN6'),false);

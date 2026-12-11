@@ -4,7 +4,7 @@ import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import WorkbookSheetHelp from './WorkbookSheetHelp';
-import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,formulaEntries} from '../utils/laborWorkbookCells';
+import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
@@ -16,8 +16,8 @@ import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollRows,splitTotals,processRows,validateWorkbook,costPosting,DEFAULT_RATES } from '../utils/laborWorkbook';
-import { PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
+import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollRows,splitTotals,processRows,validateWorkbook,costPosting,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { CONSTRUCTION_TEAM_COLORS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
 const TABS=[['contract','계약·실행내역'],['ledger','1.내역서'],['payroll','2.일용노무비명세서'],['split','3.노임분할표'],['process','4.공종별집계표'],['cost','5.매입매출투입현황'],['construction','6.공종별시공현황'],['workers','근로자DB']];
@@ -25,6 +25,7 @@ const money=value=>n(value).toLocaleString('ko-KR',{maximumFractionDigits:4});
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
 const EMPTY_CONFIG={};
+const TEAM_DELETE_BLOCKED='시공현황 또는 노무지급에 사용 중인 팀은 삭제할 수 없습니다. 배정이나 지급 내역을 먼저 정리해 주세요.';
 const clampZoom=value=>Math.max(30,Math.min(150,Math.round(value/5)*5));
 const defaultSheetZoom=sheet=>sheet==='construction'?70:100;
 function readSheetZooms(popup,key){
@@ -89,7 +90,7 @@ export default function LaborWorkbookWorkspace(props) {
     if(document.error)throw document.error;if(months.error)throw months.error;if(draftList.error)throw draftList.error;if(cancelled)return;
     let next=document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version);
     if(next.schema!==1)throw Error('지원하지 않는 노임 문서입니다.');
-    next=recalculateWorkbook(clone(next));stateRef.current=next;setState(next);setPersisted(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
+    next=recalculateWorkbook(pruneEmptyConstructionTeams(clone(next)));stateRef.current=next;setState(next);setPersisted(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
   }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
   useEffect(()=>{const warn=e=>{if(dirtyRef.current&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
@@ -162,16 +163,21 @@ export default function LaborWorkbookWorkspace(props) {
     }catch(error){setError(error.message);}
   }
   function patch(changes,nextExtras,formats,sheet=viewId){
+    if(!editable)return false;
     try{
       const current=stateRef.current;
-      if(sheet==='teams'&&changes.some(change=>change.key==='process'
-        &&change.value!==current.teams.find(team=>team.id===change.id)?.process
-        &&(Object.values(current.constructionTeams||{}).includes(change.id)
-          ||current.units.some(unit=>Object.values(unit.teams||{}).includes(change.id))
-          ||current.payments.some(row=>row.team===change.id)))){
-        throw Error('배정 또는 지급에 사용 중인 팀의 공종은 변경할 수 없습니다.');
-      }
       const next=patchWorkbookCells(clone(current),sheet,changes);
+      if(sheet==='teams'){
+        const used=constructionTeamIdsInUse(current);
+        const edited=new Set(changes.filter(change=>change.key==='process'||change.key==='name').map(change=>change.id));
+        const previousTeams=new Map(current.teams.map(team=>[team.id,team]));
+        for(const team of next.teams){
+          if(!edited.has(team.id)||!used.has(team.id))continue;
+          if(!String(team.process??'').trim()||!String(team.name??'').trim())throw Error(TEAM_DELETE_BLOCKED);
+          if(team.process!==previousTeams.get(team.id)?.process)throw Error('배정 또는 지급에 사용 중인 팀의 공종은 변경할 수 없습니다.');
+        }
+        pruneEmptyConstructionTeams(next,used);
+      }
       if(nextExtras)next.extraCells={...next.extraCells,[sheet]:nextExtras};
       for(const {key,value} of formats??[])next.formats[key]=value;
       edit(()=>next);
@@ -192,9 +198,10 @@ export default function LaborWorkbookWorkspace(props) {
     if(!editable)return;
     if(!PROCESS_OPTIONS.some(option=>option.value===processCode))return;
     const current=stateRef.current;
-    const colors=['#2563eb','#16a34a','#d97706','#9333ea','#db2777','#0891b2'];
+    const colors=CONSTRUCTION_TEAM_COLORS;
     const existing=current.teams.filter(team=>team.process===processCode);
-    const color=colors.find(value=>!existing.some(team=>team.color===value))||colors[existing.length%colors.length];
+    const usedColors=new Set(existing.map(team=>team.color));
+    const color=(colors.find(option=>!usedColors.has(option.value))||colors[existing.length%colors.length]).value;
     const id=uid();
     edit(next=>{
       const index=next.teams.findIndex(team=>team.id===previous?.id);
@@ -213,12 +220,15 @@ export default function LaborWorkbookWorkspace(props) {
     return id;
   }
   function add(count=1){if(viewId==='payroll'){setWorkerTarget('new');return;}edit(next=>{for(let i=0;i<Math.min(100,Number(count)||1);i++){let row={id:uid()};if(viewId==='payroll')row={...row,workerId:'',process:'',rate:'',days:[]};if(viewId==='units')row={...row,building:'',floor:'',unit:'',type:'',quantities:{},status:{},teams:{}};if(viewId==='payments')row={...row,process,team:'',name:'',quantity:'',amount:'',cut:1};next[viewId].push(row);}return next;});}
-  function remove(id,sheet=viewId){edit(next=>{
-    if(sheet==='workers'&&next.payroll.some(r=>r.workerId===id))throw Error('일용명세서에 사용 중인 근로자입니다. 명세서 행을 먼저 삭제하세요.');
-    if(sheet==='teams'&&(next.payments.some(r=>r.team===id)||next.units.some(u=>Object.values(u.teams||{}).includes(id))||Object.values(next.constructionTeams||{}).includes(id)))throw Error('시공 또는 지급내역에 사용 중인 팀입니다. 배정을 먼저 해제하세요.');
-    if(sheet==='units'&&Object.values(next.units.find(u=>u.id===id)?.status||{}).some(v=>n(v)!==0))throw Error('시공이 기록된 세대는 삭제할 수 없습니다.');
-    next[sheet]=next[sheet].filter(r=>r.id!==id);if(next.cellFormulas)next.cellFormulas.entries=formulaEntries(next).filter(f=>!(f.sheet===sheet&&String(f.row)===String(id)));return next;
-  });}
+  function remove(id,sheet=viewId){
+    if(!editable)return false;
+    if(sheet==='teams'&&constructionTeamIdsInUse(stateRef.current).has(id)){setError(TEAM_DELETE_BLOCKED);return false;}
+    edit(next=>{
+      if(sheet==='workers'&&next.payroll.some(r=>r.workerId===id))throw Error('일용명세서에 사용 중인 근로자입니다. 명세서 행을 먼저 삭제하세요.');
+      if(sheet==='units'&&Object.values(next.units.find(u=>u.id===id)?.status||{}).some(v=>n(v)!==0))throw Error('시공이 기록된 세대는 삭제할 수 없습니다.');
+      return removeWorkbookRows(next,sheet,new Set([String(id)]));
+    });
+  }
   function runSaveProgress(save){
     if(savingDocument.current)return savingDocument.current;
     const report=(percent,detail)=>setSaveProgress({percent,detail});
@@ -278,7 +288,7 @@ export default function LaborWorkbookWorkspace(props) {
     const previous=stateRef.current.month;
     const {data,error:failure}=await supabase.rpc('switch_labor_workbook_month_v1',{p_project:projectName,p_month:month,p_expected_revision:revision.current});
     if(failure)throw failure;
-    data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
+    data.snapshot=recalculateWorkbook(pruneEmptyConstructionTeams(data.snapshot));stateRef.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
     setDrafts(list=>[...list.filter(row=>row.month!==previous),{month:previous}]);
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');

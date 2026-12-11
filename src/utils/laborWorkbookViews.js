@@ -2,6 +2,13 @@ import {payrollTemplateRows,splitTemplateRows} from './laborWorkbookEntry.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { workerDetails,ledgerRows,payrollRows,splitRows,processRows,costRows,paymentResult,constructionRows,otherPayout,monthDays } from './laborWorkbook.js';
 export const PROCESS_OPTIONS=PROCESS_STANDARDS.map(p=>({value:p.code,label:p.code+' · '+p.label}));
+export const CONSTRUCTION_TEAM_COLORS=[
+  ['#2563eb','파랑'],['#16a34a','초록'],['#d97706','주황'],['#9333ea','보라'],
+  ['#db2777','분홍'],['#0891b2','청록'],['#dc2626','빨강'],['#b45309','갈색'],
+  ['#ca8a04','황금색'],['#65a30d','연두'],['#0f766e','진한 청록'],['#15803d','진한 초록'],
+  ['#1e3a8a','남색'],['#0284c7','하늘색'],['#4338ca','쪽색'],['#7e22ce','진한 보라'],
+  ['#c2410c','다홍'],['#be123c','장미색'],['#881337','와인색'],['#64748b','회색'],
+].map(([value,label])=>({value,label}));
 const col=(key,label,extra={})=>({key,label,width:120,...extra});
 const num=(key,label,extra={})=>col(key,label,{numeric:true,min:0,...extra});
 const calc=(key,label,formula)=>num(key,label,{readonly:true,formula});
@@ -22,7 +29,7 @@ export function workbookView(state,view,months=[state.month],{template=true}={})
   if(view==='workers')return {name:'00.근로자DB',columns:WORKER_COLUMNS,rows:state.workers.map(workerDetails)};
   if(view==='units')return {name:'00.골구도물량DB',columns:[col('building','동'),num('floor','층',{min:-20}),col('unit','호'),col('type','타입'),...PROCESS_STANDARDS.map(p=>num(p.code,p.code+' '+p.label,{width:150}))],rows:state.units.map(u=>({...u,...u.quantities}))};
   if(view==='specialFloors')return {name:'00.특수층설정',columns:[col('building','동'),num('floor','층',{min:-20}),num('start','시작 호라인'),num('end','끝 호라인'),col('type','구분'),col('label','표시문구'),col('unit','실제 호수')],rows:state.specialFloors};
-  if(view==='teams')return {name:'00.시공팀DB',columns:[col('process','공종',{options:PROCESS_OPTIONS,width:170}),col('name','팀명',{width:180}),col('color','색상',{options:['#2563eb','#16a34a','#d97706','#9333ea','#db2777','#0891b2'].map((value,i)=>({value,label:['파랑','초록','주황','보라','분홍','청록'][i]}))})],rows:state.teams};
+  if(view==='teams')return {name:'00.시공팀DB',columns:[col('process','공종',{options:PROCESS_OPTIONS,width:170}),col('name','팀명',{width:180}),col('color','색상',{options:CONSTRUCTION_TEAM_COLORS})],rows:state.teams};
   if(view==='payments')return {name:'00.노무지급작성',columns:[col('process','공종',{options:PROCESS_OPTIONS,width:170}),col('team','시공팀',{options:state.teams.map(t=>({value:t.id,label:t.process+' '+t.name})),width:160}),col('name','지급대상자'),col('specification','규격',{width:180}),col('unit','단위'),num('rate','단가'),num('quantity','수량 입력'),num('amount','금액 입력'),num('cut','절사단위',{options:[1,10,100,1000,10000].map(value=>({value,label:String(value)}))}),calc('settled','정산물량','수량 입력 또는 금액 ÷ 단가'),calc('gross','금회금액','수량 × 단가를 절사단위로 절사 또는 금액 입력'),num('extra','공종외 청구'),num('deduction','공제'),calc('net','지급액','금회금액 + 공종외 청구 − 공제'),col('note','비고',{width:180})],rows:state.payments.map(row=>{try{return paymentResult(row);}catch(error){return {...row,settled:'',gross:'',net:error.message};}})};
   if(view.startsWith('construction:')){const process=view.split(':')[1];return {name:'6.공종별시공현황',columns:[col('building','동',{readonly:true}),col('floor','층',{readonly:true}),col('unit','호',{readonly:true}),col('type','타입',{readonly:true}),calc('quantity','물량','물량DB에서 연동'),num('status','시공상태',{canEdit:r=>r.status!==1,options:[{value:0,label:'미시공'},{value:1,label:'전월시공'},{value:2,label:'금월시공'}]}),col('team','시공팀',{canEdit:r=>r.status===2,options:state.teams.filter(t=>t.process===process).map(t=>({value:t.id,label:t.name})),width:180})],rows:constructionRows(state,process)};}
   throw Error('알 수 없는 노임 시트입니다.');

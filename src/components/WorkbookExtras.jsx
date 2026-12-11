@@ -157,6 +157,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
     measure();
   });
   useLayoutEffect(()=>{
+    if(!active||position||active.column!==nextRowChoice?.column||active.row>geometry.lastRow)return;
+    openBase(active.row,active.column);
+  },[active,position,geometry.lastRow,nextRowChoice?.column]);
+  useLayoutEffect(()=>{
     if(focusReady.current&&position&&!draft&&editor.current){
       focusReady.current=false;editor.current.focus({preventScroll:true});
     }

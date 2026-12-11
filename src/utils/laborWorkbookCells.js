@@ -1,4 +1,5 @@
 import {workbookView} from './laborWorkbookViews.js';
+import {constructionTeamIdsInUse} from './laborWorkbook.js';
 import {workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,splitReference} from './workbookExpression.js';
@@ -6,6 +7,16 @@ import {evaluateExpression,splitReference} from './workbookExpression.js';
 export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
 export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
 export function formulaEntries(state){return state.cellFormulas?.month===state.month?state.cellFormulas.entries||[]:[];}
+export function removeWorkbookRows(state,sheet,ids){
+  if(!ids.size)return state;
+  state[sheet]=state[sheet].filter(row=>!ids.has(String(row.id)));
+  if(state.cellFormulas)state.cellFormulas.entries=formulaEntries(state).filter(cell=>cell.sheet!==sheet||!ids.has(String(cell.row)));
+  return state;
+}
+export function pruneEmptyConstructionTeams(state,used=constructionTeamIdsInUse(state)){
+  const blankIds=new Set(state.teams.filter(team=>!used.has(team.id)&&!String(team.process??'').trim()&&!String(team.name??'').trim()).map(team=>String(team.id)));
+  return removeWorkbookRows(state,'teams',blankIds);
+}
 export function canonicalCell(sheet,row,key){
   if(sheet==='split'&&/^(expenses|adjustments):/.test(String(row))){const i=row.indexOf(':');return {sheet:row.slice(0,i),row:row.slice(i+1),key:key==='process'?'category':key};}
   return {sheet,row:String(row),key};

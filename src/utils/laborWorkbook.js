@@ -26,6 +26,12 @@ export const COST_POSTED = new Set([18,19,25,26,27,28]);
 export function blankWorkbook(month = currentMonth()) {
   return {schema:1,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
+export function constructionTeamIdsInUse(state){
+  const ids=new Set(Object.values(state.constructionTeams??{}));
+  for(const unit of state.units)for(const id of Object.values(unit.teams??{}))ids.add(id);
+  for(const payment of state.payments)ids.add(payment.team);
+  return ids;
+}
 export function contractBasis(rows) {
   const counts = new Map();
   return rows.map(row=>{
