@@ -8,7 +8,6 @@ import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react';
-import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const MAP_STATES=['previous','current','pending'];
@@ -27,11 +26,11 @@ function ConstructionLegend({className,caption=false}){
 
 function ConstructionOverview({process,period,metrics}){
   return <section className="lw-map-overview" aria-label="공정 물량 요약">
-    <header>
-      <h2 title={process}>{process||"공정 물량 요약"}</h2>
+    <div className="lw-map-overview-heading">
+      <h2 title={process}>{process||"공종별 시공현황"}</h2>
       <p>설정 연월 <time>{period}</time></p>
-    </header>
-    {process&&<div className="lw-map-overview-content">
+    </div>
+    {process&&<>
       <dl>
         {metrics.map(metric=><div key={metric.kind} data-kind={metric.kind}>
           <dt>{metric.label}</dt>
@@ -43,7 +42,7 @@ function ConstructionOverview({process,period,metrics}){
         </div>)}
       </dl>
       <ConstructionLegend className="lw-map-overview-legend" caption/>
-    </div>}
+    </>}
   </section>;
 }
 function summarizeQuantities(cells){
@@ -178,7 +177,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(!hasMapSelection)return;
     function dismiss(event){
       if(event.key!=='Escape'||event.defaultPrevented||
-        event.target?.closest?.('dialog[open],.lw-construction-payments,.lw-process-menu'))return;
+        event.target?.closest?.('dialog[open],.lw-construction-payments,.lw-construction-topbar'))return;
       resetBatch();
     }
     popup.addEventListener('keydown',dismiss);
@@ -416,9 +415,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const missing=chosen.filter(row=>row.quantity==null).length;
     return {kind,label,count:chosen.length,quantity:chosen.reduce((total,row)=>total+(row.quantity??0),0),missing};
   }),[rows]);
-  const tabTools=<div className="lw-construction-tools" role="group" aria-label="시공현황 작업">
+  const preview=viewMode==='breaks'&&!printing;
+  const constructionTools=<div className="lw-map-tools" role="group" aria-label="시공현황 작업">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
-        <button aria-expanded={menuOpen} disabled={preferencesLoading||preferenceStatus==='loadError'||!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'공정 선택'} ▾</button>
+        <button type="button" aria-label={actual?"공정선택 · "+actual:"공정선택"} aria-expanded={menuOpen}
+          disabled={preferencesLoading||preferenceStatus==='loadError'||!ordered.length}
+          onClick={()=>setMenuOpen(value=>!value)}>공정 선택 ▾</button>
         {menuOpen&&<div className="lw-process-popover" aria-label="공정표시 설정">
           <header>
             <button aria-label="선택 공정 위로" disabled={ordered.indexOf(orderTarget)<=0} onClick={()=>moveProcess(-1)}>↑</button>
@@ -433,13 +435,39 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       </div>
       <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
-      <span>{busy?(data?'저장본 표시 중 · 최신 자료 확인 중…':'시스템 자료 불러오는 중…'):history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
+      {busy&&<span className="lw-map-load-status" role="status">
+        {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
+      </span>}
+      <details className="lw-map-view-options" onKeyDown={event=>{
+        if(event.key!=="Escape")return;
+        event.currentTarget.open=false;
+        event.currentTarget.querySelector("summary").focus();
+      }}>
+        <summary>보기 옵션</summary>
+        <div className="lw-map-view-menu">
+          <label>세대 찾기 <input type="search" aria-label="찾을 내용" value={query}
+            onChange={event=>{setQuery(event.target.value);resetBatch();}} placeholder="동, 호수, 타입"/></label>
+          <button type="button" aria-pressed={viewMode==="breaks"} onClick={event=>{
+            setViewMode(viewMode==="breaks"?"normal":"breaks");
+            const options=event.currentTarget.closest("details");
+            options.open=false;
+            options.querySelector("summary").focus();
+          }}>페이지 나누기 미리 보기</button>
+          <div className="lw-map-view-zoom">
+            <button type="button" onClick={()=>onZoom(70)}>화면 너비에 맞춤</button>
+            <button type="button" onClick={()=>onZoom(100)}>100%</button>
+          </div>
+          <button type="button" onClick={()=>popup.print()}>인쇄 / PDF</button>
+        </div>
+      </details>
     </div>;
-  const preview=viewMode==='breaks'&&!printing;
   const outsideColumns=preview?6:0,outsideRows=preview?10:0;
   const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
-    <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
+    <header className="lw-construction-topbar">
+      <ConstructionOverview process={actual} period={period} metrics={metrics}/>
+      {constructionTools}
+    </header>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {preferencesLoading&&<div className="lw-empty" role="status">공정 설정을 불러오는 중…</div>}
@@ -458,7 +486,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
           <colgroup>
-            <col className="lw-map-index"/>
+            <col className="lw-map-gutter"/>
             {groups.flatMap((group,index)=>[
               ...(index?[<col key={group.name+'-gap'} className="lw-map-gap"/>]:[]),
               <col key={group.name+'-floor'} className="lw-map-index"/>,
@@ -546,7 +574,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>
     </div>
     <aside className="lw-construction-sidebar" aria-label="시공현황 상세">
-      <ConstructionOverview process={actual} period={period} metrics={metrics}/>
+      <h2 className="lw-map-sidebar-title">시공 관리</h2>
       <section id={detailPanelId} className="lw-map-details" aria-label={selected?.batch?"선택 세대 시공 정보":"세대 시공 정보"}>
         <header>
           <h3>{selected?(selected.batch?
@@ -555,16 +583,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </header>
         {selected?<>
         <div className="lw-map-detail-fields">
-          {selected.batch&&<label>세대 <select aria-label="상세 정보 볼 세대" value={selected.unit.id} onChange={event=>{
-            const detail=batchCells.find(({unit})=>unit.id===event.target.value);
-            if(detail)setSelected({...selected,unit:detail.unit});
-          }}>
-            {batchCells.map(({unit})=><option key={unit.id} value={unit.id}>{unit.building} {unit.unit}호</option>)}
-          </select></label>}
-          <div className="lw-map-detail-status">
-            <span>타입 {selected.unit.unitType||'미지정'}</span>
+          {!selected.batch&&<div className="lw-map-detail-status">
+            <span>타입 {selected.unit.unitType||"미지정"}</span>
             <span className="lw-map-status-badge" data-status={selectedStatus}>{LABELS[selectedStatus]}</span>
-          </div>
+          </div>}
           <dl className="lw-map-detail-metrics" data-batch={selected.batch||undefined}>
             {batchSummary&&<div className="lw-map-detail-total">
               <dt>전체 물량</dt>
@@ -572,15 +594,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                 [...batchSummary.units].map(([unit,{quantity}])=><span key={unit}>{amount(quantity)}{unit&&' '+unit}</span>):'미등록'}</dd>
               {batchSummary.missing>0&&<small>미등록 {batchSummary.missing.toLocaleString('ko-KR')}세대</small>}
             </div>}
-            <div><dt>{selected.batch?'세대 물량':'물량'}</dt><dd title={selectedQuantity}>{selectedQuantity}</dd></div>
-            <div><dt>완료일</dt><dd>{selected.unit.date||'미등록'}</dd></div>
+            {!selected.batch&&<>
+              <div><dt>물량</dt><dd title={selectedQuantity}>{selectedQuantity}</dd></div>
+              <div><dt>완료일</dt><dd>{selected.unit.date||"미등록"}</dd></div>
+            </>}
           </dl>
           {paymentProcess&&<div className="lw-map-detail-team">
-            <label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
+            {!selected.batch&&<label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
               onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
               <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
               {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
-            </select></label>
+            </select></label>}
             {editable&&<button type="button" className="lw-map-detail-manage" aria-haspopup="dialog" onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
             {!selected.batch&&selectable&&assigned&&selected.unit.status==='current'&&
               <button type="button" onClick={openSelectedPayments}>이 세대 지급 작성</button>}
