@@ -19,7 +19,7 @@ form.addEventListener('submit', event => { event.preventDefault(); run('print');
 printer.addEventListener('change', updateButtons);
 document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => run(button.dataset.action)));
 window.printPreview.onCommand(run);
-window.printPreview.subscribe(({ state, title, printers, pageCount, landscape, message }) => {
+window.printPreview.subscribe(({ state, title, printers, pageCount, landscape, paperSize, message }) => {
   if (title) document.getElementById('status').textContent = title;
   if (printers) {
     printer.replaceChildren();
@@ -27,7 +27,7 @@ window.printPreview.subscribe(({ state, title, printers, pageCount, landscape, m
     if (!printers.length) printer.add(new Option('설치된 프린터가 없습니다', ''));
     printer.disabled = !printers.length;
   }
-  if (pageCount) document.getElementById('page-count').textContent = `총 ${pageCount}페이지 · ${landscape ? '가로' : '세로'} 양식`;
+  if (pageCount) document.getElementById('page-count').textContent = `총 ${pageCount}페이지 · ${paperSize} ${landscape ? '가로' : '세로'}`;
   if (message !== undefined) document.getElementById('feedback').textContent = message;
   ready = state === 'ready';
   updateButtons();

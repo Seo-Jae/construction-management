@@ -147,7 +147,7 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   assert.ok(preview?.pdf?.subarray(0, 5).toString().startsWith('%PDF-'), 'Menu window.print opens PDF preview');
   assert.equal(await preview.window.webContents.executeJavaScript('document.querySelector("[data-action=save]").disabled'), false);
   assert.equal(preview.pageCount, 1);
-  assert.equal(preview.landscape, true, 'Preserve the document landscape direction');
+  assert.deepEqual(preview.paper, { pageSize: 'A4', landscape: true, label: 'A4' }, 'Preserve the previewed sheet size and orientation');
   assert.equal(preview.view.getBounds().x, 280, 'Printer settings remain alongside the preview');
   preview.window.showInactive();
   let rendered = false;
@@ -187,6 +187,8 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
     for (let attempt = 0; attempt < 50 && !requestedPrint; attempt += 1) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(requestedPrint?.silent, true, 'Printing does not reopen the Windows preview dialog');
     assert.equal(requestedPrint?.deviceName, 'smoke-printer');
+    assert.equal(requestedPrint?.pageSize, 'A4');
+    assert.equal(requestedPrint?.landscape, true);
     assert.equal(requestedPrint?.copies, 2);
     assert.deepEqual(requestedPrint?.pageRanges, [{ from: 0, to: 0 }]);
   } finally { preview.view.webContents.print = actualPrint; preview.view.webContents.getPrintersAsync = actualPrinters; }

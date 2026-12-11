@@ -2882,6 +2882,7 @@
 .lw-construction-sheet[data-printing] :is(.lw-construction-viewport,.lw-construction-scroll) {
   display:block;height:auto;max-height:none;overflow:visible;margin:0;border:0;border-radius:0;
 }
+.lw-construction-sheet[data-printing] .lw-construction-scroll {container-type:normal}
 .lw-construction-sheet[data-printing] .lw-construction-grid {min-width:0;zoom:1!important}
 .lw-construction-sheet[data-printing] .lw-construction-grid col.lw-map-gutter {width:0}
 .lw-construction-sheet[data-printing] .lw-construction-grid .lw-construction-row-index {

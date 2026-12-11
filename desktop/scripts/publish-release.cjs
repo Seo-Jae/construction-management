@@ -26,7 +26,7 @@ async function main() {
   const releases = await api(`https://api.github.com/repos/${repo}/releases?per_page=100`);
   const tag = `v${version}`;
   if (releases.some(item => item.tag_name === tag)) throw new Error(`${tag} already exists; existing releases are never overwritten.`);
-  const release = await api(`https://api.github.com/repos/${repo}/releases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, target_commitish: 'main', name: `욱림건설 통합관리 ${version}`, draft: true, prerelease: false, body: '프로그램 업데이트를 한 번 선택하면 다운로드 완료 후 재시작 확인창이 열립니다. 최신 버전이거나 확인 및 다운로드에 실패했을 때도 결과를 표시합니다. 내역서작성에서 닫기를 취소하면 편집 중인 시트와 입력이 유지됩니다.' }) });
+  const release = await api(`https://api.github.com/repos/${repo}/releases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, target_commitish: 'main', name: `욱림건설 통합관리 ${version}`, draft: true, prerelease: false, body: '인쇄 미리보기에서 용지 크기와 방향을 표시하고, 인쇄 버튼을 누르면 두 설정을 프린터에 그대로 전달합니다.' }) });
   for (const name of [installer, `${installer}.blockmap`, 'latest.yml']) {
     const body = fs.readFileSync(path.join(out, name));
     await api(`${release.upload_url.split('{')[0]}?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body });

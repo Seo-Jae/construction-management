@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
-const { printOptions } = require('./print-options.cjs');
+const { paperFromPage, printOptions } = require('./print-options.cjs');
 
 module.exports = function createPrintPreview({ preferences, setTaskbarIdentity, smoke }) {
   const records = new Map();
@@ -23,7 +23,7 @@ module.exports = function createPrintPreview({ preferences, setTaskbarIdentity, 
         if (!answer.canceled && answer.filePath) await fs.writeFile(answer.filePath, record.pdf);
       } else if (command === 'print') {
         const printers = await record.view.webContents.getPrintersAsync();
-        const options = printOptions(settings, printers, record.pageCount, record.landscape);
+        const options = printOptions(settings, printers, record.pageCount, record.paper);
         await new Promise((resolve, reject) => record.view.webContents.print(options, (success, reason) => {
           if (success || /cancel/i.test(reason || '')) resolve();
           else reject(new Error(reason || '프린터를 확인해주세요.'));
@@ -111,19 +111,26 @@ module.exports = function createPrintPreview({ preferences, setTaskbarIdentity, 
         if (window.isDestroyed()) { await cleanup(); return record; }
         // Hide the PDF viewer's own print button, which opens the unsupported Windows preview.
         await view.webContents.loadURL(`${pathToFileURL(pdfPath).href}#toolbar=0`);
-        let dimensions;
+        let documentSize;
         for (let attempt = 0; attempt < 200 && !window.isDestroyed(); attempt += 1) {
           const frame = view.webContents.mainFrame.frames.find(value => value.url.startsWith('chrome-extension:'));
-          if (frame) dimensions = await frame.executeJavaScript('document.querySelector("pdf-viewer")?.documentDimensions?.pageDimensions').catch(() => null);
-          if (dimensions?.length) break;
+          if (frame) documentSize = await frame.executeJavaScript(`(() => {
+            const viewer = document.querySelector("pdf-viewer");
+            const pageCount = viewer?.documentDimensions?.pageDimensions?.length;
+            if (!pageCount) return null;
+            const { width, height } = viewer.viewport.getPageInsetDimensions(0);
+            return { pageCount, width, height };
+          })()`).catch(() => null);
+          if (documentSize) break;
           await new Promise(resolve => setTimeout(resolve, 50));
         }
         if (window.isDestroyed()) return record;
-        if (!dimensions?.length) throw new Error('PDF 페이지를 불러오지 못했습니다.');
-        record.pageCount = dimensions.length;
-        record.landscape = dimensions[0].width > dimensions[0].height;
+        if (!documentSize) throw new Error('PDF 페이지를 불러오지 못했습니다.');
+        record.paper = paperFromPage(documentSize);
+        record.pageCount = documentSize.pageCount;
         const printers = await view.webContents.getPrintersAsync();
-        publish(record, { state: 'ready', title: record.title, pageCount: record.pageCount, landscape: record.landscape,
+        publish(record, { state: 'ready', title: record.title, pageCount: record.pageCount,
+          landscape: record.paper.landscape, paperSize: record.paper.label,
           printers: printers.map(({ name, displayName, isDefault }) => ({ name, displayName, isDefault })) });
         return record;
       } catch (error) {
