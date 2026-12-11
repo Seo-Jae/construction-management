@@ -463,7 +463,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>
       </details>
     </div>;
-  const outsideColumns=preview?6:0,outsideRows=preview?10:0;
+  const outsideColumns=preview?6:0;
   const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     <header className="lw-construction-topbar">
@@ -481,6 +481,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <div className="lw-construction-body">
     <div className="lw-construction-main">
     {data&&actual&&<div className="lw-construction-viewport">
+        {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
+        {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll">
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
         <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
@@ -562,16 +564,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               </tr>;
             })}
             {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}{outsideRight}</tr>}
-            {Array.from({length:outsideRows},(_,i)=><tr className="lw-map-preview-extra" key={'preview-row-'+i}>
-              <th scope="row" className="lw-construction-row-index">{firstFloorRow+maxFloor+i+(groups.length?1:0)}</th>
-              <td colSpan={columnCount}/>{outsideRight}
-            </tr>)}
           </tbody>
-        </table>{preview&&<WorkbookPagePreview settings={page.settings} outsideColumns={outsideColumns} outsideRows={outsideRows}
+        </table>{preview&&<WorkbookPagePreview settings={page.settings} outsideColumns={outsideColumns}
           printArea={guides.printArea} breakPositions={guides.breakPositions}
           onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>
-        {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
-        {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>
       </div>
     </div>}

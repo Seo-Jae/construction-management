@@ -95,6 +95,7 @@
 .lw-building button>span{margin:0;font-size:11px}
 .lw-building td.lw-map-empty{border:0;background:transparent}
 .lw-construction-body {
+  --lw-construction-heading-height:38px;
   display:grid;grid-template-columns:minmax(0,1fr) clamp(188px,18vw,298px);flex:1;min-height:0;min-width:0;
   overflow:hidden;
 }
@@ -180,20 +181,22 @@
   .lw-construction-payments {height:clamp(84px,23dvh,124px)}
 }
 .lw-construction-payments[data-collapsed=true] {height:auto}
-.lw-construction-payments > header {
-  display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;flex:none;
-  min-height:30px;box-sizing:border-box;padding:3px 8px;background:#e8eef5;color:#20354e;
+.lw-construction-payments > header,.lw-map-sidebar-title {
+  display:flex;align-items:center;box-sizing:border-box;height:var(--lw-construction-heading-height);
+  min-height:var(--lw-construction-heading-height);background:#243b59;color:#fff;font-size:13px;line-height:1.35;
 }
-.lw-payment-heading {min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-right:auto}
-.lw-payment-heading h2 {margin:0;font-size:12px;white-space:nowrap}
-.lw-payment-heading p {margin:0;display:flex;align-items:center;gap:5px;color:#425871;font-size:10px;flex-wrap:wrap}
+.lw-construction-payments > header {gap:6px;flex:none;padding:0 12px;overflow-x:auto;scrollbar-width:thin}
+.lw-payment-heading {display:flex;align-items:center;gap:6px;flex:none;margin-right:auto}
+.lw-payment-heading h2 {margin:0;font-size:inherit;white-space:nowrap}
+.lw-payment-heading p {margin:0;display:flex;align-items:center;gap:5px;color:#e0e9f5;font-size:10px;white-space:nowrap}
 .lw-payment-heading time {font-variant-numeric:tabular-nums}
-.lw-payment-heading p span {padding:1px 5px;border:1px solid #c7d3e0;border-radius:3px;background:#f6f8fb;font-weight:600}
+.lw-payment-heading p span {padding:1px 5px;border:1px solid #7790ac;border-radius:3px;background:#ffffff15;color:#fff;font-weight:600}
 .lw-construction-payments button,.lw-map-details :is(button,select) {
   box-sizing:border-box;height:22px;min-height:22px;padding:2px 6px;border:1px solid #c1cddd;border-radius:4px;
   background:#fff;color:#263c56;font:inherit;
 }
 .lw-construction-payments button {white-space:nowrap}
+.lw-construction-payments > header button {font-size:11px}
 .lw-construction-payments button:hover:not(:disabled),.lw-map-details :is(button,select):hover:not(:disabled) {background:#edf3f9}
 .lw-construction-payments :is(input,button):focus-visible,.lw-map-details :is(button,select):focus-visible {outline:2px solid #345d89;outline-offset:1px}
 .lw-construction-payments button:disabled,.lw-map-details :is(button,select):disabled {opacity:.55}
@@ -201,10 +204,10 @@
   display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
 }
 .lw-payment-scope:not([hidden]),.lw-payment-scope > div {display:flex;gap:3px}
-.lw-payment-scope:not([hidden]) {flex-wrap:wrap}
+.lw-payment-scope:not([hidden]),.lw-payment-toggle {flex:none}
 .lw-payment-scope button[aria-pressed=true] {background:#d7e4f2;border-color:#9cb2ce;color:#203c60;font-weight:700}
 .lw-payment-table-scroll {flex:1;min-height:42px;overflow:auto;overscroll-behavior:contain}
-.lw-payment-table-scroll table {width:100%;min-width:472px;border-spacing:0;table-layout:fixed;text-align:left}
+.lw-payment-table-scroll table {width:100%;min-width:472px;border-spacing:0;table-layout:fixed;text-align:left;font:inherit}
 .lw-payment-table-scroll col:nth-child(1) {width:23%}
 .lw-payment-table-scroll col:nth-child(2) {width:17%}
 .lw-payment-table-scroll col:nth-child(3) {width:17%}
@@ -212,11 +215,11 @@
 .lw-payment-table-scroll col:nth-child(5) {width:15%}
 .lw-payment-table-scroll col:nth-child(6) {width:16%}
 .lw-payment-table-scroll thead th {
-  position:sticky;top:0;z-index:1;background:#f3f6fa;color:#344961;font-size:10px;white-space:nowrap;
+  position:sticky;top:0;z-index:1;height:var(--lw-construction-heading-height);background:#f3f6fa;color:#344961;white-space:nowrap;
   border-block:1px solid #c8d4e2;
 }
 .lw-payment-table-scroll :is(th,td) {
-  box-sizing:border-box;padding:3px 6px;border-right:1px solid #d6dfe9;border-bottom:1px solid #d6dfe9;vertical-align:middle;
+  box-sizing:border-box;padding:3px 6px;border-right:1px solid #d6dfe9;border-bottom:1px solid #d6dfe9;vertical-align:middle;font-size:inherit;
 }
 .lw-payment-table-scroll :is(th,td):last-child {border-right:0}
 .lw-payment-table-scroll tbody th {font-weight:600}
@@ -261,7 +264,7 @@
 .lw-payment-totals button,.lw-map-batch-actions .lw-batch-apply:not(:disabled) {background:#2d4d73;border-color:#2d4d73;color:#fff;font-weight:700}
 .lw-payment-totals button:hover:not(:disabled),.lw-map-batch-actions .lw-batch-apply:hover:not(:disabled) {background:#203b60}
 
-.lw-map-sidebar-title {margin:0;padding:10px 12px;background:#243b59;color:#fff;font-size:13px}
+.lw-map-sidebar-title {margin:0;padding:0 12px}
 .lw-map-details {border-top:1px solid #c8d3e0}
 .lw-map-details > header {display:flex;align-items:center;justify-content:space-between;gap:5px;padding:8px 12px;background:#e8eef5}
 .lw-map-details h3 {margin:0;font-size:12px;overflow-wrap:anywhere}
@@ -2820,6 +2823,8 @@
 }
 .lw-preview-controls .lw-preview-guide[data-axis=columns] {width:10px;transform:translateX(-50%);cursor:col-resize}
 .lw-preview-controls .lw-preview-guide[data-axis=rows] {height:10px;transform:translateY(-50%);cursor:row-resize}
+.lw-construction-grid .lw-preview-controls {overflow:clip}
+.lw-construction-grid .lw-preview-guide[data-axis=rows][data-kind=end] {transform:translateY(-100%)}
 .lw-preview-controls .lw-preview-guide:is(:hover,:focus-visible) {background:#1757c225}
 .lw-preview-drag-line {position:absolute;background:var(--lw-preview-blue);pointer-events:none}
 .lw-preview-drag-line[data-axis=columns] {width:2px;transform:translateX(-50%)}
