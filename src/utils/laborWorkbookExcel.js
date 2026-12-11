@@ -71,23 +71,36 @@ function formatPayrollReport(view,state){
   for(const {keys} of allPhysicalColumns.slice(physicalColumns.length)){
     for(const key of keys)sheet.getColumn(key).hidden=true;
   }
-  const {workDays,gross,daily}=payrollSummary(state);
+  const {workDays,gross,attendance,totalAttendance}=payrollSummary(state);
   const lastRow=rows.length+4;
   const range=key=>{
     const column=letter(columns.findIndex(c=>c.key===key)+1);
     return column+'5:'+column+lastRow;
   };
-  const setTotal=(cell,expression,result)=>{
-    cell.value=rows.length?{formula:expression,result}:result;
-    cell.numFmt='#,##0.####';
+  const setTotal=(cell,expression,result,{count=false,array=false}={})=>{
+    const formula=array?{formula:expression,result,shareType:'array',ref:cell.address}:{formula:expression,result};
+    cell.value=rows.length&&expression?formula:result;
+    cell.numFmt=count?'#,##0;-#,##0;"-"':'#,##0.####';
     cell.font={name:'맑은 고딕',size:10,bold:true,color:{argb:'FF172B43'}};
-    cell.alignment={horizontal:'right',vertical:'middle',shrinkToFit:true};
+    cell.alignment={horizontal:count?'center':'right',vertical:'middle',shrinkToFit:true};
+    if(count)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEDF2F7'}};
   };
-  sheet.getCell('A2').value='총 공수';
-  setTotal(sheet.getCell('B2'),'SUM('+range('workDays')+')',workDays);
-  sheet.getCell('D2').value='총 노임';
-  setTotal(sheet.getCell('E2'),'SUM('+range('gross')+')',gross);
-  sheet.getCell('A3').value='일자별 노임';
+  sheet.getCell('A3').value='총 공수';
+  setTotal(sheet.getCell('B3'),'SUM('+range('workDays')+')',workDays);
+  sheet.getCell('D3').value='총 노임';
+  setTotal(sheet.getCell('E3'),'SUM('+range('gross')+')',gross);
+  // Use one hidden number per worker so same-name and repeated entries count correctly.
+  const workerColumn=sheet.getColumn(columns.length+1);
+  workerColumn.hidden=true;
+  const workerNumbers=new Map();
+  const idLetter=letter(workerColumn.number);
+  const ids='$'+idLetter+'$5:$'+idLetter+'$'+lastRow;
+  rows.forEach((_,i)=>{
+    const worker=state.payroll[i].workerId;
+    if(!worker)return;
+    if(!workerNumbers.has(worker))workerNumbers.set(worker,workerNumbers.size+1);
+    sheet.getCell(i+5,workerColumn.number).value=workerNumbers.get(worker);
+  });
   sheet.getRow(4).eachCell(cell=>{cell.font={...cell.font,size:12};});
   for(let day=1;day<=31;day++){
     const key='day'+(day-1),column=sheet.getColumn(key).number,tone=dayTone(state.month,day);
@@ -95,8 +108,13 @@ function formatPayrollReport(view,state){
     const argb=tone==='day-saturday'?'FF1565C0':tone==='day-sunday'?'FFC62828':tone==='day-unavailable'?'FF737C85':'FF243447';
     cell.font={...cell.font,color:{argb}};
     cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFFFF'}};
-    if(day<=daily.length)setTotal(sheet.getCell(3,column),'SUMPRODUCT('+range(key)+','+range('rate')+')',daily[day-1]);
+    const dates=range(key);
+    const formula=day<=attendance.length
+      ?`SUM(--(FREQUENCY(IF(ISNUMBER(${dates})*(${dates}>0)*(${ids}>0),${ids},""),ROW(${ids})-ROW(${idLetter}5)+1)>0))`:null;
+    setTotal(sheet.getCell(2,column),formula,attendance[day-1]??0,{count:true,array:true});
   }
+  const firstDay=letter(sheet.getColumn('day0').number),lastDay=letter(sheet.getColumn('day30').number);
+  setTotal(sheet.getCell(2,sheet.getColumn('workDays').number),'SUM('+firstDay+'2:'+lastDay+'2)',totalAttendance,{count:true});
 }
 
 export function createLaborWorkbook(state,project){

@@ -31,13 +31,15 @@ import {DimensionEditor,SizeHandle,WorksheetMenu,rowAtOffset,rowOffsets,useWorkb
 const rawValue=(row,key)=>row?._formulas?.[key]??row?._inputs?.[key]??row?.[key]??'';
 const widths=new Map();
 const SPLIT_SECTIONS={__labor:'split',__expenses:'expenses',__adjustments:'adjustments'};
+const PAYROLL_ATTENDANCE_HEIGHT=21;
+const formatPayrollTotal=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 function fittedSize(text,width,size,font,popup){
   const key=font+'|'+size+'|'+text;
   let measured=widths.get(key);
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',topPanel,sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',payrollTotals,sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
   const teamManager=id==='teams';
   const gutter=teamManager?0:44;
   const [teamColor,setTeamColor]=useState(null);
@@ -73,6 +75,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     ?[{...group,width:settings.columns[group.keys[0]]??group.width}]:[]),[layout,shownColumns,settings.columns]);
   const headers=useMemo(()=>filterWorksheetHeaders(layout.headers,shownColumns),[layout,shownColumns]);
   const all=useMemo(()=>physical.flatMap(p=>p.columns),[physical]);
+  const attendanceColumns=payrollTotals?physical.filter(({keys:[key]})=>key.startsWith('day')||key==='workDays'):[];
   const emptySplit=useMemo(()=>{
     const ids=new Set(),counts={};
     if(id==='split')for(const row of rows){
@@ -114,7 +117,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const rowIndex=useMemo(()=>new Map(filtered.map((r,i)=>[r.id,i])),[filtered]);
   const columnIndex=useMemo(()=>new Map(all.map((c,i)=>[c.key,i])),[all]);
   const selected=rowMap.get(active?.id),col=all.find(c=>c.key===active?.key),key=active?`${id}:${active.id}:${active.key}`:'',meta=formats[key]||{};
-  const rowHeight=layout.rowHeight*(layout.pair?2:1),scale=zoom/100,headerHeight=teamManager?30:170;
+  const rowHeight=layout.rowHeight*(layout.pair?2:1),scale=zoom/100;
+  const headerHeight=teamManager?30:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
   const offsets=useMemo(()=>rowOffsets(filtered,row=>(settings.rows[row.id]??layout.rowHeight)*(layout.pair?2:1)),[filtered,settings.rows,layout.rowHeight,layout.pair]);
   const start=paginated?0:Math.max(0,rowAtOffset(offsets,scrollTop/scale-headerHeight)-8);
   const end=paginated?filtered.length:Math.min(filtered.length,rowAtOffset(offsets,(scrollTop+height)/scale)+20);
@@ -927,7 +931,6 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onCancel={()=>{committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});}} {...(extras.active?extras.formula:{})}/>}
     {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
       gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}
-    {topPanel}
     {error&&<div className="sheet-error" role="alert">{error}</div>}
     <div ref={container} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,baseAnchorAddress);}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,baseAnchorAddress);}} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
@@ -1006,9 +1009,20 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       <div className="lw-paper-layout" style={{zoom:scale,'--lw-grid-scale':scale}}><div className={preview?'lw-preview-frame':undefined}>
       <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-44,viewportWidth/scale-44))+'px'}}><colgroup>{!teamManager&&<col style={{width:gutter}}/>}{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
         <thead>
+          {attendanceColumns.length>0&&<tr className="lw-payroll-attendance" aria-label="출역 인원" style={{height:PAYROLL_ATTENDANCE_HEIGHT}}>
+            <td className="lw-payroll-attendance-gap" colSpan={1+physical.indexOf(attendanceColumns[0])}/>
+            {attendanceColumns.map(({keys:[key],index})=>{
+              const total=key==='workDays',day=Number(key.slice(3));
+              const count=(total?payrollTotals.totalAttendance:payrollTotals.attendance[day])??0;
+              return <td key={key} data-attendance-column={excelColumn(index)} data-attendance-total={total||undefined}
+                aria-label={total?'출역 인원 합계 '+count+'명':(day+1)+'일 출역 인원 '+count+'명'}>{count?count.toLocaleString('ko-KR'):'-'}</td>;
+            })}
+          </tr>}
           {!teamManager&&<tr className="lw-letters"><th className="lw-grid-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{physical.map(p=><th key={p.index} className="lw-command-heading"
             data-heading-selected={p.keys.some(key=>columnIndex.get(key)>=range[2]&&columnIndex.get(key)<=range[3])||undefined} onClick={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)} onContextMenu={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)}>{excelColumn(p.index)}<SizeHandle axis="columns" label={excelColumn(p.index)+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}{extras.extrasFor(0,'letters')}</tr>}
-          {!teamManager&&<tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:layout.firstRow-layout.headers.length-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length}><div className="lw-sheet-title-content"><h2>{layout.title||(id==='teams'?'시공팀 관리':id==='payments'?'노무지급 작성':id)}</h2><div><span>현장명 : {projectName}</span><span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td>{extras.headerCells}</tr>}
+          {!teamManager&&<tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:layout.firstRow-layout.headers.length-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length}><div className="lw-sheet-title-content"><h2>{layout.title||(id==='teams'?'시공팀 관리':id==='payments'?'노무지급 작성':id)}</h2><div><span>현장명 : {projectName}</span>
+            {payrollTotals&&<span className="lw-payroll-document-totals"><span>총 공수 <b>{formatPayrollTotal(payrollTotals.workDays)}</b></span><span>총 노임 <b>{formatPayrollTotal(payrollTotals.gross)}원</b></span></span>}
+            <span>{month} · 작성자 {author||'     '} 결재자 {approver||'     '}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td>{extras.headerCells}</tr>}
           {headers.map((cells,i)=><tr key={i} className="lw-header">{!teamManager&&<th className="lw-row-number">{layout.firstRow-layout.headers.length+i}</th>}{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={c.tone}>
             {teamManager?<div className="lw-team-column-heading"><span>{c.label}</span><button type="button" className="lw-team-filter-button"
             aria-label={c.label+' 필터'} aria-expanded={filterMenu?.column.key===physical[j].keys[0]}

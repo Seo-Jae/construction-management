@@ -9,7 +9,7 @@ import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstr
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
-import { useEffect,useId,useMemo,useRef,useState } from 'react';
+import { useEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
 import LaborConstructionSheet from './LaborConstructionSheet';
@@ -20,7 +20,6 @@ import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollSummary,splitTotals,processRows,validateWorkbook,costPosting,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
-import {dayTone} from '../utils/laborWorkbookLayout';
 import { CONSTRUCTION_TEAM_COLORS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
@@ -37,21 +36,6 @@ function readSheetZooms(popup,key){
     const values=JSON.parse(popup.localStorage.getItem(key));
     return values&&typeof values==='object'&&!Array.isArray(values)?values:{};
   }catch{return {};}
-}
-function PayrollSheetTotals({month,summary:{workDays,gross,daily}}){
-  const dailyTitle=useId();
-  const format=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
-  return <section className="lw-payroll-summary" aria-label="일용노무비 합계">
-    <div className="lw-payroll-overall"><span>총 공수 <b>{format(workDays)}</b></span><span>총 노임 <b>{format(gross)}원</b></span></div>
-    <div className="lw-payroll-daily">
-      <strong id={dailyTitle}>일자별 노임</strong>
-      <dl aria-labelledby={dailyTitle} tabIndex={0}>
-        {daily.map((amount,index)=><div key={index}>
-          <dt className={dayTone(month,index+1)}>{index+1}일</dt><dd>{format(amount)}원</dd>
-        </div>)}
-      </dl>
-    </div>
-  </section>;
 }
 export default function LaborWorkbookWorkspace(props) {
   const {popup,projectName,currentUserId,canManage,versions,initialRows,onReadVersion,onSave,onClose,buildingConfigs=EMPTY_CONFIG}=props;
@@ -508,7 +492,7 @@ export default function LaborWorkbookWorkspace(props) {
         onApplyPayments={applyConstructionPayments} popup={popup} zoom={sheetZoom}/>}
       {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
-        topPanel={payrollTotals&&<PayrollSheetTotals month={displayed.month} summary={payrollTotals}/>}
+        payrollTotals={payrollTotals}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}
         onCellAction={editable&&viewId==='payroll'?(row,col)=>{
           if(col.key!=='workerId'||row._readonly)return false;

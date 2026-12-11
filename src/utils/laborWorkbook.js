@@ -83,18 +83,20 @@ export function payrollRows(state) {
   });
 }
 export function payrollSummary(state) {
-  const daily=Array.from({length:monthDays(state.month)},()=>0);
+  const workersByDay=Array.from({length:monthDays(state.month)},()=>new Set());
   let workDays=0,gross=0;
   for(const row of state.payroll){
     const rate=n(row.rate);
-    for(let i=0;i<daily.length;i++){
-      const days=n(row.days?.[i]),amount=days*rate;
+    for(let i=0;i<workersByDay.length;i++){
+      const days=n(row.days?.[i]);
       workDays+=days;
-      gross+=amount;
-      daily[i]+=amount;
+      gross+=days*rate;
+      if(row.workerId&&days>0)workersByDay[i].add(row.workerId);
     }
   }
-  return {workDays,gross,daily};
+  const attendance=workersByDay.map(workers=>workers.size);
+  const totalAttendance=attendance.reduce((total,count)=>total+count,0);
+  return {workDays,gross,attendance,totalAttendance};
 }
 export function splitRows(state) {
   return payrollRows(state).map(row=>{
