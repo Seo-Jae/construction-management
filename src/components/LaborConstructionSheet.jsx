@@ -10,6 +10,7 @@ import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const MAP_STATES=['previous','current','pending'];
+const POPOVER_BOTTOM_GAP=108; // Leave room for the workbook status toast.
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
 function rangeBetween(origin,point){
@@ -121,13 +122,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setRefresh(value=>value+1);
   }
   function openUnit(rect,unit,batch=false){
-    const width=Math.min(batch?310:270,popup.innerWidth-16);
-    const height=batch?360:235;
-    const map=batch?viewport.current?.querySelector('table')?.getBoundingClientRect():null;
+    const width=Math.min(batch?342:296,popup.innerWidth-16);
+    const height=batch?390:280;
+    const map=viewport.current?.querySelector('table')?.getBoundingClientRect();
     const right=map&&map.right+width+14<=popup.innerWidth?map.right:rect.right;
     const left=right+width+14<=popup.innerWidth?right+6:rect.left-width-6;
     setBatchTeam('');
-    setSelected({unit,batch,left:Math.max(8,left),top:Math.max(8,Math.min(rect.top,popup.innerHeight-height-8)),width});
+    const top=Math.max(8,Math.min(rect.top,popup.innerHeight-height-POPOVER_BOTTOM_GAP));
+    setSelected({unit,batch,left:Math.max(8,left),top,width});
   }
   useEffect(()=>{
     if(!selected&&!quantityRange)return;
@@ -166,6 +168,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const teamOptions=teams.filter(team=>team.process===constructionPaymentProcess(actual)&&team.name?.trim());
   const teamsById=useMemo(()=>new Map(teams.map(team=>[team.id,team])),[teams]);
   const assigned=selected?assignments?.[constructionAssignmentKey(selected.unit,actual)]||'':'';
+  const selectedStatus=selected&&mapState(selected.unit.status);
   const rows=data?.rowsByProcess?.[actual]||EMPTY_ROWS;
   const buildings=useMemo(()=>[...new Set((data?.rowsByProcess?.[ordered[0]]||EMPTY_ROWS).map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[data,ordered]);
   const matchesFilters=row=>(!building||row.building===building)&&(!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query));
@@ -464,37 +467,47 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {rangeError&&<span role="alert">{rangeError}</span>}
     </div>,selectionTarget)}
     {selected&&<aside role="dialog" className="lw-map-popover" aria-label={selected.batch?'선택 세대 시공 정보':'세대 시공 정보'}
-      style={{left:selected.left,top:selected.top,width:selected.width}}>
+      style={{left:selected.left,top:selected.top,width:selected.width,maxHeight:`calc(100dvh - ${selected.top+POPOVER_BOTTOM_GAP}px)`}}>
       <header><strong>{selected.batch?`${batchCells.length.toLocaleString('ko-KR')}세대 선택`:`${selected.unit.building} ${selected.unit.unit}호`}</strong>
-        <button aria-label="세대 정보 닫기" onClick={closePopover}>×</button></header>
-      {selected.batch&&<label>세대 <select aria-label="상세 정보 볼 세대" value={selected.unit.id} onChange={event=>{
-        const detail=batchCells.find(({unit})=>unit.id===event.target.value);
-        if(detail)setSelected({...selected,unit:detail.unit});
-      }}>
-        {batchCells.map(({unit})=><option key={unit.id} value={unit.id}>{unit.building} {unit.unit}호</option>)}
-      </select></label>}
-      <div>{selected.unit.unitType} · {LABELS[mapState(selected.unit.status)]}</div>
-      <div>완료일 {selected.unit.date||'미등록'}</div>
-      <div>물량 {selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit}</div>
-      {constructionPaymentProcess(actual)&&<label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
-        onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
-        <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
-        {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
-      </select></label>}
-      {editable&&constructionPaymentProcess(actual)&&<button onClick={()=>onManageTeams(actual)}>시공팀 관리</button>}
-      {selectable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
-        <button onClick={()=>onPayment(selected.unit,actual,assigned)}>노무지급 행 만들기</button>}
-      {selected.batch&&<div className="lw-map-batch-actions">
-        {selectable&&<>
-          <label>일괄 배정할 시공팀 <select aria-label="일괄 배정할 시공팀" value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
-            <option value="">팀 선택</option>
+        <button type="button" className="lw-map-popover-close" aria-label="세대 정보 닫기" onClick={closePopover}>×</button>
+      </header>
+      <div className="lw-map-popover-details">
+        {selected.batch&&<label>세대 <select aria-label="상세 정보 볼 세대" value={selected.unit.id} onChange={event=>{
+          const detail=batchCells.find(({unit})=>unit.id===event.target.value);
+          if(detail)setSelected({...selected,unit:detail.unit});
+        }}>
+          {batchCells.map(({unit})=><option key={unit.id} value={unit.id}>{unit.building} {unit.unit}호</option>)}
+        </select></label>}
+        <div className="lw-map-popover-status">
+          <span>타입 {selected.unit.unitType||'미지정'}</span>
+          <span className="lw-map-status-badge" data-status={selectedStatus}>{LABELS[selectedStatus]}</span>
+        </div>
+        <dl className="lw-map-popover-metrics">
+          <div><dt>물량</dt><dd>{selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit}</dd></div>
+          <div><dt>완료일</dt><dd>{selected.unit.date||'미등록'}</dd></div>
+        </dl>
+        {constructionPaymentProcess(actual)&&<div className="lw-map-popover-team">
+          <label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
+            onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
+            <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
             {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
-            <option value="unassigned">배정 해제</option>
           </select></label>
-          <button className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>
-        </>}
-        <button onClick={()=>{viewport.current?.querySelector('table')?.focus({preventScroll:true});resetBatch();}}>선택 해제</button>
-      </div>}
+          {editable&&<button type="button" className="lw-map-popover-manage" onClick={()=>onManageTeams(actual)}>시공팀 관리</button>}
+          {selectable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
+            <button type="button" onClick={()=>onPayment(selected.unit,actual,assigned)}>노무지급 행 만들기</button>}
+        </div>}
+      </div>
+      {selected.batch&&<footer className="lw-map-batch-actions">
+        {selectable&&<label>일괄 배정할 시공팀 <select aria-label="일괄 배정할 시공팀" value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
+          <option value="">팀 선택</option>
+          {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
+          <option value="unassigned">배정 해제</option>
+        </select></label>}
+        <div className="lw-map-batch-buttons">
+          <button type="button" onClick={()=>{viewport.current?.querySelector('table')?.focus({preventScroll:true});resetBatch();}}>선택 해제</button>
+          {selectable&&<button type="button" className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>}
+        </div>
+      </footer>}
     </aside>}
   </div>;
 }
