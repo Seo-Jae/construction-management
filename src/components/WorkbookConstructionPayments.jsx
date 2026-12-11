@@ -81,7 +81,7 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
 }
 
 export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -182,8 +182,9 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
   return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
     aria-labelledby={title}
     onKeyDown={event=>{
-      if(event.key!=='Escape'||event.defaultPrevented||collapsed)return;
+      if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||collapsed)return;
       event.preventDefault();event.stopPropagation();
+      if(onCancelDraft())return;
       event.currentTarget.querySelector('.lw-payment-toggle')?.focus({preventScroll:true});
       onToggle();
     }}>

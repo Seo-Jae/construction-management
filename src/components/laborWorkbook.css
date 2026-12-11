@@ -94,8 +94,8 @@
 .lw-building tbody tr,.lw-building button{height:25px}
 .lw-building button>span{margin:0;font-size:11px}
 .lw-building td.lw-map-empty{border:0;background:transparent}
+.lw-workspace {--lw-construction-heading-height:38px}
 .lw-construction-body {
-  --lw-construction-heading-height:38px;
   display:grid;grid-template-columns:minmax(0,1fr) clamp(188px,18vw,298px);flex:1;min-height:0;min-width:0;
   overflow:hidden;
 }
@@ -207,7 +207,7 @@
   .lw-construction-payments {height:clamp(84px,23dvh,124px)}
 }
 .lw-construction-payments[data-collapsed=true] {height:auto}
-.lw-construction-payments > header,.lw-map-sidebar-title {
+.lw-construction-payments > header,.lw-map-sidebar-title,.lw-team-manager > header {
   display:flex;align-items:center;box-sizing:border-box;height:var(--lw-construction-heading-height);
   min-height:var(--lw-construction-heading-height);background:#243b59;color:#fff;font-size:13px;line-height:1.35;
 }
@@ -329,37 +329,49 @@
 
 .lw-team-manager {
   position:fixed;box-sizing:border-box;width:min(490px,calc(100vw - 24px));
-  height:min(720px,calc(100dvh - 36px));max-width:none;max-height:none;padding:0;
-  overflow:hidden;border:1px solid #a9c4b5;border-radius:12px;background:#fff;color:#20332a;
-  box-shadow:0 20px 60px #102c2256;
+  height:min(600px,calc(100dvh - 32px));max-width:none;max-height:none;padding:0;
+  overflow:hidden;border:1px solid #b7c5d7;border-radius:8px;background:#fff;color:#243447;
+  box-shadow:0 16px 42px #15283a42;
 }
 .lw-team-manager[open] {display:flex;flex-direction:column}
-.lw-team-manager::backdrop {background:#172b2559}
+.lw-team-manager::backdrop {background:#182a4059}
 .lw-team-manager > header,.lw-team-manager > footer {
-  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;flex:none;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;flex:none;
 }
-.lw-team-manager > header {background:#194e38;color:#fff;cursor:grab;touch-action:none;user-select:none}
+.lw-team-manager > header {cursor:grab;touch-action:none;user-select:none}
 .lw-team-manager > header:active {cursor:grabbing}
-.lw-team-manager > header:focus-visible {outline:2px solid #b6e3c8;outline-offset:-4px}
-.lw-team-manager h2 {margin:0;font-size:16px}
+.lw-team-manager > header:focus-visible {outline:2px solid #b5cce6;outline-offset:-4px}
+.lw-team-manager h2 {margin:0;font-size:inherit}
 .lw-team-manager > header button {
-  display:grid;place-items:center;width:32px;height:32px;padding:0;
-  border:1px solid transparent;background:transparent;color:#fff;font-size:20px;line-height:1;
+  display:grid;place-items:center;width:26px;height:26px;padding:0;
+  border:1px solid transparent;background:transparent;color:#fff;font-size:16px;line-height:1;
 }
 .lw-team-manager > header button:hover {background:#ffffff24}
-.lw-team-manager > header button:focus-visible {outline:2px solid #b6e3c8;outline-offset:1px}
-.lw-team-manager > footer {flex-wrap:wrap;background:#f2f7f4;border-top:1px solid #d7e4db;color:#416053}
+.lw-team-manager > header button:focus-visible {outline:2px solid #b5cce6;outline-offset:1px}
+.lw-team-manager > footer {
+  flex-wrap:wrap;padding-block:6px;background:#f3f6fa;border-top:1px solid #d1dbe7;color:#40566f;font-size:11px;
+}
 .lw-team-manager > footer > div {display:flex;gap:8px;margin-left:auto}
-.lw-team-manager > footer .lw-team-manager-save {background:#217346;border-color:#217346;color:#fff}
-.lw-team-manager > footer .lw-team-manager-save:hover {background:#195b39;border-color:#195b39}
+.lw-team-manager > footer .lw-team-manager-save {background:#243b59;border-color:#243b59;color:#fff}
+.lw-team-manager > footer .lw-team-manager-save:hover {background:#1d314b;border-color:#1d314b}
 .lw-team-manager > .lw-grid > .lw-grid-scroll {flex:1;min-height:0}
 .lw-team-actions {
-  display:flex;gap:5px;align-items:center;flex:none;padding:8px 10px;
-  border-bottom:1px solid #cbdcd1;background:#f2f7f4;
+  display:flex;gap:5px;align-items:center;flex:none;padding:5px 8px;
+  border-bottom:1px solid #d1dbe7;background:#f3f6fa;
 }
 .lw-team-actions > span {flex:1}
-.lw-workspace .lw-team-actions button {font-size:12px;padding:4px 7px;min-height:28px;white-space:nowrap}
-.lw-team-manager .lw-template-teams .lw-header th {top:0;height:34px;max-height:34px}
+.lw-workspace .lw-team-actions button,.lw-workspace .lw-team-manager > footer button {
+  font-size:11px;padding:3px 7px;min-height:24px;white-space:nowrap;
+}
+.lw-team-manager .lw-template-teams .lw-header th {
+  top:0;height:30px;max-height:30px;padding:0;text-align:center;vertical-align:middle;font-size:11px;
+}
+.lw-team-column-heading {display:grid;grid-template-columns:31px minmax(0,1fr) 31px;place-items:center;line-height:1.25}
+.lw-team-column-heading > span {grid-column:2;grid-row:1}
+.lw-team-manager .lw-template-teams .lw-team-filter-button {
+  grid-column:3;grid-row:1;float:none;display:grid;place-items:center;
+  width:21px;height:20px;min-height:20px;padding:0;font-size:11px;
+}
 .lw-team-manager .lw-template-teams .lw-team-color {
   position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;
   width:100%;min-height:0;padding:0 6px;border:0;border-radius:0;background:transparent;

@@ -5,7 +5,7 @@ import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
-import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useEffectEvent,useId,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const MAP_STATES=['previous','current','pending'];
@@ -174,10 +174,15 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       return;
     }
     if(!event.target.matches('.lw-construction-scroll, .lw-construction-grid, .lw-map-empty'))return;
-    if(editable)onCancelAssignments();
+    cancelMapEdits();
+  }
+  function cancelMapEdits(includeSingle=false){
+    const cancelled=editable&&onCancelAssignments({includeSingle});
+    if(!cancelled&&!selected&&!quantityRange&&!paymentSelectionRequest&&!pendingPayment.current)return false;
     clearMapSelection();
     setPaymentRequest(null);
     setPaymentReset(value=>value+1);
+    return true;
   }
   function resetBatch(){
     setPicked(new Set());
@@ -217,17 +222,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setBatchTeam('');
     setSelected({unit,batch});
   }
-  const hasMapSelection=Boolean(selected||quantityRange);
+  const dismissMapEdits=useEffectEvent(event=>{
+    if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
+      event.target?.closest?.('dialog[open],.lw-construction-payments,.lw-construction-topbar'))return;
+    if(cancelMapEdits(true))event.preventDefault();
+  });
   useEffect(()=>{
-    if(!hasMapSelection)return;
-    function dismiss(event){
-      if(event.key!=='Escape'||event.defaultPrevented||
-        event.target?.closest?.('dialog[open],.lw-construction-payments,.lw-construction-topbar'))return;
-      resetBatch();
-    }
+    const dismiss=event=>dismissMapEdits(event);
     popup.addEventListener('keydown',dismiss);
     return ()=>popup.removeEventListener('keydown',dismiss);
-  },[popup,hasMapSelection]);
+  },[popup]);
   const ordered=useMemo(()=>{
     const available=data?.processes||[];
     const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
@@ -583,7 +587,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
-      onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>
+      onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
+      onCancelDraft={()=>cancelMapEdits(true)}/>
     </div>
     <aside className="lw-construction-sidebar" aria-label="시공현황 상세">
       <h2 className="lw-map-sidebar-title">시공 관리</h2>

@@ -12,8 +12,8 @@ export default function LaborMonthNavigation({month,activeMonth,drafts=[],archiv
   },[month,activeMonth,drafts,archives]);
   const closed=new Set(archives.map(r=>r.month)),saved=new Set(drafts.map(r=>r.month));
   return <div className="lw-month-navigation" role="group" aria-label="작성월 이동">
-    <button disabled={disabled} aria-label="이전 월" title="현재 내용 저장 후 이전 월로 이동" onClick={()=>onChange(shiftMonth(month,-1))}>‹</button>
+    <button disabled={disabled} aria-label="이전 월" onClick={()=>onChange(shiftMonth(month,-1))}>‹</button>
     <select aria-label="작성월" disabled={disabled} value={month} onChange={e=>onChange(e.target.value)}>{options.map(value=><option key={value} value={value}>{Number(value.slice(0,4))}년 {Number(value.slice(5))}월{closed.has(value)?' · 마감본':value===activeMonth?' · 작성 중':saved.has(value)?' · 저장본':''}</option>)}</select>
-    <button disabled={disabled} aria-label="다음 월" title="현재 내용 저장 후 다음 월로 이동" onClick={()=>onChange(shiftMonth(month,1))}>›</button>
+    <button disabled={disabled} aria-label="다음 월" onClick={()=>onChange(shiftMonth(month,1))}>›</button>
   </div>;
 }
