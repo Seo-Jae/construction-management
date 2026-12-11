@@ -2117,6 +2117,11 @@
   font-variant-numeric:tabular-nums;
 }
 .lw-selection-summary b {font-weight:500;color:#18231c}
+.lw-map-summary-values {display:flex;align-items:center;gap:inherit}
+.lw-map-selection-download {
+  min-height:22px;padding:1px 7px;font:inherit;color:#215e40;
+  background:#fff;border:1px solid #b9ccbf;border-radius:3px;
+}
 @media (max-width:680px) {
   .lw-sheet-footer:has(.lw-selection-summary) {grid-template-columns:minmax(0,1fr) auto}
   .lw-selection-summary-host:has(.lw-selection-summary) {

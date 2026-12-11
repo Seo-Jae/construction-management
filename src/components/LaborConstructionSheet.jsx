@@ -4,6 +4,7 @@ import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
+import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
@@ -62,6 +63,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return ()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};
   },[popup]);
   const [quantityRange,setQuantityRange]=useState(null);
+  const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
@@ -190,7 +192,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(!drag.moved){
       if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
       drag.moved=true;suppressUnitClick.current=true;
-      setSelected(null);
+      setRangeError('');setSelected(null);
       event.currentTarget.focus({preventScroll:true});
       event.currentTarget.setPointerCapture(event.pointerId);
     }
@@ -209,42 +211,72 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       right>=quantityRange.left&&left<=quantityRange.right;
   }
   const selectedCells=quantityRange?mapCells.filter(cell=>inQuantityRange(cell.floor,cell.left,cell.right)):[];
-  function copyQuantityRange(event){
-    if(!selectedCells.length)return;
+  function readQuantityGrid(table){
     const {top,bottom,left,right}=quantityRange;
-    const values=Array.from({length:top-bottom+1},()=>Array(right-left+1).fill(''));
-    const htmlRows=values.map(row=>row.map(()=>'<td></td>'));
-    const buttons=new Map(Array.from(event.currentTarget.querySelectorAll('[data-map-point][data-quantity-selected]'),
+    const zoom=table.currentCSSZoom||table.getBoundingClientRect().width/table.offsetWidth||1;
+    const measure=(element,axis)=>Math.round(element.getBoundingClientRect()[axis]/zoom);
+    const columns=Array.from(table.querySelectorAll(':scope > colgroup > col')).slice(left+1,right+2)
+      .map(column=>measure(column,'width'));
+    const floors=new Map(Array.from(table.querySelectorAll('[data-map-floor]'),row=>[Number(row.dataset.mapFloor),row]));
+    const rowHeights=Array.from({length:top-bottom+1},(_,i)=>measure(floors.get(top-i),'height'));
+    const buttons=new Map(Array.from(table.querySelectorAll('[data-map-point][data-quantity-selected]'),
       button=>[button.dataset.mapPoint,button]));
     const hex=(color,fallback)=>{
       const rgb=color?.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
       return rgb?'#'+rgb.slice(1).map(part=>Number(part).toString(16).padStart(2,'0')).join(''):fallback;
     };
-    for(const {unit,floor,left:column,right:end,edges} of selectedCells){
+    const cells=selectedCells.map(({unit,floor,left:column,right:end,edges})=>{
       const r=top-floor,c=Math.max(left,column)-left;
       const span=Math.min(right,end)-Math.max(left,column)+1;
       const number=unit.quantity==null?NaN:Number(unit.quantity);
-      const value=Number.isFinite(number)?String(number):'';
-      values[r][c]=value;
       const button=buttons.get([floor,column,end].join(':'));
-      const fill=hex(button&&popup.getComputedStyle(button).backgroundColor,'#ffffff');
       const td=button?.closest('td'),outline=td?.querySelector('.lw-map-outline');
+      const fill=hex(button&&popup.getComputedStyle(button).backgroundColor,'#ffffff');
       const line=hex(td&&popup.getComputedStyle(td).borderRightColor,'#c9cfd4');
       const rim=hex(outline&&popup.getComputedStyle(outline).stroke,'#596775');
-      const border=strong=>strong?'2.25pt solid '+rim:'.75pt solid '+line;
-      const style='background-color:'+fill+';text-align:center;mso-number-format:General;'+
-        'border-top:'+border(edges.top.length>0)+';border-bottom:'+border(edges.bottom.length>0)+';'+
-        'border-left:'+border(edges.left&&left<=column)+';border-right:'+border(edges.right&&right>=end)+';';
-      const attrs=(span>1?' colspan="'+span+'"':'')+(value?' x:num="'+value+'"':'');
-      htmlRows[r][c]='<td'+attrs+' bgcolor="'+fill+'" style="'+style+'">'+value+'</td>';
+      const strong={top:edges.top.length>0,bottom:edges.bottom.length>0,
+        left:edges.left&&left<=column,right:edges.right&&right>=end};
+      return {r,c,span,value:Number.isFinite(number)?number:null,fill,line,rim,strong};
+    });
+    return {columns,rowHeights,cells};
+  }
+  function copyQuantityRange(event){
+    if(!selectedCells.length)return;
+    const {columns,rowHeights,cells}=readQuantityGrid(event.currentTarget);
+    const values=rowHeights.map(()=>columns.map(()=>''));
+    const points=pixels=>Number((pixels*.75).toFixed(2))+'pt';
+    const size=(width,height)=>'width:'+points(width)+';height:'+points(height)+';';
+    const htmlRows=rowHeights.map(height=>columns.map(width=>'<td style="'+size(width,height)+'"></td>'));
+    for(const {r,c,span,value,fill,line,rim,strong} of cells){
+      const text=value===null?'':String(value);
+      values[r][c]=text;
+      const border=edge=>strong[edge]?'2.25pt solid '+rim:'.75pt solid '+line;
+      const width=columns.slice(c,c+span).reduce((sum,column)=>sum+column,0);
+      const style=size(width,rowHeights[r])+'background-color:'+fill+';text-align:center;mso-number-format:General;'+
+        ['top','bottom','left','right'].map(edge=>'border-'+edge+':'+border(edge)+';').join('');
+      const attrs=(span>1?' colspan="'+span+'"':'')+(value!==null?' x:num="'+text+'"':'');
+      htmlRows[r][c]='<td'+attrs+' bgcolor="'+fill+'" style="'+style+'">'+text+'</td>';
       htmlRows[r].fill('',c+1,c+span);
     }
     event.preventDefault();
     event.clipboardData.setData('text/plain',values.map(row=>row.join('\t')).join('\r\n'));
-    const rows=htmlRows.map(row=>'<tr>'+row.join('')+'</tr>').join('');
+    const cols=columns.map(width=>'<col style="width:'+points(width)+'">').join('');
+    const rows=htmlRows.map((row,i)=>'<tr style="height:'+points(rowHeights[i])+'">'+row.join('')+'</tr>').join('');
     const html='<html xmlns:x="urn:schemas-microsoft-com:office:excel"><body>'+
-      '<table style="border-collapse:collapse">'+rows+'</table></body></html>';
+      '<table style="border-collapse:collapse"><colgroup>'+cols+'</colgroup>'+rows+'</table></body></html>';
     event.clipboardData.setData('text/html',html);
+  }
+  async function saveQuantityRange(){
+    const table=viewport.current?.querySelector('table');
+    if(!table||!selectedCells.length||savingRange)return;
+    setRangeError('');setSavingRange(true);
+    try{
+      await downloadConstructionRange(readQuantityGrid(table),actual,popup.document);
+    }catch{
+      setRangeError('선택 범위를 저장하지 못했습니다. 다시 시도해 주세요.');
+    }finally{
+      setSavingRange(false);
+    }
   }
   const quantitySummary=quantityRange&&selectedCells.reduce((summary,{unit})=>{
     summary.count++;
@@ -364,7 +396,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             </tr>)}
             {Array.from({length:maxFloor},(_,index)=>{
               const floor=maxFloor-index;
-              return <tr key={floor}>
+              return <tr key={floor} data-map-floor={floor}>
                 <th scope="row" className="lw-construction-row-index">{index+firstFloorRow}</th>
                 {groups.map((group,groupIndex)=>{
                   const row=group.floors.length-floor;
@@ -405,12 +437,19 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>
     </div>}
-    {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary" role="status" aria-label="선택 세대 물량 요약">
-      <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
-      {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
-        합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
-      </span>)}
-      {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
+    {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
+      <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
+        <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
+        {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
+          합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
+        </span>)}
+        {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
+      </div>
+      <button type="button" className="lw-map-selection-download" disabled={savingRange} onClick={saveQuantityRange}
+        title="선택 범위의 열 너비와 행 높이를 포함하여 저장합니다.">
+        {savingRange?'저장 중…':'선택 범위 엑셀 다운로드'}
+      </button>
+      {rangeError&&<span role="alert">{rangeError}</span>}
     </div>,selectionTarget)}
     {selected&&<aside className="lw-map-popover" aria-label="세대 시공 정보" style={{left:selected.left,top:selected.top,width:selected.width}}>
       <header><strong>{selected.unit.building} {selected.unit.unit}호</strong><button aria-label="세대 정보 닫기" onClick={()=>setSelected(null)}>×</button></header>

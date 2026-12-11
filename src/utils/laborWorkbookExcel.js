@@ -2,6 +2,7 @@ import {formulaEntries,sheetCells,canonicalCell,rawCell} from './laborWorkbookCe
 import {translateExpression,splitReference} from './workbookExpression.js';
 import {dayTone} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { uid,monthDays,n,COST_POSTED } from './laborWorkbook.js';
@@ -18,7 +19,52 @@ function sheetFor(workbook,name,columns,rows,title){
   sheet.autoFilter={from:{row:4,column:1},to:{row:Math.max(4,rows.length+4),column:columns.length}};
   return sheet;
 }
-async function download(workbook,name,document){const bytes=await workbook.xlsx.writeBuffer(),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+function downloadBytes(bytes,name,document){
+  const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;
+  link.download=name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function download(workbook,name,document){
+  downloadBytes(await workbook.xlsx.writeBuffer(),name,document);
+}
+export async function downloadConstructionRange({columns,rowHeights,cells},process,document){
+  const workbook=new ExcelJS.Workbook();
+  const sheet=workbook.addWorksheet('골구도',{views:[{showGridLines:false}]});
+  // OOXML column widths use the default Calibri 11 digit width (7 px at 96 DPI).
+  columns.forEach((pixels,i)=>{sheet.getColumn(i+1).width=Math.round(pixels/7*256)/256;});
+  rowHeights.forEach((pixels,i)=>{sheet.getRow(i+1).height=pixels*.75;});
+  const argb=color=>'FF'+color.slice(1).toUpperCase();
+  for(const {r,c,span,value,fill,line,rim,strong} of cells){
+    const row=r+1,first=c+1;
+    if(span>1)sheet.mergeCells(row,first,row,first+span-1);
+    sheet.getCell(row,first).value=value;
+    const border=edge=>strong[edge]?{style:'thick',color:{argb:argb(rim)}}:
+      {style:'thin',color:{argb:argb(line)}};
+    for(let i=0;i<span;i++){
+      sheet.getCell(row,first+i).style={
+        font:{name:'맑은 고딕',size:8.25},
+        alignment:{vertical:'middle',horizontal:'center',shrinkToFit:true},
+        fill:{type:'pattern',pattern:'solid',fgColor:{argb:argb(fill)}},
+        border:{top:border('top'),bottom:border('bottom'),
+          ...(i===0?{left:border('left')}:{}),...(i===span-1?{right:border('right')}:{})},
+      };
+    }
+  }
+  const safeProcess=String(process).replace(/[<>:"/\\|?*]/g,'_').trim();
+  // Keep the Normal font's Calibri metrics instead of allowing Excel's locale-dependent theme font.
+  const archive=await JSZip.loadAsync(await workbook.xlsx.writeBuffer());
+  const styles=await archive.file('xl/styles.xml').async('string');
+  archive.file('xl/styles.xml',styles.replace(/(<fonts\b[^>]*>\s*<font>)([\s\S]*?)(<\/font>)/,
+    (_,open,font,close)=>open+font.replace('<scheme val="minor"/>','')+close));
+  const bytes=await archive.generateAsync({type:'uint8array',compression:'DEFLATE'});
+  downloadBytes(bytes,'골구도_'+safeProcess+'_선택범위.xlsx',document);
+}
+
 export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
