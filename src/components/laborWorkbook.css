@@ -100,7 +100,29 @@
   overflow:hidden;
 }
 .lw-construction-main,.lw-construction-viewport {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
-.lw-construction-viewport {position:relative}
+.lw-construction-viewport {
+  position:relative;margin:4px 5px;border:1px solid #b7c5d7;border-radius:4px;
+  overflow:hidden;background:#fff;
+}
+.lw-map-size-toggle {
+  position:absolute;z-index:12;top:7px;right:15px;display:grid;place-items:center;
+  width:27px;height:25px;min-height:0;padding:0;border:1px solid #bac9db;
+  border-radius:4px;background:#fff;color:#243b59;font-size:15px;line-height:1;
+}
+.lw-map-size-toggle > svg {display:block;width:14px;height:14px;fill:currentColor}
+.lw-map-size-toggle:hover {background:#e5edf8;border-color:#8da6c3}
+.lw-map-size-toggle:focus-visible {outline:2px solid #325e90;outline-offset:1px}
+@media screen {
+  .lw-workspace:has(.lw-construction-body[data-maximized]) > .lw-sheet-footer,
+  .lw-workspace:has(.lw-construction-body[data-maximized]) > .lw-main > .sheet-title,
+  .lw-construction-sheet:has(> .lw-construction-body[data-maximized]) > .lw-construction-topbar {display:none}
+  .lw-construction-body[data-maximized] .lw-construction-viewport {margin:0;border:0;border-radius:0}
+}
+.lw-construction-sidebar > .lw-selection-summary {
+  width:auto;min-width:0;flex-wrap:wrap;justify-content:flex-start;gap:6px;padding:8px 12px;white-space:normal;
+  border-top:1px solid #c8d3e0;font-size:11px;
+}
+.lw-construction-sidebar > .lw-selection-summary .lw-map-summary-values {flex-wrap:wrap;}
 .lw-construction-sidebar {
   min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;border-left:1px solid #bbc7d5;
   background:#f4f7fa;color:#22344a;font-size:11px;line-height:1.35;
@@ -169,7 +191,8 @@
 }
 @media print {
   .lw-construction-body,.lw-construction-main,.lw-construction-viewport {display:block;overflow:visible}
-  .lw-construction-topbar,.lw-construction-sidebar,.lw-construction-payments,.lw-map-column-strip {display:none!important}
+  .lw-construction-viewport {margin:0;border:0;border-radius:0}
+  .lw-construction-topbar,.lw-construction-sidebar,.lw-construction-payments,.lw-map-column-strip,.lw-map-size-toggle {display:none!important}
 }
 
 .lw-construction-payments {
