@@ -492,7 +492,12 @@ export default function LaborWorkbookWorkspace(props) {
       {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}
-        onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} onCellAction={editable&&(tab==='payroll'||tab==='split')?(row,col)=>{if((tab==='payroll'&&col.key==='workerId')||(tab==='split'&&col.key==='name'&&row._source==='split')){setWorkerTarget(row.id);return true;}return false;}:undefined} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
+        onCellAction={editable&&viewId==='payroll'?(row,col)=>{
+          if(col.key!=='workerId'||row._readonly)return false;
+          setWorkerTarget(row.id);
+          return true;
+        }:undefined}
+        onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
         zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
       {teamView&&<WorkbookTeamManager processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>

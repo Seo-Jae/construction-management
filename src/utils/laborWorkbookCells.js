@@ -141,8 +141,17 @@ export function recalculateWorkbook(state){
 
 export function patchWorkbookCells(state,sheet,changes){
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
-  const createdRows=new Map(),numericKeys=new Set(workbookView(state,sheet,workbookMonths(state)).columns.filter(c=>c.numeric).map(c=>c.key));
-  for(const change of changes){let {id:row,key,value}=change;if(createdRows.has(row))row=createdRows.get(row);
+  const view=workbookView(state,sheet,workbookMonths(state));
+  const createdRows=new Map(),numericKeys=new Set(view.columns.filter(c=>c.numeric).map(c=>c.key));
+  const splitRows=sheet==='split'?new Map(view.rows.map(row=>[String(row.id),row])):null;
+  const splitColumns=splitRows&&new Map(view.columns.map(column=>[column.key,column]));
+  for(const change of changes){
+    let {id:row,key,value}=change;
+    if(splitRows){
+      const display=splitRows.get(String(row)),column=splitColumns.get(key);
+      if(!display||display._readonly||!column||column.readonly||(column.canEdit&&!column.canEdit(display)))continue;
+    }
+    if(createdRows.has(row))row=createdRows.get(row);
     if(sheet==='split'&&String(row).startsWith('__blank:')){
       const source=row.split(':')[1],before=new Set(state[source]?.map(r=>r.id));
       patchSplitTemplate(state,[{id:row,key,value:typeof value==='string'&&value.startsWith('=')?0:value}]);
