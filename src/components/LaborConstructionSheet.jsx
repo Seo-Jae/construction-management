@@ -1,5 +1,5 @@
 import {createPortal,flushSync} from 'react-dom';
-import {useWorksheetPageSettings,useWorksheetPrintGuides} from './WorkbookPageLayout';
+import {useWorksheetPageSettings} from './WorkbookPageLayout';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
@@ -139,14 +139,10 @@ function MapOutline({occupancy,row,start,end}) {
 }
 
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
-  const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
-  const viewport=useRef(null),sheetRoot=useRef(null);
-  const printOptions=useMemo(()=>({area:guides.printArea,fixedRows:Boolean(guides.breakPositions?.rows),
-    rowBreaks:new Set(guides.breakPositions?.rows),columnBreaks:new Set(guides.breakPositions?.columns)}),
-    [guides.printArea,guides.breakPositions]);
+  const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
   const page=useWorksheetPageSettings({sheet:'construction-map',popup,viewport,root:sheetRoot,
-    storageKey:'labor-page:'+projectName+':construction-map',printing,printOptions});
+    storageKey:'labor-page:'+projectName+':construction-map',printing,fitContent:printContent});
   useEffect(()=>{
     const before=()=>{if(viewport.current?.getClientRects().length)flushSync(()=>setPrinting(true));};
     const after=()=>setPrinting(false);
@@ -333,6 +329,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     [mapCells,quantityRange]);
   const batchCells=useMemo(()=>picked.size?mapCells.filter(cell=>picked.has(cell.unit.id)):selectedCells,[mapCells,picked,selectedCells]);
   const monthPaymentUnits=useMemo(()=>constructionMonthPaymentUnits(data),[data]);
+  const printPaymentKeys=useMemo(()=>printing?new Set(monthPaymentUnits
+    .filter(entry=>entry.process===actual&&(!chosenBuildings.size||chosenBuildings.has(entry.unit.building)))
+    .map(entry=>entry.key)):null,[printing,monthPaymentUnits,actual,chosenBuildings]);
   const paymentSelection=useMemo(()=>{
     const units=selected?(selected.batch?batchCells.map(cell=>cell.unit):[selected.unit]):EMPTY_ROWS;
     return new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
@@ -453,11 +452,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const firstFloorRow=10;
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
   const period=month.replace('-','년 ')+'월';
+  const metricRows=printing?shown:rows;
   const metrics=useMemo(()=>METRICS.map(([kind,label])=>{
-    const chosen=rows.filter(row=>kind==='all'||(kind==='remaining'?mapState(row.status)==='pending':row.status===kind));
+    const chosen=metricRows.filter(row=>kind==='all'||(kind==='remaining'?mapState(row.status)==='pending':row.status===kind));
     const missing=chosen.filter(row=>row.quantity==null).length;
     return {kind,label,count:chosen.length,quantity:chosen.reduce((total,row)=>total+(row.quantity??0),0),missing};
-  }),[rows]);
+  }),[metricRows]);
   const constructionTools=<div className="lw-map-tools" role="group" aria-label="시공현황 작업">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
         <button type="button" aria-label={actual?"공정선택 · "+actual:"공정선택"} aria-expanded={menuOpen}
@@ -479,7 +479,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={chosenBuildings}
         disabled={preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
-      <button type="button" disabled={!groups.length} onClick={()=>popup.print()}>인쇄</button>
+      <button type="button" disabled={busy||!groups.length||data?.month!==month} onClick={()=>popup.print()}>인쇄</button>
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
@@ -494,8 +494,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>}
     {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     <div className="lw-construction-body">
-    <div className="lw-construction-main">
+    <div ref={printContent} className="lw-construction-main">
     <div className="lw-construction-viewport">
+      {printing&&<div className="lw-construction-print-title"><h1>공종별 시공현황</h1><p>{projectName}</p></div>}
       <header className="lw-construction-topbar">
         <ConstructionOverview process={actual} period={period} metrics={metrics}/>
         {constructionTools}
@@ -517,29 +518,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               ...Array.from({length:group.max},(_,i)=><col key={group.name+'-'+i}/>),
             ])}
           </colgroup>
-          <thead>
-            <tr className="lw-construction-letters">
-              <th className="lw-construction-row-index" aria-label="행 번호"/>
-              {Array.from({length:columnCount},(_,i)=><th key={i} scope="col">{excelColumn(i)}</th>)}
-            </tr>
-            <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}>
-              <div className="lw-construction-caption lw-map-print-heading">
-                <strong>{projectName} · {actual}</strong><span>{period}</span>
-              </div>
-            </td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}>
-              <div className="lw-construction-metrics lw-map-print-heading">
-                {metrics.map(metric=><div key={metric.kind}>
-                  <b>{metric.label}</b><strong>{quantityLabel(metric)}</strong>
-                  <span>{householdLabel(metric.count)}{metric.missing>0&&' · 미등록 '+householdLabel(metric.missing)}</span>
-                </div>)}
-              </div>
-            </td></tr>
-            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}>
-              <ConstructionLegend className="lw-construction-legend lw-map-print-heading"/>
-            </td></tr>
-          </thead>
           <tbody>
             {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i} className="lw-map-spacer">
               <th scope="row" className="lw-construction-row-index">{i+5}</th>
@@ -591,7 +569,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <WorkbookConstructionPayments id={paymentPanelId} key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
-      editable={editable&&!busy} documentDirty={documentDirty} collapsed={paymentCollapsed} onToggle={()=>setPaymentCollapsed(value=>!value)}
+      editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
+      printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>
     </div>
     <aside className="lw-construction-sidebar" aria-label="시공현황 상세">

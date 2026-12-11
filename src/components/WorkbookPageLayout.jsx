@@ -35,7 +35,7 @@ export function useWorksheetPrintGuides(sheet){
   };
 }
 
-export function useWorksheetPageSettings({sheet,popup,viewport,root,storageKey,printing,printOptions}){
+export function useWorksheetPageSettings({sheet,popup,viewport,root,storageKey,printing,printOptions,fitContent}){
   const [settings,setSettings]=useWorksheetSetting(sheet,'page',()=>{
     try{return normalizePageSettings(JSON.parse(popup.localStorage.getItem(storageKey)||'{}'));}
     catch{return PRINT_DEFAULTS;}
@@ -51,9 +51,12 @@ export function useWorksheetPageSettings({sheet,popup,viewport,root,storageKey,p
     if(!printing)return;
     const sheet=root.current,table=viewport.current?.querySelector('table');
     if(!sheet||!table)return;
-    const fragments=preparePrintTables(table,settings,printOptions);
-    const width=fragments?.width??table.offsetWidth,height=fragments?.height??table.offsetHeight;
-    const geometry=getPrintGeometry(settings,width,height);
+    const content=fitContent?.current;
+    const fragments=content?null:preparePrintTables(table,settings,printOptions);
+    if(content)content.style.setProperty('--lw-print-content-width',Math.max(content.offsetWidth,table.offsetWidth)+'px');
+    const width=content?content.offsetWidth+2:fragments?.width??table.offsetWidth;
+    const height=content?content.offsetHeight+2:fragments?.height??table.offsetHeight;
+    const geometry=getPrintGeometry(content?{...settings,width:1,height:1}:settings,width,height);
     if(fragments&&(printOptions?.fixedRows||fragments.columns>1)){
       const fit=getPrintGeometry({...settings,width:1,height:printOptions?.fixedRows?1:0},width,height);
       geometry.scale=Math.min(geometry.scale,fit.scale);
@@ -63,8 +66,13 @@ export function useWorksheetPageSettings({sheet,popup,viewport,root,storageKey,p
     style.textContent='@page {size:'+geometry.pageWidth+'mm '+geometry.pageHeight+'mm;margin:'+geometry.vertical+'mm '+geometry.horizontal+'mm}';
     popup.document.head.append(style);
     sheet.style.setProperty('--lw-print-scale',String(geometry.scale));
-    return ()=>{fragments?.cleanup();style.remove();sheet.style.removeProperty('--lw-print-scale');};
-  },[popup,printing,settings,root,viewport,printOptions]);
+    return ()=>{
+      fragments?.cleanup();
+      content?.style.removeProperty('--lw-print-content-width');
+      style.remove();
+      sheet.style.removeProperty('--lw-print-scale');
+    };
+  },[popup,printing,settings,root,viewport,printOptions,fitContent]);
   return {settings,update,showSetup,setShowSetup,
     sheetStyle:{'--lw-section-bg':PAGE_THEMES[settings.theme],'--lw-worksheet-font':settings.font},
     sheetData:{'data-headings':settings.headings,'data-print-headings':settings.printHeadings,

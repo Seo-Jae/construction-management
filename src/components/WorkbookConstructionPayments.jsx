@@ -81,7 +81,7 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
 }
 
 export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,monthUnits,teams,assignments,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -94,8 +94,10 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
   const selection=activeRange.mode==='selection'&&activeRange.keys.size?activeRange.keys:null;
   const switchQueued=hasChanges&&selectionRequest&&draftContext.request!==selectionRequest&&
     (!selection||draftContext.keys!==availableSelection);
-  const {lines,unassigned,eligible}=useMemo(()=>constructionPaymentScope(monthUnits,selection,teams,assignments,payments),
-    [monthUnits,selection,teams,assignments,payments]);
+  const scope=useMemo(()=>printSelection&&selection
+    ?new Set([...printSelection].filter(key=>selection.has(key))):printSelection??selection,[printSelection,selection]);
+  const {lines,unassigned,eligible}=useMemo(()=>constructionPaymentScope(monthUnits,scope,teams,assignments,payments),
+    [monthUnits,scope,teams,assignments,payments]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
@@ -156,7 +158,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
 
   let gross=0,net=0,firstError='';
   const displayRows=lines.map(line=>{
-    const draft=drafts[line.id];
+    const draft=drafts[line.id]?.signature===line.signature?drafts[line.id]:null;
     const basis=constructionPaymentBasis(line,draft);
     let totals=null;
     try{totals=constructionPaymentTotals(line,draft);}
@@ -164,12 +166,12 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
     if(totals){gross+=totals.gross;net+=totals.net;}
     return {line,basis,totals};
   });
-  const stale=inputs.some(draft=>!lines.some(line=>line.id===draft.id&&line.signature===draft.signature));
+  const stale=!printSelection&&inputs.some(draft=>!lines.some(line=>line.id===draft.id&&line.signature===draft.signature));
   const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
     firstError||(switchQueued?'입력 중인 지급 내역을 반영하면 선택 범위로 이동합니다.':
       feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):'');
 
-  const headingProcess=selection?activeRange.process:process;
+  const headingProcess=selection&&!printSelection?activeRange.process:process;
   return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
     aria-labelledby={title}
     onKeyDown={event=>{
@@ -205,8 +207,8 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
             return <tr key={line.id}>
               <th scope="row">
                 <span className="lw-payment-team"><i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>{line.team.name}</span>
-                <small>{line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
-                {line.payment&&line.linkedHousehold&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
+                <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
+                {line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
               </th>
               <td>
                 {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
