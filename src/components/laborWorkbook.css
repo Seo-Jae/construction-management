@@ -301,7 +301,8 @@
 .lw-map-detail-empty p {margin:0 0 9px}
 .lw-map-details label,.lw-map-detail-status {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .lw-map-details label select {width:min(132px,57%)}
-.lw-map-detail-status > span:first-child {color:#52657d;overflow-wrap:anywhere}
+.lw-map-unit-type {color:#52657d;overflow-wrap:anywhere}
+.lw-map-detail-status .lw-map-status-badge {margin-inline-start:auto}
 .lw-map-status-badge {
   display:inline-flex;align-items:center;gap:4px;padding:2px 5px;border-radius:10px;flex:none;
   background:#e8edf2;color:#4a5d73;font-size:10px;font-weight:700;

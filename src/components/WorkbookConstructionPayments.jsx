@@ -80,13 +80,20 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,monthUnits,teams,assignments,payments,
+export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
   editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
   const [drafts,setDrafts]=useState({});
   const [feedback,setFeedback]=useState(null);
+  useLayoutEffect(()=>{
+    if(!resetRequest)return;
+    setDrafts({});
+    setDraftContext(null);
+    setScopeChoice({mode:'month',request:null});
+    setFeedback(null);
+  },[resetRequest]);
   const inputs=Object.values(drafts);
   const hasChanges=inputs.length>0;
   const requestedMode=selectionRequest&&scopeChoice.request!==selectionRequest?'selection':scopeChoice.mode;

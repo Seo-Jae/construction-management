@@ -1,6 +1,15 @@
 import {createHouseholdQuantityDefinitions,createHouseholdQuantityUnitValues,normalizeHouseholdQuantityDocument} from './householdQuantityExcel.js';
 import {createSelectionOptionUnitRows,normalizeSelectionOptionDocument} from './optionSelectionExcel.js';
 
+const unitLookupKey=(building,unit)=>JSON.stringify([building,unit].map((value,index)=>{
+  const code=String(value??'').trim().replace(index===0?/동$/u:/호$/u,'').trim();
+  return /^\d+$/.test(code)?String(Number(code)):code;
+}));
+const knownUnitType=value=>{
+  const type=String(value??'').trim();
+  return type==='미지정'?'':type;
+};
+
 export const QUANTITY_PROCESS_MAP={단열:'단열',합지:'합지',경량골조:'경량벽체',경량석고:'경량벽체',세대천정:'세대천정','1차몰딩':'몰딩','2차몰딩':'몰딩','1차 걸레받이':'걸레받이','2차 걸레받이':'걸레받이'};
 export function constructionPeriod(status,date,month){
   if(status!=='작업완료')return status==='작업중'?'working':'pending';
@@ -8,7 +17,7 @@ export function constructionPeriod(status,date,month){
   const completedMonth=date.slice(0,7);
   return completedMonth<month?'previous':completedMonth===month?'current':'future';
 }
-export function buildConstructionSource({buildingConfigs,documents,progress,month,unitQuantities=[]}){
+export function buildConstructionSource({buildingConfigs,documents,progress,month,unitQuantities=[],projectUnitTypes=[]}){
   const find=category=>documents.find(d=>d.option_category===category)?.unit_values||{};
   const quantity=normalizeHouseholdQuantityDocument(find('household_quantity'));
   const insulation=find('insulation'),selection=normalizeSelectionOptionDocument(find('selection'));
@@ -19,7 +28,15 @@ export function buildConstructionSource({buildingConfigs,documents,progress,mont
     if(!savedQuantities.has(row.process_type))savedQuantities.set(row.process_type,new Map());
     savedQuantities.get(row.process_type).set(`${row.building}-${row.unit}`,row.quantity);
   }
-  const base=createSelectionOptionUnitRows(buildingConfigs);
+  const registeredTypes=new Map();
+  for(const {building,unit,unit_type} of projectUnitTypes){
+    const type=knownUnitType(unit_type);
+    if(type)registeredTypes.set(unitLookupKey(building,unit),type);
+  }
+  const base=createSelectionOptionUnitRows(buildingConfigs).map(unit=>({...unit,
+    unitType:knownUnitType(unit.unitType)||registeredTypes.get(unitLookupKey(unit.building,unit.unit))||
+      knownUnitType(selection.unitInfo[unit.cellKey]?.unitType),
+  }));
   const byProcess=new Map();
   for(const row of progress){if(!byProcess.has(row.process_type))byProcess.set(row.process_type,new Map());byProcess.get(row.process_type).set(`${row.building}-${row.unit}`,row);}
   const processes=[...new Set([...byProcess.keys(),...[...savedQuantities.keys()].flatMap(name=>{const aliases=Object.entries(QUANTITY_PROCESS_MAP).filter(([,value])=>value===name).map(([key])=>key);return aliases.length?aliases:[name];}),...definitions.processes.map(p=>p.processName).filter(name=>!Object.values(QUANTITY_PROCESS_MAP).includes(name))])].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
@@ -61,11 +78,12 @@ export async function readConstructionRecords(client,projectName){
       if(result.data.length<size)return rows;
     }
   }
-  const [documentResult,progress,unitQuantities]=await Promise.all([docs,
+  const [documentResult,progress,unitQuantities,projectUnitTypes]=await Promise.all([docs,
     readPages('unit_progress','building,unit,process_type,status,completion_date'),
     readPages('labor_unit_quantities','process_type,building,unit,quantity'),
+    readPages('project_unit_types','building,unit,unit_type'),
   ]);if(documentResult.error)throw documentResult.error;
-  return {documents:documentResult.data||[],progress,unitQuantities};
+  return {documents:documentResult.data||[],progress,unitQuantities,projectUnitTypes};
 }
 export async function readConstructionSource(client,projectName,buildingConfigs,month){
   const records=await readConstructionRecords(client,projectName);

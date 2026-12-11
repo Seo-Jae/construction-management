@@ -138,7 +138,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
   const [printing,setPrinting]=useState(false);
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
   const page=useWorksheetPageSettings({sheet:'construction-map',popup,viewport,root:sheetRoot,
@@ -152,6 +152,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [quantityRange,setQuantityRange]=useState(null);
   const paymentPanelId=useId(),detailPanelId=useId();
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
+  const [paymentReset,setPaymentReset]=useState(0);
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
@@ -166,6 +167,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   function clearMapSelection(){
     viewport.current?.querySelector('table')?.focus({preventScroll:true});
     resetBatch();
+  }
+  function clickMapBackground(event){
+    if(suppressUnitClick.current&&event.detail){
+      suppressUnitClick.current=false;
+      return;
+    }
+    if(!event.target.matches('.lw-construction-scroll, .lw-construction-grid, .lw-map-empty'))return;
+    if(editable)onCancelAssignments();
+    clearMapSelection();
+    setPaymentRequest(null);
+    setPaymentReset(value=>value+1);
   }
   function resetBatch(){
     setPicked(new Set());
@@ -284,7 +296,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return {floor,left,right};
   }
   function startQuantityRange(event){
-    suppressUnitClick.current=false;
     if(event.button!==0||event.pointerType==='touch'||event.shiftKey||event.ctrlKey||event.metaKey)return;
     const origin=unitPoint(event.target);
     if(origin)quantityDrag.current={id:event.pointerId,x:event.clientX,y:event.clientY,origin,moved:false};
@@ -444,7 +455,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   function applyTeam(){
     if(!selectable||!batchTeam||!batchCells.length)return;
     const team=batchTeam==='unassigned'?'':batchTeam;
-    if(!onAssign(batchCells.map(cell=>cell.unit),actual,team))return;
+    if(!onAssign(batchCells.map(cell=>cell.unit),actual,team,{batch:true}))return;
     setBatchTeam('');
     if(team)openSelectedPayments();
   }
@@ -504,7 +515,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
-      <div ref={viewport} className="lw-construction-scroll">
+      <div ref={viewport} className="lw-construction-scroll"
+        onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
         <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
@@ -567,7 +579,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </>}
     </div>
     <WorkbookConstructionPayments id={paymentPanelId} key={month}
-      popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest}
+      popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
@@ -584,7 +596,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {selected?<>
         <div className="lw-map-detail-fields">
           {!selected.batch&&<div className="lw-map-detail-status">
-            <span>타입 {selected.unit.unitType||"미지정"}</span>
+            {selected.unit.unitType&&selected.unit.unitType!=='미지정'&&<span className="lw-map-unit-type">타입 {selected.unit.unitType}</span>}
             <span className="lw-map-status-badge" data-status={selectedStatus}>{LABELS[selectedStatus]}</span>
           </div>}
           <dl className="lw-map-detail-metrics" data-batch={selected.batch||undefined}>
