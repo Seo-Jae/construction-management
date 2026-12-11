@@ -34,7 +34,7 @@ function ConstructionOverview({process,period,metrics}){
       <dl>
         {metrics.map(metric=><div key={metric.kind} data-kind={metric.kind}>
           <dt>{metric.label}</dt>
-          <dd className="lw-map-overview-amount" data-missing={Boolean(metric.missing)}>{quantityLabel(metric)}</dd>
+          <dd className="lw-map-overview-amount">{quantityLabel(metric)}</dd>
           <dd className="lw-map-overview-count">
             {householdLabel(metric.count)}
             {metric.missing>0&&<span>미등록 {householdLabel(metric.missing)}</span>}
@@ -463,13 +463,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>
       </details>
     </div>;
-  const outsideColumns=preview?6:0;
-  const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
-    <header className="lw-construction-topbar">
-      <ConstructionOverview process={actual} period={period} metrics={metrics}/>
-      {constructionTools}
-    </header>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {preferencesLoading&&<div className="lw-empty" role="status">공정 설정을 불러오는 중…</div>}
@@ -480,7 +474,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     <div className="lw-construction-body">
     <div className="lw-construction-main">
-    {data&&actual&&<div className="lw-construction-viewport">
+    <div className="lw-construction-viewport">
+      <header className="lw-construction-topbar">
+        <ConstructionOverview process={actual} period={period} metrics={metrics}/>
+        {constructionTools}
+      </header>
+      {data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll">
@@ -496,20 +495,18 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               <col key={group.name+'-floor'} className="lw-map-index"/>,
               ...Array.from({length:group.max},(_,i)=><col key={group.name+'-'+i}/>),
             ])}
-            {outsideRight.map((_,i)=><col className="lw-map-preview-extra" key={i}/>)}
           </colgroup>
           <thead>
             <tr className="lw-construction-letters">
               <th className="lw-construction-row-index" aria-label="행 번호"/>
-              {Array.from({length:columnCount+outsideColumns},(_,i)=><th key={i} scope="col"
-                className={i>=columnCount?'lw-map-preview-extra':undefined}>{excelColumn(i)}</th>)}
+              {Array.from({length:columnCount},(_,i)=><th key={i} scope="col">{excelColumn(i)}</th>)}
             </tr>
-            <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td></tr>
             <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}>
               <div className="lw-construction-caption lw-map-print-heading">
                 <strong>{projectName} · {actual}</strong><span>{period}</span>
               </div>
-            </td>{outsideRight}</tr>
+            </td></tr>
             <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}>
               <div className="lw-construction-metrics lw-map-print-heading">
                 {metrics.map(metric=><div key={metric.kind}>
@@ -517,15 +514,15 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                   <span>{householdLabel(metric.count)}{metric.missing>0&&' · 미등록 '+householdLabel(metric.missing)}</span>
                 </div>)}
               </div>
-            </td>{outsideRight}</tr>
+            </td></tr>
             <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}>
               <ConstructionLegend className="lw-construction-legend lw-map-print-heading"/>
-            </td>{outsideRight}</tr>
+            </td></tr>
           </thead>
           <tbody>
             {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i}>
               <th scope="row" className="lw-construction-row-index">{i+5}</th>
-              <td colSpan={columnCount} className="lw-map-empty"/>{outsideRight}
+              <td colSpan={columnCount} className="lw-map-empty"/>
             </tr>)}
             {Array.from({length:maxFloor},(_,index)=>{
               const floor=maxFloor-index;
@@ -560,17 +557,18 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                       </td>;
                     }):<td colSpan={group.max} className="lw-map-empty"/>}
                   </Fragment>;
-                })}{outsideRight}
+                })}
               </tr>;
             })}
-            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}{outsideRight}</tr>}
+            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}</tr>}
           </tbody>
-        </table>{preview&&<WorkbookPagePreview settings={page.settings} outsideColumns={outsideColumns}
+        </table>{preview&&<WorkbookPagePreview settings={page.settings}
           printArea={guides.printArea} breakPositions={guides.breakPositions}
           onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>
       </div>
       </div>
-    </div>}
+      </>}
+    </div>
     <WorkbookConstructionPayments id={paymentPanelId} key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
