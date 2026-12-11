@@ -127,7 +127,7 @@
 .lw-map-overview dl > div {
   display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
   min-height:54px;box-sizing:border-box;padding:4px 6px;border:1px solid #c6d1df;
-  border-radius:4px;background:#fff;
+  border-radius:4px;background:#fff;text-align:center;
 }
 .lw-map-overview dl > [data-kind=previous] {background:#e2eaf4}
 .lw-map-overview dl > [data-kind=current] {background:#e5f2e9;border-color:#c2decb;color:#205236}
@@ -151,8 +151,20 @@
 }
 .lw-map-load-status {color:#52657d;font-size:10px}
 .lw-map-tools :is(button,summary):focus-visible {outline:2px solid #345d89;outline-offset:1px}
-.lw-map-view-options summary {cursor:pointer}
-.lw-map-view-options summary::after {content:"▾";margin-left:5px}
+.lw-map-building-picker {position:relative}
+.lw-map-building-menu {
+  position:absolute;inset:calc(100% + 4px) auto auto 0;z-index:15;display:grid;min-width:132px;
+  padding:4px;border:1px solid #bac9d9;border-radius:5px;background:#fff;box-shadow:0 5px 14px #0002;
+}
+.lw-workspace .lw-map-building-menu > button {justify-content:flex-start;border:0}
+.lw-workspace .lw-map-building-menu > button[aria-pressed=true] {background:#d7e4f2;color:#203c60;font-weight:600}
+.lw-map-building-options {margin-top:3px;border-top:1px solid #d2dae5;max-height:min(246px,32dvh);overflow:auto}
+.lw-map-building-options label {display:flex;align-items:center;gap:7px;min-height:26px;padding:3px 5px;box-sizing:border-box;cursor:pointer;white-space:nowrap}
+.lw-map-building-options label:is(:hover,:focus-within) {background:#edf3fa}
+.lw-workspace .lw-map-building-options input[type=checkbox] {width:14px;height:14px;min-height:0;margin:0;padding:0;accent-color:#315882}
+.lw-map-building-menu > p {margin:6px 5px;color:#52657d}
+.lw-map-tools summary {cursor:pointer}
+.lw-map-tools summary::after {content:"▾";margin-left:5px}
 .lw-map-view-menu {
   position:absolute;inset:calc(100% + 4px) auto auto 0;z-index:15;display:grid;gap:5px;width:186px;
   padding:6px;border:1px solid #bac9d9;border-radius:5px;background:#fff;box-shadow:0 5px 14px #0002;

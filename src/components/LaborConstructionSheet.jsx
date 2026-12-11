@@ -45,6 +45,46 @@ function ConstructionOverview({process,period,metrics}){
     </>}
   </section>;
 }
+const buildingLabel=building=>building.replace(/동$/,"")+"동";
+
+function ConstructionBuildingPicker({popup,buildings,chosen,onChange}){
+  const details=useRef(null);
+  const count=chosen.size;
+  const label=count>1?count+"개 동":count===1?buildingLabel(chosen.values().next().value):"전체 동";
+  useEffect(()=>{
+    function closeOnOutsideClick(event){
+      const picker=details.current;
+      if(picker?.open&&!picker.contains(event.target))picker.open=false;
+    }
+    popup.document.addEventListener("pointerdown",closeOnOutsideClick);
+    return ()=>popup.document.removeEventListener("pointerdown",closeOnOutsideClick);
+  },[popup]);
+  function toggle(building){
+    const next=new Set(chosen);
+    if(next.has(building))next.delete(building);
+    else next.add(building);
+    onChange(next);
+  }
+  return <details ref={details} className="lw-map-building-picker" onKeyDown={event=>{
+    if(event.key!=="Escape")return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.open=false;
+    event.currentTarget.querySelector("summary").focus();
+  }}>
+    <summary aria-label={"시공현황 동 선택 · "+label}>{label}</summary>
+    <div className="lw-map-building-menu" role="group" aria-label="표시할 동">
+      <button type="button" aria-pressed={!count} onClick={()=>{if(count)onChange(new Set());}}>전체 동</button>
+      {buildings.length?<div className="lw-map-building-options">
+        {buildings.map(building=><label key={building}>
+          <input type="checkbox" checked={chosen.has(building)} onChange={()=>toggle(building)}/>
+          <span>{buildingLabel(building)}</span>
+        </label>)}
+      </div>:<p>표시할 동이 없습니다.</p>}
+    </div>
+  </details>;
+}
+
 function summarizeQuantities(cells){
   const units=new Map();
   let missing=0;
@@ -121,7 +161,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
-  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
+  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
+  const [buildingFilter,setBuildingFilter]=useState(()=>new Set());
   const loadedData=useRef(data);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -223,8 +264,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const selectedQuantity=selected&&(selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit);
   const rows=data?.rowsByProcess?.[actual]||EMPTY_ROWS;
   const buildings=useMemo(()=>[...new Set((data?.rowsByProcess?.[ordered[0]]||EMPTY_ROWS).map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[data,ordered]);
-  const matchesFilters=row=>(!building||row.building===building)&&(!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query));
-  const shown=useMemo(()=>rows.filter(matchesFilters),[rows,building,query]);
+  const chosenBuildings=useMemo(()=>new Set(buildings.filter(building=>buildingFilter.has(building))),[buildings,buildingFilter]);
+  const shown=useMemo(()=>rows.filter(row=>(!chosenBuildings.size||chosenBuildings.has(row.building))&&
+    (!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query))),[rows,chosenBuildings,query]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -436,7 +478,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           </div>)}</div>
         </div>}
       </div>
-      <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
+      <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={chosenBuildings}
+        onChange={next=>{setBuildingFilter(next);resetBatch();}}/>
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
@@ -560,7 +603,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                 })}
               </tr>;
             })}
-            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{group.name.replace(/동$/,'')}동</td></Fragment>)}</tr>}
+            {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{buildingLabel(group.name)}</td></Fragment>)}</tr>}
           </tbody>
         </table>{preview&&<WorkbookPagePreview settings={page.settings}
           printArea={guides.printArea} breakPositions={guides.breakPositions}
