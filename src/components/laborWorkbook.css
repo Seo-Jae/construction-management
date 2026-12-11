@@ -58,9 +58,6 @@
 .lw-template .lw-section-row td{background:#e5eee9;font-weight:700;color:#205d40;text-align:left}
 .lw-template .lw-subtotal-row td{background:#edf3f9!important;font-weight:700}
 
-.lw-template-payroll .lw-header th.day-saturday{color:#1565c0}
-.lw-template-payroll .lw-header th.day-sunday{color:#d32f2f}
-.lw-template-payroll .lw-header th.day-unavailable{color:#aaa;background:#f3f3f3}
 
 .lw-template .lw-row-number{background:#f1f1f1!important;color:#666!important;text-align:center;font-size:11px;font-weight:400;min-width:44px}.lw-template .lw-title-numbers{position:relative;padding:0!important}.lw-title-numbers>div{min-height:20px;display:flex;align-items:center;justify-content:center}.lw-title-numbers>div:not(:last-child){border-bottom:var(--lw-grid-line)}.lw-template .lw-header .lw-row-number{left:0;z-index:6}
 
@@ -523,8 +520,40 @@
 .lw-workspace .lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty){
   background:var(--lw-section-bg);color:var(--lw-section-fg);font-weight:600
 }
-.lw-workspace .lw-template-payroll .lw-header th.day-saturday{box-shadow:inset 0 -2px #78aeff}
-.lw-workspace .lw-template-payroll .lw-header th.day-sunday{box-shadow:inset 0 -2px #ff9595}
+.lw-workspace .lw-template-payroll .lw-header > th:not(.lw-row-number) {font-size:13px}
+.lw-workspace .lw-template-payroll .lw-header > th.lw-payroll-day {background:#fff;color:#243447}
+.lw-workspace .lw-template-payroll .lw-header > th.day-saturday,.lw-payroll-daily dt.day-saturday {color:#1565c0}
+.lw-workspace .lw-template-payroll .lw-header > th.day-sunday,.lw-payroll-daily dt.day-sunday {color:#c62828}
+.lw-workspace .lw-template-payroll .lw-header > th.day-unavailable {color:#737c85}
+.lw-payroll-summary {
+  flex:none;min-width:0;background:#eef2f6;color:#30445b;
+  border-block:1px solid #c6d0db;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums;
+}
+.lw-payroll-overall {
+  display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 20px;padding:5px 12px;
+  border-bottom:1px solid #d6dee7;
+}
+.lw-payroll-overall b {margin-inline-start:5px;color:#172b43}
+.lw-payroll-daily {display:flex;align-items:stretch;min-width:0;background:#fff}
+.lw-payroll-daily > strong {align-self:center;flex:none;padding:0 10px;font-size:11px}
+.lw-payroll-daily dl {
+  display:flex;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;margin:0;
+}
+.lw-payroll-daily dl:focus-visible {outline:2px solid #345d89;outline-offset:-2px}
+.lw-payroll-daily dl > div {
+  box-sizing:border-box;flex:1 0 auto;min-width:68px;padding:3px 7px;
+  border-inline-start:1px solid #e0e5ec;text-align:center;white-space:nowrap;
+}
+.lw-payroll-daily dt {font-size:10px}
+.lw-payroll-daily dd {margin:0;font-size:11px;font-weight:600;color:#172b43}
+@media print {
+  .lw-payroll-summary {break-inside:avoid}
+  .lw-payroll-daily {display:block}
+  .lw-payroll-daily > strong {display:block;padding-block:3px}
+  .lw-payroll-daily dl {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));overflow:visible}
+  .lw-payroll-daily dl > div {min-width:0;padding-inline:2px;border-top:1px solid #e0e5ec}
+  .lw-payroll-daily dd {font-size:9px;white-space:normal;overflow-wrap:anywhere}
+}
 .lw-ribbon .lw-color-control{display:inline-flex;align-items:center;flex:none}
 .lw-ribbon .lw-color-control button{min-height:25px;height:25px;padding:2px}
 .lw-ribbon .lw-color-apply{display:flex;flex-direction:column;align-items:center;justify-content:center;width:25px}

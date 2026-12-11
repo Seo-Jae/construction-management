@@ -82,6 +82,20 @@ export function payrollRows(state) {
     return {...worker,...row,_inputs:row,process:PROCESS_STANDARDS.find(p=>p.code===row.process)?.label||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
   });
 }
+export function payrollSummary(state) {
+  const daily=Array.from({length:monthDays(state.month)},()=>0);
+  let workDays=0,gross=0;
+  for(const row of state.payroll){
+    const rate=n(row.rate);
+    for(let i=0;i<daily.length;i++){
+      const days=n(row.days?.[i]),amount=days*rate;
+      workDays+=days;
+      gross+=amount;
+      daily[i]+=amount;
+    }
+  }
+  return {workDays,gross,daily};
+}
 export function splitRows(state) {
   return payrollRows(state).map(row=>{
     const input=state.split[row.id]||{};

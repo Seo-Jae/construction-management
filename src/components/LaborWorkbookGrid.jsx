@@ -37,7 +37,7 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',topPanel,sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
   const teamManager=id==='teams';
   const gutter=teamManager?0:44;
   const [teamColor,setTeamColor]=useState(null);
@@ -171,10 +171,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return onFormat(updates,nextExtras)!==false;
     },
     readBaseFormat,readBaseInput:(r,c)=>{
+      if(id==='payroll'&&c>=layout.physicalColumns.length)return '';
       const offset=r-layout.firstRow,group=layout.allPhysicalColumns[c],row=rows[Math.floor(offset/lineCount)];
       return rawValue(row,group.keys[offset%lineCount]);
     },
     readBase:(row,column)=>{const offset=row-layout.firstRow,group=layout.allPhysicalColumns[column];
+      if(id==='payroll'&&column>=layout.physicalColumns.length)return '';
       if(row===totalRow)return column===0?'합계':column===1?footer:'';
       return rows[Math.floor(offset/lineCount)]?.[group.keys[offset%lineCount]];},
     openBase:(row,column)=>jumpToAddress(excelColumn(column)+(row===totalRow?lastDataRow:row)),
@@ -638,9 +640,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     extras.clearFocus();
     const column=columnIndex.get(position.key);
     if(column==null){
+      const group=layout.allPhysicalColumns.find(item=>item.keys.includes(position.key));
+      if(id==='payroll'&&!layout.physicalColumns.includes(group))return false;
       pendingColumnJump.current=position;
       container.current.scrollLeft=0;
-      const group=layout.allPhysicalColumns.find(item=>item.keys.includes(position.key));
       if(hidden.columns.has(group.keys[0]))unhide('columns',[group.keys[0]]);
       if(collapsed&&group.index<CLASSIFICATION_COLUMN_COUNT)toggleClassification(false);
     }else selectPosition(position.row,column);
@@ -924,6 +927,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onCancel={()=>{committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});}} {...(extras.active?extras.formula:{})}/>}
     {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
       gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}
+    {topPanel}
     {error&&<div className="sheet-error" role="alert">{error}</div>}
     <div ref={container} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,baseAnchorAddress);}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,baseAnchorAddress);}} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{

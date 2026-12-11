@@ -42,7 +42,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     title='일용노무비지급명세서';pair=true;rowHeight=32;firstRow=5;
     physicalColumns=[physical('process',90),physical(['workerId','english'],140),physical(['nationality','visa'],80),physical(['residentId','phone'],145),physical('bank',95),physical(['holder','holderEnglish'],135),physical('account',160),...Array.from({length:31},(_,i)=>physical('day'+i,38)),physical('workDays',65),physical('rate',100),physical('gross',125),physical(['income','resident'],105),physical(['pension','health'],105),physical(['care','employment'],105),physical(['meal','construction'],100),physical('deduction',120),physical('net',125)];
     headers=[[h('직 종',1,2),h('성 명',1,2),h('내/외국인',1,2),h('주민등록번호'),h('인적사항',3),h(month.replace('-','년 ')+'월',31),h('합 계',1,2),h('노무비',2),h('소득세'),h('국민연금'),h('장기요양보험료'),h('식대공제'),h('공제액',1,2),h('수령액',1,2)],
-      [h('연락처'),h('은행명'),h('예금주'),h('계좌번호'),...Array.from({length:31},(_,i)=>h(String(i+1),1,1,dayTone(month,i+1))),h('단 가'),h('총 액'),h('주민세'),h('건강보험료'),h('고용보험료'),h('시공공제')]];
+      [h('연락처'),h('은행명'),h('예금주'),h('계좌번호'),...Array.from({length:31},(_,i)=>h(String(i+1),1,1,['lw-payroll-day',dayTone(month,i+1)].filter(Boolean).join(' '))),h('단 가'),h('총 액'),h('주민세'),h('건강보험료'),h('고용보험료'),h('시공공제')]];
   }else if(['split','expenses','adjustments'].includes(id)){
     title=`( ${month.replace('-','. ')} )월 노임분할표`;firstRow=8;rowHeight=26;
     const keys=[id==='split'?'process':'category','name','phone','english','residentId','bank','holder','account','amount','lodging','meal','construction','payout','note'];
@@ -64,5 +64,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   }));
   const hidden=id==='ledger'&&collapsed?CLASSIFICATION_COLUMN_COUNT:0;
   if(hidden)headers=[headers[0].slice(4),headers[1].slice(hidden)];
-  return {physicalColumns:allPhysicalColumns.slice(hidden),allPhysicalColumns,headers,firstRow,title,rowHeight,pair};
+  // Keep the original addresses for formulas saved before the payroll columns were hidden.
+  const end=id==='payroll'?allPhysicalColumns.findIndex(column=>column.keys[0]==='gross')+1:undefined;
+  return {physicalColumns:allPhysicalColumns.slice(hidden,end),allPhysicalColumns,headers,firstRow,title,rowHeight,pair};
 }

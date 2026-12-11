@@ -50,7 +50,7 @@ export function withCellFormulas(state,sheet,rows){const index=new Map(formulaEn
 export function sheetCells(state,sheet){
   const view=workbookView(state,sheet,workbookMonths(state));
   const layout=workbookLayout(sheet,view.columns,state.month),addresses=new Map(),bindings=new Map();
-  view.rows.forEach((row,i)=>layout.physicalColumns.forEach(p=>p.columns.forEach(column=>{
+  view.rows.forEach((row,i)=>layout.allPhysicalColumns.forEach(p=>p.columns.forEach(column=>{
     const address=worksheetCellAddress(layout,p,i,column.key);
     const binding={sheet,row:String(row.id),key:column.key,column,display:row,address};
     addresses.set(address,binding);bindings.set(cellId(sheet,row.id,column.key),binding);

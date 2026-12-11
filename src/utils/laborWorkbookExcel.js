@@ -1,11 +1,11 @@
 import {formulaEntries,sheetCells,canonicalCell,rawCell} from './laborWorkbookCells.js';
 import {translateExpression,splitReference} from './workbookExpression.js';
-import {dayTone} from './laborWorkbookLayout.js';
+import {dayTone,workbookLayout} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,COST_POSTED } from './laborWorkbook.js';
+import { uid,monthDays,n,payrollSummary,COST_POSTED } from './laborWorkbook.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
 function sheetFor(workbook,name,columns,rows,title){
@@ -65,11 +65,45 @@ export async function downloadConstructionRange({columns,rowHeights,cells},proce
   downloadBytes(bytes,'골구도_'+safeProcess+'_선택범위.xlsx',document);
 }
 
+function formatPayrollReport(view,state){
+  const {sheet,columns,rows}=view;
+  const {physicalColumns,allPhysicalColumns}=workbookLayout('payroll',columns,state.month);
+  for(const {keys} of allPhysicalColumns.slice(physicalColumns.length)){
+    for(const key of keys)sheet.getColumn(key).hidden=true;
+  }
+  const {workDays,gross,daily}=payrollSummary(state);
+  const lastRow=rows.length+4;
+  const range=key=>{
+    const column=letter(columns.findIndex(c=>c.key===key)+1);
+    return column+'5:'+column+lastRow;
+  };
+  const setTotal=(cell,expression,result)=>{
+    cell.value=rows.length?{formula:expression,result}:result;
+    cell.numFmt='#,##0.####';
+    cell.font={name:'맑은 고딕',size:10,bold:true,color:{argb:'FF172B43'}};
+    cell.alignment={horizontal:'right',vertical:'middle',shrinkToFit:true};
+  };
+  sheet.getCell('A2').value='총 공수';
+  setTotal(sheet.getCell('B2'),'SUM('+range('workDays')+')',workDays);
+  sheet.getCell('D2').value='총 노임';
+  setTotal(sheet.getCell('E2'),'SUM('+range('gross')+')',gross);
+  sheet.getCell('A3').value='일자별 노임';
+  sheet.getRow(4).eachCell(cell=>{cell.font={...cell.font,size:12};});
+  for(let day=1;day<=31;day++){
+    const key='day'+(day-1),column=sheet.getColumn(key).number,tone=dayTone(state.month,day);
+    const cell=sheet.getCell(4,column);
+    const argb=tone==='day-saturday'?'FF1565C0':tone==='day-sunday'?'FFC62828':tone==='day-unavailable'?'FF737C85':'FF243447';
+    cell.font={...cell.font,color:{argb}};
+    cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFFFF'}};
+    if(day<=daily.length)setTotal(sheet.getCell(3,column),'SUMPRODUCT('+range(key)+','+range('rate')+')',daily[day-1]);
+  }
+}
+
 export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
-  for(let day=1;day<=31;day++){const column=views.payroll.columns.findIndex(c=>c.key==='day'+(day-1))+1;const cell=views.payroll.sheet.getCell(4,column),tone=dayTone(state.month,day);if(tone)cell.font={...cell.font,color:{argb:tone==='day-saturday'?'FF1565C0':tone==='day-sunday'?'FFD32F2F':'FFAAAAAA'}};}
+  formatPayrollReport(views.payroll,state);
   const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
   const formula=(id,key,row,expression,result)=>{views[id].sheet.getCell(ref(id,key,row)).value={formula:expression,result:result??0};};
   const cross=(id,key,row)=>`'${views[id].name}'!${ref(id,key,row)}`;
