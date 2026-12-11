@@ -36,7 +36,7 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,footer,month='',projectName='',author='',approver='',sidePanel,onCellAction,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells,onExtraCells}) {
   const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode(id);
@@ -120,12 +120,20 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const lineCount=layout.pair?2:1;
   const lastDataRow=layout.firstRow+rows.length*lineCount-1;
   const totalRow=footer?lastDataRow+1:null;
+  const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
   const extras=useWorksheetExtras({viewport:container,popup,geometry:{firstRow:layout.firstRow,
     lastRow:totalRow??lastDataRow,columnCount:layout.allPhysicalColumns.length,
     rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
     visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,fillWidth:!sidePanel,
     editable:editable&&Boolean(onExtraCells),cells:extraCells,onUpdate:onExtraCells,onPasteError:setError,repeated,onSave:onDocumentSave,
+    nextRowChoice:processColumn&&{column:processColumn.index,options:processColumn.columns[0].options,
+      onChoose:code=>{
+        const rowId=onNewRowProcess(code);
+        if(!rowId)return;
+        extras.clearFocus();
+        revealAppendedRow(rowId);
+      }},
     onClearRange:([top,bottom,left,right],nextExtras)=>{
       const changes=[];
       eachBaseCell([top,bottom,left,right],(row,column)=>{
@@ -228,6 +236,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const rowId=onAppendRow?.(filtered.at(-1)||rows.at(-1));
     if(!rowId)return;
     repeated.current={kind:'append'};
+    revealAppendedRow(rowId);
+  }
+  function revealAppendedRow(rowId){
     setColumnFilters({});
     setFilterMenu(null);
     setQuery('');

@@ -188,9 +188,8 @@ export default function LaborWorkbookWorkspace(props) {
       return next;
     });
   }
-  function addConstructionTeam(previous){
+  function addConstructionTeam(previous,processCode=previous?.process||process){
     if(!editable)return;
-    const processCode=previous?.process||process;
     if(!PROCESS_OPTIONS.some(option=>option.value===processCode))return;
     const current=stateRef.current;
     const colors=['#2563eb','#16a34a','#d97706','#9333ea','#db2777','#0891b2'];
@@ -389,6 +388,7 @@ export default function LaborWorkbookWorkspace(props) {
           formats={displayed.formats} onFormat={(changes,cells)=>updateFormats('teams',changes,cells)}
           onPatch={(changes,cells,formats)=>patch(changes,cells,formats,'teams')}
           onAppendRow={editable?()=>addConstructionTeam(teamRows.findLast(team=>team.process===process)):undefined}
+          onNewRowProcess={editable?code=>addConstructionTeam(null,code):undefined}
           onRemove={editable?id=>remove(id,'teams'):undefined} onDocumentSave={editable?()=>action(saveAll):undefined}
           onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null}
           onRecalculate={!history?recalculate:undefined} zoom={teamZoom} onZoom={value=>changeSheetZoom(value,'teams')}
