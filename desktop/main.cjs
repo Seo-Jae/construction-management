@@ -98,7 +98,7 @@ function secureContents(contents) {
     notificationWindows.add(childContents);
     childContents.once('destroyed', () => notificationWindows.delete(childContents));
     if (contents === pageView?.webContents && details.frameName === 'laborStatementSheet' &&
-        isAppUrl(contents.getURL(), home) && details.url === 'about:blank') {
+        isAppUrl(contents.getURL(), home) && (details.url === 'about:blank' || details.url === '')) {
       attachWorkbookClose(window, home, () => quitting);
       window.once('closed', () => {
         if (!quitting && mainWindow?.isVisible() && !mainWindow.isMinimized() && !contents.isDestroyed()) {

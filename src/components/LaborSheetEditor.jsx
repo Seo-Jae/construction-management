@@ -28,7 +28,7 @@ import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetForm
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement } from '../utils/laborStatementExcel';
 import { bounds, copyCells, emptyRow, isAmount, pasteCells } from '../utils/laborSheetGrid';
 
@@ -40,7 +40,7 @@ const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(completeFormula(value),false);
-export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
   const extraRef=useRef(extraCells),repeated=useRef(null);
@@ -648,7 +648,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     onClose();
   }
   function close() {if(dirty||additionalDirty){setClosing(true);return;}finishClose();}
-  useEffect(()=>{onController?.({save,close,dirty,busy,openHistory:()=>setShowHistory(true)});});
+  useEffect(()=>{onController?.({save,close,dirty,busy,closing,openHistory:()=>setShowHistory(true)});});
+  const closeDialog=useRef(null),closeTitleId=useId(),closeDescriptionId=useId();
+  useLayoutEffect(()=>{
+    if(closing&&!closeDialog.current.open)closeDialog.current.showModal();
+  },[closing]);
+  function cancelClose(){
+    closeDialog.current.close();
+    setClosing(false);
+    viewport.current?.focus({preventScroll:true});
+  }
   function validAddress(value){
     const position=parseInsertAddress(value);
     return Boolean(position&&position.column<COLUMNS.length&&position.row>=CONTRACT_FIRST_DATA_ROW&&position.row<rows.length+CONTRACT_FIRST_DATA_ROW&&
@@ -785,7 +794,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   };
   const filterValues=filterColumn?[...new Set(evaluated.rows.map(row=>String(row[filterColumn]??'')))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})):[];
   const historyButton=<button disabled={busy||Boolean(editing)} onClick={()=>setShowHistory(true)}>적용 이력</button>;
-  return <div ref={sheetRoot} className="sheet-app lw-page-sheet" data-view-mode={viewMode} data-freeze={freeze} {...page.sheetData} style={page.sheetStyle} onKeyDownCapture={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(canManage&&!busy)save();}}}>
+  return <div ref={sheetRoot} className="sheet-app lw-page-sheet" data-view-mode={viewMode} data-freeze={freeze} {...page.sheetData} style={page.sheetStyle} onKeyDownCapture={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(canManage&&!busy&&!closing)save();}}}>
     <header className="sheet-title">
       <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
         <div className="sheet-title-actions">
@@ -797,7 +806,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       </div>
       <div className="sheet-title-actions lw-title-document-actions">
         <button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button>
-        <button onClick={close} disabled={busy}>닫기</button>
+        <button onClick={onRequestClose??close} disabled={busy}>닫기</button>
         <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
       </div>
     </header>
@@ -906,6 +915,21 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);viewport.current?.focus({preventScroll:true});}}/>}
-    {closing&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="편집 문서 저장"><h3>변경 내용을 저장할까요?</h3><p>수식·서식·메모를 보관합니다. 시스템에는 아직 적용되지 않습니다.</p><button disabled={busy} onClick={async()=>{if(await save())finishClose();}}>저장 후 닫기</button><button disabled={busy} onClick={()=>{onDiscard?.();setDirty(false);finishClose();}}>저장하지 않고 닫기</button><button disabled={busy} onClick={()=>setClosing(false)}>취소</button>{errors.length>0&&<p role="alert">{errors[0]}</p>}</div></div>}
+    {closing&&<dialog ref={closeDialog} className="lw-close-dialog"
+      aria-labelledby={closeTitleId} aria-describedby={closeDescriptionId}
+      onCancel={event=>{event.preventDefault();if(!busy)cancelClose();}}>
+      <div className="lw-close-dialog-content">
+        <h2 id={closeTitleId}>변경 내용을 저장할까요?</h2>
+        <p id={closeDescriptionId}>셀 내용, 수식, 서식, 메모를 문서에 저장합니다. 시스템 적용은 별도로 진행됩니다.</p>
+        {errors.length>0&&<p className="lw-close-dialog-error" role="alert">{errors[0]}</p>}
+      </div>
+      <div className="lw-close-dialog-actions" aria-busy={busy}>
+        <button type="button" disabled={busy} onClick={cancelClose}>취소</button>
+        <button type="button" className="lw-close-discard" disabled={busy}
+          onClick={()=>{onDiscard?.();setDirty(false);finishClose();}}>저장하지 않고 닫기</button>
+        <button type="button" className="lw-close-save" disabled={busy}
+          onClick={async()=>{if(await save({showProgress:false}))finishClose();}}>{busy?'저장 중…':'저장 후 닫기'}</button>
+      </div>
+    </dialog>}
   </div>;
 }

@@ -88,7 +88,7 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
     window.workbookCloseRequests = 0;
     window.workbookBeforeUnload = event => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', window.workbookBeforeUnload);
-    window.desktopWorkbookClose.subscribe(() => window.workbookCloseRequests++);
+    window.stopCloseWatch = window.desktopWorkbookClose.subscribe(() => window.workbookCloseRequests++);
     true;
   `);
   for (let count = 1; count <= 2; count++) {
@@ -100,6 +100,19 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
     assert.equal(await workbook.webContents.executeJavaScript('window.workbookCloseRequests'), count, 'Title-bar X requests the open workbook close flow again after cancellation');
     assert.equal(workbook.isDestroyed(), false);
   }
+  await workbook.webContents.executeJavaScript(`
+    window.addEventListener('wooklim-workbook-close', event => {
+      event.preventDefault();
+      window.workbookCloseRequests++;
+    });
+    window.stopCloseWatch();
+  `);
+  workbook.close();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (await workbook.webContents.executeJavaScript('window.workbookCloseRequests') === 3) break;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.equal(await workbook.webContents.executeJavaScript('window.workbookCloseRequests'), 3, 'Title-bar X reaches the mounted workbook without a preload subscription');
   const workbookClosed = once(workbook, 'closed');
   await workbook.webContents.executeJavaScript(`
     window.removeEventListener('beforeunload', window.workbookBeforeUnload);

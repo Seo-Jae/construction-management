@@ -113,11 +113,18 @@ export default function LaborWorkbookWorkspace(props) {
   const processPreferences=useConstructionProcessPreferences(popup,projectName,currentUserId);
   const [teamManager,setTeamManager]=useState(false);
   const savingDocument=useRef(null),lastSavedWorkbook=useRef(null);
-  useEffect(()=>popup.desktopWorkbookClose?.subscribe(()=>{
-    if(operation.current||savingDocument.current||editor.current?.busy)return;
-    flushSync(()=>popup.document.activeElement?.blur?.());
-    requestClose();
-  }),[popup]);
+  useEffect(()=>{
+    const closeFromTitleBar=event=>{
+      event.preventDefault();
+      requestClose();
+    };
+    popup.addEventListener('wooklim-workbook-close',closeFromTitleBar);
+    const unsubscribe=popup.desktopWorkbookClose?.subscribe(requestClose);
+    return ()=>{
+      unsubscribe?.();
+      popup.removeEventListener('wooklim-workbook-close',closeFromTitleBar);
+    };
+  },[popup]);
   const zoomStorageKey='labor-sheet-zoom:'+projectName;
   const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
   const [temporaryZooms,setTemporaryZooms]=useState({});
@@ -294,7 +301,9 @@ export default function LaborWorkbookWorkspace(props) {
     return !pendingPayment.current||popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
   }
   function requestClose(){
-    if(operation.current||savingDocument.current||editor.current?.busy||!confirmDiscardPayment())return;
+    if(operation.current||savingDocument.current||editor.current?.busy||editor.current?.closing)return;
+    flushSync(()=>popup.document.activeElement?.blur?.());
+    if(!confirmDiscardPayment())return;
     if(editor.current?.dirty||dirtyRef.current){
       setSaveProgress(null);
       setClosePreview(false);
@@ -356,7 +365,7 @@ export default function LaborWorkbookWorkspace(props) {
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>
-    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} selectionTarget={tab==='contract'?selectionTarget:null} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
+    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} selectionTarget={tab==='contract'?selectionTarget:null} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
       <header className={'sheet-title'+(sheetTools?' lw-title-has-tools':'')}>
         <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
