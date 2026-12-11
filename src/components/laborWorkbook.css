@@ -193,13 +193,16 @@
 .lw-payment-table-scroll [role=alert],.lw-construction-payments footer [role=alert] {color:#a32929}
 .lw-payment-team {display:flex;gap:6px;align-items:baseline;overflow-wrap:anywhere}
 .lw-payment-team i {width:9px;height:9px;flex:none;border-radius:50%;border:1px solid #0002}
-.lw-payment-amount {width:28%;min-width:104px;text-align:right;font-variant-numeric:tabular-nums}
-.lw-payment-amount input {
+.lw-payment-unit {width:17%;min-width:88px}
+.lw-payment-amount {width:25%;min-width:104px;text-align:right;font-variant-numeric:tabular-nums}
+:is(.lw-payment-unit,.lw-payment-amount) input {
   box-sizing:border-box;width:100%;min-width:82px;min-height:30px;padding:3px 6px;border:1px solid #b6cdc0;
-  border-radius:4px;text-align:right;color:#18392a;font:inherit;
+  border-radius:4px;color:#18392a;font:inherit;
 }
-.lw-payment-amount input:focus-visible {outline:2px solid #3b865b;outline-offset:1px}
-.lw-payment-amount input[aria-invalid=true] {border-color:#a32929}
+.lw-payment-unit input {min-width:66px}
+.lw-payment-amount input {text-align:right}
+:is(.lw-payment-unit,.lw-payment-amount) input:focus-visible {outline:2px solid #3b865b;outline-offset:1px}
+:is(.lw-payment-unit,.lw-payment-amount) input[aria-invalid=true] {border-color:#a32929}
 .lw-payment-empty {margin:0;padding:20px 12px;color:#53675d}
 .lw-construction-payments footer {padding:8px 12px 10px;background:#f2f7f4;border-top:1px solid #dce9e1}
 .lw-construction-payments footer p {margin:0 0 6px;font-size:12px}

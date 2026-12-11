@@ -281,7 +281,7 @@ export default function LaborWorkbookWorkspace(props) {
   }
   async function action(fn){if(operation.current)return;operation.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(e.message);}finally{operation.current=false;if(mounted.current)setBusy(false);}}
   async function saveAll({showProgress=true}={}){
-    if(pendingPayment.current)throw Error('입력한 노무지급 금액을 먼저 문서에 반영해 주세요.');
+    if(pendingPayment.current)throw Error('입력한 노무지급 내역을 먼저 문서에 반영해 주세요.');
     if(editor.current?.dirty){
       const ok=await editor.current.save({showProgress});
       if(!ok)throw Error('계약·실행내역 저장을 완료하지 못했습니다.');
@@ -291,7 +291,7 @@ export default function LaborWorkbookWorkspace(props) {
   }
   function finish(){approved.current=true;dirtySet(false);onClose();}
   function confirmDiscardPayment(){
-    return !pendingPayment.current||popup.confirm('아직 반영하지 않은 노무지급 금액을 버리시겠습니까?');
+    return !pendingPayment.current||popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
   }
   function requestClose(){
     if(operation.current||savingDocument.current||editor.current?.busy||!confirmDiscardPayment())return;
