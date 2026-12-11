@@ -4,7 +4,7 @@ import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWo
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
-import {applyConstructionPaymentAmounts,constructionMonthPaymentUnits,constructionPaymentKeys,constructionPaymentScope}
+import {applyConstructionPaymentAmounts,constructionMonthPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis}
   from '../src/utils/laborConstructionPayments.js';
 
 const record=(unit,status,quantity)=>({building:'101',unit,status,quantity,measurementUnit:'M2'});
@@ -22,7 +22,7 @@ function setup(){
   return state;
 }
 const scope=(state,selection)=>constructionPaymentScope(units,selection,state.teams,state.constructionTeams,state.payments);
-const update=(line,amount,unit)=>({id:line.id,signature:line.signature,amount,unit});
+const update=(line,fields)=>({id:line.id,signature:line.signature,...fields});
 
 test('selection and full month include current supported work with independently grouped teams',()=>{
   const state=setup();
@@ -35,13 +35,15 @@ test('selection and full month include current supported work with independently
   assert.equal(month.lines.length,2);
 });
 
-test('one direct team amount covers all selected units once, and subset edits update that same payment',()=>{
+test('a household rate covers the selected households once and subset edits preserve the saved quantity',()=>{
   let state=setup();
-  state=applyConstructionPaymentAmounts(state,units,selected,[update(scope(state,selected).lines[0],'100,000','세대')]);
+  state=applyConstructionPaymentAmounts(state,units,selected,[update(scope(state,selected).lines[0],{unit:'세대',rate:'50,000'})]);
   const [payment]=state.payments;
-  assert.equal(payment.amount,100000);
-  assert.equal(payment.quantity,'');
+  assert.equal(payment.amount,'');
+  assert.equal(payment.quantity,2);
+  assert.equal(payment.rate,50000);
   assert.equal(payment.unit,'세대');
+  assert.equal(paymentResult(payment).gross,100000);
   assert.deepEqual(constructionPaymentKeys(payment),[key('101'),key('102')]);
   assert.deepEqual(validateWorkbook(state),[]);
 
@@ -49,49 +51,65 @@ test('one direct team amount covers all selected units once, and subset edits up
   const [existing]=scope(state,subset).lines;
   assert.equal(existing.outside,1);
   assert.equal(existing.households,2);
-  state=applyConstructionPaymentAmounts(state,units,subset,[update(existing,'120000')]);
+  state=applyConstructionPaymentAmounts(state,units,subset,[update(existing,{rate:'60,000'})]);
   assert.equal(state.payments.length,1);
   assert.equal(state.payments[0].id,payment.id);
   assert.equal(paymentResult(state.payments[0]).net,120000);
 });
 
-test('a legacy quantity payment is preserved and a separate amount can be written for its unpaid teammate units',()=>{
+test('quantity pricing reuses matching measured units and supports manually entered quantities for other units',()=>{
   let state=setup();
-  state.payments=[{id:'legacy',sourceUnit:key('101'),process:'P02',team:'a',name:'단열팀',unit:'M2',quantity:22,rate:1000,amount:'',cut:1}];
-  const [legacy,unpaid]=scope(state,selected).lines;
-  assert.equal(legacy.editable,false);
-  assert.deepEqual(unpaid.keys,[key('102')]);
-  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selected,[update(legacy,'10000','M2')]),/다시 확인/);
-  state=applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,'0','세대')]);
-  assert.deepEqual(state.payments.map(r=>paymentResult(r).gross),[22000,0]);
+  const [line]=scope(state,selected).lines;
+  assert.equal(constructionPaymentBasis(line,{unit:'㎡'}).quantity,null,'partial measured totals must not be used');
+  const subset=new Set([key('101')]);
+  const [unpaid]=scope(state,subset).lines;
+  assert.equal(constructionPaymentBasis(unpaid,{unit:'㎡'}).quantity,22);
+  assert.equal(constructionPaymentBasis(unpaid,{unit:'EA'}).manualQuantity,true);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,subset,[update(unpaid,{unit:'EA',rate:'100'})]),/지급 수량/);
+  state=applyConstructionPaymentAmounts(state,units,subset,[update(unpaid,{unit:'EA',quantity:'1.5',rate:'1,021'})]);
+  assert.equal(paymentResult(state.payments[0]).gross,1531);
   assert.deepEqual(validateWorkbook(state),[]);
 });
 
-test('stale scope and invalid amounts leave every team unchanged',()=>{
+test('a legacy quantity payment is preserved when a separate rate prices the unpaid teammate units',()=>{
+  let state=setup();
+  state.payments=[{id:'legacy',sourceUnit:key('101'),process:'P02',team:'a',name:'단열팀',unit:'M2',quantity:22,rate:1000,amount:'',cut:1}];
+  const [legacy,unpaid]=scope(state,selected).lines;
+  assert.equal(legacy.payment.id,'legacy');
+  assert.deepEqual(unpaid.keys,[key('102')]);
+  state=applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,{unit:'세대',rate:'500'})]);
+  assert.deepEqual(state.payments.map(row=>paymentResult(row).gross),[22000,500]);
+  assert.deepEqual(validateWorkbook(state),[]);
+});
+
+test('stale scope and invalid rates leave every team unchanged',()=>{
   const state=setup();
   const [first,second]=scope(state,null).lines;
-  assert.throws(()=>applyConstructionPaymentAmounts(state,units,null,[update(first,'1000','세대'),update(second,'-1','M2')]),/원 단위/);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,null,[update(first,{unit:'세대',rate:'1000'}),update(second,{unit:'M2',rate:'-1'})]),/단가/);
   assert.deepEqual(state.payments,[]);
   delete state.constructionTeams[key('102')];
-  assert.throws(()=>applyConstructionPaymentAmounts(state,units,null,[update(first,'1000','세대')]),/다시 확인/);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,null,[update(first,{unit:'세대',rate:'1000'})]),/다시 확인/);
   assert.deepEqual(state.payments,[]);
 });
 
-test('the payout unit is required and can be changed independently of measured quantities and amount formulas',()=>{
+test('unit-only changes preserve legacy totals and formulas until a rate is entered explicitly',()=>{
   let state=setup();
   const [unpaid]=scope(state,selected).lines;
-  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,'1000','  ')]),/지급 단위/);
-  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,undefined,'M2')]),/금회금액/);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,{unit:'  ',rate:'1000'})]),/지급 단위/);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,{unit:'세대',rate:''})]),/단가/);
   assert.deepEqual(state.payments,[]);
-  state=applyConstructionPaymentAmounts(state,units,selected,[update(unpaid,'1000','M2')]);
-  const [payment]=state.payments;
-  patchWorkbookCells(state,'payments',[{id:payment.id,key:'amount',value:'=600+400'}]);
+  state.payments=[{id:'legacy-total',sourceUnits:[key('101'),key('102')],process:'P02',team:'a',name:'단열팀',unit:'M2',quantity:'',amount:1000,cut:1}];
+  patchWorkbookCells(state,'payments',[{id:'legacy-total',key:'amount',value:'=600+400'}]);
   const [existing]=scope(state,selected).lines;
-  state=applyConstructionPaymentAmounts(state,units,selected,[update(existing,undefined,' 세대 ')]);
+  state=applyConstructionPaymentAmounts(state,units,selected,[update(existing,{unit:' 세대 '})]);
   const [saved]=workbookView(state,'payments').rows;
   assert.equal(saved.unit,'세대');
   assert.equal(saved.gross,1000);
   assert.deepEqual([...scope(state,selected).lines[0].amounts],[['M2',22]]);
   assert.equal(state.cellFormulas.entries.find(cell=>cell.sheet==='payments'&&cell.key==='amount').expression,'=600+400');
-  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selected,[update(existing,'1200','M2')]),/다시 확인/);
+  const [converted]=scope(state,selected).lines;
+  state=applyConstructionPaymentAmounts(state,units,selected,[update(converted,{rate:'1200'})]);
+  assert.equal(paymentResult(state.payments[0]).gross,2400);
+  assert.equal(state.cellFormulas.entries.filter(cell=>cell.sheet==='payments'&&cell.key==='amount').length,0);
+  assert.deepEqual(validateWorkbook(state),[]);
 });

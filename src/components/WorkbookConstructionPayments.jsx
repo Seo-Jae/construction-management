@@ -1,13 +1,35 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {constructionPaymentScope,constructionPaymentTotals,constructionPaymentUnit,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH} from '../utils/laborConstructionPayments.js';
+import {constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
+  from '../utils/laborConstructionPayments.js';
 import {useWorkbookPanelDrag} from './useWorkbookPanelDrag';
 
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
-const quantity=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:3});
+const quantity=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:6});
+
+function formatRate(value){
+  const text=String(value).trim();
+  const digits=text.replaceAll(',','');
+  return /^\d+$/.test(digits)?digits.replace(/\B(?=(\d{3})+(?!\d))/g,','):text;
+}
+
+function PaymentUnitInput({label,unit,options,onChange}){
+  return <div className="lw-payment-unit-picker">
+    <input type="text" autoComplete="off" aria-label={label+' 지급 단위'} value={unit}
+      maxLength={MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH} onChange={event=>onChange(event.target.value)} placeholder="단위 입력"/>
+    <div>
+      <select aria-label={label+' 지급 단위 목록'} value="" onChange={event=>onChange(event.target.value)}
+        onKeyDown={event=>{if(event.key==='Escape')event.stopPropagation();}}>
+        <option value="" disabled hidden>단위 선택</option>
+        {options.map(option=><option key={option}>{option}</option>)}
+      </select>
+      <span aria-hidden="true">▾</span>
+    </div>
+  </div>;
+}
 
 export default function WorkbookConstructionPayments({popup,month,process,initialSelection,monthUnits,teams,assignments,payments,
   editable,documentDirty,minimized,onMinimize,onClose,onOpenSheet,onApply,pendingDraft}){
-  const title=useId(),content=useId(),unitList=useId();
+  const title=useId(),content=useId();
   const panel=useRef(null),titleBar=useRef(null);
   const movement=useWorkbookPanelDrag(panel,minimized);
   const [scope,setScope]=useState(initialSelection.size?'selection':'month');
@@ -37,18 +59,36 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
   function changeField(line,field,value){
     setDrafts(current=>{
       const next={...current};
-      const draft=current[line.id]??{id:line.id,signature:line.signature};
-      const change={...draft,[field]:value};
-      if(value.trim()===String(line.payment?.[field]??''))delete change[field];
-      if(change.amount===undefined&&change.unit===undefined)delete next[line.id];
+      const change={...(current[line.id]??{id:line.id,signature:line.signature}),[field]:value};
+      if(field==='unit')delete change.quantity;
+      const initial=constructionPaymentBasis(line,field==='quantity'?{unit:change.unit,rate:change.rate}:undefined);
+      const original=field==='rate'?formatRate(initial.rate):String(initial[field]??'');
+      if(value.trim()===original)delete change[field];
+      if(change.rate===undefined&&change.quantity===undefined&&change.unit===undefined)delete next[line.id];
       else next[line.id]=change;
       return next;
     });
     setFeedback(null);
   }
+  function changeRate(line,event){
+    const input=event.currentTarget;
+    const raw=input.value,formatted=formatRate(raw);
+    changeField(line,'rate',formatted);
+    if(raw===formatted||input.selectionStart==null)return;
+    const digitsBefore=raw.slice(0,input.selectionStart).replaceAll(',','').length;
+    popup.requestAnimationFrame(()=>{
+      if(input.ownerDocument.activeElement!==input||input.value!==formatted)return;
+      let caret=0,count=0;
+      while(caret<formatted.length&&count<digitsBefore){
+        if(formatted[caret]!==',')count++;
+        caret++;
+      }
+      input.setSelectionRange(caret,caret);
+    });
+  }
   function apply(event){
     event.preventDefault();
-    if(!hasChanges||!editable||invalid||stale)return;
+    if(!hasChanges||!editable||firstError||stale)return;
     try{
       onApply({month,monthUnits,selection,updates:inputs});
       setDrafts({});
@@ -58,28 +98,20 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
     }
   }
 
-  let gross=0,net=0,invalid=false,invalidAmount=false;
+  let gross=0,net=0,firstError='';
   const displayRows=lines.map(line=>{
-    let totals=null,amountError='',unitError='';
     const draft=drafts[line.id];
-    const unit=draft?.unit??line.payment?.unit??'';
-    if(draft){
-      try{constructionPaymentUnit(unit);}
-      catch(error){unitError=error.message;}
-    }
-    try{
-      if(draft&&draft.amount===undefined&&(line.payment?.amount==null||line.payment.amount==='')){
-        throw Error('금회금액을 입력해 주세요.');
-      }
-      totals=constructionPaymentTotals(line,draft?.amount);
-      if(totals?.net<0&&draft)throw Error('공제 후 지급액이 음수입니다.');
-    }catch(error){if(draft)amountError=error.message;}
-    if(amountError)invalidAmount=true;
-    else if(totals){gross+=totals.gross;net+=totals.net;}
-    if(amountError||unitError)invalid=true;
-    return {line,unit,unitError,amountError,totals,draft};
+    const basis=constructionPaymentBasis(line,draft);
+    let totals=null;
+    try{totals=constructionPaymentTotals(line,draft);}
+    catch(error){if(draft&&!firstError)firstError=error.message;}
+    if(totals){gross+=totals.gross;net+=totals.net;}
+    return {line,basis,totals};
   });
   const stale=inputs.some(draft=>!lines.some(line=>line.id===draft.id&&line.signature===draft.signature));
+  const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
+    feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):firstError;
+
   return <aside ref={panel} className="lw-construction-payments" data-minimized={minimized}
     role="dialog" aria-labelledby={title} style={movement.style}
     onKeyDown={event=>{
@@ -97,7 +129,6 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
       </div>
     </header>
     <form id={content} hidden={minimized} onSubmit={apply}>
-      <datalist id={unitList}>{unitOptions.map(unit=><option key={unit} value={unit}/>)}</datalist>
       <div className="lw-payment-scope">
         <div role="group" aria-label="노무지급 작성 범위">
           <button type="button" aria-pressed={scope==='selection'} onClick={()=>chooseScope('selection')}
@@ -107,49 +138,55 @@ export default function WorkbookConstructionPayments({popup,month,process,initia
         <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
       </div>
       <div className="lw-payment-table-scroll">
-        {displayRows.length?<table aria-label="시공팀별 금액 입력">
-          <thead><tr><th scope="col">시공팀</th><th scope="col">세대</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th><th scope="col">금회금액 (원)</th></tr></thead>
-          <tbody>{displayRows.map(({line,unit,unitError,amountError,totals,draft})=><tr key={line.id}>
-            <th scope="row">
-              <span className="lw-payment-team"><i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>{line.team.name}</span>
-              <small>{line.processes.join(' · ')}</small>
-              <small>{line.payment?'기존 지급 내역':'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
-              {line.payment&&line.linkedHousehold&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
-            </th>
-            <td>{money(line.households)}세대</td>
-            <td>
-              {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
-              {line.missing>0&&<small>물량 미등록 {money(line.missing)}건</small>}
-              {!line.amounts.size&&!line.missing&&'–'}
-            </td>
-            <td className="lw-payment-unit">
-              {editable&&line.editable?<input type="text" list={unitList} autoComplete="off"
-                aria-label={line.team.name+' '+(line.payment?'기존':'새')+' 지급 단위'} aria-invalid={Boolean(unitError)}
-                value={unit} maxLength={MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
-                onChange={event=>changeField(line,'unit',event.target.value)} placeholder="단위 입력"/>:
-                <span>{unit||'–'}</span>}
-              {unitError&&<small role="alert">{unitError}</small>}
-            </td>
-            <td className="lw-payment-amount">
-              {editable&&line.editable?<input type="text" inputMode="numeric" autoComplete="off"
-                aria-label={line.team.name+' '+(line.payment?'기존':'새')+' 금회금액'} aria-invalid={Boolean(amountError)}
-                value={draft?.amount??(line.payment?.amount==null||line.payment.amount===''||!totals?'':money(totals.gross))}
-                onChange={event=>changeField(line,'amount',event.target.value)} placeholder="금액 입력"/>:
-                <span>{totals?money(totals.gross):'–'}</span>}
-              {line.payment&&!line.editable&&<small>수량·단가 지급</small>}
-              {amountError&&<small role="alert">{amountError}</small>}
-            </td>
-          </tr>)}</tbody>
+        {displayRows.length?<table aria-label="시공팀별 단가와 지급금액">
+          <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
+          <thead><tr><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
+            <th scope="col">지급 수량</th><th scope="col">단가 (원)</th><th scope="col">금회금액 (원)</th></tr></thead>
+          <tbody>{displayRows.map(({line,basis,totals})=>{
+            const label=line.team.name+' '+(line.payment?'기존':'새');
+            return <tr key={line.id}>
+              <th scope="row">
+                <span className="lw-payment-team"><i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>{line.team.name}</span>
+                <small>{line.processes.join(' · ')}</small>
+                <small>{line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
+                {line.payment&&line.linkedHousehold&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
+              </th>
+              <td>
+                {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
+                <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
+              </td>
+              <td className="lw-payment-unit">
+                {editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions}
+                  onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>}
+              </td>
+              <td className="lw-payment-number">
+                {editable&&basis.manualQuantity?
+                  <input type="text" inputMode="decimal" autoComplete="off" aria-label={label+' 지급 수량'}
+                    value={basis.quantity??''} onChange={event=>changeField(line,'quantity',event.target.value)} placeholder="수량 입력"/>:
+                  <output aria-label={label+' 지급 수량'}>{typeof basis.quantity==='number'?quantity(basis.quantity):basis.quantity??'–'}</output>}
+              </td>
+              <td className="lw-payment-number">
+                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
+                  value={formatRate(basis.rate)} onChange={event=>changeRate(line,event)} placeholder="단가 입력"/>:
+                  <span>{formatRate(basis.rate)||'–'}</span>}
+              </td>
+              <td className="lw-payment-number lw-payment-result">
+                <output aria-label={label+' 금회금액'}>{totals?money(totals.gross):'–'}</output>
+              </td>
+            </tr>;
+          })}</tbody>
         </table>:<p className="lw-payment-empty">{eligible?'금월 시공 세대에 시공팀을 배정하면 여기에 표시됩니다.':'이 범위에 금월 시공 세대가 없습니다.'}</p>}
       </div>
       <footer>
         {unassigned>0&&<p className="lw-payment-unassigned">시공팀 미배정 {money(unassigned)}건</p>}
-        {stale&&<p role="alert">배정이 변경되었습니다. 입력을 초기화하고 대상과 입력값을 다시 확인해 주세요. <button type="button" onClick={()=>setDrafts({})}>입력 초기화</button></p>}
-        {feedback&&<p role={feedback.error?'alert':'status'}>{feedback.text}{!feedback.error&&documentDirty&&' 상단의 문서 저장으로 확정하세요.'}</p>}
+        <div className="lw-payment-status" role={stale||feedback?.error?'alert':'status'}>
+          <span title={notice}>{notice}</span>
+          {stale&&<button type="button" onClick={()=>setDrafts({})}>입력 초기화</button>}
+        </div>
         <div className="lw-payment-totals">
-          <span>금회금액 합계 <strong>{invalidAmount||stale?'입력 확인':money(gross)+'원'}</strong></span>
-          <span>지급액 합계 <strong>{invalidAmount||stale?'입력 확인':money(net)+'원'}</strong></span>
-          {editable&&<button type="submit" disabled={!hasChanges||invalid||stale}>문서에 반영</button>}
+          <span>금회금액 합계 <strong>{firstError||stale?'입력 확인':money(gross)+'원'}</strong></span>
+          <span>지급액 합계 <strong>{firstError||stale?'입력 확인':money(net)+'원'}</strong></span>
+          {editable&&<button type="submit" disabled={!hasChanges||!!firstError||stale}>문서에 반영</button>}
         </div>
       </footer>
     </form>

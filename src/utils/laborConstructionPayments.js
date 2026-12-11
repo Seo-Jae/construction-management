@@ -2,6 +2,8 @@ import {constructionAssignmentKey,constructionPaymentProcess} from './laborConst
 import {n,paymentResult,uid} from './laborWorkbook.js';
 import {patchWorkbookCells} from './laborWorkbookCells.js';
 
+const normalizedUnit=value=>String(value??'').trim().toLowerCase()
+  .replaceAll('㎡','m2').replaceAll('²','2').replaceAll('^','');
 const entered=value=>value!==''&&value!=null;
 
 export function constructionPaymentKeys(payment){
@@ -15,11 +17,6 @@ export function constructionMonthPaymentUnits(source){
       key:constructionAssignmentKey(unit,process),unit,process,code,
     })):[];
   });
-}
-
-function usesQuantity(payment){
-  if(!payment||!entered(payment.quantity)||entered(payment.amount)||!payment.unit)return false;
-  try{return n(payment.rate)>0;}catch{return false;}
 }
 
 export function constructionPaymentScope(monthUnits,selection,teams,assignments,payments){
@@ -59,18 +56,12 @@ export function constructionPaymentScope(monthUnits,selection,teams,assignments,
     const linkedHousehold=first&&String(first.building).replace(/동$/,'')+'동 '+first.unit+'호';
     return {id,team,payment,processes,households:houses.size,linkedHousehold,amounts,missing,
       outside:payment?keys.filter(key=>!visibleKeys.has(key)).length:0,keys,
-      editable:!usesQuantity(payment),
-      signature:JSON.stringify([team.id,keys,payment?.unit,payment?.amount,payment?.quantity,payment?.rate,payment?.extra,payment?.deduction]),
+      incompleteCoverage:covered.length<keys.length,
+      signature:JSON.stringify([team.id,keys,payment?.unit,payment?.amount,payment?.quantity,payment?.rate,payment?.cut,payment?.extra,payment?.deduction]),
     };
   });
   lines.sort((a,b)=>a.team.name.localeCompare(b.team.name,'ko-KR')||Number(Boolean(b.payment))-Number(Boolean(a.payment)));
   return {lines,unassigned,eligible:visible.length};
-}
-
-function parseConstructionPaymentAmount(value){
-  const text=String(value).trim();
-  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text))throw Error('금액은 0 이상의 원 단위 정수로 입력해 주세요.');
-  return n(text);
 }
 
 export const MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH=24;
@@ -82,10 +73,47 @@ export function constructionPaymentUnit(value){
   return unit;
 }
 
-export function constructionPaymentTotals(line,value){
-  if(!line.payment&&value===undefined)return null;
-  const row=value===undefined?line.payment:{...line.payment,quantity:'',amount:parseConstructionPaymentAmount(value)};
-  return paymentResult(row);
+function measuredPaymentQuantity(line,unit){
+  if(!unit||line.incompleteCoverage)return null;
+  if(unit==='세대'||unit==='호')return line.households;
+  if(line.missing>0)return null;
+  const values=[...line.amounts].filter(([measure])=>normalizedUnit(measure)===unit);
+  return values.length?values.reduce((total,[,value])=>total+value,0):null;
+}
+
+export function constructionPaymentBasis(line,draft){
+  const payment=line.payment;
+  const unit=draft?.unit??payment?.unit??'';
+  const normalized=normalizedUnit(unit);
+  const measured=measuredPaymentQuantity(line,normalized);
+  const sameUnit=normalized===normalizedUnit(payment?.unit);
+  const directAmount=entered(payment?.amount)&&draft?.rate===undefined&&draft?.quantity===undefined;
+  const savedQuantity=sameUnit&&entered(payment?.quantity)?payment.quantity:null;
+  return {unit,directAmount,quantity:draft?.quantity??savedQuantity??measured,
+    manualQuantity:!!normalized&&measured===null,
+    rate:draft?.rate??(directAmount?'':payment?.rate??'')};
+}
+
+export function constructionPaymentTotals(line,draft){
+  if(!draft)return line.payment?paymentResult(line.payment):null;
+  const basis=constructionPaymentBasis(line,draft);
+  const unit=constructionPaymentUnit(basis.unit);
+  const row={...line.payment,unit};
+  if(!basis.directAmount){
+    const rateText=String(basis.rate).trim();
+    if(!rateText||(draft.rate!==undefined&&!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(rateText))||n(rateText)<=0){
+      throw Error('단가를 1원 이상의 정수로 입력해 주세요.');
+    }
+    const quantityText=String(basis.quantity??'').trim();
+    if(typeof basis.quantity!=='number'&&!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(quantityText))throw Error('지급 수량을 확인해 주세요.');
+    const quantity=n(typeof basis.quantity==='number'?basis.quantity:quantityText);
+    if(quantity<0)throw Error('지급 수량을 확인해 주세요.');
+    Object.assign(row,{quantity,rate:n(rateText),amount:''});
+  }
+  const result=paymentResult(row);
+  n(result.gross);
+  if(n(result.net)<0)throw Error('공제 후 지급액이 음수입니다.');
+  return result;
 }
 
 export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates){
@@ -93,26 +121,27 @@ export function applyConstructionPaymentAmounts(state,monthUnits,selection,updat
   const byId=new Map(lines.map(line=>[line.id,line]));
   const patches=[],created=[];
   const used=new Set();
-  for(const {id,signature,amount:inputAmount,unit:inputUnit} of updates){
+  for(const draft of updates){
+    const {id,signature}=draft;
     const line=byId.get(id);
-    if(!line?.editable||line.signature!==signature||used.has(id)){
+    if(!line||line.signature!==signature||used.has(id)){
       throw Error('시공팀 배정 또는 지급 내역이 변경되었습니다. 입력값을 다시 확인해 주세요.');
     }
     used.add(id);
     const {payment,team,keys,processes}=line;
-    const unit=constructionPaymentUnit(inputUnit??payment?.unit);
-    if(inputAmount===undefined&&!entered(payment?.amount))throw Error('금회금액을 입력해 주세요.');
-    const totals=constructionPaymentTotals(line,inputAmount);
-    if(totals.net<0)throw Error(team.name+': 공제 후 지급액이 음수입니다.');
+    const {unit,quantity,rate,amount}=constructionPaymentTotals(line,draft);
     if(payment){
       if(unit!==payment.unit)patches.push({id:payment.id,key:'unit',value:unit});
-      if(inputAmount!==undefined){
-        patches.push({id:payment.id,key:'amount',value:totals.gross});
-        if(entered(payment.quantity))patches.push({id:payment.id,key:'quantity',value:''});
+      if(!entered(amount)){
+        if(draft.rate!==undefined)patches.push({id:payment.id,key:'rate',value:rate});
+        if(!entered(payment.quantity)||n(payment.quantity)!==quantity){
+          patches.push({id:payment.id,key:'quantity',value:quantity});
+        }
+        if(entered(payment.amount))patches.push({id:payment.id,key:'amount',value:''});
       }
     }else{
       created.push({id:uid(),sourceUnits:keys,process:team.process,team:team.id,name:team.name,unit,
-        quantity:'',amount:totals.gross,cut:1,note:processes.join(' · ')+' · '+line.households+'세대'});
+        quantity,rate,amount:'',cut:1,note:processes.join(' · ')+' · '+line.households+'세대'});
     }
   }
   state.payments.push(...created);

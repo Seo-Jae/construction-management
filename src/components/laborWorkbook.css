@@ -156,7 +156,7 @@
   width:min(690px,calc(100vw - 32px));max-height:min(600px,calc(100dvh - 120px));
   display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;
   border:1px solid #aac6b6;border-radius:12px;background:#fff;color:#20352a;
-  box-shadow:0 14px 38px #183d3040;font-size:13px;line-height:1.4;
+  box-shadow:0 14px 38px #183d3040;font-size:12px;line-height:1.35;
 }
 .lw-construction-payments[data-minimized=true] {width:min(320px,calc(100vw - 32px))}
 .lw-construction-payments > header {
@@ -166,7 +166,7 @@
 }
 .lw-construction-payments > header:active {cursor:grabbing}
 .lw-construction-payments > header:focus-visible {outline:2px solid #b6e3c8;outline-offset:-4px}
-.lw-construction-payments h2 {margin:0;font-size:17px}
+.lw-construction-payments h2 {margin:0;font-size:16px}
 .lw-construction-payments header p {margin:2px 0 0;color:#d6e9df;font-size:12px}
 .lw-payment-window-actions {display:flex;align-items:center;gap:6px}
 .lw-construction-payments button {
@@ -184,30 +184,53 @@
 .lw-payment-scope > div {display:flex;gap:4px}
 .lw-payment-scope button[aria-pressed=true] {background:#dceee3;border-color:#8bb89e;color:#194e38;font-weight:700}
 .lw-payment-table-scroll {min-height:0;overflow:auto}
-.lw-payment-table-scroll table {width:100%;border-spacing:0;text-align:left}
-.lw-payment-table-scroll thead th {position:sticky;top:0;background:#edf3ef;color:#365344;font-size:12px}
-.lw-payment-table-scroll :is(th,td) {padding:7px 10px;border-bottom:1px solid #dfe9e3;vertical-align:middle}
-.lw-payment-table-scroll tbody th {font-weight:600}
-.lw-payment-table-scroll td > span,.lw-payment-table-scroll small {display:block}
-.lw-payment-table-scroll small {color:#53675d;font-size:11px;font-weight:400}
-.lw-payment-table-scroll [role=alert],.lw-construction-payments footer [role=alert] {color:#a32929}
-.lw-payment-team {display:flex;gap:6px;align-items:baseline;overflow-wrap:anywhere}
-.lw-payment-team i {width:9px;height:9px;flex:none;border-radius:50%;border:1px solid #0002}
-.lw-payment-unit {width:17%;min-width:88px}
-.lw-payment-amount {width:25%;min-width:104px;text-align:right;font-variant-numeric:tabular-nums}
-:is(.lw-payment-unit,.lw-payment-amount) input {
-  box-sizing:border-box;width:100%;min-width:82px;min-height:30px;padding:3px 6px;border:1px solid #b6cdc0;
-  border-radius:4px;color:#18392a;font:inherit;
+.lw-payment-table-scroll table {width:100%;min-width:610px;border-spacing:0;table-layout:fixed;text-align:left}
+.lw-payment-table-scroll col:nth-child(1) {width:23%}
+.lw-payment-table-scroll col:nth-child(2) {width:18%}
+.lw-payment-table-scroll col:nth-child(3) {width:16%}
+.lw-payment-table-scroll col:nth-child(4) {width:12%}
+.lw-payment-table-scroll col:nth-child(5) {width:15%}
+.lw-payment-table-scroll col:nth-child(6) {width:16%}
+.lw-payment-table-scroll thead th {position:sticky;top:0;z-index:1;background:#ebf2ee;color:#365344;font-size:12px;white-space:nowrap}
+.lw-payment-table-scroll :is(th,td) {
+  box-sizing:border-box;padding:7px 8px;border-right:1px solid #d5e2da;border-bottom:1px solid #d5e2da;vertical-align:middle;
 }
-.lw-payment-unit input {min-width:66px}
-.lw-payment-amount input {text-align:right}
-:is(.lw-payment-unit,.lw-payment-amount) input:focus-visible {outline:2px solid #3b865b;outline-offset:1px}
-:is(.lw-payment-unit,.lw-payment-amount) input[aria-invalid=true] {border-color:#a32929}
+.lw-payment-table-scroll :is(th,td):last-child {border-right:0}
+.lw-payment-table-scroll thead th {border-block:1px solid #c2d4c9}
+.lw-payment-table-scroll tbody th {font-weight:600}
+.lw-payment-table-scroll td > span,.lw-payment-table-scroll small {display:block;overflow-wrap:anywhere}
+.lw-payment-table-scroll small {color:#53675d;font-size:11px;font-weight:400}
+.lw-payment-team {display:flex;gap:6px;align-items:baseline;overflow-wrap:anywhere}
+.lw-payment-team i {width:8px;height:8px;flex:none;border-radius:50%;border:1px solid #0002}
+.lw-payment-number {text-align:right;font-variant-numeric:tabular-nums}
+.lw-payment-result {color:#194e38;font-weight:700}
+.lw-payment-result output {overflow-wrap:anywhere}
+.lw-payment-table-scroll input {
+  box-sizing:border-box;width:100%;min-width:0;height:28px;padding:3px 5px;border:1px solid #b6cdc0;
+  border-radius:4px;background:#fff;color:#18392a;font:inherit;
+}
+.lw-payment-number input {text-align:right}
+.lw-payment-table-scroll input:focus-visible {outline:2px solid #3b865b;outline-offset:1px}
+.lw-payment-unit-picker {
+  display:grid;grid-template-columns:minmax(0,1fr) 21px;box-sizing:border-box;height:28px;
+  border:1px solid #b6cdc0;border-radius:4px;background:#fff;overflow:hidden;
+}
+.lw-payment-unit-picker:focus-within {outline:2px solid #3b865b;outline-offset:1px}
+.lw-payment-unit-picker input {height:100%;border:0;border-radius:0;outline:none}
+.lw-payment-unit-picker input:focus-visible {outline:none}
+.lw-payment-unit-picker > div {
+  position:relative;display:grid;place-items:center;border-left:1px solid #d5e2da;background:#f3f8f5;
+}
+.lw-payment-unit-picker select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.lw-payment-unit-picker span {pointer-events:none;color:#345646}
 .lw-payment-empty {margin:0;padding:20px 12px;color:#53675d}
-.lw-construction-payments footer {padding:8px 12px 10px;background:#f2f7f4;border-top:1px solid #dce9e1}
-.lw-construction-payments footer p {margin:0 0 6px;font-size:12px}
-.lw-payment-unassigned {color:#765125}
-.lw-payment-totals {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 13px}
+.lw-construction-payments footer {padding:6px 10px 9px;background:#f2f7f4;border-top:1px solid #dce9e1}
+.lw-payment-status {height:23px;display:flex;align-items:center;gap:6px;color:#405e4f;font-size:11px}
+.lw-payment-status span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lw-payment-status[role=alert] {color:#a32929}
+.lw-construction-payments .lw-payment-status button {min-height:22px;padding:1px 5px}
+.lw-payment-unassigned {margin:0 0 3px;color:#765125;font-size:11px}
+.lw-payment-totals {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 11px}
 .lw-payment-totals strong {margin-left:3px;color:#194e38;font-variant-numeric:tabular-nums}
 .lw-payment-totals button {background:#217346;border-color:#217346;color:#fff;font-weight:700}
 .lw-payment-totals button:hover:not(:disabled) {background:#194e38}
