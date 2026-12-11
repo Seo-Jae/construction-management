@@ -12,6 +12,7 @@ const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공'
 const MAP_STATES=['previous','current','pending'];
 const POPOVER_BOTTOM_GAP=108; // Leave room for the workbook status toast.
 const POPOVER_INSET=8;
+const POPOVER_SELECTION_GAP=8;
 const POPOVER_KEY_OFFSETS={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]};
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
@@ -143,12 +144,28 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const width=Math.min(batch?342:296,popup.innerWidth-2*POPOVER_INSET);
     const height=batch?390:280;
     const map=viewport.current?.querySelector('table')?.getBoundingClientRect();
-    const right=map&&map.right+width+14<=popup.innerWidth?map.right:rect.right;
-    const left=right+width+14<=popup.innerWidth?right+6:rect.left-width-6;
+    const rightEdge=popup.innerWidth-POPOVER_INSET;
+    const bottomEdge=popup.innerHeight-POPOVER_BOTTOM_GAP;
+    const adjacent=(left,right)=>{
+      if(right+POPOVER_SELECTION_GAP+width<=rightEdge)return right+POPOVER_SELECTION_GAP;
+      if(left-POPOVER_SELECTION_GAP-width>=POPOVER_INSET)return left-POPOVER_SELECTION_GAP-width;
+      return null;
+    };
+    const outsideMap=map?adjacent(map.left,map.right):null;
+    const beside=outsideMap??adjacent(rect.buildingLeft??rect.left,rect.buildingRight??rect.right)??adjacent(rect.left,rect.right);
+    const above=rect.top-POPOVER_SELECTION_GAP-height;
+    const below=rect.bottom+POPOVER_SELECTION_GAP;
+    const aboveRoom=rect.top-POPOVER_SELECTION_GAP-POPOVER_INSET;
+    const belowRoom=bottomEdge-below;
+    const stackedTop=belowRoom>=height||aboveRoom<height&&belowRoom>=aboveRoom?below:above;
+    const stackedLeft=Math.min(rect.left,rightEdge-width);
+    const spareSide=rect.left-POPOVER_INSET>rightEdge-rect.right?POPOVER_INSET:rightEdge-width;
+    const left=beside??(Math.max(aboveRoom,belowRoom)>=height?stackedLeft:spareSide);
+    const preferredTop=beside===null?stackedTop:rect.top;
+    const top=Math.max(POPOVER_INSET,Math.min(preferredTop,bottomEdge-height));
     setBatchTeam('');
-    const top=Math.max(POPOVER_INSET,Math.min(rect.top,popup.innerHeight-height-POPOVER_BOTTOM_GAP));
     popoverDrag.current=null;
-    setSelected({unit,batch,left:Math.max(POPOVER_INSET,left),top,width,maxHeight:popup.innerHeight-top-POPOVER_BOTTOM_GAP});
+    setSelected({unit,batch,left:Math.max(POPOVER_INSET,left),top,width,maxHeight:bottomEdge-top});
   }
   function clampPopoverPosition(left,top,width,height){
     const clamp=(position,space,size)=>Math.max(POPOVER_INSET,Math.min(position,space-size-POPOVER_INSET));
@@ -242,6 +259,27 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       edges:mapOutlineEdges(group.occupancy,row,cell.visualStart,cell.visualEnd),
     }))
   )),[groups]);
+  function selectionBounds(cells){
+    const table=viewport.current.querySelector('table');
+    const columns=table.querySelectorAll(':scope > colgroup > col');
+    let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+    for(const cell of cells){
+      left=Math.min(left,cell.left);
+      right=Math.max(right,cell.right);
+      top=Math.max(top,cell.floor);
+      bottom=Math.min(bottom,cell.floor);
+    }
+    const first=groups.find(group=>group.start+group.max>=left);
+    const last=groups.findLast(group=>group.start<=right);
+    return {
+      left:columns[left+1].getBoundingClientRect().left,
+      right:columns[right+1].getBoundingClientRect().right,
+      top:table.querySelector(`[data-map-floor="${top}"]`).getBoundingClientRect().top,
+      bottom:table.querySelector(`[data-map-floor="${bottom}"]`).getBoundingClientRect().bottom,
+      buildingLeft:columns[first.start+1].getBoundingClientRect().left,
+      buildingRight:columns[last.start+last.max+1].getBoundingClientRect().right,
+    };
+  }
   const selectable=editable&&!busy&&!error&&Boolean(constructionPaymentProcess(actual));
   function unitPoint(target){
     const point=target?.closest('[data-map-point]')?.dataset.mapPoint;
@@ -280,13 +318,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const target=popup.document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-map-point]');
     const point=unitPoint(target);
     const range=point?rangeBetween(drag.origin,point):drag.range;
-    const cell=mapCells.find(cell=>point&&cell.floor===point.floor&&cell.left===point.left)||
-      mapCells.find(cell=>inQuantityRange(range,cell.floor,cell.left,cell.right));
+    const cells=mapCells.filter(cell=>inQuantityRange(range,cell.floor,cell.left,cell.right));
+    const cell=cells.find(cell=>point&&cell.floor===point.floor&&cell.left===point.left)||cells[0];
     if(!cell)return;
     setQuantityRange(range);
     anchor.current=drag.origin;
-    const rect=target?.getBoundingClientRect()||{left:event.clientX,right:event.clientX,top:event.clientY};
-    openUnit(rect,cell.unit,true);
+    openUnit(selectionBounds(cells),cell.unit,true);
   }
   function cancelQuantityRange(event){
     if(quantityDrag.current?.id!==event.pointerId)return;
@@ -376,9 +413,11 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       return;
     }
     if(event.shiftKey&&anchor.current){
+      const range=rangeBetween(anchor.current,point);
+      const cells=mapCells.filter(cell=>inQuantityRange(range,cell.floor,cell.left,cell.right));
       setPicked(new Set());
-      setQuantityRange(rangeBetween(anchor.current,point));
-      openUnit(rect,unit,true);
+      setQuantityRange(range);
+      openUnit(selectionBounds(cells),unit,true);
       return;
     }
     anchor.current=point;
@@ -387,8 +426,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(next.has(unit.id))next.delete(unit.id);
     else next.add(unit.id);
     setPicked(next);
-    const active=next.has(unit.id)?unit:mapCells.find(cell=>next.has(cell.unit.id))?.unit;
-    if(active)openUnit(rect,active,true);
+    const cells=mapCells.filter(cell=>next.has(cell.unit.id));
+    const active=next.has(unit.id)?unit:cells[0]?.unit;
+    if(active)openUnit(selectionBounds(cells),active,true);
     else setSelected(null);
   }
   function applyTeam(){
