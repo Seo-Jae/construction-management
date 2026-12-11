@@ -409,7 +409,7 @@ export default function LaborWorkbookWorkspace(props) {
           const current=stateRef.current;
           if(!editable||current?.month!==month)throw Error('현재 작성월에서 노무지급 내역을 다시 열어 주세요.');
           edit(next=>applyConstructionPaymentAmounts(next,monthUnits,selection,updates),{propagate:true});
-        }} popup={popup} zoom={sheetZoom} onZoom={changeSheetZoom}/>}
+        }} popup={popup} zoom={sheetZoom}/>}
       {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}

@@ -165,14 +165,7 @@
 .lw-map-building-menu > p {margin:6px 5px;color:#52657d}
 .lw-map-tools summary {cursor:pointer}
 .lw-map-tools summary::after {content:"▾";margin-left:5px}
-.lw-map-view-menu {
-  position:absolute;inset:calc(100% + 4px) auto auto 0;z-index:15;display:grid;gap:5px;width:186px;
-  padding:6px;border:1px solid #bac9d9;border-radius:5px;background:#fff;box-shadow:0 5px 14px #0002;
-}
-.lw-map-view-menu label {display:grid;gap:3px}
-.lw-map-view-menu input {min-width:0;font:inherit}
-.lw-map-view-zoom {display:flex;gap:4px}
-.lw-map-tools .lw-process-options > div > button[aria-pressed=true],.lw-map-tools .lw-map-view-menu > button[aria-pressed=true] {background:#d7e4f2;color:#203c60}
+.lw-map-tools .lw-process-options > div > button[aria-pressed=true] {background:#d7e4f2;color:#203c60}
 @media screen {
   .lw-construction-sheet:not([data-printing]) .lw-map-gutter {width:0}
   .lw-construction-sheet:not([data-printing]) :is(.lw-construction-letters,.lw-construction-row-index) {visibility:hidden}
@@ -198,7 +191,6 @@
   .lw-main:has(> .lw-construction-sheet) .sheet-title-content .sheet-title-actions {flex-wrap:nowrap}
   .lw-main:has(> .lw-construction-sheet) .lw-sheet-tools {justify-content:flex-start}
   .lw-map-tools .lw-process-options {max-height:32dvh}
-  .lw-map-view-menu {max-height:38dvh;overflow:auto}
 }
 @media print {
   .lw-construction-body,.lw-construction-main,.lw-construction-viewport {display:block;overflow:visible}
@@ -2771,9 +2763,7 @@
 .lw-preview-outside {background:var(--lw-preview-shade)}
 .lw-preview-pages span {font:600 46px/1 "맑은 고딕",sans-serif;color:#34456140;user-select:none}
 @media screen {
-  .lw-page-sheet[data-view-mode=breaks] :is(.sheet-scroll,.lw-grid-scroll),
-  .lw-construction-scroll:has(.lw-preview-frame),
-  .lw-construction-grid:has(.lw-preview-frame) {background:#d4d8dd}
+  .lw-page-sheet[data-view-mode=breaks] :is(.sheet-scroll,.lw-grid-scroll) {background:#d4d8dd}
   .lw-preview-frame .lw-extra-header-cell[data-preview-unprinted] {background:#aeb3b9}
   .lw-preview-frame > table {background-color:white}
   .lw-preview-frame > .lw-template:not(.lw-grid-frozen) > thead {position:relative}

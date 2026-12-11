@@ -1,7 +1,5 @@
 import {createPortal,flushSync} from 'react-dom';
 import {useWorksheetPageSettings,useWorksheetPrintGuides} from './WorkbookPageLayout';
-import {useWorksheetViewMode} from './WorkbookViewState';
-import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
@@ -140,8 +138,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
-  const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
   const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
   const viewport=useRef(null),sheetRoot=useRef(null);
@@ -162,7 +159,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
-  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
+  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[selected,setSelected]=useState(null);
   const loadedData=useRef(data);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -268,8 +265,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const stored=new Set(preferences.buildings);
     return new Set(buildings.filter(building=>stored.has(building)));
   },[buildings,preferences.buildings]);
-  const shown=useMemo(()=>rows.filter(row=>(!chosenBuildings.size||chosenBuildings.has(row.building))&&
-    (!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query))),[rows,chosenBuildings,query]);
+  const shown=useMemo(()=>chosenBuildings.size?rows.filter(row=>chosenBuildings.has(row.building)):rows,[rows,chosenBuildings]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -462,7 +458,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const missing=chosen.filter(row=>row.quantity==null).length;
     return {kind,label,count:chosen.length,quantity:chosen.reduce((total,row)=>total+(row.quantity??0),0),missing};
   }),[rows]);
-  const preview=viewMode==='breaks'&&!printing;
   const constructionTools=<div className="lw-map-tools" role="group" aria-label="시공현황 작업">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
         <button type="button" aria-label={actual?"공정선택 · "+actual:"공정선택"} aria-expanded={menuOpen}
@@ -484,31 +479,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={chosenBuildings}
         disabled={preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
+      <button type="button" disabled={!groups.length} onClick={()=>popup.print()}>인쇄</button>
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
-      <details className="lw-map-view-options" onKeyDown={event=>{
-        if(event.key!=="Escape")return;
-        event.currentTarget.open=false;
-        event.currentTarget.querySelector("summary").focus();
-      }}>
-        <summary>보기 옵션</summary>
-        <div className="lw-map-view-menu">
-          <label>세대 찾기 <input type="search" aria-label="찾을 내용" value={query}
-            onChange={event=>{setQuery(event.target.value);resetBatch();}} placeholder="동, 호수, 타입"/></label>
-          <button type="button" aria-pressed={viewMode==="breaks"} onClick={event=>{
-            setViewMode(viewMode==="breaks"?"normal":"breaks");
-            const options=event.currentTarget.closest("details");
-            options.open=false;
-            options.querySelector("summary").focus();
-          }}>페이지 나누기 미리 보기</button>
-          <div className="lw-map-view-zoom">
-            <button type="button" onClick={()=>onZoom(70)}>화면 너비에 맞춤</button>
-            <button type="button" onClick={()=>onZoom(100)}>100%</button>
-          </div>
-          <button type="button" onClick={()=>popup.print()}>인쇄 / PDF</button>
-        </div>
-      </details>
     </div>;
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
@@ -531,7 +505,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll">
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
-        <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
+        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
@@ -609,9 +583,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             })}
             {groups.length>0&&<tr className="lw-construction-building-names"><th scope="row" className="lw-construction-row-index">{maxFloor+firstFloorRow}</th>{groups.map((group,index)=><Fragment key={group.name}>{index>0&&<td className="lw-map-empty"/>}<td colSpan={group.max+1}>{buildingLabel(group.name)}</td></Fragment>)}</tr>}
           </tbody>
-        </table>{preview&&<WorkbookPagePreview settings={page.settings}
-          printArea={guides.printArea} breakPositions={guides.breakPositions}
-          onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>
+        </table>
       </div>
       </div>
       </>}
