@@ -2435,6 +2435,23 @@
   .lw-selection-summary {width:max-content;min-width:100%}
 }
 
+.lw-sheet-footer.lw-construction-footer {
+  height:29px;
+  grid-template-columns:minmax(0,1fr) minmax(0,max-content) auto;
+  grid-template-rows:minmax(0,1fr);
+}
+.lw-construction-footer .lw-selection-summary-host {height:100%;overflow:auto hidden;scrollbar-width:thin}
+.lw-construction-footer .lw-selection-summary {min-width:max-content;height:100%;padding-block:0}
+.lw-construction-footer .lw-map-selection-download {height:22px}
+@media (max-width:680px) {
+  .lw-sheet-footer.lw-construction-footer {
+    height:58px;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:28px minmax(0,1fr);
+  }
+  .lw-construction-footer .lw-selection-summary-host {grid-column:1/-1;grid-row:2}
+}
+
 /* Keep a one-screen-pixel grid at fractional worksheet zooms. */
 @media screen {
   .lw-workspace :is(.sheet-table,.lw-paper-layout,.lw-construction-grid) {
@@ -2683,6 +2700,7 @@
 .lw-title-has-tools .sheet-title-content {min-width:0}
 .lw-workspace .lw-title-has-tools .lw-title-document-actions {justify-self:end}
 .lw-sheet-tools {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
+.lw-sheet-tool-slot {display:contents}
 .lw-workspace .lw-main > .sheet-title .lw-sheet-tools button {
   height:25px;
   min-height:25px;

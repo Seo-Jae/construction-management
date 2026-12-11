@@ -105,6 +105,7 @@ export default function LaborWorkbookWorkspace(props) {
   const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
   const monthList=useMemo(()=>displayed?[...new Set([...Object.keys(displayed.costs),...Array.from({length:12},(_,i)=>displayed.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort():[],[displayed]);
   const viewId=sub||tab;
+  const constructionMap=tab==='construction'&&!sub;
   const [contractZoomTarget,setContractZoomTarget]=useState(null);
   const [selectionTarget,setSelectionTarget]=useState(null);
   const [paymentTarget,setPaymentTarget]=useState(null);
@@ -351,12 +352,12 @@ export default function LaborWorkbookWorkspace(props) {
     </>,
     construction:<>
       <button aria-pressed={!sub} onClick={()=>setSub('')}>시스템 시공현황</button>
-      {sub==='payments'?<button aria-pressed="true">지급 내역 시트</button>:<span ref={setPaymentTarget}/>}
+      {sub==='payments'?<button aria-pressed="true">지급 내역 시트</button>:<div className="lw-sheet-tool-slot" ref={setPaymentTarget}/>}
       <button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>
     </>,
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
-    <footer className="lw-sheet-footer">
+    <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>
       <WorkbookSheetTabs definitions={TABS} popup={popup} projectName={projectName} active={tab} ready={Boolean(state)} onChange={go}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
@@ -381,7 +382,7 @@ export default function LaborWorkbookWorkspace(props) {
       </header>
       {displayed.basisVersion!==versions[0]?.id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
-      {tab==='construction'&&!sub&&<LaborConstructionSheet selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
+      {constructionMap&&<LaborConstructionSheet selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>setSub('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable} documentDirty={dirty}
         processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
