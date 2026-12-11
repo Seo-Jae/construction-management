@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const version = require('../package.json').version;
 const repo = 'Seo-Jae/construction-management';
 async function main() {
-  const out = path.join(root, 'out');
+  const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'out');
   const manifest = yaml.load(fs.readFileSync(path.join(out, 'latest.yml'), 'utf8'));
   const installer = `Wooklim-Setup-${version}-x64.exe`;
   const bytes = fs.readFileSync(path.join(out, installer));
@@ -26,7 +26,7 @@ async function main() {
   const releases = await api(`https://api.github.com/repos/${repo}/releases?per_page=100`);
   const tag = `v${version}`;
   if (releases.some(item => item.tag_name === tag)) throw new Error(`${tag} already exists; existing releases are never overwritten.`);
-  const release = await api(`https://api.github.com/repos/${repo}/releases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, target_commitish: 'main', name: `욱림건설 통합관리 ${version}`, draft: true, prerelease: false, body: '상단 최신 버전 / 업데이트 필요 버튼을 웹 화면 업데이트 전용으로 변경했습니다. 업데이트 필요를 누르면 확인 / 취소 안내가 나오고, 확인 시 프로그램 종료 없이 화면만 새로고침합니다. 설치 프로그램 자체의 업데이트는 더보기 메뉴의 프로그램 업데이트 확인 / 적용에서 별도로 실행합니다.' }) });
+  const release = await api(`https://api.github.com/repos/${repo}/releases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, target_commitish: 'main', name: `욱림건설 통합관리 ${version}`, draft: true, prerelease: false, body: '내역서작성 창의 Windows 닫기(X)를 문서의 닫기와 연결했습니다. 변경 내용이 있으면 저장 후 닫기, 저장하지 않고 닫기, 취소 중 선택할 수 있으며 닫은 뒤 통합관리 화면으로 돌아갑니다.' }) });
   for (const name of [installer, `${installer}.blockmap`, 'latest.yml']) {
     const body = fs.readFileSync(path.join(out, name));
     await api(`${release.upload_url.split('{')[0]}?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body });

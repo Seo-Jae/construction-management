@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import {WorkbookViewProvider} from './WorkbookViewState';
 import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
@@ -107,6 +108,11 @@ export default function LaborWorkbookWorkspace(props) {
   const [constructionProcess,setConstructionProcess]=useState('');
   const [teamManager,setTeamManager]=useState(false);
   const savingDocument=useRef(null),lastSavedWorkbook=useRef(null);
+  useEffect(()=>popup.desktopWorkbookClose?.subscribe(()=>{
+    if(operation.current||savingDocument.current||editor.current?.busy)return;
+    flushSync(()=>popup.document.activeElement?.blur?.());
+    requestClose();
+  }),[popup]);
   const zoomStorageKey='labor-sheet-zoom:'+projectName;
   const [sheetZooms,setSheetZooms]=useState(()=>readSheetZooms(popup,zoomStorageKey));
   const [temporaryZooms,setTemporaryZooms]=useState({});
@@ -278,7 +284,18 @@ export default function LaborWorkbookWorkspace(props) {
     setToast('노임 문서를 저장했습니다.');
   }
   function finish(){approved.current=true;dirtySet(false);onClose();}
-  function requestClose(){if(editor.current?.dirty||dirtyRef.current)setTab('contract');editor.current?.close();}
+  function requestClose(){
+    if(operation.current||savingDocument.current||editor.current?.busy)return;
+    if(editor.current?.dirty||dirtyRef.current){
+      setSaveProgress(null);
+      setClosePreview(false);
+      setSettings(false);
+      setWorkerTarget(null);
+      setTeamManager(false);
+      setTab('contract');
+    }
+    editor.current?.close();
+  }
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
   async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(data.snapshot);setHistoryMonth(month);setSub('');}
   async function moveMonth(month){

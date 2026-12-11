@@ -4,6 +4,7 @@ const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { appUrl, isAppUrl, isInternalPopup, externalUrl } = require('./security.cjs');
 const createPrintPreview = require('./print-preview.cjs');
+const attachWorkbookClose = require('./workbook-close.cjs');
 const createUpdater = require('./updater.cjs');
 const { buildFingerprint, createWebUpdater } = require('./web-updater.cjs');
 
@@ -91,11 +92,21 @@ async function openExternal(value, parent) {
 }
 
 function secureContents(contents) {
-  contents.on('did-create-window', window => {
+  contents.on('did-create-window', (window, details) => {
     setTaskbarIdentity(window);
     const childContents = window.webContents;
     notificationWindows.add(childContents);
     childContents.once('destroyed', () => notificationWindows.delete(childContents));
+    if (contents === pageView?.webContents && details.frameName === 'laborStatementSheet' &&
+        isAppUrl(contents.getURL(), home) && details.url === 'about:blank') {
+      attachWorkbookClose(window, home, () => quitting);
+      window.once('closed', () => {
+        if (!quitting && mainWindow?.isVisible() && !mainWindow.isMinimized() && !contents.isDestroyed()) {
+          mainWindow.focus();
+          contents.focus();
+        }
+      });
+    }
   });
   contents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
     if (isMainFrame && !inPlace) clearNotifications(contents);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
 import LaborWorkbookWorkspace from '../components/LaborWorkbookWorkspace';
 import sheetCss from '../components/laborSheetEditor.css?inline';
@@ -62,11 +62,21 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
   }, [selected, projectName]);
 
 
+  function detachSheet(win) {
+    if (popupWindow.current === win) popupWindow.current = null;
+    flushSync(() => setPopup(current => current?.window === win ? null : current));
+  }
+  const sheetWindow = popup?.window;
   useEffect(() => {
-    if (!popup) return;
-    const timer = setInterval(() => { if (popup.window.closed) setPopup(null); }, 500);
-    return () => clearInterval(timer);
-  }, [popup]);
+    if (!sheetWindow) return;
+    const detach = () => detachSheet(sheetWindow);
+    sheetWindow.addEventListener('pagehide', detach);
+    const timer = setInterval(() => { if (sheetWindow.closed) detach(); }, 500);
+    return () => {
+      clearInterval(timer);
+      if (!sheetWindow.closed) sheetWindow.removeEventListener('pagehide', detach);
+    };
+  }, [sheetWindow]);
 
   async function apply(result) {
     if (!canManage || !ready || result.errors.length || busy) throw Error('현재 내역을 적용할 수 없습니다.');
@@ -127,9 +137,12 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
 
   };
   const closeSheet = () => {
-    const win = popup?.window;
-    setPopup(null);
-    setTimeout(() => { if (win && !win.closed) win.close(); }, 0);
+    if (!sheetWindow) return;
+    const desktopClose = sheetWindow.closed ? null : sheetWindow.desktopWorkbookClose;
+    detachSheet(sheetWindow);
+    if (sheetWindow.closed) return;
+    if (desktopClose) desktopClose.finish();
+    else sheetWindow.close();
   };
   useEffect(()=>{
     if(!ready||loadingRows)return;

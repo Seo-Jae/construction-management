@@ -80,6 +80,35 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   for (let attempt = 0; attempt < 30 && !mainWindow.isVisible(); attempt += 1) await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(mainWindow.isVisible(), true, 'Notification click restores the hidden app');
   assert.equal(await contents.executeJavaScript('window.desktopNoticeClicked'), true);
+
+  const workbookCreated = once(contents, 'did-create-window');
+  await contents.executeJavaScript('Boolean(window.open("", "laborStatementSheet", "width=900,height=650"))');
+  const [workbook] = await workbookCreated;
+  await workbook.webContents.executeJavaScript(`
+    window.workbookCloseRequests = 0;
+    window.workbookBeforeUnload = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', window.workbookBeforeUnload);
+    window.desktopWorkbookClose.subscribe(() => window.workbookCloseRequests++);
+    true;
+  `);
+  for (let count = 1; count <= 2; count++) {
+    workbook.close();
+    for (let attempt = 0; attempt < 30; attempt++) {
+      if (await workbook.webContents.executeJavaScript('window.workbookCloseRequests') === count) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(await workbook.webContents.executeJavaScript('window.workbookCloseRequests'), count, 'Title-bar X requests the open workbook close flow again after cancellation');
+    assert.equal(workbook.isDestroyed(), false);
+  }
+  const workbookClosed = once(workbook, 'closed');
+  await workbook.webContents.executeJavaScript(`
+    window.removeEventListener('beforeunload', window.workbookBeforeUnload);
+    setTimeout(() => window.desktopWorkbookClose.finish(), 0);
+  `);
+  await workbookClosed;
+  assert.equal(mainWindow.isDestroyed(), false, 'Closing the workbook leaves the main window running');
+  assert.equal(await contents.executeJavaScript('window.desktopRetainedDraft'), 'unsaved-draft');
+
   mainWindow.hide();
   // Hidden WebContentsView has no native capture surface; DOM rendering is checked above.
 
@@ -205,7 +234,7 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
     clearTimeout(timeout);
     assert.equal(mainWindow.isDestroyed(), true, 'Explicit quit destroys the window');
     assert.equal(tray.isDestroyed(), true, 'Explicit quit removes the tray icon');
-    process.stdout.write(JSON.stringify({ passed: true, checks: ['custom-appbar', 'isolated-toolbar', 'toolbar-reload', 'toolbar-print-preview', 'production-login', 'sandbox', 'print-popup-opener', 'pdf-export', 'pdf-preview-render', 'preview-save-identical', 'print-popup-auto-close', 'blob-download', 'blocked-file-popup', 'automatic-trusted-notifications', 'close-hides-preserves-draft', 'native-notification-show', 'popup-native-notification-show', 'notification-click-restores', 'explicit-quit'], artifacts: output }) + '\n');
+    process.stdout.write(JSON.stringify({ passed: true, checks: ['custom-appbar', 'isolated-toolbar', 'toolbar-reload', 'toolbar-print-preview', 'production-login', 'sandbox', 'print-popup-opener', 'pdf-export', 'pdf-preview-render', 'preview-save-identical', 'print-popup-auto-close', 'blob-download', 'blocked-file-popup', 'automatic-trusted-notifications', 'close-hides-preserves-draft', 'workbook-title-bar-close', 'native-notification-show', 'popup-native-notification-show', 'notification-click-restores', 'explicit-quit'], artifacts: output }) + '\n');
   });
   app.quit();
 };

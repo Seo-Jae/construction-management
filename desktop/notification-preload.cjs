@@ -3,6 +3,19 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktopPrint', { preview: () => ipcRenderer.send('desktop-print-preview') });
 contextBridge.executeInMainWorld({ func: () => { window.print = () => window.desktopPrint.preview(); } });
 
+contextBridge.exposeInMainWorld('desktopWorkbookClose', {
+  subscribe: callback => {
+    const listener = () => callback();
+    ipcRenderer.on('desktop-workbook-close-request', listener);
+    ipcRenderer.send('desktop-workbook-close-watch', true);
+    return () => {
+      ipcRenderer.removeListener('desktop-workbook-close-request', listener);
+      ipcRenderer.send('desktop-workbook-close-watch', false);
+    };
+  },
+  finish: () => ipcRenderer.send('desktop-workbook-close-finish'),
+});
+
 // Main validates the sender frame and origin of these bounded messages.
 contextBridge.exposeInMainWorld('desktopNotifications', {
   show: value => ipcRenderer.send('desktop-notification-show', value),
