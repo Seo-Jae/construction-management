@@ -5,6 +5,8 @@ import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
+import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
+import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
@@ -130,7 +132,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,editable,onAssign,onPayment,onManageTeams,onProcessChange,selectionTarget}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
   const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
   const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
@@ -147,6 +149,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return ()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};
   },[popup]);
   const [quantityRange,setQuantityRange]=useState(null);
+  const [paymentRequest,setPaymentRequest]=useState(null),[paymentMinimized,setPaymentMinimized]=useState(false);
+  const paymentRevision=useRef(0);
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const popoverDrag=useRef(null);
@@ -201,7 +205,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     }).finally(()=>{if(!cancelled)setBusy(false);});
     return()=>{cancelled=true;};
   },[projectName,buildingConfigs,month,history,source,sourceReady,refresh]);
-  function refreshSource(){
+  function retrySource(){
     if(history)return;
     resetBatch();
     loadSource(true).catch(()=>{});
@@ -401,6 +405,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   const selectedCells=quantityRange?mapCells.filter(cell=>inQuantityRange(quantityRange,cell.floor,cell.left,cell.right)):EMPTY_ROWS;
   const batchCells=picked.size?mapCells.filter(cell=>picked.has(cell.unit.id)):selectedCells;
+  const monthPaymentUnits=useMemo(()=>constructionMonthPaymentUnits(data),[data]);
+  function openPayments(units){
+    if(!paymentRequest||!paymentMinimized&&!pendingPayment.current){
+      const keys=new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
+      setPaymentRequest({revision:++paymentRevision.current,keys,process:actual,month});
+    }
+    setPaymentMinimized(false);
+  }
+  function openPaymentsFromToolbar(){
+    openPayments(batchCells.length?batchCells.map(cell=>cell.unit):selected?[selected.unit]:EMPTY_ROWS);
+  }
   function readQuantityGrid(table){
     const {top,bottom,left,right}=quantityRange;
     const zoom=table.currentCSSZoom||table.getBoundingClientRect().width/table.offsetWidth||1;
@@ -529,7 +544,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       </div>
       <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
-      {!history&&<button disabled={busy} onClick={refreshSource}>시공자료 새로고침</button>}
       <span>{busy?(data?'저장본 표시 중 · 최신 자료 확인 중…':'시스템 자료 불러오는 중…'):history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
     </div>;
   const preview=viewMode==='breaks'&&!printing;
@@ -537,7 +551,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
-    {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
+    {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div className="lw-construction-viewport">
@@ -630,6 +644,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </div>
       <ConstructionOverview key={projectName} process={actual} period={period} metrics={metrics} popup={popup} projectName={projectName}/>
     </div>}
+    {paymentTarget&&createPortal(<button type="button" aria-haspopup="dialog"
+      onClick={openPaymentsFromToolbar}>노무지급 작성</button>,paymentTarget)}
+    {paymentRequest?.month===month&&<WorkbookConstructionPayments key={paymentRequest.revision}
+      popup={popup} month={month} process={paymentRequest.process} initialSelection={paymentRequest.keys}
+      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
+      editable={editable&&!busy} documentDirty={documentDirty} minimized={paymentMinimized} onMinimize={()=>setPaymentMinimized(value=>!value)}
+      onClose={()=>setPaymentRequest(null)} onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}/>}
     {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
@@ -680,8 +701,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
           </select></label>
           {editable&&<button type="button" className="lw-map-popover-manage" aria-haspopup="dialog" onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
-          {selectable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
-            <button type="button" onClick={()=>onPayment(selected.unit,actual,assigned)}>노무지급 행 만들기</button>}
+          {!selected.batch&&selectable&&assigned&&selected.unit.status==='current'&&
+            <button type="button" onClick={()=>openPayments([selected.unit])}>이 세대 지급 작성</button>}
         </div>}
       </div>
       {selected.batch&&<footer className="lw-map-batch-actions">
@@ -693,6 +714,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         <div className="lw-map-batch-buttons">
           <button type="button" onClick={()=>{viewport.current?.querySelector('table')?.focus({preventScroll:true});resetBatch();}}>선택 해제</button>
           {selectable&&<button type="button" className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>}
+          {selectable&&batchCells.some(({unit})=>unit.status==='current')&&
+            <button type="button" aria-label="선택 범위 지급 작성" onClick={()=>openPayments(batchCells.map(cell=>cell.unit))}>지급 작성</button>}
         </div>
       </footer>}
     </aside>}
