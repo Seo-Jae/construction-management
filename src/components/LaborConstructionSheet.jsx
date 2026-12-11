@@ -47,7 +47,7 @@ function ConstructionOverview({process,period,metrics}){
 }
 const buildingLabel=building=>building.replace(/동$/,"")+"동";
 
-function ConstructionBuildingPicker({popup,buildings,chosen,onChange}){
+function ConstructionBuildingPicker({popup,buildings,chosen,disabled,onChange}){
   const details=useRef(null);
   const count=chosen.size;
   const label=count>1?count+"개 동":count===1?buildingLabel(chosen.values().next().value):"전체 동";
@@ -72,7 +72,8 @@ function ConstructionBuildingPicker({popup,buildings,chosen,onChange}){
     event.currentTarget.open=false;
     event.currentTarget.querySelector("summary").focus();
   }}>
-    <summary aria-label={"시공현황 동 선택 · "+label}>{label}</summary>
+    <summary aria-label={"시공현황 동 선택 · "+label} aria-disabled={disabled||undefined}
+      onClick={event=>{if(disabled)event.preventDefault();}}>{label}</summary>
     <div className="lw-map-building-menu" role="group" aria-label="표시할 동">
       <button type="button" aria-pressed={!count} onClick={()=>{if(count)onChange(new Set());}}>전체 동</button>
       {buildings.length?<div className="lw-map-building-options">
@@ -162,7 +163,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
-  const [buildingFilter,setBuildingFilter]=useState(()=>new Set());
   const loadedData=useRef(data);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -264,7 +264,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const selectedQuantity=selected&&(selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit);
   const rows=data?.rowsByProcess?.[actual]||EMPTY_ROWS;
   const buildings=useMemo(()=>[...new Set((data?.rowsByProcess?.[ordered[0]]||EMPTY_ROWS).map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[data,ordered]);
-  const chosenBuildings=useMemo(()=>new Set(buildings.filter(building=>buildingFilter.has(building))),[buildings,buildingFilter]);
+  const chosenBuildings=useMemo(()=>{
+    const stored=new Set(preferences.buildings);
+    return new Set(buildings.filter(building=>stored.has(building)));
+  },[buildings,preferences.buildings]);
   const shown=useMemo(()=>rows.filter(row=>(!chosenBuildings.size||chosenBuildings.has(row.building))&&
     (!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query))),[rows,chosenBuildings,query]);
   const groups=useMemo(()=>{
@@ -479,7 +482,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       </div>
       <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={chosenBuildings}
-        onChange={next=>{setBuildingFilter(next);resetBatch();}}/>
+        disabled={preferencesLoading||preferenceStatus==='loadError'}
+        onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
@@ -509,10 +513,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
-    {preferencesLoading&&<div className="lw-empty" role="status">공정 설정을 불러오는 중…</div>}
+    {preferencesLoading&&<div className="lw-empty" role="status">시공현황 보기 설정을 불러오는 중…</div>}
     {preferenceStatus.endsWith('Error')&&<div className="lw-notice" role="status">
-      {preferenceStatus==='saveError'?'공정 설정을 계정에 저장하지 못했습니다.':'계정의 공정 설정을 불러오지 못했습니다.'}
-      <button type="button" onClick={retryPreferences}>공정 설정 다시 시도</button>
+      {preferenceStatus==='saveError'?'시공현황 보기 설정을 계정에 저장하지 못했습니다.':'계정의 시공현황 보기 설정을 불러오지 못했습니다.'}
+      <button type="button" onClick={retryPreferences}>보기 설정 다시 시도</button>
     </div>}
     {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     <div className="lw-construction-body">
