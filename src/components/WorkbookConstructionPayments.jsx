@@ -11,50 +11,105 @@ function formatRate(value){
   return /^\d+$/.test(digits)?digits.replace(/\B(?=(\d{3})+(?!\d))/g,','):text;
 }
 
-function PaymentUnitInput({label,unit,options,onChange}){
-  return <div className="lw-payment-unit-picker">
-    <input type="text" autoComplete="off" aria-label={label+' 지급 단위'} value={unit}
+function PaymentUnitInput({label,unit,options,onChange,popup}){
+  const id=useId(),picker=useRef(null),menu=useRef(null),trigger=useRef(null),input=useRef(null);
+  const [expanded,setExpanded]=useState(false);
+  const listLabel=label+" 지급 단위 목록";
+
+  function positionMenu(){
+    const rect=picker.current.getBoundingClientRect(),edge=6,gap=3;
+    const below=popup.innerHeight-rect.bottom-edge-gap,above=rect.top-edge-gap;
+    const opensUp=below<Math.min(menu.current.scrollHeight,162)&&above>below;
+    const width=Math.min(Math.max(rect.width,86),popup.innerWidth-2*edge);
+    Object.assign(menu.current.style,{
+      width:width+"px",left:Math.max(edge,Math.min(rect.left,popup.innerWidth-edge-width))+"px",
+      top:opensUp?"auto":rect.bottom+gap+"px",bottom:opensUp?popup.innerHeight-rect.top+gap+"px":"auto",
+      maxHeight:Math.max(0,Math.min(162,opensUp?above:below))+"px",
+    });
+  }
+  function openMenu(last=false){
+    menu.current.showPopover();
+    positionMenu();
+    const option=menu.current.querySelector(last?':last-child':'[aria-selected=true]')||menu.current.firstElementChild;
+    option?.focus();
+  }
+  useLayoutEffect(()=>{
+    if(!expanded)return;
+    const list=menu.current;
+    function dismissOnScroll(event){
+      if(!(event.target instanceof popup.Node&&list.contains(event.target))&&list.matches(":popover-open"))list.hidePopover();
+    }
+    popup.addEventListener("scroll",dismissOnScroll,true);
+    popup.addEventListener("resize",positionMenu);
+    return ()=>{
+      popup.removeEventListener("scroll",dismissOnScroll,true);
+      popup.removeEventListener("resize",positionMenu);
+    };
+  },[expanded,popup]);
+
+  function onListKeyDown(event){
+    if(event.key==="Escape"){
+      event.preventDefault();event.stopPropagation();
+      menu.current.hidePopover();
+      trigger.current.focus({preventScroll:true});
+      return;
+    }
+    const items=[...menu.current.children],index=items.indexOf(event.target);
+    const next={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1}[event.key];
+    if(next===undefined)return;
+    event.preventDefault();
+    items[next]?.focus();
+  }
+  return <div ref={picker} className="lw-payment-unit-picker" onBlur={event=>{
+    if(!event.currentTarget.contains(event.relatedTarget)&&menu.current.matches(":popover-open"))menu.current.hidePopover();
+  }}>
+    <input ref={input} type="text" autoComplete="off" aria-label={label+" 지급 단위"} value={unit}
       maxLength={MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH} onChange={event=>onChange(event.target.value)} placeholder="단위 입력"/>
-    <div>
-      <select aria-label={label+' 지급 단위 목록'} value="" onChange={event=>onChange(event.target.value)}
-        onKeyDown={event=>{if(event.key==='Escape')event.stopPropagation();}}>
-        <option value="" disabled hidden>단위 선택</option>
-        {options.map(option=><option key={option}>{option}</option>)}
-      </select>
-      <span aria-hidden="true">▾</span>
+    <button ref={trigger} type="button" aria-label={listLabel} aria-haspopup="listbox" aria-controls={id} aria-expanded={expanded}
+      onClick={()=>{if(menu.current.matches(":popover-open"))menu.current.hidePopover();else openMenu();}}
+      onKeyDown={event=>{
+        if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
+        event.preventDefault();
+        openMenu(event.key==="ArrowUp");
+      }}>▾</button>
+    <div ref={menu} id={id} popover="auto" role="listbox" aria-label={listLabel} className="lw-payment-unit-options"
+      onToggle={event=>setExpanded(event.newState==="open")} onKeyDown={onListKeyDown}>
+      {options.map(option=><button key={option} type="button" role="option" tabIndex={-1} aria-selected={unit===option}
+        onClick={()=>{onChange(option);menu.current.hidePopover();input.current.focus({preventScroll:true});}}>{option}</button>)}
     </div>
   </div>;
 }
 
-export default function WorkbookConstructionPayments({id,popup,month,process,initialSelection,monthUnits,teams,assignments,payments,
-  editable,documentDirty,collapsed,onToggle,onClose,onOpenSheet,onApply,pendingDraft}){
+export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,initialScope,monthUnits,teams,assignments,payments,
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft}){
   const title=useId(),content=useId();
-  const collapseButton=useRef(null);
-  const [scope,setScope]=useState(initialSelection.size?'selection':'month');
+  const [scope,setScope]=useState(initialScope);
+  const [draftContext,setDraftContext]=useState(null);
   const [drafts,setDrafts]=useState({});
   const [feedback,setFeedback]=useState(null);
-  const selection=scope==='selection'?initialSelection:null;
+  const inputs=Object.values(drafts);
+  const hasChanges=inputs.length>0;
+  const activeRange=hasChanges?draftContext:{keys:availableSelection,process};
+  const selection=scope==='selection'&&activeRange?.keys.size?activeRange.keys:null;
   const {lines,unassigned,eligible}=useMemo(()=>constructionPaymentScope(monthUnits,selection,teams,assignments,payments),
     [monthUnits,selection,teams,assignments,payments]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
-  const inputs=Object.values(drafts);
-  const hasChanges=inputs.length>0;
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
     return ()=>{pendingDraft.current=false;};
   },[pendingDraft,hasChanges]);
-  useLayoutEffect(()=>{collapseButton.current?.focus({preventScroll:true});},[]);
 
   function confirmDiscard(){
     return !hasChanges||popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
   }
   function chooseScope(next){
-    if(next===scope||!confirmDiscard())return;
+    if(next===(selection?"selection":"month")||!confirmDiscard())return;
     setDrafts({});
     setFeedback(null);
     setScope(next);
   }
   function changeField(line,field,value){
+    if(!hasChanges)setDraftContext(selection?activeRange:null);
     setDrafts(current=>{
       const next={...current};
       const change={...(current[line.id]??{id:line.id,signature:line.signature}),[field]:value};
@@ -110,31 +165,32 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ini
   const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
     feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):firstError;
 
+  const headingProcess=selection?activeRange.process:process;
   return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
     aria-labelledby={title}
     onKeyDown={event=>{
-      if(event.key!=='Escape')return;
+      if(event.key!=='Escape'||event.defaultPrevented||collapsed)return;
       event.preventDefault();event.stopPropagation();
-      if(confirmDiscard())onClose();
+      event.currentTarget.querySelector('.lw-payment-toggle')?.focus({preventScroll:true});
+      onToggle();
     }}>
     <header>
-      <div><h2 id={title}>노무지급 작성</h2><p>{month.replace('-','년 ')}월{selection&&process?' · '+process:''}</p></div>
-      <div className="lw-payment-panel-actions">
-        <button ref={collapseButton} type="button" aria-expanded={!collapsed} aria-controls={content}
-          onClick={onToggle}>{collapsed?'펼치기':'접기'}</button>
-        <button type="button" className="lw-payment-close" aria-label="노무지급 작성 닫기"
-          onClick={()=>{if(confirmDiscard())onClose();}}>×</button>
+      <div className="lw-payment-heading">
+        <h2 id={title}>노무지급 작성</h2>
+        <p><time>{month.replace("-","년 ")}월</time>{headingProcess&&<span>{headingProcess}</span>}</p>
       </div>
-    </header>
-    <form id={content} hidden={collapsed} onSubmit={apply}>
-      <div className="lw-payment-scope">
+      <div className="lw-payment-scope" hidden={collapsed}>
         <div role="group" aria-label="노무지급 작성 범위">
-          <button type="button" aria-pressed={scope==='selection'} onClick={()=>chooseScope('selection')}
-            disabled={!initialSelection.size}>선택 범위</button>
-          <button type="button" aria-pressed={scope==='month'} onClick={()=>chooseScope('month')}>해당 월 전체</button>
+          <button type="button" aria-pressed={Boolean(selection)} onClick={()=>chooseScope("selection")}
+            disabled={!availableSelection.size&&!selection}>선택 범위</button>
+          <button type="button" aria-pressed={!selection} onClick={()=>chooseScope("month")}>해당 월 전체</button>
         </div>
         <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
       </div>
+      <button type="button" className="lw-payment-toggle" aria-expanded={!collapsed} aria-controls={content}
+        onClick={onToggle}>{collapsed?"펼치기":"접기"}</button>
+    </header>
+    <form id={content} hidden={collapsed} onSubmit={apply}>
       <div className="lw-payment-table-scroll">
         {displayRows.length?<table aria-label="시공팀별 단가와 지급금액">
           <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
@@ -145,8 +201,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ini
             return <tr key={line.id}>
               <th scope="row">
                 <span className="lw-payment-team"><i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>{line.team.name}</span>
-                <small>{line.processes.join(' · ')}</small>
-                <small>{line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
+                <small>{line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
                 {line.payment&&line.linkedHousehold&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
               </th>
               <td>
@@ -154,7 +209,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ini
                 <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
               </td>
               <td className="lw-payment-unit">
-                {editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions}
+                {editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
                   onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>}
               </td>
               <td className="lw-payment-number">
@@ -176,10 +231,12 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ini
         </table>:<p className="lw-payment-empty">{eligible?'금월 시공 세대에 시공팀을 배정하면 여기에 표시됩니다.':'이 범위에 금월 시공 세대가 없습니다.'}</p>}
       </div>
       <footer>
-        {unassigned>0&&<p className="lw-payment-unassigned">시공팀 미배정 {money(unassigned)}건</p>}
-        <div className="lw-payment-status" role={stale||feedback?.error?'alert':'status'}>
-          <span title={notice}>{notice}</span>
-          {stale&&<button type="button" onClick={()=>setDrafts({})}>입력 초기화</button>}
+        <div className="lw-payment-footer-notes">
+          {unassigned>0&&<p className="lw-payment-unassigned">시공팀 미배정 {money(unassigned)}건</p>}
+          <div className="lw-payment-status" role={stale||feedback?.error?'alert':'status'}>
+            <span title={notice}>{notice}</span>
+            {stale&&<button type="button" onClick={()=>setDrafts({})}>입력 초기화</button>}
+          </div>
         </div>
         <div className="lw-payment-totals">
           <span>금회금액 합계 <strong>{firstError||stale?'입력 확인':money(gross)+'원'}</strong></span>
