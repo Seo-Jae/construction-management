@@ -132,7 +132,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,onZoom,teams,assignments,payments,editable,documentDirty,onAssign,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
   const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
   const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
@@ -158,15 +158,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const loadedData=useRef(data);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
-  const [preferences,setPreferences]=useState(()=>{
-    try{return JSON.parse(popup.localStorage.getItem('labor-construction-processes:'+projectName))||{};}
-    catch{return {};}
-  });
+  const {preferences,change:setPreferences,retry:retryPreferences,status:preferenceStatus}=processPreferences;
+  const preferencesLoading=preferenceStatus==='loading';
   const [orderTarget,setOrderTarget]=useState('');
-  useEffect(()=>{
-    try{popup.localStorage.setItem('labor-construction-processes:'+projectName,JSON.stringify(preferences));}
-    catch{/* The list also works when browser storage is unavailable. */}
-  },[popup,projectName,preferences]);
   const anchor=useRef(null);
   function closePopover(){
     popoverDrag.current=null;
@@ -290,7 +284,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const hidden=Array.isArray(preferences.hidden)?preferences.hidden:EMPTY_ROWS;
   const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
   const preferredProcess=preferences.activeProcess;
-  const actual=visibleProcesses.includes(preferredProcess)?preferredProcess:visibleProcesses[0]||'';
+  const actual=preferencesLoading?'':visibleProcesses.includes(preferredProcess)?preferredProcess:visibleProcesses[0]||'';
   const paymentProcess=constructionPaymentProcess(actual);
   useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
   function toggleProcess(name){
@@ -537,7 +531,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }),[rows]);
   const tabTools=<div className="lw-construction-tools" role="group" aria-label="시공현황 작업">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
-        <button aria-expanded={menuOpen} disabled={!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'공정 선택'} ▾</button>
+        <button aria-expanded={menuOpen} disabled={preferencesLoading||preferenceStatus==='loadError'||!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'공정 선택'} ▾</button>
         {menuOpen&&<div className="lw-process-popover" aria-label="공정표시 설정">
           <header>
             <button aria-label="선택 공정 위로" disabled={ordered.indexOf(orderTarget)<=0} onClick={()=>moveProcess(-1)}>↑</button>
@@ -561,7 +555,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
-    {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
+    {preferencesLoading&&<div className="lw-empty" role="status">공정 설정을 불러오는 중…</div>}
+    {preferenceStatus.endsWith('Error')&&<div className="lw-notice" role="status">
+      {preferenceStatus==='saveError'?'공정 설정을 계정에 저장하지 못했습니다.':'계정의 공정 설정을 불러오지 못했습니다.'}
+      <button type="button" onClick={retryPreferences}>공정 설정 다시 시도</button>
+    </div>}
+    {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     {data&&actual&&<div className="lw-construction-viewport">
       <div ref={viewport} className="lw-construction-scroll" onScroll={()=>{if(selected&&!selected.batch)closePopover();}}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
@@ -653,7 +652,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <ConstructionOverview key={projectName} process={actual} period={period} metrics={metrics} popup={popup} projectName={projectName}/>
     </div>}
     {paymentTarget&&createPortal(<button type="button" aria-haspopup="dialog"
-      onClick={openPaymentsFromToolbar}>노무지급 작성</button>,paymentTarget)}
+      disabled={preferencesLoading} onClick={openPaymentsFromToolbar}>노무지급 작성</button>,paymentTarget)}
     {paymentRequest?.month===month&&<WorkbookConstructionPayments key={paymentRequest.revision}
       popup={popup} month={month} process={paymentRequest.process} initialSelection={paymentRequest.keys}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}

@@ -13,6 +13,7 @@ import { useEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
 import LaborConstructionSheet from './LaborConstructionSheet';
+import {useConstructionProcessPreferences} from './useConstructionProcessPreferences';
 import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
@@ -37,7 +38,7 @@ function readSheetZooms(popup,key){
   }catch{return {};}
 }
 export default function LaborWorkbookWorkspace(props) {
-  const {popup,projectName,canManage,versions,initialRows,onReadVersion,onSave,onClose,buildingConfigs=EMPTY_CONFIG}=props;
+  const {popup,projectName,currentUserId,canManage,versions,initialRows,onReadVersion,onSave,onClose,buildingConfigs=EMPTY_CONFIG}=props;
   const [initialSource]=useState(()=>({rows:initialRows,version:versions[0]?.id||null}));
   const [persisted,setPersisted]=useState(false);
   const [workerTarget,setWorkerTarget]=useState(null);
@@ -109,6 +110,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [paymentTarget,setPaymentTarget]=useState(null);
   const [saveProgress,setSaveProgress]=useState(null);
   const [constructionProcess,setConstructionProcess]=useState('');
+  const processPreferences=useConstructionProcessPreferences(popup,projectName,currentUserId);
   const [teamManager,setTeamManager]=useState(false);
   const savingDocument=useRef(null),lastSavedWorkbook=useRef(null);
   useEffect(()=>popup.desktopWorkbookClose?.subscribe(()=>{
@@ -377,7 +379,7 @@ export default function LaborWorkbookWorkspace(props) {
       {tab==='construction'&&!sub&&<LaborConstructionSheet selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>setSub('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable} documentDirty={dirty}
-        onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
+        processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
         onAssign={(units,process,team)=>{
           const current=stateRef.current;
           if(!editable||!units.length)return false;
