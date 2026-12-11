@@ -305,6 +305,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPreferences(current=>({...current,order}));
   }
   function showProcess(name){
+    setPreferences(current=>Array.isArray(current.hidden)&&current.hidden.includes(name)
+      ?{...current,hidden:current.hidden.filter(item=>item!==name)}
+      :current);
+    setOrderTarget(name);
     setProcess(name);
     setMenuOpen(false);
     resetBatch();
@@ -538,8 +542,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           </header>
           <div className="lw-process-options">{ordered.map(name=><div key={name} className={orderTarget===name?'lw-process-order-target':''}>
             <input aria-label={name+' 표시'} type="checkbox" checked={!hidden.includes(name)} onChange={()=>{setOrderTarget(name);toggleProcess(name);}}/>
-            <button aria-pressed={orderTarget===name} onClick={()=>setOrderTarget(name)}>{name}</button>
-            <button disabled={hidden.includes(name)} aria-label={name+' 골구도 보기'} onClick={()=>showProcess(name)}>보기</button>
+            <button aria-pressed={orderTarget===name} aria-current={actual===name||undefined}
+              title="더블클릭하여 공정 보기" onClick={()=>setOrderTarget(name)} onDoubleClick={()=>showProcess(name)}>{name}</button>
+            <button aria-label={name+' 골구도 보기'} onClick={()=>showProcess(name)}>보기</button>
           </div>)}</div>
         </div>}
       </div>

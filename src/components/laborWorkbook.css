@@ -135,6 +135,7 @@
 .lw-map-overview-legend i {width:11px;height:11px;box-sizing:border-box;border:1px solid #879b90;border-radius:2px}
 @media screen {
   .lw-construction-sheet:not([data-printing]) .lw-map-print-heading {display:none}
+  .lw-construction-sheet:not([data-printing]) .lw-construction-grid thead tr:not(.lw-construction-letters) > :is(th,td) {border-bottom-color:transparent}
 }
 @media screen and (max-width:840px) {
   .lw-map-overview {
@@ -410,6 +411,7 @@
 .lw-process-popover header,.lw-process-options>div{display:flex;align-items:center;gap:6px;padding:3px}
 .lw-process-popover header{border-bottom:1px solid #ddd}
 .lw-process-options>div button:nth-child(2){flex:1;text-align:left}
+.lw-process-options button[aria-current=true]{color:#194e38;font-weight:700}
 .lw-process-options{max-height:45vh;overflow:auto}
 .lw-process-options .lw-process-order-target{background:#e1f1e8}
 @media print{.lw-process-popover{display:none!important}}
