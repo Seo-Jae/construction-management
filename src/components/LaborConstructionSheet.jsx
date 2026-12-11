@@ -1,6 +1,4 @@
 import {createPortal,flushSync} from 'react-dom';
-import CropSquare from '@mui/icons-material/CropSquare';
-import FilterNone from '@mui/icons-material/FilterNone';
 import {useWorksheetPageSettings,useWorksheetPrintGuides} from './WorkbookPageLayout';
 import {useWorksheetViewMode} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -9,7 +7,7 @@ import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
-import {Fragment,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const MAP_STATES=['previous','current','pending'];
@@ -105,20 +103,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [viewMode,setViewMode]=useWorksheetViewMode('construction-map');
   const guides=useWorksheetPrintGuides('construction-map');
   const [printing,setPrinting]=useState(false);
-  const [mapMaximized,setMapMaximized]=useState(false);
-  const viewport=useRef(null),sheetRoot=useRef(null),mapSizeButton=useRef(null),restoreMapScroll=useRef(null);
-  const workAreaId=useId();
-  useLayoutEffect(()=>{
-    if(mapMaximized||!restoreMapScroll.current)return;
-    viewport.current?.scrollTo(restoreMapScroll.current);
-    restoreMapScroll.current=null;
-  },[mapMaximized]);
-  function toggleMapSize(){
-    if(!mapMaximized&&viewport.current){
-      restoreMapScroll.current={left:viewport.current.scrollLeft,top:viewport.current.scrollTop};
-    }
-    setMapMaximized(value=>!value);
-  }
+  const viewport=useRef(null),sheetRoot=useRef(null);
   const printOptions=useMemo(()=>({area:guides.printArea,fixedRows:Boolean(guides.breakPositions?.rows),
     rowBreaks:new Set(guides.breakPositions?.rows),columnBreaks:new Set(guides.breakPositions?.columns)}),
     [guides.printArea,guides.breakPositions]);
@@ -188,19 +173,15 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   const hasMapSelection=Boolean(selected||quantityRange);
   useEffect(()=>{
-    if(!hasMapSelection&&!mapMaximized)return;
+    if(!hasMapSelection)return;
     function dismiss(event){
       if(event.key!=='Escape'||event.defaultPrevented||
         event.target?.closest?.('dialog[open],.lw-construction-payments,.lw-construction-topbar'))return;
-      if(mapMaximized){
-        event.preventDefault();
-        setMapMaximized(false);
-        mapSizeButton.current?.focus({preventScroll:true});
-      }else resetBatch();
+      resetBatch();
     }
     popup.addEventListener('keydown',dismiss);
     return ()=>popup.removeEventListener('keydown',dismiss);
-  },[popup,hasMapSelection,mapMaximized]);
+  },[popup,hasMapSelection]);
   const ordered=useMemo(()=>{
     const available=data?.processes||[];
     const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
@@ -484,20 +465,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>;
   const outsideColumns=preview?6:0;
   const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
-  const rangeTools=quantitySummary?.count>0&&<div className="lw-selection-summary">
-      <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
-        <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
-        {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
-          합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
-        </span>)}
-        {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
-      </div>
-      <button type="button" className="lw-map-selection-download" disabled={savingRange} onClick={saveQuantityRange}
-        title="선택 범위의 열 너비와 행 높이를 포함하여 저장합니다.">
-        {savingRange?'저장 중…':'선택 범위 엑셀 다운로드'}
-      </button>
-      {rangeError&&<span role="alert">{rangeError}</span>}
-    </div>;
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     <header className="lw-construction-topbar">
       <ConstructionOverview process={actual} period={period} metrics={metrics}/>
@@ -511,15 +478,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <button type="button" onClick={retryPreferences}>공정 설정 다시 시도</button>
     </div>}
     {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
-    <div id={workAreaId} className="lw-construction-body" data-maximized={mapMaximized||undefined}>
+    <div className="lw-construction-body">
     <div className="lw-construction-main">
-    <section className="lw-construction-viewport" aria-label="골구도 보기">
-      {(data&&actual||mapMaximized)&&<button ref={mapSizeButton} type="button" className="lw-map-size-toggle"
-        aria-controls={workAreaId} aria-label={mapMaximized?"골구도 크기 복원":"골구도 최대화"}
-        title={mapMaximized?"이전 크기로 복원":"최대화"} onClick={toggleMapSize}>
-        {mapMaximized?<FilterNone fontSize="inherit"/>:<CropSquare fontSize="inherit"/>}
-      </button>}
-      {data&&actual&&<>
+    {data&&actual&&<div className="lw-construction-viewport">
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll">
@@ -609,8 +570,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>
       </div>
       </div>
-      </>}
-    </section>
+    </div>}
     <WorkbookConstructionPayments id={paymentPanelId} key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
@@ -672,11 +632,23 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
         </div>}
       </section>
-      {mapMaximized&&rangeTools}
     </aside>
     </div>
     {paymentTarget&&createPortal(<button type="button" aria-expanded={!paymentCollapsed}
       aria-controls={paymentPanelId} onClick={focusPaymentPanel}>노무지급 작성</button>,paymentTarget)}
-    {!mapMaximized&&selectionTarget&&rangeTools&&createPortal(rangeTools,selectionTarget)}
+    {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
+      <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
+        <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
+        {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
+          합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
+        </span>)}
+        {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
+      </div>
+      <button type="button" className="lw-map-selection-download" disabled={savingRange} onClick={saveQuantityRange}
+        title="선택 범위의 열 너비와 행 높이를 포함하여 저장합니다.">
+        {savingRange?'저장 중…':'선택 범위 엑셀 다운로드'}
+      </button>
+      {rangeError&&<span role="alert">{rangeError}</span>}
+    </div>,selectionTarget)}
   </div>;
 }
