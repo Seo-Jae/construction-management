@@ -12,6 +12,13 @@ const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공'
 const MAP_STATES=['previous','current','pending'];
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
+function rangeBetween(origin,point){
+  return {top:Math.max(origin.floor,point.floor),bottom:Math.min(origin.floor,point.floor),
+    left:Math.min(origin.left,point.left),right:Math.max(origin.right,point.right)};
+}
+function inQuantityRange(range,floor,left,right){
+  return range&&floor>=range.bottom&&floor<=range.top&&right>=range.left&&left<=range.right;
+}
 function outlineOccupancy(floors) {
   return floors.map(([,cells])=>{
     const lines=new Set([0]); // The floor label occupies column zero.
@@ -66,7 +73,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
-  const [multiple,setMultiple]=useState(false),[picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
+  const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
   const [preferences,setPreferences]=useState(()=>{
     try{return JSON.parse(popup.localStorage.getItem('labor-construction-processes:'+projectName))||{};}
@@ -78,14 +85,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     catch{/* The list also works when browser storage is unavailable. */}
   },[popup,projectName,preferences]);
   const anchor=useRef(null);
-  function clearBatch(){
+  function closePopover(){
+    setSelected(null);
     setPicked(new Set());
-    anchor.current=null;
+    setBatchTeam('');
+    if(quantityRange)viewport.current?.querySelector('table')?.focus({preventScroll:true});
   }
   function resetBatch(){
-    clearBatch();
+    setPicked(new Set());
+    anchor.current=null;
     setBatchTeam('');
-    setMultiple(false);
     setSelected(null);
     setQuantityRange(null);
   }
@@ -111,22 +120,25 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     loadSource(true).catch(()=>{});
     setRefresh(value=>value+1);
   }
-  function openUnit(event,unit){
-    const rect=event.currentTarget.getBoundingClientRect();
-    const width=Math.min(270,popup.innerWidth-16);
-    const left=rect.right+width+8<=popup.innerWidth?rect.right+6:rect.left-width-6;
-    setSelected({unit,left:Math.max(8,left),top:Math.max(8,Math.min(rect.top,popup.innerHeight-235)),width});
+  function openUnit(rect,unit,batch=false){
+    const width=Math.min(batch?310:270,popup.innerWidth-16);
+    const height=batch?360:235;
+    const map=batch?viewport.current?.querySelector('table')?.getBoundingClientRect():null;
+    const right=map&&map.right+width+14<=popup.innerWidth?map.right:rect.right;
+    const left=right+width+14<=popup.innerWidth?right+6:rect.left-width-6;
+    setBatchTeam('');
+    setSelected({unit,batch,left:Math.max(8,left),top:Math.max(8,Math.min(rect.top,popup.innerHeight-height-8)),width});
   }
   useEffect(()=>{
-    if(!selected&&!multiple)return;
+    if(!selected&&!quantityRange)return;
     const dismiss=event=>{
-      if(event.key==='Escape')resetBatch();
-      if(event.type==='resize')setSelected(null);
+      if(event.key==='Escape'){closePopover();setQuantityRange(null);anchor.current=null;}
+      if(event.type==='resize')closePopover();
     };
     popup.addEventListener('keydown',dismiss);
     popup.addEventListener('resize',dismiss);
     return()=>{popup.removeEventListener('keydown',dismiss);popup.removeEventListener('resize',dismiss);};
-  },[popup,selected,multiple]);
+  },[popup,selected,quantityRange]);
   const ordered=useMemo(()=>{
     const available=data?.processes||[];
     const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
@@ -174,14 +186,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   )),[groups]);
   const selectable=editable&&!busy&&!error&&Boolean(constructionPaymentProcess(actual));
   function unitPoint(target){
-    const point=target.closest?.('[data-map-point]')?.dataset.mapPoint;
+    const point=target?.closest('[data-map-point]')?.dataset.mapPoint;
     if(!point)return null;
     const [floor,left,right]=point.split(':').map(Number);
     return {floor,left,right};
   }
   function startQuantityRange(event){
     suppressUnitClick.current=false;
-    if(event.button!==0||event.pointerType==='touch'||event.shiftKey||event.ctrlKey||event.metaKey||multiple)return;
+    if(event.button!==0||event.pointerType==='touch'||event.shiftKey||event.ctrlKey||event.metaKey)return;
     const origin=unitPoint(event.target);
     if(origin)quantityDrag.current={id:event.pointerId,x:event.clientX,y:event.clientY,origin,moved:false};
   }
@@ -192,25 +204,39 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(!drag.moved){
       if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
       drag.moved=true;suppressUnitClick.current=true;
-      setRangeError('');setSelected(null);
+      setRangeError('');setSelected(null);setPicked(new Set());
       event.currentTarget.focus({preventScroll:true});
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     const point=unitPoint(popup.document.elementFromPoint(event.clientX,event.clientY));
-    if(!point)return;
-    setQuantityRange({
-      top:Math.max(drag.origin.floor,point.floor),bottom:Math.min(drag.origin.floor,point.floor),
-      left:Math.min(drag.origin.left,point.left),right:Math.max(drag.origin.right,point.right),
-    });
+    if(point||!drag.range){
+      drag.range=rangeBetween(drag.origin,point||drag.origin);
+      setQuantityRange(drag.range);
+    }
   }
   function endQuantityRange(event){
-    if(quantityDrag.current?.id===event.pointerId)quantityDrag.current=null;
+    const drag=quantityDrag.current;
+    if(drag?.id!==event.pointerId)return;
+    quantityDrag.current=null;
+    if(!drag.moved)return;
+    const target=popup.document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-map-point]');
+    const point=unitPoint(target);
+    const range=point?rangeBetween(drag.origin,point):drag.range;
+    const cell=mapCells.find(cell=>point&&cell.floor===point.floor&&cell.left===point.left)||
+      mapCells.find(cell=>inQuantityRange(range,cell.floor,cell.left,cell.right));
+    if(!cell)return;
+    setQuantityRange(range);
+    anchor.current=drag.origin;
+    const rect=target?.getBoundingClientRect()||{left:event.clientX,right:event.clientX,top:event.clientY};
+    openUnit(rect,cell.unit,true);
   }
-  function inQuantityRange(floor,left,right){
-    return quantityRange&&floor>=quantityRange.bottom&&floor<=quantityRange.top&&
-      right>=quantityRange.left&&left<=quantityRange.right;
+  function cancelQuantityRange(event){
+    if(quantityDrag.current?.id!==event.pointerId)return;
+    if(quantityDrag.current.moved)setQuantityRange(null);
+    quantityDrag.current=null;
   }
-  const selectedCells=quantityRange?mapCells.filter(cell=>inQuantityRange(cell.floor,cell.left,cell.right)):[];
+  const selectedCells=quantityRange?mapCells.filter(cell=>inQuantityRange(quantityRange,cell.floor,cell.left,cell.right)):EMPTY_ROWS;
+  const batchCells=picked.size?mapCells.filter(cell=>picked.has(cell.unit.id)):selectedCells;
   function readQuantityGrid(table){
     const {top,bottom,left,right}=quantityRange;
     const zoom=table.currentCSSZoom||table.getBoundingClientRect().width/table.offsetWidth||1;
@@ -288,35 +314,35 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return summary;
   },{count:0,missing:0,units:new Map()});
   function selectUnit(event,unit,floor,left,right){
-    setQuantityRange(null);
     const point={floor,left,right};
-    if(!selectable||(!multiple&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey)){
-      if(selectable)anchor.current=point;
-      if(selected?.unit.id===unit.id)setSelected(null);
-      else openUnit(event,unit);
+    const rect=event.currentTarget.getBoundingClientRect();
+    if(!selectable||(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)){
+      setQuantityRange(null);
+      setPicked(new Set());
+      anchor.current=point;
+      if(!selected?.batch&&selected?.unit.id===unit.id)setSelected(null);
+      else openUnit(rect,unit);
       return;
     }
-    setSelected(null);
-    setMultiple(true);
-    const origin=anchor.current;
-    if(event.shiftKey&&origin){
-      const minFloor=Math.min(origin.floor,floor),maxFloor=Math.max(origin.floor,floor);
-      const first=Math.min(origin.left,left),last=Math.max(origin.right,right);
-      setPicked(new Set(mapCells.filter(cell=>cell.floor>=minFloor&&cell.floor<=maxFloor&&cell.right>=first&&cell.left<=last).map(cell=>cell.unit.id)));
-    }else{
-      anchor.current=point;
-      setPicked(previous=>{
-        const next=new Set(previous);
-        if(next.has(unit.id))next.delete(unit.id);
-        else next.add(unit.id);
-        return next;
-      });
+    if(event.shiftKey&&anchor.current){
+      setPicked(new Set());
+      setQuantityRange(rangeBetween(anchor.current,point));
+      openUnit(rect,unit,true);
+      return;
     }
+    anchor.current=point;
+    setQuantityRange(null);
+    const next=new Set(batchCells.map(cell=>cell.unit.id));
+    if(next.has(unit.id))next.delete(unit.id);
+    else next.add(unit.id);
+    setPicked(next);
+    const active=next.has(unit.id)?unit:mapCells.find(cell=>next.has(cell.unit.id))?.unit;
+    if(active)openUnit(rect,active,true);
+    else setSelected(null);
   }
   function applyTeam(){
-    if(!selectable||!batchTeam||!picked.size)return;
-    const units=mapCells.filter(cell=>picked.has(cell.unit.id)).map(cell=>cell.unit);
-    if(onAssign(units,actual,batchTeam==='unassigned'?'':batchTeam))clearBatch();
+    if(!selectable||!batchTeam||!batchCells.length)return;
+    if(onAssign(batchCells.map(cell=>cell.unit),actual,batchTeam==='unassigned'?'':batchTeam))setBatchTeam('');
   }
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
   const firstFloorRow=10;
@@ -338,21 +364,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       </div>
       <select aria-label="시공현황 동 선택" value={building} onChange={e=>{setBuilding(e.target.value);resetBatch();}}><option value="">전체 동</option>{buildings.map(b=><option key={b}>{b}</option>)}</select>
-      {editable&&<button aria-pressed={multiple} disabled={!selectable} onClick={()=>{if(multiple)resetBatch();else{setSelected(null);setMultiple(true);}}}>여러 세대 선택</button>}
       {!history&&<button disabled={busy} onClick={refreshSource}>시공자료 새로고침</button>}
       <span>{busy?(data?'저장본 표시 중 · 최신 자료 확인 중…':'시스템 자료 불러오는 중…'):history?'마감 당시 시스템 자료':data?'시스템 연결 · '+new Date(data.loadedAt).toLocaleTimeString('ko-KR'):''}</span>
-    {selectable&&multiple&&<aside className="lw-construction-batch" role="dialog" aria-label="시공팀 일괄 배정">
-        <span role="status">{picked.size.toLocaleString('ko-KR')}세대 선택</span>
-        <button disabled={!picked.size} onClick={clearBatch}>선택 해제</button>
-        <label>시공팀 <select value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
-          <option value="">팀 선택</option>
-          {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
-          <option value="unassigned">배정 해제</option>
-        </select></label>
-        <button className="lw-batch-apply" disabled={!picked.size||!batchTeam} onClick={applyTeam}>일괄 적용</button>
-        <button onClick={resetBatch}>취소</button>
-        {!teamOptions.length&&<button onClick={()=>onManageTeams(actual)}>시공팀 등록</button>}
-    </aside>}
     </div>;
   const preview=viewMode==='breaks'&&!printing;
   const outsideColumns=preview?6:0,outsideRows=preview?10:0;
@@ -362,13 +375,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
-    {data&&actual&&<div ref={viewport} className="lw-construction-scroll" onScroll={()=>setSelected(null)}>
+    {data&&actual&&<div ref={viewport} className="lw-construction-scroll" onScroll={()=>{if(selected&&!selected.batch)closePopover();}}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
         <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
-          onPointerUp={endQuantityRange} onPointerCancel={endQuantityRange} onLostPointerCapture={endQuantityRange}
-          onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}
-          onKeyDown={event=>{if(event.key==='Escape')setQuantityRange(null);}}>
+          onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
+          onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
           <colgroup>
             <col className="lw-map-index"/>
             {groups.flatMap((group,index)=>[
@@ -414,9 +426,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
                           data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
-                          data-quantity-selected={inQuantityRange(floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
-                          aria-expanded={multiple?undefined:selected?.unit.id===unit.id}
-                          aria-pressed={multiple?picked.has(unit.id):undefined}
+                          data-quantity-selected={inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
+                          aria-expanded={!selected?.batch&&selected?.unit.id===unit.id}
+                          aria-pressed={selected?.batch?picked.has(unit.id)||Boolean(inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)):undefined}
                           onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>{team&&<i className="lw-team-mark" aria-hidden="true" style={{backgroundColor:team.color||'#217346'}}/>}{unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}</button>:null}
                       </td>;
                     }):<td colSpan={group.max} className="lw-map-empty"/>}
@@ -451,12 +463,20 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </button>
       {rangeError&&<span role="alert">{rangeError}</span>}
     </div>,selectionTarget)}
-    {selected&&<aside className="lw-map-popover" aria-label="세대 시공 정보" style={{left:selected.left,top:selected.top,width:selected.width}}>
-      <header><strong>{selected.unit.building} {selected.unit.unit}호</strong><button aria-label="세대 정보 닫기" onClick={()=>setSelected(null)}>×</button></header>
+    {selected&&<aside role="dialog" className="lw-map-popover" aria-label={selected.batch?'선택 세대 시공 정보':'세대 시공 정보'}
+      style={{left:selected.left,top:selected.top,width:selected.width}}>
+      <header><strong>{selected.batch?`${batchCells.length.toLocaleString('ko-KR')}세대 선택`:`${selected.unit.building} ${selected.unit.unit}호`}</strong>
+        <button aria-label="세대 정보 닫기" onClick={closePopover}>×</button></header>
+      {selected.batch&&<label>세대 <select aria-label="상세 정보 볼 세대" value={selected.unit.id} onChange={event=>{
+        const detail=batchCells.find(({unit})=>unit.id===event.target.value);
+        if(detail)setSelected({...selected,unit:detail.unit});
+      }}>
+        {batchCells.map(({unit})=><option key={unit.id} value={unit.id}>{unit.building} {unit.unit}호</option>)}
+      </select></label>}
       <div>{selected.unit.unitType} · {LABELS[mapState(selected.unit.status)]}</div>
       <div>완료일 {selected.unit.date||'미등록'}</div>
       <div>물량 {selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit}</div>
-      {constructionPaymentProcess(actual)&&<label>시공팀 <select value={assigned} disabled={!selectable||!teamOptions.length}
+      {constructionPaymentProcess(actual)&&<label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
         onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
         <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
         {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
@@ -464,6 +484,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {editable&&constructionPaymentProcess(actual)&&<button onClick={()=>onManageTeams(actual)}>시공팀 관리</button>}
       {selectable&&assigned&&selected.unit.status==='current'&&selected.unit.quantity!=null&&
         <button onClick={()=>onPayment(selected.unit,actual,assigned)}>노무지급 행 만들기</button>}
+      {selected.batch&&<div className="lw-map-batch-actions">
+        {selectable&&<>
+          <label>일괄 배정할 시공팀 <select aria-label="일괄 배정할 시공팀" value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
+            <option value="">팀 선택</option>
+            {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
+            <option value="unassigned">배정 해제</option>
+          </select></label>
+          <button className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>
+        </>}
+        <button onClick={()=>{viewport.current?.querySelector('table')?.focus({preventScroll:true});resetBatch();}}>선택 해제</button>
+      </div>}
     </aside>}
   </div>;
 }
