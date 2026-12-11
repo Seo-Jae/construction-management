@@ -168,7 +168,7 @@
 @media print{.lw-map-popover,.lw-map-column-strip{display:none}}
 
 .lw-team-manager {
-  box-sizing:border-box;width:min(490px,calc(100vw - 24px));
+  position:fixed;box-sizing:border-box;width:min(490px,calc(100vw - 24px));
   height:min(720px,calc(100dvh - 36px));max-width:none;max-height:none;padding:0;
   overflow:hidden;border:1px solid #a9c4b5;border-radius:12px;background:#fff;color:#20332a;
   box-shadow:0 20px 60px #102c2256;
@@ -178,7 +178,9 @@
 .lw-team-manager > header,.lw-team-manager > footer {
   display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;flex:none;
 }
-.lw-team-manager > header {background:#194e38;color:#fff}
+.lw-team-manager > header {background:#194e38;color:#fff;cursor:grab;touch-action:none;user-select:none}
+.lw-team-manager > header:active {cursor:grabbing}
+.lw-team-manager > header:focus-visible {outline:2px solid #b6e3c8;outline-offset:-4px}
 .lw-team-manager h2 {margin:0;font-size:16px}
 .lw-team-manager > header button {
   display:grid;place-items:center;width:32px;height:32px;padding:0;
