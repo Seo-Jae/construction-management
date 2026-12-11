@@ -11,8 +11,23 @@ const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const MAP_STATES=['previous','current','pending'];
 const POPOVER_BOTTOM_GAP=108; // Leave room for the workbook status toast.
+const POPOVER_INSET=8;
+const POPOVER_KEY_OFFSETS={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]};
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
+function summarizeQuantities(cells){
+  const units=new Map();
+  let missing=0;
+  for(const {unit} of cells){
+    if(unit.quantity==null){missing++;continue;}
+    const label=unit.measurementUnit||'';
+    const totals=units.get(label)??{quantity:0,count:0};
+    totals.quantity+=Number(unit.quantity);
+    totals.count++;
+    units.set(label,totals);
+  }
+  return {count:cells.length,missing,units};
+}
 function rangeBetween(origin,point){
   return {top:Math.max(origin.floor,point.floor),bottom:Math.min(origin.floor,point.floor),
     left:Math.min(origin.left,point.left),right:Math.max(origin.right,point.right)};
@@ -73,6 +88,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [quantityRange,setQuantityRange]=useState(null);
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
+  const popoverDrag=useRef(null);
   const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[process,setProcess]=useState(''),[building,setBuilding]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState(null);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
@@ -87,12 +103,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[popup,projectName,preferences]);
   const anchor=useRef(null);
   function closePopover(){
+    popoverDrag.current=null;
     setSelected(null);
     setPicked(new Set());
     setBatchTeam('');
     if(quantityRange)viewport.current?.querySelector('table')?.focus({preventScroll:true});
   }
   function resetBatch(){
+    popoverDrag.current=null;
     setPicked(new Set());
     anchor.current=null;
     setBatchTeam('');
@@ -122,17 +140,53 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setRefresh(value=>value+1);
   }
   function openUnit(rect,unit,batch=false){
-    const width=Math.min(batch?342:296,popup.innerWidth-16);
+    const width=Math.min(batch?342:296,popup.innerWidth-2*POPOVER_INSET);
     const height=batch?390:280;
     const map=viewport.current?.querySelector('table')?.getBoundingClientRect();
     const right=map&&map.right+width+14<=popup.innerWidth?map.right:rect.right;
     const left=right+width+14<=popup.innerWidth?right+6:rect.left-width-6;
     setBatchTeam('');
-    const top=Math.max(8,Math.min(rect.top,popup.innerHeight-height-POPOVER_BOTTOM_GAP));
-    setSelected({unit,batch,left:Math.max(8,left),top,width});
+    const top=Math.max(POPOVER_INSET,Math.min(rect.top,popup.innerHeight-height-POPOVER_BOTTOM_GAP));
+    popoverDrag.current=null;
+    setSelected({unit,batch,left:Math.max(POPOVER_INSET,left),top,width,maxHeight:popup.innerHeight-top-POPOVER_BOTTOM_GAP});
   }
+  function clampPopoverPosition(left,top,width,height){
+    const clamp=(position,space,size)=>Math.max(POPOVER_INSET,Math.min(position,space-size-POPOVER_INSET));
+    return {left:clamp(left,popup.innerWidth,width),top:clamp(top,popup.innerHeight,height)};
+  }
+  function startPopoverDrag(event){
+    if(event.button!==0||popoverDrag.current||event.target.closest('button'))return;
+    const element=event.currentTarget.parentElement;
+    const rect=element.getBoundingClientRect();
+    popoverDrag.current={id:event.pointerId,element,x:event.clientX-rect.left,y:event.clientY-rect.top,width:rect.width,height:rect.height};
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function movePopover(event){
+    const drag=popoverDrag.current;
+    if(drag?.id!==event.pointerId)return;
+    // Move the dialog without re-rendering the grid on every pointer event.
+    drag.position=clampPopoverPosition(event.clientX-drag.x,event.clientY-drag.y,drag.width,drag.height);
+    drag.element.style.left=drag.position.left+'px';
+    drag.element.style.top=drag.position.top+'px';
+  }
+  function stopPopoverDrag(event){
+    const drag=popoverDrag.current;
+    if(drag?.id!==event.pointerId)return;
+    popoverDrag.current=null;
+    if(drag.position)setSelected(current=>current&&{...current,...drag.position});
+  }
+  function movePopoverWithKey(event){
+    const offset=POPOVER_KEY_OFFSETS[event.key];
+    if(!offset||event.target!==event.currentTarget)return;
+    event.preventDefault();
+    const rect=event.currentTarget.parentElement.getBoundingClientRect();
+    const position=clampPopoverPosition(rect.left+offset[0],rect.top+offset[1],rect.width,rect.height);
+    setSelected(current=>current&&{...current,...position});
+  }
+  const popoverOpen=Boolean(selected);
   useEffect(()=>{
-    if(!selected&&!quantityRange)return;
+    if(!popoverOpen&&!quantityRange)return;
     const dismiss=event=>{
       if(event.key==='Escape'){closePopover();setQuantityRange(null);anchor.current=null;}
       if(event.type==='resize')closePopover();
@@ -140,7 +194,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     popup.addEventListener('keydown',dismiss);
     popup.addEventListener('resize',dismiss);
     return()=>{popup.removeEventListener('keydown',dismiss);popup.removeEventListener('resize',dismiss);};
-  },[popup,selected,quantityRange]);
+  },[popup,popoverOpen,quantityRange]);
   const ordered=useMemo(()=>{
     const available=data?.processes||[];
     const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
@@ -169,6 +223,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const teamsById=useMemo(()=>new Map(teams.map(team=>[team.id,team])),[teams]);
   const assigned=selected?assignments?.[constructionAssignmentKey(selected.unit,actual)]||'':'';
   const selectedStatus=selected&&mapState(selected.unit.status);
+  const selectedQuantity=selected&&(selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit);
   const rows=data?.rowsByProcess?.[actual]||EMPTY_ROWS;
   const buildings=useMemo(()=>[...new Set((data?.rowsByProcess?.[ordered[0]]||EMPTY_ROWS).map(r=>r.building))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})),[data,ordered]);
   const matchesFilters=row=>(!building||row.building===building)&&(!query||`${row.building} ${row.unit} ${row.unitType}`.includes(query));
@@ -307,15 +362,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       setSavingRange(false);
     }
   }
-  const quantitySummary=quantityRange&&selectedCells.reduce((summary,{unit})=>{
-    summary.count++;
-    if(unit.quantity==null){summary.missing++;return summary;}
-    const label=unit.measurementUnit||'';
-    const totals=summary.units.get(label)??{quantity:0,count:0};
-    totals.quantity+=Number(unit.quantity);totals.count++;
-    summary.units.set(label,totals);
-    return summary;
-  },{count:0,missing:0,units:new Map()});
+  const quantitySummary=quantityRange&&summarizeQuantities(selectedCells);
+  const batchSummary=selected?.batch&&(quantitySummary||summarizeQuantities(batchCells));
   function selectUnit(event,unit,floor,left,right){
     const point={floor,left,right};
     const rect=event.currentTarget.getBoundingClientRect();
@@ -467,8 +515,11 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {rangeError&&<span role="alert">{rangeError}</span>}
     </div>,selectionTarget)}
     {selected&&<aside role="dialog" className="lw-map-popover" aria-label={selected.batch?'선택 세대 시공 정보':'세대 시공 정보'}
-      style={{left:selected.left,top:selected.top,width:selected.width,maxHeight:`calc(100dvh - ${selected.top+POPOVER_BOTTOM_GAP}px)`}}>
-      <header><strong>{selected.batch?`${batchCells.length.toLocaleString('ko-KR')}세대 선택`:`${selected.unit.building} ${selected.unit.unit}호`}</strong>
+      style={{left:selected.left,top:selected.top,width:selected.width,maxHeight:selected.maxHeight}}>
+      <header tabIndex={0} aria-label="팝업 이동" title="제목줄을 끌거나 방향키로 팝업 이동"
+        onPointerDown={startPopoverDrag} onPointerMove={movePopover} onPointerUp={stopPopoverDrag}
+        onPointerCancel={stopPopoverDrag} onLostPointerCapture={stopPopoverDrag} onKeyDown={movePopoverWithKey}>
+        <strong>{selected.batch?`${batchCells.length.toLocaleString('ko-KR')}세대 선택`:`${selected.unit.building} ${selected.unit.unit}호`}</strong>
         <button type="button" className="lw-map-popover-close" aria-label="세대 정보 닫기" onClick={closePopover}>×</button>
       </header>
       <div className="lw-map-popover-details">
@@ -482,8 +533,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           <span>타입 {selected.unit.unitType||'미지정'}</span>
           <span className="lw-map-status-badge" data-status={selectedStatus}>{LABELS[selectedStatus]}</span>
         </div>
-        <dl className="lw-map-popover-metrics">
-          <div><dt>물량</dt><dd>{selected.unit.quantity==null?'미등록':amount(selected.unit.quantity)+' '+selected.unit.measurementUnit}</dd></div>
+        <dl className="lw-map-popover-metrics" data-batch={selected.batch||undefined}>
+          {batchSummary&&<div className="lw-map-popover-total">
+            <dt>전체 물량</dt>
+            <dd tabIndex={batchSummary.units.size>1?0:undefined}>{batchSummary.units.size?
+              [...batchSummary.units].map(([unit,{quantity}])=><span key={unit}>{amount(quantity)}{unit&&' '+unit}</span>):'미등록'}</dd>
+            {batchSummary.missing>0&&<small>미등록 {batchSummary.missing.toLocaleString('ko-KR')}세대</small>}
+          </div>}
+          <div><dt>{selected.batch?'세대 물량':'물량'}</dt><dd title={selectedQuantity}>{selectedQuantity}</dd></div>
           <div><dt>완료일</dt><dd>{selected.unit.date||'미등록'}</dd></div>
         </dl>
         {constructionPaymentProcess(actual)&&<div className="lw-map-popover-team">

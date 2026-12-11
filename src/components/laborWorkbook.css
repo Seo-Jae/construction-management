@@ -101,9 +101,14 @@
 }
 .lw-map-popover > header {
   position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:9px 12px 9px 15px;background:#194e38;color:#fff;
+  padding:9px 12px 9px 15px;background:#194e38;color:#fff;cursor:grab;touch-action:none;user-select:none;
 }
-.lw-map-popover > header strong {font-size:16px;font-weight:700}
+.lw-map-popover > header:active {cursor:grabbing}
+.lw-map-popover > header:focus-visible {outline:2px solid #abd6bb;outline-offset:-3px}
+.lw-map-popover > header strong {display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700}
+.lw-map-popover > header strong::before {
+  content:"";flex:0 0 8px;height:12px;background:radial-gradient(circle,#c5e3cf 1px,transparent 1.4px) 0 0/4px 4px;
+}
 .lw-map-popover :is(button,select) {
   box-sizing:border-box;min-height:32px;padding:4px 9px;border:1px solid #cad9d0;
   border-radius:6px;background:#fff;color:inherit;font:inherit;
@@ -139,6 +144,18 @@
 .lw-map-popover-metrics > div + div {border-inline-start:1px solid #dbe6df}
 .lw-map-popover-metrics dt {font-size:11px;color:#52665a}
 .lw-map-popover-metrics dd {margin:2px 0 0;font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:anywhere}
+.lw-map-popover-metrics[data-batch] {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr)}
+.lw-map-popover-metrics[data-batch] > div {padding-inline:8px}
+.lw-map-popover-metrics[data-batch] > div:not(.lw-map-popover-total) dd {
+  font-size:12px;line-height:18.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.lw-map-popover-metrics .lw-map-popover-total {
+  display:flex;flex-direction:column;justify-content:center;contain:size;padding-block:4px;background:#e7f2ea;
+  border-start-start-radius:7px;border-end-start-radius:7px;
+}
+.lw-map-popover-total dd {margin:0;min-height:0;overflow:auto;color:#194e38;font-size:16px;line-height:18px;white-space:nowrap}
+.lw-map-popover-total dd > span {display:block}
+.lw-map-popover-total small {color:#52665a;font-size:10px;line-height:12px;white-space:nowrap}
 .lw-map-popover-team {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .lw-map-popover-team label {flex:1}
 .lw-map-popover-team select {width:min(130px,65%)}
