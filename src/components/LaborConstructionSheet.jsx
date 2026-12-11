@@ -5,17 +5,77 @@ import WorkbookPagePreview from './WorkbookPagePreview';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
-import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
 const MAP_STATES=['previous','current','pending'];
+const METRICS=[['all','전체물량'],['previous','전월누계'],['current','금월시공'],['remaining','잔여물량']];
+const COMPACT_OVERVIEW='(max-width: 840px) and (max-height: 800px)';
 const POPOVER_BOTTOM_GAP=108; // Leave room for the workbook status toast.
 const POPOVER_INSET=8;
 const POPOVER_SELECTION_GAP=8;
 const POPOVER_KEY_OFFSETS={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]};
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
+const quantityLabel=metric=>metric.missing?'물량 확인 필요':amount(metric.quantity);
+const householdLabel=count=>count.toLocaleString('ko-KR')+'세대';
+
+function ConstructionLegend({className,caption=false}){
+  return <div className={className}>
+    {caption&&<strong>범례</strong>}
+    {MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id} aria-hidden="true"/>{LABELS[id]}</span>)}
+  </div>;
+}
+
+function ConstructionOverview({process,period,metrics,popup,projectName}){
+  const contentId=useId();
+  const preferenceKey='labor-construction-overview:'+projectName;
+  const [preference,setPreference]=useState(()=>{
+    try{return popup.sessionStorage.getItem(preferenceKey);}
+    catch{return null;}
+  });
+  const [compact,setCompact]=useState(()=>popup.matchMedia(COMPACT_OVERVIEW).matches);
+  useEffect(()=>{
+    const media=popup.matchMedia(COMPACT_OVERVIEW);
+    function update(){setCompact(media.matches);}
+    update();
+    media.addEventListener('change',update);
+    return ()=>media.removeEventListener('change',update);
+  },[popup]);
+  const minimized=preference===null?compact:preference==='minimized';
+  function toggle(){
+    const next=minimized?'expanded':'minimized';
+    setPreference(next);
+    try{popup.sessionStorage.setItem(preferenceKey,next);}
+    catch{/* The popup can still be toggled during this visit. */}
+  }
+
+  return <aside className="lw-map-overview" aria-label="공정 물량 요약" data-minimized={minimized}>
+    <header>
+      <div>
+        <h3 title={process}>{process}</h3>
+        <p>설정 연월 <span>{period}</span></p>
+      </div>
+      <button type="button" aria-expanded={!minimized} aria-controls={contentId} onClick={toggle}>
+        <span aria-hidden="true">{minimized?'+':'−'}</span>{minimized?'펼치기':'최소화'}
+      </button>
+    </header>
+    <div id={contentId} hidden={minimized} className="lw-map-overview-content">
+      <dl>
+        {metrics.map(metric=><div key={metric.kind} data-kind={metric.kind}>
+          <dt>{metric.label}</dt>
+          <dd className="lw-map-overview-amount" data-missing={Boolean(metric.missing)}>{quantityLabel(metric)}</dd>
+          <dd className="lw-map-overview-count">
+            {householdLabel(metric.count)}
+            {metric.missing>0&&<span>미등록 {householdLabel(metric.missing)}</span>}
+          </dd>
+        </div>)}
+      </dl>
+      <ConstructionLegend className="lw-map-overview-legend" caption/>
+    </div>
+  </aside>;
+}
 function summarizeQuantities(cells){
   const units=new Map();
   let missing=0;
@@ -447,7 +507,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
   const firstFloorRow=10;
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
-  const metrics=useMemo(()=>['all','previous','current','remaining'].map(kind=>{const chosen=rows.filter(r=>kind==='all'||kind==='remaining'?kind==='all'||!['previous','current'].includes(r.status):r.status===kind);const missing=chosen.filter(r=>r.quantity==null).length;return {count:chosen.length,quantity:chosen.reduce((t,r)=>t+(r.quantity??0),0),missing};}),[rows]);
+  const period=month.replace('-','년 ')+'월';
+  const metrics=useMemo(()=>METRICS.map(([kind,label])=>{
+    const chosen=rows.filter(row=>kind==='all'||(kind==='remaining'?mapState(row.status)==='pending':row.status===kind));
+    const missing=chosen.filter(row=>row.quantity==null).length;
+    return {kind,label,count:chosen.length,quantity:chosen.reduce((total,row)=>total+(row.quantity??0),0),missing};
+  }),[rows]);
   const tabTools=<div className="lw-construction-tools" role="group" aria-label="시공현황 작업">
       <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
         <button aria-expanded={menuOpen} disabled={!ordered.length} onClick={()=>setMenuOpen(value=>!value)}>공정선택 · {actual||'공정 선택'} ▾</button>
@@ -470,12 +535,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const preview=viewMode==='breaks'&&!printing;
   const outsideColumns=preview?6:0,outsideRows=preview?10:0;
   const outsideRight=Array.from({length:outsideColumns},(_,i)=><td className="lw-map-preview-extra" key={'preview-'+i}/>);
-  return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" {...page.sheetData} style={page.sheetStyle}>
+  return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     <LaborWorkbookRibbon commands={{view:{mode:viewMode,setMode:setViewMode}}} tabTools={tabTools} readonly onSearch={value=>{setQuery(value);resetBatch();}} query={query} onPrint={()=>popup.print()} onFit={()=>onZoom(70)} onNormalZoom={()=>onZoom(100)}/>
     {error&&<div role="alert" className="sheet-error">{error} <button onClick={refreshSource}>다시 불러오기</button></div>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {data&&!actual&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
-    {data&&actual&&<div ref={viewport} className="lw-construction-scroll" onScroll={()=>{if(selected&&!selected.batch)closePopover();}}>
+    {data&&actual&&<div className="lw-construction-viewport">
+      <div ref={viewport} className="lw-construction-scroll" onScroll={()=>{if(selected&&!selected.batch)closePopover();}}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100}}>
         <div className={preview?"lw-preview-frame":undefined}><table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
@@ -497,9 +563,22 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                 className={i>=columnCount?'lw-map-preview-extra':undefined}>{excelColumn(i)}</th>)}
             </tr>
             <tr><th className="lw-construction-row-index" scope="row">1</th><td colSpan={columnCount} className="lw-construction-sheet-title"><h2>공종별 시공현황</h2></td>{outsideRight}</tr>
-            <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}><div className="lw-construction-caption"><strong>{projectName} · {actual}</strong><span>{month.replace('-','년 ')}월</span></div></td>{outsideRight}</tr>
-            <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}><div className="lw-construction-metrics">{metrics.map((m,i)=><div key={i}><b>{['전체물량','전월누계','금월시공','잔여물량'][i]}</b><strong>{m.missing?'물량 확인 필요':amount(m.quantity)}</strong><span>{m.count.toLocaleString()}세대{m.missing?` · 미등록 ${m.missing}세대`:''}</span></div>)}</div></td>{outsideRight}</tr>
-            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}><div className="lw-construction-legend">{MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id}/>{LABELS[id]}</span>)}</div></td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">2</th><td colSpan={columnCount}>
+              <div className="lw-construction-caption lw-map-print-heading">
+                <strong>{projectName} · {actual}</strong><span>{period}</span>
+              </div>
+            </td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">3</th><td colSpan={columnCount}>
+              <div className="lw-construction-metrics lw-map-print-heading">
+                {metrics.map(metric=><div key={metric.kind}>
+                  <b>{metric.label}</b><strong>{quantityLabel(metric)}</strong>
+                  <span>{householdLabel(metric.count)}{metric.missing>0&&' · 미등록 '+householdLabel(metric.missing)}</span>
+                </div>)}
+              </div>
+            </td>{outsideRight}</tr>
+            <tr><th className="lw-construction-row-index" scope="row">4</th><td colSpan={columnCount}>
+              <ConstructionLegend className="lw-construction-legend lw-map-print-heading"/>
+            </td>{outsideRight}</tr>
           </thead>
           <tbody>
             {Array.from({length:firstFloorRow-5},(_,i)=><tr key={'space-'+i}>
@@ -548,6 +627,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       </div>
+      </div>
+      <ConstructionOverview key={projectName} process={actual} period={period} metrics={metrics} popup={popup} projectName={projectName}/>
     </div>}
     {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
