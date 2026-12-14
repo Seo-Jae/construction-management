@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,payrollSummary,COST_POSTED,expenseCategory,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
@@ -137,7 +137,8 @@ function reportNumberFormat(meta){
   if(kind!=='currency'&&kind!=='accounting')return number;
   const symbol=String(meta.symbol??'₩').replaceAll('"','""');
   const amount=(symbol?'"'+symbol+(kind==='accounting'?'   ':'')+'"':'')+number;
-  const negative=kind==='accounting'||meta.negativeStyle==='parentheses'?'('+amount+')':'-'+amount;
+  const negative=meta.negativeStyle==='red-minus'?'[Red]-'+amount
+    :kind==='accounting'||meta.negativeStyle==='parentheses'?'('+amount+')':'-'+amount;
   return amount+';'+negative+(kind==='accounting'?';"-"':'');
 }
 
@@ -174,7 +175,8 @@ function formatReportCell(cell,meta){
 
 export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
-  const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
+  const startMonth=costStartMonth(state);
+  const months=[...new Set([...Object.keys(state.costs),state.month])].filter(month=>month>=startMonth).sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
   formatPayrollReport(views.payroll,state);
   const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
@@ -231,6 +233,15 @@ export function createLaborWorkbook(state,project){
   for(const [id,{sheet,columns,rows}] of Object.entries(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
     const meta=state.formats?.[`${id}:${row.id}:${column.key}`];
     if(meta||column.defaultFormat)formatReportCell(sheet.getCell(i+5,j+1),{...column.defaultFormat,...meta});
+  }
+  const costSheet=views.cost.sheet,currentCostColumn=costSheet.getColumn(state.month).number,lastCostRow=views.cost.rows.length+4;
+  costSheet.properties.outlineLevelRow=1;
+  views.cost.rows.forEach((row,index)=>{if(row.group==='간접비')costSheet.getRow(index+5).outlineLevel=1;});
+  const monthBorder={style:'medium',color:{argb:'FFD32F2F'}};
+  for(let row=4;row<=lastCostRow;row++){
+    const cell=costSheet.getCell(row,currentCostColumn);
+    cell.border={...cell.border,left:monthBorder,right:monthBorder,
+      ...(row===4?{top:monthBorder}:row===lastCostRow?{bottom:monthBorder}:{})};
   }
   // Preserve user formulas and remap physical on-screen addresses to report cells.
   const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));

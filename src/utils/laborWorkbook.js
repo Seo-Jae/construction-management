@@ -20,6 +20,11 @@ export const trunc = (value, unit = 1) => {
 export const monthDays = month => new Date(Number(month.slice(0,4)), Number(month.slice(5)), 0).getDate();
 export const nextMonth = month => { const d = new Date(Number(month.slice(0,4)), Number(month.slice(5)), 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
 export const currentMonth = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
+export function costStartMonth(state,savedMonths=[]){
+  const recorded=Object.entries(state.costs).flatMap(([month,rows])=>
+    Object.values(rows??{}).some(value=>value!==''&&value!=null)?[month]:[]);
+  return [state.month,...savedMonths,...recorded].filter(month=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)).sort()[0]??state.month;
+}
 export const workbookSignatureLabel = ({author,approver}) => `작성자 ${author||'–'} · 결재자 ${approver||'–'}`;
 export const DEFAULT_RATES = {exempt:150000,income:0.027,minIncome:1000,resident:0.1,pension:0.045,health:0.0343,care:0.1152,employment:0.008,insuranceDays:8};
 export const COST_LINES = [

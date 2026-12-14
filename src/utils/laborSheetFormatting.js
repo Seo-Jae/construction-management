@@ -37,7 +37,10 @@ export function formatCell(value,meta={},numericColumn=false) {
     const amount=Math.abs(value).toLocaleString('ko-KR',{useGrouping:meta.thousands!==false||kind==='accounting',
       minimumFractionDigits:digits,maximumFractionDigits:digits});
     const symbol=kind==='number'?'':meta.symbol??'₩';
-    if(kind==='accounting')return (symbol?symbol+'   ':'')+(value===0?'−':value<0?'('+amount+')':amount);
+    if(kind==='accounting'){
+      const signed=value===0?'−':value<0?(meta.negativeStyle==='red-minus'?'-'+amount:'('+amount+')'):amount;
+      return (symbol?symbol+'   ':'')+signed;
+    }
     const unsigned=symbol+amount;
     return value>=0?unsigned:meta.negativeStyle==='parentheses'?'('+unsigned+')':'-'+unsigned;
   }

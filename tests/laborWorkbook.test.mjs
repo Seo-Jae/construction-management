@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,paymentResult,constructionSummary,costRows,costPosting,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover} from '../src/utils/laborWorkbook.js';
+import {patchWorkbookCells,sheetCells,workbookMonths} from '../src/utils/laborWorkbookCells.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
@@ -55,12 +56,36 @@ test('numbered lodging and forklift rows keep their labels through save and sum 
   const view=workbookView(state,'cost');
   const format=view.columns.find(column=>column.key===state.month).defaultFormat;
   assert.equal(formatCell(view.rows.find(row=>row.id===28)[state.month],format,true),'−');
-  assert.equal(formatCell(-1000,format,true),'(1,000)');
+  assert.equal(formatCell(-1000,format,true),'-1,000');
   const report=createLaborWorkbook(state,'시험현장').getWorksheet('5.매입매출투입현황');
   assert.equal(report.getCell('E25').result,300000);
   assert.match(report.getCell('E25').formula,/\+/);
   assert.equal(report.getCell('E26').result,115000);
-  assert.equal(report.getCell('E28').numFmt,'#,##0;(#,##0);"-"');
+  assert.equal(report.getCell('E28').numFmt,'#,##0;[Red]-#,##0;"-"');
+});
+test('cost view begins at the first recorded month and preserves saved cell references',()=>{
+  const state={...example(),month:'2025-07',costs:{'2025-01':{},'2025-07':{5:300000}}};
+  const months=workbookMonths(state);
+  const visibleMonths=(workbook,options)=>workbookView(workbook,'cost',workbookMonths(workbook),options)
+    .columns.filter(column=>months.includes(column.key)&&!column.beforeCostStart).map(column=>column.key);
+  assert.deepEqual(visibleMonths(state),months.slice(6));
+  assert.equal(costStartMonth({...state,costs:{},month:'2025-08'},['2025-07']), '2025-07');
+  assert.equal(visibleMonths({...state,costs:{},month:'2025-08'},{firstCostMonth:'2025-07'})[0],'2025-07');
+  assert.equal(visibleMonths({...state,costs:{'2025-05':{21:50000}}})[0],'2025-05');
+  assert.equal(sheetCells(state,'cost').addresses.get('K5').key,'2025-07');
+  patchWorkbookCells(state,'cost',[{id:21,key:'2025-07',value:'=K5/10'}]);
+  assert.equal(state.costs['2025-07'][21],30000);
+
+  const report=createLaborWorkbook(state,'시험현장').getWorksheet('5.매입매출투입현황');
+  assert.equal(report.getCell('E4').value,'2025-07');
+  assert.match(report.getCell('E21').formula,/!E5/);
+  assert.equal(report.getCell('E21').result,30000);
+  assert.equal(report.getCell('E4').border.top.color.argb,'FFD32F2F');
+  assert.equal(report.getCell('E21').border.left.color.argb,'FFD32F2F');
+  assert.equal(report.getCell(report.rowCount,5).border.bottom.color.argb,'FFD32F2F');
+  assert.equal(report.properties.outlineLevelRow,1);
+  assert.deepEqual(Array.from({length:13},(_,index)=>report.getRow(index+5).outlineLevel),
+    [0,1,1,1,1,1,1,1,1,1,1,1,0]);
 });
 test('sync never drops entered progress when a source item identity changes',()=>{const s=example();assert.throws(()=>syncBasis(s,[{...item,item_name:'다른 품목'}],'v2'),/기성 입력/);const s2=syncBasis(s,[{...item,execution_labor:25000}],'v2');assert.equal(s2.ledger[s.basis[0].id].current,10);assert.equal(s2.basisVersion,'v2');});
 test('all sheets open for a fresh empty month',()=>{const s=blankWorkbook();for(const id of ['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments','construction:P01'])assert.ok(workbookView(s,id).columns.length);});

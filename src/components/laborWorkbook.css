@@ -78,6 +78,12 @@
 .lw-template-ledger .lw-current-current{border-left:3px solid #d32f2f!important}
 .lw-template-ledger .lw-current-currentAmount{border-right:3px solid #d32f2f!important}
 .lw-template-ledger tbody tr:last-child .lw-current-current,.lw-template-ledger tbody tr:last-child .lw-current-currentAmount{border-bottom:3px solid #d32f2f!important}
+.lw-template-cost :is(.lw-cost-current-heading,[data-cost-current]){
+  border-inline:2px solid #d32f2f!important
+}
+.lw-template-cost .lw-cost-current-heading{border-top:2px solid #d32f2f!important}
+.lw-template-cost [data-cost-current-end]{border-bottom:2px solid #d32f2f!important}
+.lw-template [data-negative-amount] .lw-text{color:#c62828!important}
 @media screen{.lw-construction-paper{width:100%;min-width:1100px}.lw-buildings{width:max-content;flex-wrap:nowrap;align-items:flex-end}.lw-building{flex:none}}
 
 .lw-building tbody tr{height:43px}.lw-building .lw-piloti{position:relative;text-align:center;background:linear-gradient(to top right,transparent calc(50% - .5px),#b1bbc5 50%,transparent calc(50% + .5px)),linear-gradient(to bottom right,transparent calc(50% - .5px),#b1bbc5 50%,transparent calc(50% + .5px)),#f1f5f9;color:#667085}.lw-piloti span{position:relative;background:#f1f5f9;padding:2px 4px}
@@ -1798,7 +1804,7 @@
   grid-template-rows:repeat(2, 14px);
   flex:none;
 }
-.lw-outline :is(.lw-outline-levels,.lw-outline-marker) button {
+.lw-workspace .lw-outline-button {
   width:14px;
   min-width:14px;
   height:14px;
@@ -1817,7 +1823,39 @@
   background:#d6d9da;
   border-color:#80888b;
 }
-.lw-outline button:hover:not(:disabled) {background:#fdfdfd}
+.lw-workspace .lw-outline-button:hover:not(:disabled) {background:#fdfdfd}
+.lw-workspace .lw-template-row-outline :is(.lw-row-number,.lw-extra-index) {padding-left:36px}
+.lw-template-row-outline .lw-title-numbers > div {padding-left:36px}
+.lw-workspace .lw-template-row-outline .lw-grid-corner > .lw-select-all {left:36px;width:calc(100% - 36px)}
+.lw-template-row-outline .lw-grid-corner > .lw-outline-levels {
+  position:absolute;
+  left:3px;
+  top:50%;
+  transform:translateY(-50%);
+  grid-template:14px / repeat(2,14px);
+  gap:2px;
+}
+.lw-row-outline-bracket {
+  position:absolute;
+  inset:0 auto -1px 17px;
+  width:6px;
+  border-left:1px solid #8a9295;
+  pointer-events:none;
+}
+.lw-row-outline-bracket[data-first] {top:50%;border-top:1px solid #8a9295}
+.lw-row-outline-toggle {
+  position:absolute;
+  inset:0 auto 0 10px;
+  display:flex;
+  align-items:center;
+}
+.lw-row-outline-toggle[data-expanded]::before {
+  content:'';
+  position:absolute;
+  inset:0 auto 50% 7px;
+  border-left:1px solid #8a9295;
+}
+.lw-row-outline-toggle .lw-outline-button {position:relative}
 .lw-outline-marker {
   display:flex;
   align-items:flex-start;

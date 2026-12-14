@@ -1,6 +1,6 @@
 import {payrollTemplateRows,splitTemplateRows} from './laborWorkbookEntry.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { workerDetails,ledgerRows,payrollRows,splitRows,processRows,costRows,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
+import { workerDetails,ledgerRows,payrollRows,splitRows,processRows,costRows,costStartMonth,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
 export const PROCESS_OPTIONS=PROCESS_STANDARDS.map(p=>({value:p.code,label:p.code+' · '+p.label}));
 export const CONSTRUCTION_TEAM_COLORS=[
   ['#2563eb','파랑'],['#16a34a','초록'],['#d97706','주황'],['#9333ea','보라'],
@@ -14,7 +14,7 @@ const num=(key,label,extra={})=>col(key,label,{numeric:true,min:0,...extra});
 const calc=(key,label,formula)=>num(key,label,{readonly:true,formula});
 const totalRow=values=>({id:'print-footer',_readonly:true,_footer:true,...values});
 const ledgerTotalKeys=['budget','previousAmount','currentAmount','cumulativeAmount','remainingAmount'];
-const costAmountFormat={numberFormat:'accounting',symbol:''};
+const costAmountFormat={numberFormat:'accounting',symbol:'',negativeStyle:'red-minus'};
 function ledgerWorksheetRows(state,template){
   const rows=ledgerRows(state);
   if(!template)return rows;
@@ -28,7 +28,7 @@ function splitWorksheetRows(state,template){
 }
 export const WORKER_COLUMNS=[col('name','성명'),col('english','영문명',{width:180}),col('residentId','주민등록번호',{width:170}),col('phone','연락처',{width:145}),col('nationality','내·외국인',{options:[{value:'내국인',label:'내국인'},{value:'외국인',label:'외국인'}]}),col('visa','체류자격'),col('bank','은행'),col('holder','예금주'),col('account','계좌번호',{width:200}),col('address','주소',{width:250}),col('note','비고',{width:200}),col('job','직종'),col('holderEnglish','예금주 영문',{width:180}),col('phoneType','연락처 구분'),col('accountType','지급계좌 구분'),col('reviewStatus','검토상태'),col('reviewItems','확인필요 항목',{width:200}),col('firstMonth','최초 기록월',{readonly:true}),col('lastMonth','최근 기록월',{readonly:true}),num('recordCount','기록횟수',{readonly:true})];
 export const OTHER_COLUMNS=[col('category','분류',{options:['지게차','숙소','생수','렌탈'].map(v=>({value:v,label:v}))}),col('name','성명 / 업체',{width:160}),col('phone','연락처'),col('residentId','주민·사업자번호',{width:180}),col('bank','은행'),col('holder','예금주'),col('account','계좌번호',{width:180}),num('amount','금액'),num('lodging','숙박 공제'),num('meal','식대 공제'),num('construction','시공 공제'),calc('payout','지급금액','금액 − 숙박·식대·시공 공제'),col('note','비고',{width:200})];
-export function workbookView(state,view,months=[state.month],{template=true}={}) {
+export function workbookView(state,view,months=[state.month],{template=true,firstCostMonth}={}) {
   if(view==='ledger')return {name:'1.내역서',columns:[...['location','composition','process','process_a','process_b','process_c'].map((key,i)=>col(key,['공사위치','공종구성','공종','복합공종 A','복합공종 B','복합공종 C'][i],{readonly:true})),col('item_name','품명',{width:190,readonly:true}),col('specification','규격',{width:260,readonly:true}),col('unit','단위',{width:70,readonly:true}),calc('quantity','실행수량','시스템 적용 실행수량'),calc('rate','노무비 단가','시스템 적용 실행 노무비 단가'),calc('budget','노무비 예산','실행수량 × 실행 노무비 단가 (원 미만 절사)'),num('previous','전회 수량'),num('previousAmount','전회 금액'),num('current','금회 수량'),calc('currentAmount','금회 금액','금회수량 × 단가'),calc('cumulative','누계 수량','전회수량 + 금회수량'),calc('cumulativeAmount','누계 금액','전회금액 + 금회금액'),calc('remaining','잔여 수량','실행수량 − 누계수량'),calc('remainingAmount','잔여 금액','노무비 예산 − 누계금액')],rows:ledgerWorksheetRows(state,template)};
   if(view==='payroll')return {name:'2.일용노무비명세서',columns:[col('workerId','근로자',{width:150,options:state.workers.map(w=>({value:w.id,label:w.name}))}),col('process','직종',{width:170}),...WORKER_COLUMNS.filter(c=>['english','residentId','phone','nationality','visa','bank','holder','account','holderEnglish'].includes(c.key)).map(c=>({...c,readonly:true})),...Array.from({length:31},(_,i)=>num('day'+i,`${i+1}일`,{width:56,readonly:i>=monthDays(state.month)})),calc('workDays','공수 합계','해당 월 출역 공수 합계'),num('rate','일당'),calc('gross','총 노임','공수 × 일당'),...['income','resident','pension','health','care','employment'].map((k,i)=>num(k,['소득세','주민세','국민연금','건강보험','장기요양','고용보험'][i],{formula:'공제율 설정으로 자동 계산 · 입력하면 수동 금액, 비우면 자동'})),num('meal','식대공제'),num('construction','시공공제'),calc('deduction','공제합계','소득세 + 주민세 + 보험 + 식대·시공 공제'),calc('net','수령액','총 노임 − 공제합계'),col('note','비고',{width:180})],rows:(template?payrollTemplateRows(state):payrollRows(state)).map(r=>({...r,...Object.fromEntries(Array.from({length:31},(_,i)=>['day'+i,r.days?.[i]??'']))}))};
   if(view==='split'){
@@ -40,10 +40,12 @@ export function workbookView(state,view,months=[state.month],{template=true}={})
   if(view==='process')return {name:'4.공종별집계표',columns:[col('code','공종코드',{readonly:true}),col('label','공종명',{readonly:true,width:180}),calc('contract','계약 노무비','계약수량 × 계약노무비 (복합공종은 배분 비율)'),calc('budget','실행예산','실행수량 × 실행노무비 (복합공종은 배분 단가)'),calc('spent','누계 집행액','내역서 누계기성금액을 공종별 집계'),calc('difference','계약·실행 차액','계약 노무비 − 실행예산'),calc('remaining','실행잔액','실행예산 − 누계 집행액'),{...calc('ratio','집행률','누계 집행액 ÷ 실행예산'),percent:true},col('status','집행상태',{readonly:true,width:180})],rows:processRows(state).map(r=>({...r,id:r.code}))};
   if(view==='allocations')return {name:'복합공종 배분',columns:[col('item_name','품명',{readonly:true,width:180}),col('specification','규격',{readonly:true,width:260}),calc('rate','실행 노무비 단가','내역서 실행 노무비'),...['a','b','c'].flatMap(letter=>[col('process_'+letter,'공종 '+letter.toUpperCase(),{readonly:true,options:PROCESS_OPTIONS,width:170}),num('rate_'+letter,'배분 단가 '+letter.toUpperCase(),{canEdit:r=>Boolean(r['process_'+letter])})]),calc('balance','미배분 단가','실행노무비 − 배분단가 합계')],rows:ledgerRows(state).filter(r=>r.composition==='복합').map(r=>{const rates=state.allocations[r.id]||{};return {...r,rate_a:rates[r.process_a]??'',rate_b:rates[r.process_b]??'',rate_c:rates[r.process_c]??'',balance:r.rate-Number(rates[r.process_a]||0)-Number(rates[r.process_b]||0)-Number(rates[r.process_c]||0)};})};
   if(view==='cost'){
+    const startMonth=firstCostMonth??costStartMonth(state);
     let unclassifiedExpenses=0;
     const rows=costRows(state,months,{},template?{onUnclassified:count=>{unclassifiedExpenses=count;}}:undefined);
     const columns=[col('group','구분',{readonly:true}),col('label','항목',{width:230}),num('initial','최초계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),num('changed','변경계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),...months.map(m=>num(m,m,{readonly:m!==state.month,canEdit:r=>![17,18,19,20,24,25,26,27,28,29,42,45,46,48,49].includes(r.id)})),calc('total','누계','월별 금액 합계'),calc('remaining','잔여기성','변경계약 − 누계')];
-    return {name:'5.매입매출투입현황',columns:columns.map(column=>column.numeric?{...column,defaultFormat:costAmountFormat}:column),rows,unclassifiedExpenses};
+    return {name:'5.매입매출투입현황',columns:columns.map(column=>column.numeric?{...column,
+      defaultFormat:costAmountFormat,beforeCostStart:/^\d{4}-\d{2}$/.test(column.key)&&column.key<startMonth}:column),rows,unclassifiedExpenses};
   }
   if(view==='workers')return {name:'00.근로자DB',columns:WORKER_COLUMNS,rows:state.workers.map(workerDetails)};
   if(view==='units')return {name:'00.골구도물량DB',columns:[col('building','동'),num('floor','층',{min:-20}),col('unit','호'),col('type','타입'),...PROCESS_STANDARDS.map(p=>num(p.code,p.code+' '+p.label,{width:150}))],rows:state.units.map(u=>({...u,...u.quantities}))};

@@ -70,7 +70,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     title='매 입 · 매 출 투 입 현 황';firstRow=5;rowHeight=26;
     const months=columns.filter(c=>/^\d{4}-\d{2}$/.test(c.key));
     const years=[];for(const c of months){const year=c.key.slice(0,4);if(years.at(-1)?.label===year+'년')years.at(-1).span++;else years.push(h(year+'년'));}
-    headers=[[h('구분',1,2),h('항목',1,2),h('최초계약',1,2),h('변경계약',1,2),...years,h('누계',1,2),h('잔여기성\n(변경계약 기준)',1,2)],[...months.map(c=>h(Number(c.key.slice(5))+'월'))]];
+    headers=[[h('구분',1,2),h('항목',1,2),h('최초계약',1,2),h('변경계약',1,2),...years,h('누계',1,2),h('잔여기성\n(변경계약 기준)',1,2)],[...months.map(c=>h(Number(c.key.slice(5))+'월',1,1,c.key===month?'lw-cost-current-heading':''))]];
   }
   if(!headers)headers=[physicalColumns.map(p=>h(byKey.get(p.keys[0])?.label||''))];
   const allPhysicalColumns=physicalColumns.map((p,index)=>({...p,index,

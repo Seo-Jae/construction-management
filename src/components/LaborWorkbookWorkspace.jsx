@@ -5,7 +5,7 @@ import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import WorkbookSheetHelp from './WorkbookSheetHelp';
-import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows} from '../utils/laborWorkbookCells';
+import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
@@ -21,7 +21,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollSummary,splitTotals,processRows,validateWorkbook,costPosting,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollSummary,splitTotals,processRows,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
@@ -121,7 +121,8 @@ export default function LaborWorkbookWorkspace(props) {
     constructionRequest.current?.buildingConfigs===buildingConfigs&&constructionRequest.current?.month===(monthConfigured?state?.month:null)
     ?constructionRequest.current?.result:null;
   const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
-  const monthList=useMemo(()=>displayed?[...new Set([...Object.keys(displayed.costs),...Array.from({length:12},(_,i)=>displayed.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort():[],[displayed]);
+  const monthList=useMemo(()=>displayed?workbookMonths(displayed):[],[displayed]);
+  const firstCostMonth=displayed&&costStartMonth(displayed,[...archives,...drafts].map(entry=>entry.month));
   const viewId=sub||tab;
   const constructionMap=tab==='construction'&&!sub;
   const [contractZoomTarget,setContractZoomTarget]=useState(null);
@@ -175,7 +176,7 @@ export default function LaborWorkbookWorkspace(props) {
     return()=>popup.removeEventListener('wheel',zoomWithWheel);
   },[popup,tab,viewId,sheetZoom,teamZoom,editable,historyMonth,displayed]);
 
-  const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList]);
+  const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList,{firstCostMonth}),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList,firstCostMonth]);
   const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const teamView=useMemo(()=>teamManager&&displayed?workbookView(displayed,'teams',monthList):null,[teamManager,displayed,monthList]);
   const teamRows=useMemo(()=>teamView?withCellFormulas(displayed,'teams',teamView.rows):[],[teamView,displayed]);
