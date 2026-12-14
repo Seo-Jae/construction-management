@@ -563,6 +563,10 @@ export default function LaborWorkbookWorkspace(props) {
       {buildingSetupOpen&&<WorkbookBuildingSetup projectName={projectName} buildingConfigs={buildingConfigs}
         onClose={()=>setBuildingSetupOpen(false)} onSaved={props.onBuildingSetupSaved} onBeforeSave={validateBuildingChanges}/>}
       {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
+      {view?.unclassifiedExpenses>0&&<div className="lw-notice" role="status">
+        <span>분류를 확인할 경비 {view.unclassifiedExpenses}건은 집계에 빠져 있습니다. 노임분할표의 [경비] A열에 지게차·숙소·생수·렌탈 중 하나를 입력해 주세요.</span>
+        <button type="button" disabled={busy} onClick={()=>go('split')}>노임분할표 열기</button>
+      </div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}

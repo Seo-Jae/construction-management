@@ -151,17 +151,26 @@ export function constructionSummary(state,process) {
   const total=sum(rows,'quantity'),previous=sum(rows.filter(r=>r.status===1),'quantity'),current=sum(rows.filter(r=>r.status===2),'quantity');
   return {total,previous,current,remaining:total-previous-current};
 }
-export function costPosting(state) {
+export function costPosting(state,{onUnclassified}={}) {
   const split=splitTotals(state), types={지게차:25,숙소:26,생수:27,렌탈:28};
   const posting={18:0,19:0,25:0,26:0,27:0,28:0};
-  for(const row of state.expenses){const key=types[row.category];if(!key&&otherPayout(row))throw Error('경비의 분류를 지게차·숙소·생수·렌탈 중 선택해 주세요.');if(key)posting[key]+=otherPayout(row);}
+  let unclassified=0;
+  for(const row of state.expenses){
+    const payout=otherPayout(row);
+    if(Object.hasOwn(types,row.category))posting[types[row.category]]+=payout;
+    else if(payout)unclassified++;
+  }
+  if(unclassified){
+    if(!onUnclassified)throw Error('경비의 분류를 지게차·숙소·생수·렌탈 중 선택해 주세요.');
+    onUnclassified(unclassified);
+  }
   const meal=ledgerRows(state).filter(r=>r.item_name.replaceAll(' ','')==='식대').reduce((v,r)=>v+r.currentAmount,0);
   posting[19]=meal-posting[27];posting[18]=split.labor-split.adjustments-posting[19];
   if(posting[19]<-0.000001)throw Error('금회 식대가 생수 경비보다 작습니다. 내역서의 식대를 확인하세요.');
   return posting;
 }
-export function costRows(state, months, archiveCosts={}) {
-  const posting=costPosting(state), all={...archiveCosts,...state.costs};
+export function costRows(state, months, archiveCosts={}, postingOptions) {
+  const posting=costPosting(state,postingOptions), all={...archiveCosts,...state.costs};
   const monthMap={};
   for(const month of months){const values={...(all[month]||{}),...(month===state.month?posting:{})};const add=(start,end)=>Array.from({length:end-start+1},(_,i)=>n(values[start+i])).reduce((a,b)=>a+b,0);
     values[17]=add(5,16);values[20]=add(18,19);values[24]=add(21,23);values[29]=add(25,28);values[42]=add(30,41);values[45]=add(43,44);values[46]=values[20]+values[24]+values[29]+values[42]+values[45];values[48]=n(values[5])-values[46];monthMap[month]=values;

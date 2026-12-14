@@ -15,6 +15,28 @@ test('pay calculation honors exclusive input and truncation unit',()=>{assert.de
 test('construction status and monthly rollover retain prior work',()=>{const s=example();s.units=[{id:'u1',building:'101',unit:'101',quantities:{P01:50},status:{P01:2},teams:{}}];assert.deepEqual(constructionSummary(s,'P01'),{total:50,previous:0,current:50,remaining:0});assert.deepEqual(validateWorkbook(s,{closing:true}),[]);const next=rollover(s);assert.equal(next.month,'2026-03');assert.equal(next.units[0].status.P01,1);assert.equal(next.ledger[s.basis[0].id].previous,10);assert.equal(next.payroll[0].days.length,0);assert.equal(s.units[0].status.P01,2);assert.equal(s.payroll[0].days[0],1);assert.equal(next.costs['2026-02'][18],200000);});
 test('closing blocks mismatched totals and impossible dates; failed close leaves input intact',()=>{const s=example();s.ledger[s.basis[0].id].current=9;const original=JSON.stringify(s);assert.throws(()=>rollover(s),/일치/);assert.equal(JSON.stringify(s),original);s.payroll[0].days[30]=1;assert.ok(validateWorkbook(s).some(e=>e.includes('없는 날짜')));});
 test('cost rows reconcile monthly posting and carry prior costs once',()=>{const s=example();s.costs={'2026-01':{18:100,5:200},'2026-02':{5:300000}};const rows=costRows(s,['2026-01','2026-02']);assert.equal(rows.find(r=>r.id===18).total,200100);assert.equal(rows.find(r=>r.id===46)['2026-02'],200000);assert.equal(rows.find(r=>r.id===49).total,100100);assert.equal(costPosting(s)[18],200000);});
+test('draft cost sheet stays open with unclassified expenses while export and month close require classification',()=>{
+  const state=example();
+  state.expenses=[{category:'지게차',amount:75000},{category:'숙소(1)',amount:50000},{amount:30000},{amount:0}];
+  const issue=/경비의 분류를/;
+  const view=workbookView(state,'cost');
+  const current=(sheet,id)=>sheet.rows.find(row=>row.id===id)[state.month];
+  assert.equal(view.unclassifiedExpenses,2);
+  assert.equal(current(view,25),75000);
+  assert.equal(current(view,26),0);
+  assert.equal(current(view,29),75000);
+  assert.equal(splitTotals(state).expenses,155000);
+  assert.deepEqual(validateWorkbook(state),[]);
+  assert.ok(validateWorkbook(state,{closing:true}).some(message=>issue.test(message)));
+  assert.throws(()=>createLaborWorkbook(state,'시험현장'),issue);
+
+  state.expenses[1].category='숙소';
+  state.expenses[2].category='숙소';
+  const classified=workbookView(state,'cost');
+  assert.equal(classified.unclassifiedExpenses,0);
+  assert.equal(current(classified,26),80000);
+  assert.equal(costPosting(state)[26],80000);
+});
 test('sync never drops entered progress when a source item identity changes',()=>{const s=example();assert.throws(()=>syncBasis(s,[{...item,item_name:'다른 품목'}],'v2'),/기성 입력/);const s2=syncBasis(s,[{...item,execution_labor:25000}],'v2');assert.equal(s2.ledger[s.basis[0].id].current,10);assert.equal(s2.basisVersion,'v2');});
 test('all sheets open for a fresh empty month',()=>{const s=blankWorkbook();for(const id of ['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments','construction:P01'])assert.ok(workbookView(s,id).columns.length);});
 test('Excel report round trip preserves formulas, totals, numeric and text values',async()=>{const s=example();const workbook=createLaborWorkbook(s,'시험현장');const bytes=await workbook.xlsx.writeBuffer();const read=new ExcelJS.Workbook();await read.xlsx.load(bytes);assert.equal(read.getWorksheet('1.내역서').getCell('P5').result,200000);assert.ok(read.getWorksheet('1.내역서').getCell('P5').formula);assert.equal(read.getWorksheet('3.노임분할표').getCell('I5').result,200000);assert.equal(read.getWorksheet('00.근로자DB').getCell('I5').value,'001-000');assert.equal(read.getWorksheet('5.매입매출투입현황').getCell('E18').result,200000);assert.ok(read.worksheets.every(w=>!/^([A-D]\.|골구도_Setup)/.test(w.name)));});
