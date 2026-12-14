@@ -13,6 +13,7 @@ export const PROCESS_STANDARDS = [
   ['P17','기타외주'],['P18','직영'],['P19','양중'],['P20','기타'],
 ].map(([code,label])=>({code,label}));
 export const COMPOSITION_STANDARDS = [{code:'단독',label:'한 가지 공종'},{code:'복합',label:'서로 다른 공종 2~3개'}];
+export const COMPOSITE_PROCESS_FIELDS=['process_a','process_b','process_c'];
 export const STANDARD_FIELDS = {
   location:{title:'공사위치',items:LOCATION_STANDARDS},
   composition:{title:'공종구성',items:COMPOSITION_STANDARDS},
@@ -28,13 +29,30 @@ export function canonicalStandard(key,value) {
   if(!list)return text;
   return list.find(item=>item.code.toUpperCase()===text.toUpperCase()||item.label===text)?.code??text;
 }
+const setCompositeProcesses=(row,codes)=>({...row,process:'',
+  ...Object.fromEntries(COMPOSITE_PROCESS_FIELDS.map((key,index)=>[key,codes[index]||'']))});
+
+export function setProcessComposition(row,composition){
+  if(!composition||row.composition===composition)return {...row,composition};
+  const codes=[...new Set([row.process,...COMPOSITE_PROCESS_FIELDS.map(key=>row[key])].filter(Boolean))];
+  const next=setCompositeProcesses({...row,composition},composition==='복합'?codes:[]);
+  if(composition==='단독')next.process=codes[0]||'';
+  return next;
+}
+
+export function toggleCompositeProcess(row,code){
+  const codes=COMPOSITE_PROCESS_FIELDS.map(key=>row[key]).filter(Boolean);
+  if(row.composition!=='복합'||(!codes.includes(code)&&codes.length===3))return row;
+  return setCompositeProcesses(row,codes.includes(code)?codes.filter(value=>value!==code):[...codes,code]);
+}
+
 export function standardIssues(row,{complete=false}={}) {
   const issues=[];
   for(const [key,field] of Object.entries(STANDARD_FIELDS)) {
     const value=String(row[key]??'').trim();
     if(value&&!field.items.some(item=>item.code===value))issues.push({key,message:field.title+' 기준표에 없는 값입니다: '+value});
   }
-  const codes=['process_a','process_b','process_c'].map(key=>row[key]).filter(Boolean);
+  const codes=COMPOSITE_PROCESS_FIELDS.map(key=>row[key]).filter(Boolean);
   if(row.composition==='단독'&&codes.length)issues.push({key:'composition',message:'단독은 공종 열만 입력할 수 있습니다. 복합공종을 비워 주세요.'});
   if(row.composition==='복합'&&row.process)issues.push({key:'process',message:'복합은 복합공종 A~C만 입력할 수 있습니다. 단독 공종을 비워 주세요.'});
   if(row.process&&codes.length&&!row.composition)issues.push({key:'composition',message:'단독 공종과 복합공종을 함께 입력할 수 없습니다.'});

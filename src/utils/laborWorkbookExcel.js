@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
@@ -197,8 +197,9 @@ export function createLaborWorkbook(state,project){
   for(const [i,item] of views.split.rows.entries()){const r=i+5;for(const key of ['name','english','phone','residentId','bank','holder','account','process']){const source=key==='name'?'workerId':key;if(views.payroll.columns.some(c=>c.key===source))formula('split',key,r,cross('payroll',source,r),item[key]);}formula('split','amount',r,cross('payroll','gross',r),item.amount);formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);}
   for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
   const allocations=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true}],[],project);allocations.state='hidden';
-  let ar=5;const byProcess={};
+  let ar=5;const byProcess={},{outsideLedgerIds}=monthCloseAmounts(state,views.ledger.rows);
   for(const [i,item] of state.basis.entries()){
+    if(outsideLedgerIds.has(item.id))continue;
     const codes=item.composition==='복합'?[item.process_a,item.process_b,item.process_c].filter(Boolean):[item.process].filter(Boolean),assigned=state.allocations[item.id]||{},total=codes.reduce((v,c)=>v+n(assigned[c]),0),valid=codes.length===1||Math.abs(total-n(item.execution_labor))<0.00001;
     if(!valid)continue;
     for(const code of codes){const share=codes.length===1?1:n(item.execution_labor)?n(assigned[code])/n(item.execution_labor):0;allocations.getRow(ar).values=[item.id,code,n(item.contract_quantity)*n(item.contract_labor)*share,n(item.execution_quantity)*n(item.execution_labor)*share,{formula:`${cross('ledger','cumulativeAmount',i+5)}*${share}`,result:views.ledger.rows[i].cumulativeAmount*share}];(byProcess[code]??=[]).push(ar++);}

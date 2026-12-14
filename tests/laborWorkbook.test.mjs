@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover} from '../src/utils/laborWorkbook.js';
+import {setProcessComposition,standardIssues,toggleCompositeProcess} from '../src/config/laborStatementStandards.js';
 import {patchWorkbookCells,sheetCells,workbookMonths} from '../src/utils/laborWorkbookCells.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
@@ -17,6 +18,48 @@ test('pay calculation honors exclusive input and truncation unit',()=>{assert.de
 test('construction status and monthly rollover retain prior work',()=>{const s=example();s.units=[{id:'u1',building:'101',unit:'101',quantities:{P01:50},status:{P01:2},teams:{}}];assert.deepEqual(constructionSummary(s,'P01'),{total:50,previous:0,current:50,remaining:0});assert.deepEqual(validateWorkbook(s,{closing:true}),[]);const next=rollover(s);assert.equal(next.month,'2026-03');assert.equal(next.units[0].status.P01,1);assert.equal(next.ledger[s.basis[0].id].previous,10);assert.equal(next.payroll[0].days.length,0);assert.equal(s.units[0].status.P01,2);assert.equal(s.payroll[0].days[0],1);assert.equal(next.costs['2026-02'][18],200000);});
 test('closing blocks mismatched totals and impossible dates; failed close leaves input intact',()=>{const s=example();s.ledger[s.basis[0].id].current=9;const original=JSON.stringify(s);assert.throws(()=>rollover(s),/일치/);assert.equal(JSON.stringify(s),original);s.payroll[0].days[30]=1;assert.ok(validateWorkbook(s).some(e=>e.includes('없는 날짜')));});
 test('cost rows reconcile monthly posting and carry prior costs once',()=>{const s=example();s.costs={'2026-01':{18:100,5:200},'2026-02':{5:300000}};const rows=costRows(s,['2026-01','2026-02']);assert.equal(rows.find(r=>r.id===18).total,200100);assert.equal(rows.find(r=>r.id===46)['2026-02'],200000);assert.equal(rows.find(r=>r.id===49).total,100100);assert.equal(costPosting(s)[18],200000);});
+
+test('unbudgeted lodging posts once and its legacy quantity does not carry forward',()=>{
+  const lodging={...item,item_name:'숙소（2）',unit:'개월',contract_quantity:0,execution_quantity:0,execution_labor:1600000};
+  const forklift={...item,item_name:'지게차',unit:'회',execution_quantity:21,execution_labor:2000000};
+  const state=syncBasis(example(),[item,lodging,forklift],'v2');
+  const [,lodgingId,forkliftId]=state.basis.map(row=>row.id);
+  state.ledger[lodgingId]={current:0.6375};
+  state.ledger[forkliftId]={current:0.105};
+  state.expenses=[{category:'숙소(1)',amount:600000},{category:'숙소 2',amount:420000},{category:'지게차',amount:210000}];
+  const summary=monthCloseAmounts(state);
+  assert.equal(summary.contractAmount,410000);
+  assert.equal(summary.outsideAmount,1020000);
+  assert.deepEqual([...summary.outsideLedgerIds],[lodgingId]);
+  assert.equal(processRows(state)[0].spent,410000);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  delete state.ledger[lodgingId];
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  state.ledger[lodgingId]={current:0.6375};
+  const next=rollover(state);
+  assert.deepEqual(next.ledger[lodgingId],{previous:0,previousAmount:0,current:''});
+  assert.equal(next.ledger[forkliftId].previous,0.105);
+  assert.equal(next.costs[state.month][26],1020000);
+  assert.deepEqual(next.expenses,[]);
+  state.expenses[0].amount=610000;
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('누계수량')));
+  state.expenses[0].amount=600000;
+  state.basis[1].contract_quantity=1;
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('누계수량')));
+});
+
+test('changing composition keeps the first process and the picker caps composite choices at three',()=>{
+  let row=setProcessComposition(item,'복합');
+  assert.equal(row.process,'');
+  assert.equal(row.process_a,'P01');
+  row=toggleCompositeProcess(toggleCompositeProcess(row,'P02'),'P03');
+  assert.deepEqual(standardIssues(row,{complete:true}),[]);
+  assert.equal(toggleCompositeProcess(row,'P04'),row);
+  row=toggleCompositeProcess(row,'P02');
+  assert.deepEqual([row.process_a,row.process_b,row.process_c],['P01','P03','']);
+  row=setProcessComposition(row,'단독');
+  assert.deepEqual([row.process,row.process_a,row.process_b,row.process_c],['P01','','','']);
+});
 test('draft cost sheet stays open with unclassified expenses while export and month close require classification',()=>{
   const state=example();
   state.expenses=[{category:'지게차',amount:75000},{category:'숙소(1)',amount:50000},{amount:30000},{category:'경비 메모'}];

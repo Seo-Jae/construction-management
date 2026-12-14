@@ -561,6 +561,49 @@
 .lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty){border-right:var(--lw-grid-line);border-bottom:var(--lw-grid-line)}
 
 .lw-workspace{--lw-section-bg:#002060;--lw-section-fg:#fff}
+.lw-month-close {
+  width:min(500px,calc(100% - 32px));
+  max-height:calc(100vh - 32px);
+  padding:0;
+  overflow:auto;
+  border:1px solid #cad8d0;
+  border-top:4px solid #206846;
+  border-radius:12px;
+  background:#fff;
+  color:#172b24;
+}
+.lw-month-close h2 {margin:0 0 8px;font-size:19px;line-height:1.4}
+.lw-month-close p {margin:0;color:#46594f;font-size:13px;line-height:1.55}
+.lw-month-close-amounts {
+  margin:16px 0;
+  border:1px solid #d9e4dd;
+  border-radius:8px;
+  font-size:13px;
+  overflow:hidden;
+}
+.lw-month-close-amounts > div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  padding:9px 12px;
+  gap:4px 12px;
+}
+.lw-month-close-amounts > div + div {border-top:1px solid #d9e4dd}
+.lw-month-close-amounts > div:last-child {background:#eff6f1;font-weight:700}
+.lw-month-close-amounts dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.lw-month-close-amounts .lw-month-close-breakdown {
+  grid-column:1/-1;
+  color:#46594f;
+  text-align:left;
+  font-size:12px;
+  font-weight:400;
+}
+.lw-month-close .lw-close-dialog-error {
+  margin-top:10px;
+  padding:8px 10px;
+  border-radius:6px;
+  background:#fff2f0;
+  color:#8b2823;
+}
 .lw-close-issue-action{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
 .lw-close-issue-action button{height:24px;padding:0 8px;font-size:inherit;white-space:nowrap}
 .lw-workspace .sheet-table thead tr:not(:first-child)>th:not(.row-number),
@@ -2946,6 +2989,7 @@
 .lw-workspace .standards-target {padding:6px 8px}
 .lw-workspace .standards-search {height:27px;min-height:27px}
 .lw-workspace .standards-list {flex:1;min-height:0;max-height:none}
+.lw-workspace .standards-composition-options {display:grid;gap:4px;flex:none}
 .lw-workspace .standard-option {min-height:30px;padding:4px 7px}
 .lw-workspace .standard-code {padding:2px 5px}
 .lw-workspace .standards-issues {max-height:72px;overflow:auto}

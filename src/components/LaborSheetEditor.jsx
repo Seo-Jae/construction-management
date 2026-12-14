@@ -29,7 +29,7 @@ import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOff
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import LaborStandardsPanel from './LaborStandardsPanel';
-import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
+import { STANDARD_FIELDS, normalizeStandardRows, setProcessComposition, standardIssues, toggleCompositeProcess } from '../config/laborStatementStandards';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement, statementAmountFormula } from '../utils/laborStatementExcel';
 import {prepareStatementImport,readStatementFile} from '../utils/laborStatementImport';
@@ -793,12 +793,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const key=COLUMNS[end.c][0];
     const next=rows.map((row,r)=>{
       if(r<range.r0||r>range.r1)return row;
+      if(key==='composition')return setProcessComposition(row,code);
       const value={...row,[key]:code};
       if(code&&!value.composition&&key==='process')value.composition='단독';
       if(code&&!value.composition&&key.startsWith('process_'))value.composition='복합';
       return value;
     });
     if(change(next)) { setPickerSearch(''); viewport.current.focus({preventScroll:true}); }
+  }
+  function selectCompositeProcess(code){
+    change(rows.map((row,index)=>index===end.r?toggleCompositeProcess(row,code):row));
   }
   function finishClose() {
     // React state/effect cleanup may run after window.close(). Bypass the stale
@@ -1058,6 +1062,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     </div>
     {headerAxis!=='all'&&!extras.active&&STANDARD_FIELDS[COLUMNS[end.c][0]] && <LaborStandardsPanel key={COLUMNS[end.c][0]} fieldKey={COLUMNS[end.c][0]} row={rows[end.r]||{}} cellAddress={cellAddress(end.r,end.c)}
       canManage={canManage} busy={busy} onSelect={selectStandard} onClear={()=>selectStandard('')}
+      onToggleComposite={range.r0===range.r1?selectCompositeProcess:null}
       query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
     {toast&&<div className="sheet-toast" role="status">✓ {toast}<button aria-label="알림 닫기" onClick={()=>setToast('')}>×</button></div>}

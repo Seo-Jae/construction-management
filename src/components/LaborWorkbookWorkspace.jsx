@@ -3,6 +3,7 @@ import {WorkbookViewProvider} from './WorkbookViewState';
 import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
+import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import WorkbookSheetHelp from './WorkbookSheetHelp';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths} from '../utils/laborWorkbookCells';
@@ -21,11 +22,10 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,sum,ledgerRows,payrollSummary,splitTotals,processRows,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES,MONTH_CLOSE_ALLOCATION_ISSUE } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,sum,payrollSummary,splitTotals,processRows,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
-const money=value=>n(value).toLocaleString('ko-KR',{maximumFractionDigits:4});
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
 const EMPTY_CONFIG={};
@@ -47,6 +47,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [workerTarget,setWorkerTarget]=useState(null);
   const [state,setState]=useState(null),[tab,setTab]=useState('contract'),[sub,setSub]=useState(''),[process,setProcess]=useState('P01');
   const [busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
+  const [closeResult,setCloseResult]=useState(null);
   const [drafts,setDrafts]=useState([]);
   const [archives,setArchives]=useState([]),[history,setHistory]=useState(null),[historyMonth,setHistoryMonth]=useState(''),[undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
   const workspaceRef=useRef(null);
@@ -364,16 +365,19 @@ export default function LaborWorkbookWorkspace(props) {
   const monthControls=displayed&&<div className="lw-month-controls">
     <LaborMonthNavigation popup={popup} month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives}
       unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>
-    <button type="button" disabled={!editable} onClick={()=>setClosePreview(true)}>월마감</button>
+    <button type="button" disabled={!editable} onClick={()=>{setError('');setClosePreview(true);}}>월마감</button>
   </div>;
   async function closeMonth(){
     requireSavedDocument('월마감');
     sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);
     await saveWorkspace();
-    const issues=validateWorkbook(stateRef.current,{closing:true});if(issues.length)throw Error(issues.join('\n'));
-    const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(stateRef.current)});
+    const closing=stateRef.current;
+    const issues=validateWorkbook(closing,{closing:true});if(issues.length)throw Error(issues.join('\n'));
+    const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(closing)});
     if(failure)throw failure;
-    data.snapshot=recalculateWorkbook(readDraftExpenses(data.snapshot));stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');
+    data.snapshot=recalculateWorkbook(readDraftExpenses(data.snapshot));stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);
+    setCloseResult({month:data.closed_month,nextMonth:data.snapshot.month,
+      summary:data.close_summary??{...monthCloseAmounts(closing),paymentAmount:splitTotals(closing).total}});
   }
   async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
   function focusCurrentSheet(){
@@ -521,6 +525,7 @@ export default function LaborWorkbookWorkspace(props) {
   }
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','payments'].includes(viewId);
   const closeIssues=closePreview&&state?validateWorkbook(state,{closing:true}):[];
+  const closeSummary=closePreview&&state?{...monthCloseAmounts(state),paymentAmount:splitTotals(state).total}:null;
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const sheetTools=displayed&&({
     process:<>
@@ -587,7 +592,7 @@ export default function LaborWorkbookWorkspace(props) {
           return true;
         }:undefined}
         onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
-        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}<div className="lw-cost-current" title="내역서 금회 기성금액 합계"><b>금월 금액</b><strong>{n(sum(ledgerRows(displayed),'currentAmount')).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div></div>:null}/>}
+        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}<div className="lw-cost-current" title="금회 계약 기성금액 합계"><b>금월 금액</b><strong>{monthCloseAmounts(displayed).contractAmount.toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div></div>:null}/>}
       {teamView&&<WorkbookTeamManager author={author} processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}
@@ -605,20 +610,11 @@ export default function LaborWorkbookWorkspace(props) {
     </section>}
     {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>setSaveProgress(null)}/>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
-    {error&&tab==='contract'&&<div className="lw-floating-error" role="alert">{error}</div>}
+    {error&&tab==='contract'&&!closePreview&&<div className="lw-floating-error" role="alert">{error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
-    {closePreview&&state&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-close-preview">
-      <h3>{state.month} 월마감</h3>
-      <p>금회 기성 {money(sum(ledgerRows(state),'currentAmount'))}원<br/>노임분할표 지급합계 {money(splitTotals(state).total)}원</p>
-      <p>현재 월을 수정할 수 없는 마감본으로 보관하고, 누계기성과 시공현황을 다음 달로 이월합니다.</p>
-      {closeIssues.map(issue=>issue===MONTH_CLOSE_ALLOCATION_ISSUE?<p className="lw-issue lw-close-issue-action" key={issue}>
-        <span>{issue}</span>
-        <button type="button" disabled={busy} onClick={openClosingAllocations}>복합공종 배분 열기</button>
-      </p>:<p className="lw-issue" key={issue}>{issue}</p>)}
-      {error&&<p className="lw-issue">{error}</p>}
-      <button type="button" className="primary" disabled={busy||closeIssues.length>0} onClick={()=>action(closeMonth)}>마감 및 다음 달 이월</button>
-      <button type="button" disabled={busy} onClick={()=>setClosePreview(false)}>취소</button>
-    </div></div>}
+    {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
+      busy={busy} onAllocations={openClosingAllocations} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
+    {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
   </div></WorkbookViewProvider>;
 }
