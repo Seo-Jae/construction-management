@@ -716,19 +716,54 @@
   padding:0 8px;background:#fff;border-color:#cbd5e1;color:#17334e;
 }
 .lw-month-picker {
-  width:min(320px,95vw);padding:16px;border:1px solid #bbc7d5;border-radius:8px;
-  color:#172033;background:#fff;box-shadow:0 12px 32px #17203338;
+  width:min(368px,calc(100% - 24px));max-height:calc(100% - 24px);
+  padding:0;border:1px solid #b8c8d8;border-radius:12px;
+  color:#20354b;background:#fff;box-shadow:0 16px 40px #17203345;
 }
-.lw-month-picker::backdrop {background:#17203355}
-.lw-month-picker h2 {margin:0 0 12px;font-size:16px}
-.lw-month-picker-year {display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:6px;margin-bottom:10px}
-.lw-month-picker-year button {padding:0;font-size:16px}
-.lw-month-picker-year input {min-width:0;text-align:center;border:1px solid #cbd5e1;border-radius:4px}
-.lw-month-picker-months {display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
-.lw-workspace .lw-month-picker-months button {height:42px;padding:3px}
-.lw-month-picker-months button[aria-pressed=true] {border-color:#2563eb;background:#eff6ff;color:#1745a0}
-.lw-month-picker-months small {display:block;font-size:10px}
-.lw-month-picker-close {display:block;margin:12px 0 0 auto}
+.lw-month-picker::backdrop {background:#17203366}
+.lw-month-picker-header {
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 14px 10px 16px;background:#223953;color:#fff;
+}
+.lw-month-picker-header h2 {margin:0;font-size:15px;line-height:1.4}
+.lw-month-picker-header button {
+  width:30px;height:30px;padding:0;border-color:#ffffff69;
+  background:transparent;color:#fff;font-size:18px;line-height:1;
+}
+.lw-month-picker-header button:hover {background:#ffffff26}
+.lw-month-picker-body {padding:14px;background:#f7f9fc}
+.lw-month-picker-year {
+  display:grid;grid-template-columns:36px minmax(0,1fr) 36px;
+  gap:8px;align-items:center;margin-bottom:12px;
+}
+.lw-month-picker-year button {
+  width:36px;height:36px;padding:0;
+  border-color:#c7d3e0;border-radius:6px;background:#fff;color:#274867;font-size:21px;line-height:1;
+}
+.lw-month-picker-year label {display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px;font-weight:700}
+.lw-month-picker-year input {
+  width:68px;height:36px;padding:0 4px;appearance:textfield;
+  text-align:center;border:1px solid #c7d3e0;border-radius:6px;background:#fff;color:inherit;
+  font:inherit;font-size:16px;font-variant-numeric:tabular-nums;
+}
+.lw-month-picker-year input::-webkit-inner-spin-button,.lw-month-picker-year input::-webkit-outer-spin-button {appearance:none;margin:0}
+.lw-month-picker-months {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lw-month-picker-months button {
+  width:100%;height:54px;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  border-color:#c7d3e0;border-radius:7px;background:#fff;color:#20354b;font-size:14px;line-height:1.15;
+}
+.lw-month-picker :is(.lw-month-picker-year button,.lw-month-picker-months button):hover:not(:disabled) {
+  border-color:#6791b0;background:#eef5fc;
+}
+.lw-month-picker-months button[aria-pressed=true] {
+  border-color:#39725a;background:#e9f4ee;color:#164c32;box-shadow:inset 0 0 0 1px #39725a;
+}
+.lw-month-picker-months button:disabled {opacity:1;background:#edf1f5;border-color:#d9e2ec;color:#596b80}
+.lw-month-picker-months small {padding:2px 5px;border-radius:4px;background:#e7edf5;color:#344c65;font-size:10px;white-space:nowrap}
+.lw-month-picker-months small[data-status="작성 중"] {background:#cfe8d9;color:#164c32}
+.lw-month-picker-months small[data-status="마감본"] {background:#e8e8f6;color:#464875}
+.lw-month-picker :is(button,input):focus-visible {outline:2px solid #397eaa;outline-offset:2px}
+.lw-month-picker-header button:focus-visible {outline-color:#d7edf9}
 
 .lw-ribbon-home .lw-ribbon-group .xl-stack button {
   height:22px;

@@ -357,7 +357,7 @@ export default function LaborWorkbookWorkspace(props) {
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');
   }
-  const monthNavigation=displayed&&<LaborMonthNavigation month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives} unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>;
+  const monthNavigation=displayed&&<LaborMonthNavigation popup={popup} month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives} unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>;
   async function closeMonth(){
     requireSavedDocument('월마감');
     sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);
