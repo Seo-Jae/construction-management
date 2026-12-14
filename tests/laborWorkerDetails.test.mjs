@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankWorkbook,workerDetails,payrollRows} from '../src/utils/laborWorkbook.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
-import {formatWorkerRegistrationField,prepareWorkerRegistration,workerRegistrationInput} from '../src/utils/laborWorkerRegistration.js';
+import {formatWorkerRegistrationField,newWorkerRegistration,prepareWorkerRegistration,workerRegistrationInput,workerRegistrationPayee}
+  from '../src/utils/laborWorkerRegistration.js';
 
 test('original worker VBA rules derive nationality and holder English without guessing third party names',()=>{
   assert.equal(workerDetails({visa:'F-5'}).nationality,'외국인');
@@ -27,13 +28,30 @@ test('existing payroll picks up derived details and export centers identity cell
 test('worker registration formats English names, visa codes and pasted numbers before insertion',()=>{
   const draft={job:'직영',name:'검증',english:"lee o'neill",holderEnglish:'kim soo',
     visa:'e74',residentId:'000000--1234567',phone:'010.0000.0000',account:'001-0000'};
-  assert.deepEqual(prepareWorkerRegistration(draft),{...draft,english:"LEE O'NEILL",holderEnglish:'KIM SOO',
+  assert.deepEqual(prepareWorkerRegistration(draft),{...draft,holder:'검증',english:"LEE O'NEILL",holderEnglish:'KIM SOO',
     visa:'E-7-4',residentId:'000000-1234567',phone:'010-0000-0000'});
   assert.equal(formatWorkerRegistrationField('visa','f5'),'F-5');
   assert.equal(formatWorkerRegistrationField('phone','021234567'),'02-123-4567');
   assert.equal(formatWorkerRegistrationField('phone','0311234567'),'031-123-4567');
   assert.equal(formatWorkerRegistrationField('phone','050712345678'),'0507-1234-5678');
-  assert.deepEqual(prepareWorkerRegistration({residentId:'000000-',phone:'010-'}),{residentId:'000000',phone:'010'});
+  assert.deepEqual(prepareWorkerRegistration({residentId:'000000-',phone:'010-'}),{holder:'',holderEnglish:'',residentId:'000000',phone:'010'});
+});
+
+test('new worker uses a searched name but does not promote a phone or birth date to the name field',()=>{
+  assert.deepEqual(newWorkerRegistration('  검증 근로자  '),{nationality:'내국인',name:'검증 근로자'});
+  assert.equal(newWorkerRegistration('Marie-Claire').name,'Marie-Claire');
+  assert.equal(newWorkerRegistration('010-0000-0000').name,'');
+  assert.equal(newWorkerRegistration('2000-01-01').name,'');
+});
+
+test('payee defaults follow the worker name while explicit payee details take precedence',()=>{
+  const draft={...newWorkerRegistration('검증 근로자'),english:'test worker'};
+  assert.deepEqual(prepareWorkerRegistration(draft),{...draft,english:'TEST WORKER',
+    holder:'검증 근로자',holderEnglish:'TEST WORKER'});
+  assert.deepEqual(workerRegistrationPayee({...draft,name:'수정 성명'}),{holder:'수정 성명',holderEnglish:'test worker'});
+  assert.deepEqual(workerRegistrationPayee({...draft,holder:'다른 예금주'}),{holder:'다른 예금주',holderEnglish:''});
+  assert.deepEqual(workerRegistrationPayee({...draft,holder:'다른 예금주',holderEnglish:'OTHER'}),
+    {holder:'다른 예금주',holderEnglish:'OTHER'});
 });
 
 test('an automatic separator does not stop adjacent deletion or move a middle edit to the end',()=>{

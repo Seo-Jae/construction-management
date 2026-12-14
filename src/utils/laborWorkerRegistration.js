@@ -2,6 +2,19 @@ export const WORKER_FORMATTED_SEPARATORS=new Set(['residentId','phone','visa']);
 
 const digits=value=>value.replace(/\D/g,'');
 
+export function newWorkerRegistration(query=''){
+  const text=query.trim();
+  const name=/\p{L}/u.test(text)&&!/\p{N}/u.test(text)?text:'';
+  return {nationality:'내국인',name};
+}
+
+export function workerRegistrationPayee(draft){
+  const name=draft.name??'';
+  const holder=draft.holder??name;
+  const sameHolder=holder.trim().toUpperCase()===name.trim().toUpperCase();
+  return {holder,holderEnglish:draft.holderEnglish??(sameHolder?draft.english??'':'')};
+}
+
 function formatResidentId(value){
   const number=digits(value).slice(0,13);
   return number.length<6?number:number.slice(0,6)+'-'+number.slice(6);
@@ -60,7 +73,8 @@ export function workerRegistrationInput(key,previous,value,cursor,inputType){
 }
 
 export function prepareWorkerRegistration(draft){
-  const worker={...draft};
+  const worker={...draft,...workerRegistrationPayee(draft)};
+  worker.holder=worker.holder.trim();
   for(const key of ['english','holderEnglish',...WORKER_FORMATTED_SEPARATORS]){
     if(worker[key]!==undefined){
       const value=formatWorkerRegistrationField(key,worker[key].trim());
