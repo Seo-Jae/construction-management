@@ -22,6 +22,20 @@ export function filterWorksheetHeaders(headers,shownColumns){
     });
   });
 }
+export function positionWorksheetHeaders(headers,firstRow,columns){
+  const occupied=[];
+  return headers.map((cells,index)=>{
+    let start=0;
+    return cells.map(cell=>{
+      while((occupied[start]??0)>index)start++;
+      const end=start+cell.span,row=firstRow+index;
+      for(let col=start;col<end;col++)occupied[col]=index+cell.rows;
+      const position={...cell,row,lastRow:row+cell.rows-1,column:columns[start],lastColumn:columns[end-1]};
+      start=end;
+      return position;
+    });
+  });
+}
 export function dayTone(month,day) {
   const [year,m]=month.split('-').map(Number);
   if(day>new Date(year,m,0).getDate())return 'day-unavailable';

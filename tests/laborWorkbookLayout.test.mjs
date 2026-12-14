@@ -4,8 +4,16 @@ import assert from 'node:assert/strict';
 import {constructionPeriod,buildConstructionSource,readConstructionSource} from '../src/utils/laborConstructionSource.js';
 import {blankWorkbook} from '../src/utils/laborWorkbook.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {excelColumn,filterWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../src/utils/laborWorkbookLayout.js';
+import {excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../src/utils/laborWorkbookLayout.js';
 import {getPrintGeometry,normalizePageSettings} from '../src/utils/laborWorksheetPrint.js';
+test('fixed heading positions preserve merged owners when a column is hidden',()=>{
+ const [upper,lower]=positionWorksheetHeaders([
+   [{label:'분류',rows:2,span:1},{label:'집계',rows:1,span:2}],
+   [{label:'인원',rows:1,span:1},{label:'합계',rows:1,span:1}],
+ ],3,[0,2,3]);
+ assert.deepEqual(upper.map(({row,lastRow,column,lastColumn})=>[row,lastRow,column,lastColumn]),[[3,4,0,0],[3,3,2,3]]);
+ assert.deepEqual(lower.map(({row,column})=>[row,column]),[[4,2],[4,3]]);
+});
 test('system completion uses the selected accounting month and never guesses missing dates',()=>{
  assert.equal(constructionPeriod('작업완료','2026-01-31','2026-02'),'previous');
  assert.equal(constructionPeriod('작업완료','2026-02-28','2026-02'),'current');

@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {extraKey,extraExtent,extraCellReader,moveExtraFormRows,updateExtraCells} from '../src/utils/workbookExtras.js';
+import {extraKey,extraExtent,extraCellReader,moveExtraFormRows,updateExtraCells,worksheetLastCell} from '../src/utils/workbookExtras.js';
 import {restoreSheetSnapshot} from '../src/utils/laborSheetDocument.js';
 
 const form={firstRow:4,lastRow:8,columnCount:20,rowKey:row=>row};
+
+test('the used corner combines a lower value with a formula stored to the right',()=>{
+  const rows=[4,5,6,7,8],base={row:6,column:19};
+  const formula=extraKey(8,30,form),zero=extraKey(17,2,form);
+  const cells=updateExtraCells({},[
+    {key:formula,value:'=""'},{key:zero,value:0},
+    {key:extraKey(90,45,form),value:''},
+    {key:'["right","deleted-row",45]',value:'이미 삭제된 행'},
+  ]);
+  assert.deepEqual(worksheetLastCell(base,cells,form,rows,19),{row:17,column:30});
+  assert.deepEqual(worksheetLastCell(base,updateExtraCells(cells,[{key:formula,value:''}]),form,rows,19),{row:17,column:19});
+  assert.deepEqual(worksheetLastCell(base,updateExtraCells(cells,[{key:zero,value:''}]),form,rows,19),{row:8,column:30});
+});
+
+test('the used corner includes explicitly formatted extra cells',()=>{
+  const cells=updateExtraCells({},[{key:extraKey(12,21,form),format:{fill:'#ffff00'}}]);
+  assert.deepEqual(worksheetLastCell({row:8,column:19},cells,form,[8],19),{row:12,column:21});
+});
 
 test('outside addresses extend to exactly 1,000 additional rows and columns',()=>{
   assert.equal(extraKey(4,19,form),null);

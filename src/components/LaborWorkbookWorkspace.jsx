@@ -51,7 +51,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [drafts,setDrafts]=useState([]);
   const [archives,setArchives]=useState([]),[history,setHistory]=useState(null),[historyMonth,setHistoryMonth]=useState(''),[undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
   const workspaceRef=useRef(null);
-  const sheetKeyboardFocus=useRef(false);
+  const focusAfterSheetChange=useRef(false);
   useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
   const sourceRef=useRef(null);
   const constructionRequest=useRef(null);
@@ -360,24 +360,35 @@ export default function LaborWorkbookWorkspace(props) {
     data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');
   }
   async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
+  function focusCurrentSheet(){
+    const workspace=workspaceRef.current;
+    const selector=tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
+    (workspace?.querySelector(selector)??workspace?.querySelector('.lw-tabs [aria-current="page"]'))?.focus({preventScroll:true});
+  }
+  function openSubSheet(next){
+    if(next===sub){focusCurrentSheet();return;}
+    focusAfterSheetChange.current=true;
+    setSub(next);
+  }
   function go(next,{keyboard=false}={}){
     if(editor.current?.uploading||keyboard&&busy||!confirmDiscardPayment())return false;
+    if(next===tab&&!sub&&!teamManager){
+      if(!keyboard)focusCurrentSheet();
+      return false;
+    }
     if(keyboard&&next!==tab){
       const focused=popup.document.activeElement;
       if(focused?.matches('input,select,textarea'))flushSync(()=>focused.blur());
-      sheetKeyboardFocus.current=true;
     }
-    if(next===tab&&keyboard)return false;
+    focusAfterSheetChange.current=true;
     setTab(next);setSub('');setTeamManager(false);setError('');
     return true;
   }
   useLayoutEffect(()=>{
-    if(!sheetKeyboardFocus.current)return;
-    sheetKeyboardFocus.current=false;
-    const workspace=workspaceRef.current;
-    const selector=tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
-    (workspace?.querySelector(selector)??workspace?.querySelector('.lw-tabs [aria-current="page"]'))?.focus({preventScroll:true});
-  },[tab]);
+    if(!focusAfterSheetChange.current)return;
+    focusAfterSheetChange.current=false;
+    focusCurrentSheet();
+  },[tab,sub,teamManager]);
   async function validateBuildingChanges(changes){
     const removed=new Set(changes.flatMap(({building_name,expected_config,config_json})=>{
       if(!expected_config)return [];
@@ -490,8 +501,8 @@ export default function LaborWorkbookWorkspace(props) {
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const sheetTools=displayed&&({
     process:<>
-      <button aria-pressed={!sub} onClick={()=>setSub('')}>공종별집계</button>
-      <button aria-pressed={sub==='allocations'} onClick={()=>setSub('allocations')}>복합공종 노무비 배분</button>
+      <button aria-pressed={!sub} onClick={()=>openSubSheet('')}>공종별집계</button>
+      <button aria-pressed={sub==='allocations'} onClick={()=>openSubSheet('allocations')}>복합공종 노무비 배분</button>
       {tab==='process'&&processRows(displayed).some(row=>row.unallocated)&&<WorkbookSheetHelp text="배분되지 않은 복합공종은 집계에서 제외됩니다. 복합공종 노무비 배분에서 확인할 수 있습니다."/>}
     </>,
     workers:<>
@@ -499,7 +510,7 @@ export default function LaborWorkbookWorkspace(props) {
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
     </>,
     construction:<>
-      <button aria-pressed={!sub} onClick={()=>setSub('')}>시스템 시공현황</button>
+      <button aria-pressed={!sub} onClick={()=>openSubSheet('')}>시스템 시공현황</button>
       {sub==='payments'?<button aria-pressed="true">지급 내역 시트</button>:<div className="lw-sheet-tool-slot" ref={setPaymentTarget}/>}
       <button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>
     </>,
@@ -535,7 +546,7 @@ export default function LaborWorkbookWorkspace(props) {
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {constructionMap&&<LaborConstructionSheet selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
-        onOpenPaymentSheet={()=>setSub('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
+        onOpenPaymentSheet={()=>openSubSheet('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
         onOpenBuildingSetup={props.canCreateBuildingSetup?()=>setBuildingSetupOpen(true):undefined}

@@ -12,10 +12,10 @@ import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,WorksheetValueFilter,ZoomDialog} from './WorkbookCommandTabs';
 import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
-import {CLASSIFICATION_COLUMN_COUNT} from '../utils/laborWorkbookLayout';
+import {CLASSIFICATION_COLUMN_COUNT,positionWorksheetHeaders} from '../utils/laborWorkbookLayout';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
 import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
-import {EMPTY_EXTRAS,moveExtraFormRows} from '../utils/workbookExtras';
+import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/workbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
@@ -61,8 +61,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
   const firstGroupColumn=classificationCollapsed?CLASSIFICATION_COLUMN_COUNT:0;
-  const visibleColumns=COLUMNS.flatMap(([key,label],c)=>c>=firstGroupColumn&&
-    !hidden.columns.has(c)&&(!printColumns||printColumns.has(c))?[{key,label,c}]:[]);
+  const visibleColumns=useMemo(()=>COLUMNS.flatMap(([key,label],c)=>c>=firstGroupColumn&&
+    !hidden.columns.has(c)&&(!printColumns||printColumns.has(c))?[{key,label,c}]:[]),[firstGroupColumn,hidden.columns,printColumns]);
   const firstColumn=visibleColumns[0]?.c??firstGroupColumn,lastColumn=visibleColumns.at(-1)?.c??firstColumn;
   const visibleRows=useMemo(()=>{
     const filters=Object.entries(columnFilters).map(([key,values])=>[key,new Set(values)]);
@@ -121,9 +121,22 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const currentPhysicalRange=()=>hasSelection?[rowNumber(range.r0),rowNumber(range.r1),range.c0,range.c1]:null;
   const formWidth=rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0);
   const visibleSheetRows=useMemo(()=>visibleRows.map(rowNumber),[visibleRows]);
+  const templateColumns=visibleColumns.map(({c})=>c);
+  const titleCell={row:1,lastRow:1,column:templateColumns[0]??0,lastColumn:templateColumns.at(-1)??0,label:'계약·실행내역'};
+  const headingRows=positionWorksheetHeaders([
+    [[0,9,'품목 정보',''],[9,14,'계약내역','contract'],[14,19,'실행내역','execution'],[19,20,'비고','']]
+      .map(([from,to,label,tone])=>({label,tone,rows:1,span:templateColumns.filter(c=>c>=from&&c<to).length})).filter(cell=>cell.span),
+    visibleColumns.map(({label,c})=>({label:label.replace(/^(계약|실행) /,''),tone:c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':'',rows:1,span:1})),
+  ],2,templateColumns);
+  const lastBaseRow=useMemo(()=>visibleRows.reduce((last,r)=>visibleColumns.some(({key})=>hasWorksheetCellContent(rows[r]?.[key],rows[r]?._cells?.[key]))
+    ?Math.max(last,rowNumber(r)):last,CONTRACT_FIRST_DATA_ROW-1),[rows,visibleRows,visibleColumns]);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    visibleColumns:visibleColumns.map(({c})=>c),visibleRows:visibleSheetRows,baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
+    visibleColumns:templateColumns,visibleRows:visibleSheetRows,baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
+    headings:[titleCell,...headingRows.flat()],lastBaseRow,revealBaseRow:row=>{
+      const index=visibleRowIndex.get(row-CONTRACT_FIRST_DATA_ROW);
+      if(index!=null)viewport.current.scrollTop=offsets[index]*scale;
+    },
     editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),onPasteError:message=>setErrors([message]),repeated,onSave:save,
     onClearRange:(area,nextExtras)=>clearPhysicalRanges([area],nextExtras),
     onClearRanges:clearPhysicalRanges,
@@ -672,7 +685,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(!editing&&!extras.editing&&(event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.code==='Space'){
       event.preventDefault();selectAll();return;
     }
-    if(!editing&&extras.handleKey(event,currentPhysicalRange,()=>hasSelection?cellAddress(end.r,end.c):''))return;
+    if(!editing&&extras.handleKey(event,currentPhysicalRange,()=>hasSelection?cellAddress(end.r,end.c):'',
+      ()=>hasSelection?cellAddress(anchor.r,anchor.c):''))return;
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
     if(ctrl&&event.altKey&&event.key.toLowerCase()==='v'&&canInsert){event.preventDefault();setShowPasteOptions(true);return;}
@@ -977,17 +991,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       onCopy={event=>{if(extras.copy(event)||editing||!hasSelection)return;event.preventDefault();writeWorkbookCopy(popup,event.clipboardData,rememberContractCopy());}}
       onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',readWorkbookCopy(popup,event.clipboardData));}catch(error){setErrors([error.message]);}}}>
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}} data-print-column-break={columnBreaks.has(c)||undefined}/>)}{extras.columns}</colgroup>
-        <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-heading-selected={pickedColumns(c)||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
-          <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length}>
+        <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-worksheet-column={c} data-heading-selected={pickedColumns(c)||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
+          <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length} {...extras.headingProps(titleCell)}>
             <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span></div></div>
           </td>{extras.headerCells}</tr>
-          <tr aria-rowindex={2}><th className="row-number">2</th>{[
-            [0,9,'품목 정보',''],[9,14,'계약내역','contract'],[14,19,'실행내역','execution'],[19,20,'비고',''],
-          ].map(([from,to,label,tone])=>{
-            const count=visibleColumns.filter(column=>column.c>=from&&column.c<to).length;
-            return count?<th key={label} className={tone} colSpan={count}>{label}</th>:null;
-          })}{extras.headerCells}</tr>
-          <tr aria-rowindex={3}><th className="row-number">3</th>{visibleColumns.map(({key,label,c})=><th key={key} className={c>=9&&c<=13?'contract':c>=14&&c<=18?'execution':''}>{label.replace(/^(계약|실행) /,'')}</th>)}{extras.headerCells}</tr>
+          {headingRows.map((cells,i)=><tr key={i} aria-rowindex={i+2}><th className="row-number">{i+2}</th>
+            {cells.map(cell=><th key={cell.column} className={cell.tone} colSpan={cell.span} {...extras.headingProps(cell)}>{cell.label}</th>)}
+            {extras.headerCells}</tr>)}
         </thead><tbody>
           {start>0&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets[start]}}/></tr>}
           {visibleRows.slice(start,stop).map(r=>{const row=rows[r];return <tr key={r} aria-rowindex={rowNumber(r)} data-page-break={pageBreaks.has(r)||undefined} style={{'--sheet-row-height':(settings.rows[r]??defaultRowHeight)+'px'}}><th className="row-number lw-command-heading" data-heading-selected={pickedRows(r)||undefined} onClick={event=>selectHeader(event,'rows',r)} onContextMenu={event=>selectHeader(event,'rows',r)}>{rowNumber(r)}<SizeHandle axis="rows" label={rowNumber(r)+'행'} size={settings.rows[r]??defaultRowHeight} scale={scale} onSize={size=>setSize('rows',[r],size)}/></th>

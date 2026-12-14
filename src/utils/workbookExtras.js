@@ -6,6 +6,32 @@ export const EXTRA_LIMIT=1000;
 export const EMPTY_EXTRAS=Object.freeze({});
 const FORMULA_ERROR=/^#(?:N\/A|[A-Z0-9/]+[!?])/;
 
+export function hasWorksheetCellContent(value,format){
+  return value!=null&&value!==''||Object.values(format??{}).some(item=>item!=null&&item!==''&&item!==false);
+}
+
+// The Excel endpoint combines the lowest used row and the rightmost used column.
+export function worksheetLastCell(base,cells,geometry,visibleRows,lastVisibleColumn){
+  let {row,column}=base;
+  const rowByKey=new Map(visibleRows.map(index=>[geometry.rowKey(index),index]));
+  for(const [key,cell] of Object.entries(cells)){
+    if(!hasWorksheetCellContent(cell?.value,cell?.format))continue;
+    let entry;
+    try{entry=JSON.parse(key);}catch{continue;}
+    if(!Array.isArray(entry)||!Number.isInteger(entry[2])||entry[2]<0)continue;
+    const [side,offset,index]=entry;
+    if(side==='bottom'&&Number.isInteger(offset)&&offset>=0&&offset<EXTRA_LIMIT&&index<geometry.columnCount+EXTRA_LIMIT){
+      row=Math.max(row,geometry.lastRow+offset+1);
+      if(index>lastVisibleColumn&&index<geometry.columnCount)continue;
+      column=Math.max(column,index);
+    }else if(side==='right'&&rowByKey.has(offset)&&index<EXTRA_LIMIT){
+      row=Math.max(row,rowByKey.get(offset));
+      column=Math.max(column,geometry.columnCount+index);
+    }
+  }
+  return {row,column};
+}
+
 export function extraKey(row,column,{firstRow,lastRow,columnCount,rowKey}){
   if(row<firstRow||row>lastRow+EXTRA_LIMIT||column<0||column>=columnCount+EXTRA_LIMIT)return null;
   if(row>lastRow)return JSON.stringify(['bottom',row-lastRow-1,column]);

@@ -300,6 +300,32 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const [floor,left,right]=point.split(':').map(Number);
     return {floor,left,right};
   }
+  function moveToMapEdge(event){
+    if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.isComposing||
+      (event.key!=='Home'&&event.key!=='End')||!mapCells.length)return;
+    const first=event.key==='Home';
+    const edge=(first,limit,cell)=>{
+      const order=limit.floor-cell.floor||cell.left-limit.left;
+      return first?order<0:order>0;
+    };
+    const firstUnit=mapCells.reduce((limit,cell)=>edge(true,limit,cell)?cell:limit);
+    const target=first?firstUnit:mapCells.reduce((limit,cell)=>edge(false,limit,cell)?cell:limit);
+    const origin=anchor.current??unitPoint(event.target)??firstUnit;
+    event.preventDefault();event.stopPropagation();
+    setPicked(new Set());
+    setQuantityRange(event.shiftKey?rangeBetween(origin,target):null);
+    anchor.current=event.shiftKey?origin:target;
+    showUnit(target.unit,event.shiftKey);
+    const view=viewport.current,button=view?.querySelector('[data-map-point="'+[target.floor,target.left,target.right].join(':')+'"]');
+    if(button){
+      button.focus({preventScroll:true});
+      const bounds=view.getBoundingClientRect(),cell=button.getBoundingClientRect();
+      if(cell.left<bounds.left)view.scrollLeft+=cell.left-bounds.left;
+      else if(cell.right>bounds.right)view.scrollLeft+=cell.right-bounds.right;
+      if(cell.top<bounds.top)view.scrollTop+=cell.top-bounds.top;
+      else if(cell.bottom>bounds.bottom)view.scrollTop+=cell.bottom-bounds.bottom;
+    }
+  }
   function startQuantityRange(event){
     if(event.button!==0||event.pointerType==='touch'||event.shiftKey||event.ctrlKey||event.metaKey)return;
     const origin=unitPoint(event.target);
@@ -528,7 +554,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
-        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange}
+        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange} onKeyDown={moveToMapEdge}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
