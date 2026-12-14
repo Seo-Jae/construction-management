@@ -12,7 +12,8 @@ import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,WorksheetValueFilter,ZoomDialog} from './WorkbookCommandTabs';
 import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
-import {CLASSIFICATION_COLUMN_COUNT,positionWorksheetHeaders} from '../utils/laborWorkbookLayout';
+import {CLASSIFICATION_COLUMN_COUNT,excelColumn,positionWorksheetHeaders} from '../utils/laborWorkbookLayout';
+import {worksheetEntryArrow} from '../utils/workbookNavigation';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
 import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
 import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/workbookExtras';
@@ -514,10 +515,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(!canManage||busy||!hasSelection||isAmount(end.c))return;
     if(STANDARD_FIELDS[COLUMNS[end.c][0]]){setPickerSearch(value??'');popup.document.querySelector('.standards-search')?.focus();return;}
     skipBlur.current=false;
-    setEditing({r:end.r,c:end.c,value:value??String(displayedFormula(rows[end.r][COLUMNS[end.c][0]])??'')});
+    setEditing({r:end.r,c:end.c,value:value??String(displayedFormula(rows[end.r][COLUMNS[end.c][0]])??''),textMode:value===undefined});
   }
   useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}),extras.navigation);
-  function commitEdit(dr=0,dc=0) {
+  function commitEdit(dr=0,dc=0,entryArrow) {
     if(!editing)return;
     skipBlur.current=true;
     try {
@@ -526,7 +527,27 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       };
     } catch(error) { setErrors([error.message]); }
     setEditing(null);
-    move(editing.r+dr,editing.c+dc);
+    if(entryArrow){
+      const target=extras.navigation.step(parseInsertAddress(cellAddress(editing.r,editing.c)),entryArrow);
+      jumpToAddress(excelColumn(target.column)+target.row);
+    }else move(editing.r+dr,editing.c+dc);
+  }
+  function editKeyDown(event){
+    event.stopPropagation();
+    if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;
+    const arrow=worksheetEntryArrow(event,editing.value,editing.textMode);
+    if(arrow||event.key==='Enter'||event.key==='Tab'){
+      event.preventDefault();
+      if(event.repeat)return;
+      const direction=event.shiftKey?-1:1;
+      commitEdit(event.key==='Enter'?direction:0,event.key==='Tab'?direction:0,arrow);
+    }else if(event.key==='Escape'){
+      event.preventDefault();
+      cancelEdit();
+    }else if(event.key==='F2'){
+      event.preventDefault();
+      setEditing({...editing,textMode:true});
+    }
   }
   function cancelEdit(){
     skipBlur.current=true;
@@ -1021,9 +1042,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={event=>{if(!editing&&extras.extendDrag(event,()=>cellAddress(anchor.r,anchor.c)))return;if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
-                onDoubleClick={event=>{if(event.ctrlKey||event.metaKey||extras.multiActive)return;if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??'')});}}}>
+                onDoubleClick={event=>{if(event.ctrlKey||event.metaKey||extras.multiActive)return;if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??''),textMode:true});}}}>
                 {edit?<WorkbookCellInput scale={scale} className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
-                  onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();skipBlur.current=true;setEditing(null);viewport.current.focus();}else if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();commitEdit(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);}}}/>
+                  onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={editKeyDown}/>
                   : <span className="sheet-cell-content" style={cellContentStyle(row._cells?.[key])}><span className="sheet-cell-text" data-shrink={row._cells?.[key]?.shrink} data-wrap={!!row._cells?.[key]?.wrap} style={{...formattedTextStyle(meta),maxWidth:row._cells?.[key]?.wrap?'100%':undefined,flexShrink:row._cells?.[key]?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span></span>}
                 {noteVisible&&notes.pinned(address,meta.note)}
                 {!printing&&(multiArea

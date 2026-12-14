@@ -2,6 +2,12 @@ export const ARROW_STEPS={
   ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],
 };
 
+export function worksheetEntryArrow(event,value,textMode){
+  if(textMode||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.isComposing||
+    String(value??'').trimStart().startsWith('='))return null;
+  return ARROW_STEPS[event.key]??null;
+}
+
 export function worksheetPageKey(event){
   if(event.ctrlKey||event.metaKey||event.isComposing)return null;
   if(event.key!=='PageUp'&&event.key!=='PageDown')return null;

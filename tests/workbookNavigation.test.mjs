@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
+import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
+
+test('plain arrows confirm direct cell entry without taking over text editing or formula references',()=>{
+  assert.deepEqual(worksheetEntryArrow({key:'ArrowRight'},'1'),[0,1]);
+  assert.deepEqual(worksheetEntryArrow({key:'ArrowDown'},'경비'),[1,0]);
+  assert.equal(worksheetEntryArrow({key:'ArrowLeft'},'경비',true),null);
+  assert.equal(worksheetEntryArrow({key:'ArrowRight'},'=sum(G13:'),null);
+  assert.equal(worksheetEntryArrow({key:'ArrowRight',isComposing:true},'경'),null);
+  assert.equal(worksheetEntryArrow({key:'ArrowRight',shiftKey:true},'경비'),null);
+});
 
 test('page shortcuts keep Ctrl and Meta combinations available for switching worksheets',()=>{
   assert.deepEqual(worksheetPageKey({key:'PageDown',altKey:false}),{horizontal:false,direction:1});

@@ -72,11 +72,12 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       if(pick&&pick.text===text&&start===pick.caret&&end===start)return true;
       const prefix=text.slice(0,start);
       pick=null;
-      const token=/(?:^|[=(,+*/^<>;&%\s-])(\$?[A-Z]{1,3}\$?[1-9]\d*(?::\$?[A-Z]{1,3}\$?[1-9]\d*)?)$/i.exec(prefix);
+      const token=/(?:^|[=(,+*/^<>;&%\s-])(\$?[A-Z]{1,3}\$?[1-9]\d*(?::(?:\$?[A-Z]{1,3}\$?[1-9]\d*)?)?)$/i.exec(prefix);
       if(token&&start===end&&!/[A-Z0-9_$]/i.test(text.charAt(end)||' ')){
-        const parts=token[1].split(':');
+        const [first,last]=token[1].split(':');
         const point=ref=>({...parseInsertAddress(ref.replaceAll('$','')),lockCol:ref.startsWith('$'),lockRow:/\$\d/.test(ref)});
-        pick={prefix:prefix.slice(0,-token[1].length),suffix:text.slice(end),anchor:point(parts[0]),end:point(parts.at(-1))};
+        pick={prefix:prefix.slice(0,-token[1].length),suffix:text.slice(end),
+          anchor:point(first),end:point(last||first),pickingEnd:last===''};
         return true;
       }
       if(!/[=(,+*/^<>;&%-]\s*$/.test(prefix))return false;
@@ -90,14 +91,14 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       const colForward=anchor.column<=end.column,rowForward=anchor.row<=end.row;
       const first=format(lo,(colForward?anchor:end).lockCol,(rowForward?anchor:end).lockRow);
       const last=format(hi,(colForward?end:anchor).lockCol,(rowForward?end:anchor).lockRow);
-      const ref=first+(first===last?'':':'+last);
+      const ref=first+(first===last&&!pick.pickingEnd?'':':'+last);
       Object.assign(pick,{anchor,end,text:pick.prefix+ref+pick.suffix,caret:pick.prefix.length+ref.length});
       latest.current.change(pick.text);
       const current=pick,field=input();
       queueMicrotask(()=>{if(field?.value===current.text)field.setSelectionRange(current.caret,current.caret);});
     }
     function key(e){
-      if(e.altKey||e.isComposing||(!ARROW_STEPS[e.key]&&e.key!=='F4')||!begin())return;
+      if(e.defaultPrevented||e.altKey||e.isComposing||e.keyCode===229||(!ARROW_STEPS[e.key]&&e.key!=='F4')||!begin())return;
       if(e.key==='F4'){
         if(!pick.anchor)return;
         e.preventDefault();e.stopPropagation();
@@ -109,7 +110,7 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       e.preventDefault();e.stopPropagation();
       const target=arrowDestination(from,ARROW_STEPS[e.key],latest.current.navigation,e.ctrlKey||e.metaKey);
       const end={...from,...target};
-      update(e.shiftKey&&pick.anchor?pick.anchor:end,end);
+      update((e.shiftKey||pick.pickingEnd)&&pick.anchor?pick.anchor:end,end);
       const a=address(end);
       view.querySelector('[data-extra-address="'+a+'"],[data-note-address="'+a+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
@@ -120,7 +121,7 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
         const text=latest.current.value,caret=pick.caret??input()?.selectionStart??text.length;
         pick={prefix:text.slice(0,caret)+',',suffix:text.slice(caret)};
       }
-      e.preventDefault();e.stopPropagation();drag=true;update(e.shiftKey&&pick.anchor?pick.anchor:target,target);
+      e.preventDefault();e.stopPropagation();drag=true;update((e.shiftKey||pick.pickingEnd)&&pick.anchor?pick.anchor:target,target);
     }
     function over(e){
       const target=cell(e);

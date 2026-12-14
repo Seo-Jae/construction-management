@@ -22,6 +22,7 @@ import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtra
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 import {EMPTY_EXTRAS,hasWorksheetCellContent} from '../utils/workbookExtras';
+import {worksheetEntryArrow} from '../utils/workbookNavigation';
 
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
@@ -58,7 +59,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const [viewportWidth,setViewportWidth]=useState(0);
   const container=useRef(null),sheetRoot=useRef(null),body=useRef(null),formula=useRef(null),committing=useRef(false),composing=useRef(false);
   const notes=useWorkbookCellNotes({popup,viewport:container,onApply:applyNote,onDocumentSave});
-  const lastEnter=useRef(null),pendingColumnJump=useRef(null),headerClipboard=useRef(null);
+  const lastEnter=useRef(null),pendingColumnJump=useRef(null),pendingEditMove=useRef(null),headerClipboard=useRef(null);
   const preview=!teamManager&&viewMode==='breaks'&&!printing;
   const paginated=printing;
   const printColumns=paginated?printArea?.columns:null;
@@ -377,7 +378,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return;
     }
     committing.current=false;
-    setEditing({id:row.id,key:c.key,source,value:value??rawValue(row,c.key)});
+    setEditing(current=>({id:row.id,key:c.key,source,value:value??rawValue(row,c.key),
+      textMode:current?.id===row.id&&current.key===c.key?current.textMode:source==='cell'&&value===undefined}));
   }
   function converted(value,c){
     if(teamManager&&c.key==='color'&&/^#[\da-f]{6}$/i.test(value))return value.toLowerCase();
@@ -436,22 +438,50 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     lastEnter.current=null;
     move(backwards?-1:1,0);
   }
-  function commit(nextMove){
+  function commit({key,step}={}){
     if(!editing||committing.current||composing.current)return;
     try{
       const c=all.find(c=>c.key===editing.key);
       const value=converted(editing.value,c);
+      const group=physical.find(item=>item.keys.includes(c.key));
+      const sourceRow=sourceRowIndex.get(editing.id);
+      const replacesPlaceholder=id==='split'&&editing.id.startsWith('__blank:');
+      // Editing a blank split row replaces its ID and renumbers the remaining placeholders.
+      const origin=step&&(replacesPlaceholder||key.startsWith('Arrow'))&&
+        parseInsertAddress(worksheetCellAddress(layout,group,sourceRow,c.key));
+      const destination=origin&&extras.navigation.step(origin,step);
       committing.current=true;
       if(onPatch([{id:editing.id,key:c.key,value}])!==false){
-        const group=physical.find(item=>item.keys.includes(c.key));
-        repeated.current={kind:'value',value,row:layout.firstRow+sourceRowIndex.get(editing.id)*lineCount+group.keys.indexOf(c.key),column:group.index};
+        repeated.current={kind:'value',value,row:layout.firstRow+sourceRow*lineCount+group.keys.indexOf(c.key),column:group.index};
       }
       setEditing(null);
       setError('');
-      if(nextMove?.enter)enter(editing.id,editing.key,nextMove.backwards,false);
-      else if(nextMove)move(nextMove[0],nextMove[1]);
+      if(destination)pendingEditMove.current=excelColumn(destination.column)+destination.row;
+      else if(key==='Enter')enter(editing.id,editing.key,step[0]<0,false);
+      else if(step)move(...step);
       container.current?.focus({preventScroll:true});
     }catch(e){setError(e.message);}
+  }
+  function editKeyDown(event){
+    if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||composing.current){
+      event.stopPropagation();return;
+    }
+    if(!editing)return;
+    event.stopPropagation();
+    const {key}=event;
+    const arrow=worksheetEntryArrow(event,editing.value,editing.textMode);
+    if(arrow||key==='Enter'||key==='Tab'){
+      event.preventDefault();
+      if(event.repeat)return;
+      const direction=event.shiftKey?-1:1;
+      commit({key,step:arrow??(key==='Enter'?[direction,0]:[0,direction])});
+    }else if(key==='Escape'){
+      event.preventDefault();
+      committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});
+    }else if(key==='F2'){
+      event.preventDefault();
+      setEditing({...editing,textMode:true});
+    }
   }
   function selection(){if(!active||!rowIndex.has(active.id)||!columnIndex.has(active.key))return [];const a=anchor&&rowIndex.has(anchor.id)&&columnIndex.has(anchor.key)?anchor:active;return [Math.min(rowIndex.get(a.id),rowIndex.get(active.id)),Math.max(rowIndex.get(a.id),rowIndex.get(active.id)),Math.min(columnIndex.get(a.key),columnIndex.get(active.key)),Math.max(columnIndex.get(a.key),columnIndex.get(active.key))];}
   function physicalPosition(cell){
@@ -745,6 +775,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     return true;
   }
   useLayoutEffect(()=>{
+    if(editing||!pendingEditMove.current)return;
+    const target=pendingEditMove.current;
+    pendingEditMove.current=null;
+    jumpToAddress(target);
+  });
+  useLayoutEffect(()=>{
     const position=pendingColumnJump.current;
     if(!position||!columnIndex.has(position.key))return;
     pendingColumnJump.current=null;
@@ -913,7 +949,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onClick={event=>{if(!event.shiftKey)openTeamColor(row,event.currentTarget);}}
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
-      {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current){e.stopPropagation();return;}if(!isEditing)return;e.stopPropagation();if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();if(!e.repeat)commit(e.key==='Enter'?{enter:true,backwards:e.shiftKey}:[0,e.shiftKey?-1:1]);}if(e.key==='Escape'){committing.current=true;setEditing(null);container.current?.focus();}}}/>}
+      {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
       {!teamColorCell&&!isEditing&&<div className="lw-cell" style={{...cellContentStyle(style),justifyContent:style.align==='center'?'center':style.align==='left'?'flex-start':style.align==='right'?'flex-end':undefined}}><span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,flexShrink:style.wrap?1:0,wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',fontSize:style.wrap||style.shrink===false?size:fittedSize(label,physical[pi].width-14-(Number(style.indent)||0)*8,size,font,popup)}}>{label}</span></div>}
 
     </td>;

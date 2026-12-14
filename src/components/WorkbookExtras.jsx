@@ -13,7 +13,7 @@ import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import {completeFormula,shiftExpression} from '../utils/workbookExpression';
 import {excelColumn} from '../utils/laborWorkbookLayout';
-import {ARROW_STEPS,arrowDestination,changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetPageKey,worksheetPageViewport,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
+import {ARROW_STEPS,arrowDestination,changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetPageKey,worksheetPageViewport,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import {EXTRA_LIMIT,EMPTY_EXTRAS,extraKey,extraExtent,updateExtraCells,extraCellReader,extraAddress,worksheetLastCell} from '../utils/workbookExtras';
 
 const WIDTH=110;
@@ -226,9 +226,12 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     return()=>popup.removeEventListener('keydown',save,true);
   },[draft,multiDraft,popup,onSave,cells]);
 
-  function start(source,initial=entry?.value??'',target=position){
-    if(target&&editable&&!hasNextRowChoice(target.row,target.column,cells[extraKey(target.row,target.column,geometry)]))
-      setInput({...target,source,value:initial});
+  function start(source,initial=entry?.value??'',target=position,textMode=false){
+    if(target&&editable&&!hasNextRowChoice(target.row,target.column,cells[extraKey(target.row,target.column,geometry)])){
+      const current=draftRef.current;
+      setInput({...target,source,value:initial,
+        textMode:textMode||Boolean(current?.textMode&&current.row===target.row&&current.column===target.column)});
+    }
   }
   function move(dr,dc){
     if(!position)return;
@@ -633,7 +636,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     setMulti(selection);
     pending.current=start;
     multiCommitting.current=false;
-    setMultiDraft({...start,value:String(value)});
+    setMultiDraft({...start,value:String(value),textMode:event.key==='F2'});
     return true;
   }
   function multiKey(event,getPrimaryBounds){
@@ -721,7 +724,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       if(multiEditable){
         const value=event.key==='F2'?rawAt(target.row,target.column):event.key;
         multiCommitting.current=false;
-        setMultiDraft({...target,value:String(value)});
+        setMultiDraft({...target,value:String(value),textMode:event.key==='F2'});
       }
       event.preventDefault();
       return true;
@@ -876,7 +879,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     const step=delta??{Tab:[0,event.shiftKey?-1:1],Enter:[event.shiftKey?-1:1,0]}[event.key];
     if(step){event.preventDefault();move(...step);return true;}
     if(event.key==='Escape'){event.preventDefault();setInput(null);select(position,false);return true;}
-    if(event.key==='F2'){event.preventDefault();start('cell');return true;}
+    if(event.key==='F2'){event.preventDefault();start('cell',undefined,position,true);return true;}
     if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();clear();return true;}
     if(editable&&event.key.length===1&&!command&&!event.altKey&&!event.target.classList.contains('lw-extra-ime-ready')){event.preventDefault();start('cell',event.key);}
     return true;
@@ -1019,7 +1022,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onMouseEnter={event=>{if(event.buttons===1&&position&&!multi&&!draftRef.current&&!viewport.current?.dataset.filling)setRangeEnd({row,column});}}
       onContextMenu={event=>{if(!editable||isEditing)return;if(!inRange)select({row,column},false);openMenu(event);}}
-      onDoubleClick={()=>start('cell',record?.value??'',{row,column})}>
+      onDoubleClick={()=>start('cell',record?.value??'',{row,column},true)}>
       {choice?<select ref={isActive?editor:null} className="lw-extra-row-choice" value="" aria-label={extraAddress({row,column})+' 공종 선택'}
         onMouseDown={event=>event.stopPropagation()}
         onFocus={()=>{if(!isActive)select({row,column},false,true);}}
@@ -1049,10 +1052,17 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
           if(composing.current||event.nativeEvent.isComposing||event.keyCode===229){event.stopPropagation();return;}
           if(!isEditing)return;
           event.stopPropagation();
-          if(event.key==='Escape'){event.preventDefault();setInput(null);focusReady.current=true;}
-          if(event.key==='Enter'||event.key==='Tab'){
-            event.preventDefault();commit();
-            move(event.key==='Enter'?(event.shiftKey?-1:1):0,event.key==='Tab'?(event.shiftKey?-1:1):0);
+          const arrow=worksheetEntryArrow(event,draft.value,draft.textMode);
+          if(arrow||event.key==='Enter'||event.key==='Tab'){
+            event.preventDefault();
+            if(event.repeat)return;
+            commit();
+            const direction=event.shiftKey?-1:1;
+            move(...(arrow??(event.key==='Enter'?[direction,0]:[0,direction])));
+          }else if(event.key==='Escape'){
+            event.preventDefault();setInput(null);focusReady.current=true;
+          }else if(event.key==='F2'){
+            event.preventDefault();setInput({...draft,textMode:true});
           }
         }}/>}
       {!choice&&!isEditing&&<span style={{...formattedTextStyle(meta),paddingInlineStart:(Number(meta.indent)||0)*8,
@@ -1129,12 +1139,20 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     onKeyDown={event=>{
       event.stopPropagation();
       if(event.nativeEvent.isComposing||event.keyCode===229)return;
-      if(event.key==='Enter'||event.key==='Tab'||event.key==='Escape'){
+      const arrow=worksheetEntryArrow(event,multiDraft.value,multiDraft.textMode);
+      if(arrow||event.key==='Enter'||event.key==='Tab'||event.key==='Escape'){
         event.preventDefault();
+        if(event.repeat)return;
         const saved=closeMultiDraft(event.key!=='Escape',event.key==='Enter'&&(event.ctrlKey||event.metaKey));
         const traversal=worksheetTraversalKey(event);
-        if(saved&&traversal)advanceSelection(multi,pickedAreas,traversal);
+        if(saved&&arrow){
+          const target=navigation.step(multiDraft,arrow);
+          if(!select(target))returnToBase(target);
+        }else if(saved&&traversal)advanceSelection(multi,pickedAreas,traversal);
         else focus();
+      }else if(event.key==='F2'){
+        event.preventDefault();
+        setMultiDraft({...multiDraft,textMode:true});
       }
     }}/>,editHost);
   return {pasteCapture,pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
