@@ -124,10 +124,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const rowHeight=layout.rowHeight*(layout.pair?2:1),scale=zoom/100;
   const headerHeight=teamManager?30:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
   const offsets=useMemo(()=>rowOffsets(filtered,row=>(settings.rows[row.id]??layout.rowHeight)*(layout.pair?2:1)),[filtered,settings.rows,layout.rowHeight,layout.pair]);
+  const pageRowOffsets=useMemo(()=>layout.pair?offsets.flatMap((offset,index)=>index<offsets.length-1
+    ?[offset,(offset+offsets[index+1])/2]:[offset]):offsets,[layout.pair,offsets]);
   const start=paginated?0:Math.max(0,rowAtOffset(offsets,scrollTop/scale-headerHeight)-8);
   const end=paginated?filtered.length:Math.min(filtered.length,rowAtOffset(offsets,(scrollTop+height)/scale)+20);
   const visible=filtered.slice(start,end);
-  const totalWidth=gutter+physical.reduce((t,p)=>t+p.width,0);
+  const pageColumnOffsets=useMemo(()=>rowOffsets(physical,column=>column.width),[physical]);
+  const totalWidth=gutter+pageColumnOffsets.at(-1);
   const repeated=useRef(null);
   const lineCount=layout.pair?2:1;
   const lastDataRow=layout.firstRow+rows.length*lineCount-1;
@@ -135,6 +138,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
     return layout.pair?[first,first+1]:[first];
   }),[filtered,layout.firstRow,layout.pair,lineCount,sourceRowIndex]);
+  const sectionRows=useMemo(()=>new Set(rows.flatMap((row,index)=>row._heading?[layout.firstRow+index*lineCount]:[])),[rows,layout.firstRow,lineCount]);
   const templateColumns=physical.map(column=>column.index);
   const firstHeaderRow=layout.firstRow-layout.headers.length;
   const titleCell={row:1,lastRow:firstHeaderRow-1,column:templateColumns[0]??0,lastColumn:templateColumns.at(-1)??0,
@@ -155,7 +159,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     lastRow:lastDataRow,columnCount:layout.allPhysicalColumns.length,
     rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
       return item?item._footer?'footer':String(item.id)+':'+offset%lineCount:null;}},
-    visibleColumns:templateColumns,visibleRows:visibleSheetRows,baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
+    visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
+    baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,
     revealBaseRow:row=>{
       const source=rows[Math.floor((row-layout.firstRow)/lineCount)];

@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea} from '../src/utils/workbookNavigation.js';
+import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetPageKey,worksheetPageDestination,worksheetPageScroll} from '../src/utils/workbookNavigation.js';
+
+test('page shortcuts keep Ctrl and Meta combinations available for switching worksheets',()=>{
+  assert.deepEqual(worksheetPageKey({key:'PageDown',altKey:false}),{horizontal:false,direction:1});
+  assert.deepEqual(worksheetPageKey({key:'PageUp',altKey:true,shiftKey:true}),{horizontal:true,direction:-1});
+  assert.equal(worksheetPageKey({key:'PageDown',ctrlKey:true}),null);
+  assert.equal(worksheetPageKey({key:'PageUp',metaKey:true}),null);
+  assert.equal(worksheetPageKey({key:'PageDown',isComposing:true}),null);
+});
+
+test('paging uses displayed cell sizes and skips hidden rows and columns',()=>{
+  const axis={indices:[5,8,19,3],offsets:[0,20,65,95,220],extraFirst:20,extraCount:10,extraSize:30};
+  assert.deepEqual(worksheetPageDestination(5,75,1,axis),{index:19,offset:65,end:95,delta:65});
+  assert.deepEqual(worksheetPageDestination(5,75,1,{...axis,skip:index=>index===19}),{index:3,offset:95,end:220,delta:95});
+  const merged={...axis,indices:[5,6,7,8],offsets:[0,48,96,144,192],skip:index=>index===6||index===8};
+  assert.equal(worksheetPageDestination(5,132,1,merged).index,7);
+  assert.deepEqual(worksheetPageDestination(20,150,-1,axis),{index:19,offset:65,end:95,delta:-155});
+  assert.deepEqual(worksheetPageDestination(3,30,1,axis),{index:20,offset:220,end:250,delta:125});
+  assert.deepEqual(worksheetPageDestination(29,180,1,axis),{index:29,offset:490,end:520,delta:0});
+});
+
+test('page scrolling accounts for frozen headings and keeps a wide target cell reachable',()=>{
+  assert.equal(worksheetPageScroll(80,320,460,485,390,60),400);
+  assert.equal(worksheetPageScroll(360,-220,100,120,390,60),40);
+  assert.equal(worksheetPageScroll(0,220,190,900,390,60),130);
+});
 
 test('disjoint rectangles never select a cell in the gap and can deselect a cell inside an area',()=>{
   const range=worksheetArea({row:5,column:3},{row:3,column:1});

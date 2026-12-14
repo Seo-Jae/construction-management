@@ -2,6 +2,54 @@ export const ARROW_STEPS={
   ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],
 };
 
+export function worksheetPageKey(event){
+  if(event.ctrlKey||event.metaKey||event.isComposing)return null;
+  if(event.key!=='PageUp'&&event.key!=='PageDown')return null;
+  return {horizontal:event.altKey,direction:event.key==='PageDown'?1:-1};
+}
+
+export function worksheetPageViewport(view,table){
+  const style=node=>view.ownerDocument.defaultView.getComputedStyle(node);
+  const heading=table.tHead;
+  const gutter=table.querySelector('.lw-grid-corner,.lw-contract-corner,.lw-construction-row-index');
+  const top=heading&&style(heading).position==='sticky'?heading.getBoundingClientRect().height:0;
+  const left=gutter&&style(gutter).position==='sticky'?gutter.getBoundingClientRect().width:0;
+  return {top,left,width:Math.max(1,view.clientWidth-left),height:Math.max(1,view.clientHeight-top)};
+}
+
+// The offsets describe the displayed cells, plus a uniformly sized virtual tail.
+export function worksheetPageDestination(index,distance,direction,{indices,offsets,extraFirst,extraCount,extraSize,skip}){
+  const baseCount=indices.length,count=baseCount+extraCount;
+  if(!count)return null;
+  const offset=position=>position<=baseCount?offsets[position]:offsets[baseCount]+(position-baseCount)*extraSize;
+  const virtual=index-extraFirst;
+  const current=virtual>=0&&virtual<extraCount?baseCount+virtual:Math.max(0,indices.indexOf(index));
+  const aim=offset(current)+distance*direction;
+  let low=0,high=count-1;
+  while(low<high){
+    const middle=Math.ceil((low+high)/2);
+    if(offset(middle)<=aim)low=middle;
+    else high=middle-1;
+  }
+  const indexAt=position=>position<baseCount?indices[position]:extraFirst+position-baseCount;
+  const first=direction>0?current+1:0,last=direction>0?count-1:current-1;
+  let before=Math.min(low,last),after=Math.max(low+1,first);
+  while(before>=first&&skip?.(indexAt(before)))before--;
+  while(after<=last&&skip?.(indexAt(after)))after++;
+  let next=current;
+  if(before>=first)next=before;
+  if(after<=last&&(before<first||Math.abs(offset(after)-aim)<Math.abs(offset(before)-aim)))next=after;
+  return {
+    index:indexAt(next),
+    offset:offset(next),end:offset(next+1),delta:offset(next)-offset(current),
+  };
+}
+
+export function worksheetPageScroll(previous,delta,first,last,size,frozen){
+  const maximum=first-frozen,minimum=Math.min(maximum,last-size);
+  return Math.max(0,Math.min(maximum,Math.max(minimum,previous+delta)));
+}
+
 export function arrowDestination(start,delta,{step,occupied},jump=false){
   let target=step(start,delta);
   if(!jump)return target;

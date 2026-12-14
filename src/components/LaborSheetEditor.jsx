@@ -119,7 +119,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const notes=useWorkbookCellNotes({popup,viewport,onApply:applyNote,onDocumentSave:()=>{if(canManage&&!busy)save();}});
   const hasSelection=visibleRowIndex.has(end.r)&&visibleColumns.some(column=>column.c===end.c);
   const currentPhysicalRange=()=>hasSelection?[rowNumber(range.r0),rowNumber(range.r1),range.c0,range.c1]:null;
-  const formWidth=rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0);
+  const pageColumnOffsets=useMemo(()=>rowOffsets(visibleColumns,({c})=>widths[c]),[visibleColumns,widths]);
+  const formWidth=rowGutter+pageColumnOffsets.at(-1);
   const visibleSheetRows=useMemo(()=>visibleRows.map(rowNumber),[visibleRows]);
   const templateColumns=visibleColumns.map(({c})=>c);
   const titleCell={row:1,lastRow:1,column:templateColumns[0]??0,lastColumn:templateColumns.at(-1)??0,label:'계약·실행내역'};
@@ -132,7 +133,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     ?Math.max(last,rowNumber(r)):last,CONTRACT_FIRST_DATA_ROW-1),[rows,visibleRows,visibleColumns]);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    visibleColumns:templateColumns,visibleRows:visibleSheetRows,baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
+    visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets:offsets,
+    baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
     headings:[titleCell,...headingRows.flat()],lastBaseRow,revealBaseRow:row=>{
       const index=visibleRowIndex.get(row-CONTRACT_FIRST_DATA_ROW);
       if(index!=null)viewport.current.scrollTop=offsets[index]*scale;

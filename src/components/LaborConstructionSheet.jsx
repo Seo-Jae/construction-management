@@ -4,6 +4,7 @@ import {constructionGroups, constructionPaymentProcess, constructionAssignmentKe
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
+import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll} from '../utils/workbookNavigation';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
@@ -14,6 +15,7 @@ const mapState=status=>status==='previous'||status==='current'?status:'pending';
 const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3});
 const quantityLabel=metric=>metric.missing?'물량 확인 필요':amount(metric.quantity);
 const householdLabel=count=>count.toLocaleString('ko-KR')+'세대';
+const mapPointKey=({floor,left,right})=>[floor,left,right].join(':');
 
 function ConstructionLegend({className,caption=false}){
   return <div className={className}>
@@ -300,9 +302,54 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const [floor,left,right]=point.split(':').map(Number);
     return {floor,left,right};
   }
-  function moveToMapEdge(event){
+  function selectMapDestination(event,target,origin){
+    event.preventDefault();event.stopPropagation();
+    setPicked(new Set());
+    setQuantityRange(event.shiftKey?rangeBetween(origin,target):null);
+    anchor.current=event.shiftKey?origin:target;
+    showUnit(target.unit,event.shiftKey);
+  }
+  function moveToMapPage(event,key){
+    const view=viewport.current,table=event.currentTarget;
+    const cursor=unitPoint(event.target)??mapCells.find(cell=>cell.unit.id===selected?.unit.id)??mapCells[0];
+    const buttons=new Map(Array.from(table.querySelectorAll('[data-map-point]'),button=>[button.dataset.mapPoint,button]));
+    const current=buttons.get(mapPointKey(cursor));
+    if(!current)return;
+    const {horizontal,direction}=key;
+    const metrics=worksheetPageViewport(view,table);
+    const scroll=horizontal?'scrollLeft':'scrollTop',side=horizontal?'left':'top',end=horizontal?'right':'bottom';
+    const distance=horizontal?metrics.width:metrics.height;
+    const candidates=mapCells.filter(cell=>(horizontal?cell.left-cursor.left:cursor.floor-cell.floor)*direction>0);
+    const aligned=candidates.filter(cell=>horizontal?cell.floor===cursor.floor:cell.left<=cursor.right&&cell.right>=cursor.left);
+    const position=current.getBoundingClientRect();
+    const aim=(position[side]+position[end])/2+distance*direction;
+    let next=null,best=Infinity;
+    for(const cell of aligned.length?aligned:candidates){
+      const button=buttons.get(mapPointKey(cell));
+      if(!button)continue;
+      const rect=button.getBoundingClientRect();
+      const cross=horizontal?Math.abs(rect.top-position.top):Math.abs(rect.left-position.left);
+      const difference=Math.abs((rect[side]+rect[end])/2-aim)+cross;
+      if(difference<best){best=difference;next={cell,button,rect};}
+    }
+    if(!next){
+      event.preventDefault();event.stopPropagation();
+      view[scroll]+=distance*direction;
+      return;
+    }
+    selectMapDestination(event,next.cell,anchor.current??cursor);
+    next.button.focus({preventScroll:true});
+    const start=view.getBoundingClientRect()[side],previous=view[scroll];
+    view[scroll]=worksheetPageScroll(previous,next.rect[side]-position[side],
+      next.rect[side]-start+previous,next.rect[end]-start+previous,
+      horizontal?view.clientWidth:view.clientHeight,horizontal?metrics.left:metrics.top);
+  }
+  function navigateMap(event){
+    if(!mapCells.length||printing)return;
+    const pageKey=worksheetPageKey(event);
+    if(pageKey){moveToMapPage(event,pageKey);return;}
     if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.isComposing||
-      (event.key!=='Home'&&event.key!=='End')||!mapCells.length)return;
+      (event.key!=='Home'&&event.key!=='End'))return;
     const first=event.key==='Home';
     const edge=(first,limit,cell)=>{
       const order=limit.floor-cell.floor||cell.left-limit.left;
@@ -311,12 +358,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const firstUnit=mapCells.reduce((limit,cell)=>edge(true,limit,cell)?cell:limit);
     const target=first?firstUnit:mapCells.reduce((limit,cell)=>edge(false,limit,cell)?cell:limit);
     const origin=anchor.current??unitPoint(event.target)??firstUnit;
-    event.preventDefault();event.stopPropagation();
-    setPicked(new Set());
-    setQuantityRange(event.shiftKey?rangeBetween(origin,target):null);
-    anchor.current=event.shiftKey?origin:target;
-    showUnit(target.unit,event.shiftKey);
-    const view=viewport.current,button=view?.querySelector('[data-map-point="'+[target.floor,target.left,target.right].join(':')+'"]');
+    selectMapDestination(event,target,origin);
+    const view=viewport.current,button=view?.querySelector('[data-map-point="'+mapPointKey(target)+'"]');
     if(button){
       button.focus({preventScroll:true});
       const bounds=view.getBoundingClientRect(),cell=button.getBoundingClientRect();
@@ -554,7 +597,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
-        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange} onKeyDown={moveToMapEdge}
+        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange} onKeyDown={navigateMap}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
