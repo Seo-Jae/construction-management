@@ -17,6 +17,7 @@ import {useWorkbookCellNotes} from './WorkbookCellNote';
 import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
 import {EMPTY_EXTRAS,moveExtraFormRows} from '../utils/workbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
+import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark} from './WorkbookSelection';
@@ -30,6 +31,7 @@ import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, normalizeStandardRows, standardIssues } from '../config/laborStatementStandards';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement } from '../utils/laborStatementExcel';
+import {prepareStatementImport,readStatementFile} from '../utils/laborStatementImport';
 import { bounds, copyCells, emptyRow, isAmount, pasteCells } from '../utils/laborSheetGrid';
 
 const defaultWidths = COLUMNS.map(([key]) => key === 'specification' ? 260 : key === 'item_name' ? 180 : key === 'note' ? 180 : 110);
@@ -76,8 +78,18 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [paint,setPaint]=useState(null);
   const clipboard=useRef(null);
   const fileInput=useRef(null);
-  const [importNotice,setImportNotice]=useState('');
-  const unclassifiedCount=useMemo(()=>rows.filter(row=>row.item_name&&standardIssues(row,{complete:true}).length).length,[rows]);
+  const uploading=useRef(false);
+  const preparedImport=useRef(null);
+  const [uploadProgress,setUploadProgress]=useState(null);
+  useEffect(()=>{
+    const input=fileInput.current;
+    const dispose=()=>{
+      preparedImport.current?.worker.terminate();
+      preparedImport.current=null;
+    };
+    input.addEventListener('cancel',dispose);
+    return ()=>{input.removeEventListener('cancel',dispose);dispose();};
+  },[]);
   const [anchor,setAnchor]=useState({r:0,c:0});
   const [end,setEnd]=useState({r:0,c:0});
   const [editing,setEditing]=useState(null);
@@ -339,22 +351,46 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     setBusy(true);setErrors([]);
     try{await downloadStatement(projectName,[],popup.document);}catch(error){setErrors([error.message]);}finally{setBusy(false);}
   }
+  function chooseUploadFile(){
+    preparedImport.current?.worker.terminate();
+    preparedImport.current=prepareStatementImport();
+    fileInput.current?.click();
+  }
   async function upload(event){
     const file=event.target.files?.[0];event.target.value='';
-    if(!file||!canManage||busy)return;
-    setBusy(true);setErrors([]);setImportNotice('');
+    if(!file||!canManage||busy||uploading.current)return;
+    uploading.current=true;
+    const report=(percent,detail)=>setUploadProgress({percent,detail});
+    flushSync(()=>{
+      setBusy(true);setErrors([]);setToast('');
+      report(5,'업로드할 엑셀을 확인하고 있습니다.');
+    });
+    let failed=false;
     try{
       if(!/\.xlsx$/i.test(file.name))throw Error('배포 양식으로 작성한 .xlsx 파일을 선택해 주세요.');
       if(file.size>10*1024*1024)throw Error('10MB 이하 파일을 업로드해 주세요.');
-      const parsed=await readStatementWorkbook(await file.arrayBuffer(),projectName,{forEditor:true});
-      if(parsed.errors.length){setErrors(parsed.errors.slice(0,20));return;}
+      const prepared=preparedImport.current;
+      preparedImport.current=null;
+      const parsed=await readStatementFile(file,projectName,report,prepared||undefined);
+      if(popup.closed)return;
+      if(parsed.errors.length)throw Error(parsed.errors.slice(0,20).join('\n'));
+      report(85,'불러온 품목을 시트에 반영하고 있습니다.');
       if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
-      if(change(parsed.rows,EMPTY_EXTRAS)){
-        skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');clipboard.current=null;
-        setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
-        setImportNotice(parsed.rows.length+'개 품목 불러옴');
-      }
-    }catch(error){setErrors([error.message]);}finally{setBusy(false);}
+      commitRows(parsed.rows,EMPTY_EXTRAS);
+      skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');clipboard.current=null;
+      setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
+      const unclassified=parsed.rows.filter(row=>row.item_name&&standardIssues(row,{complete:true}).length).length;
+      setToast(parsed.rows.length+'개 품목 불러옴'+(unclassified?' · 공사위치·공종 미지정 '+unclassified+'행':''));
+    }catch(error){
+      failed=true;
+      setUploadProgress(current=>({percent:current?.percent??0,detail:'파일과 양식을 확인해 주세요.',error:error.message||String(error)}));
+    }finally{
+      preparedImport.current?.worker.terminate();
+      preparedImport.current=null;
+      uploading.current=false;
+      setBusy(false);
+      if(!failed)setUploadProgress(null);
+    }
   }
   function snapshot(currentRows=rows){return {schema:1,rows:currentRows,zoom,extraCells:extraRef.current};}
   async function save({showProgress=true}={}){
@@ -403,8 +439,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     next=normalizeStandardRows(next);
     const violations=next.flatMap((row,r)=>standardIssues(row).map(issue=>rowNumber(r)+'행: '+issue.message));
     if(violations.length){setErrors(violations.slice(0,10));return false;}
+    commitRows(next,nextExtras);
+    return true;
+  }
+  function commitRows(next,nextExtras){
     const previous={rows,extraCells:extraRef.current};setUndo(history=>[...history.slice(-19),previous]);setRedo([]);
-    setRows(next);extraRef.current=nextExtras;setExtraCells(nextExtras);setDirty(true);setErrors([]);return true;
+    setRows(next);extraRef.current=nextExtras;setExtraCells(nextExtras);setDirty(true);setErrors([]);
   }
   function history(back) {
     const source=back?undo:redo;
@@ -651,7 +691,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(dirty||additionalDirty||pendingPayment){setClosing({pendingPayment});return;}
     finishClose();
   }
-  useEffect(()=>{onController?.({save,close,dirty,busy,closing,openHistory:()=>setShowHistory(true)});});
+  useEffect(()=>{onController?.({save,close,dirty,busy,closing,uploading:uploading.current,openHistory:()=>setShowHistory(true)});});
   const closeDialog=useRef(null),closeTitleId=useId(),closeDescriptionId=useId();
   useLayoutEffect(()=>{
     if(closing&&!closeDialog.current.open)closeDialog.current.showModal();
@@ -801,7 +841,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
         <div className="sheet-title-actions">
           <button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button>
-          <button disabled={!canManage||busy||Boolean(editing)} onClick={()=>fileInput.current?.click()}>엑셀 업로드</button>
+          <button disabled={!canManage||busy||Boolean(editing)} onClick={chooseUploadFile}>엑셀 업로드</button>
           <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/>
           {historyButton}{monthNavigation}
         </div>
@@ -812,7 +852,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
         <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
       </div>
     </header>
-    {importNotice&&<div className="sheet-import-status" role="status">{importNotice}{unclassifiedCount?' · 공사위치·공종 미지정 '+unclassifiedCount+'행':''}</div>}
     <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?extras.autoSum:autoSum} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
       onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clearCells}
       onFill={extras.active?extras.fillDown:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
@@ -883,6 +922,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
     {toast&&<div className="sheet-toast" role="status">✓ {toast}<button aria-label="알림 닫기" onClick={()=>setToast('')}>×</button></div>}
+    {uploadProgress&&<WorkbookSaveProgress mode="upload" progress={uploadProgress} onDismiss={()=>setUploadProgress(null)}/>}
     {showHistory&&createPortal(<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
       <div className="sheet-history-body">{historyView?<table><thead><tr><th>번호</th>{COLUMNS.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{historyView.items.map((row,i)=><tr key={i}><td>{i+1}</td>{COLUMNS.map(([key],c)=><td key={key}>{formatCell(row[key],{},c>=9&&c<=18)}</td>)}</tr>)}</tbody></table>:<table><thead><tr><th>버전</th><th>적용일시</th><th>품목</th><th>계약금액</th><th>실행금액</th><th>확인</th></tr></thead><tbody>{versions.map((v,i)=><tr key={v.id}><td>{v.revision}차 {i===0?'(현재 적용)':''}</td><td>{new Date(v.created_at).toLocaleString('ko-KR')}</td><td>{v.item_count}</td><td>{Number(v.contract_total).toLocaleString('ko-KR')}원</td><td>{Number(v.execution_total).toLocaleString('ko-KR')}원</td><td><button disabled={busy} onClick={()=>inspectVersion(v)}>내역 보기</button> <button disabled={busy} onClick={()=>inspectVersion(v,true)}>다운로드</button></td></tr>)}</tbody></table>}{!versions.length&&<p>적용 이력이 없습니다.</p>}</div>
       {errors.length>0&&<div className="sheet-error" role="alert">{errors[0]}</div>}

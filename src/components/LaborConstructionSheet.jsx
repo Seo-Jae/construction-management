@@ -523,7 +523,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           <button type="button" onClick={onOpenBuildingSetup}>골구도 만들기</button></>}
       </section>}
       {!needsBuildingSetup&&data&&actual&&<>
-        {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
+        {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>

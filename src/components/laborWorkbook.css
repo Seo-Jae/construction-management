@@ -147,6 +147,7 @@
   top:calc(100% + 4px);left:0;max-width:calc(100vw - 20px);box-sizing:border-box;
 }
 .lw-map-load-status {color:#52657d;font-size:10px}
+.lw-construction-quantity-notice {font-size:11px;line-height:1.45}
 .lw-map-tools :is(button,summary):focus-visible {outline:2px solid #345d89;outline-offset:1px}
 .lw-map-building-picker {position:relative}
 .lw-map-building-menu {

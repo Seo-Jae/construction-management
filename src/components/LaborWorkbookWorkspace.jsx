@@ -359,7 +359,7 @@ export default function LaborWorkbookWorkspace(props) {
     data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');
   }
   async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
-  function go(next){if(confirmDiscardPayment()){setTab(next);setSub('');setTeamManager(false);setError('');}}
+  function go(next){if(!editor.current?.uploading&&confirmDiscardPayment()){setTab(next);setSub('');setTeamManager(false);setError('');}}
   async function validateBuildingChanges(changes){
     const removed=new Set(changes.flatMap(({building_name,expected_config,config_json})=>{
       if(!expected_config)return [];

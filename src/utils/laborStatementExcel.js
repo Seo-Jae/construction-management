@@ -115,13 +115,15 @@ export async function createStatementWorkbook(projectName, rows = []) {
   });
   return workbook;
 }
-export async function readStatementWorkbook(buffer, projectName, { forEditor = false } = {}) {
+export async function readStatementWorkbook(buffer, projectName, { forEditor = false, onWorkbookLoaded } = {}) {
   const workbook = new ExcelJS.Workbook();
   // Popup File.arrayBuffer() belongs to another window; JSZip uses instanceof.
   const data = ArrayBuffer.isView(buffer)
     ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
     : new Uint8Array(buffer);
-  await workbook.xlsx.load(data);
+  // ExcelJS expands every validation range into individual addresses. Import validates values itself.
+  await workbook.xlsx.load(data, { ignoreNodes: ['dataValidations', 'conditionalFormatting', 'extLst'] });
+  onWorkbookLoaded?.();
   const sheet = workbook.getWorksheet(SHEET);
   if (!sheet || ![MARKER,ITEMS_MARKER].includes(sheet.getCell('A1').value)) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
   if (sheet.getCell('B1').value !== projectName) throw new Error('현재 선택한 현장과 엑셀 양식의 현장이 다릅니다.');
