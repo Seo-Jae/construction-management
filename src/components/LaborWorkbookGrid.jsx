@@ -133,7 +133,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     lastRow:totalRow??lastDataRow,columnCount:layout.allPhysicalColumns.length,
     rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
-    visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,fillWidth:!sidePanel,compact:teamManager,
+    visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     expandBaseBounds:layout.pair?([top,bottom,left,right])=>{
       if(bottom<layout.firstRow||top>lastDataRow||!layout.allPhysicalColumns.slice(left,right+1).some(group=>group.keys.length===1))return [top,bottom,left,right];
       const first=Math.max(top,layout.firstRow),last=Math.min(bottom,lastDataRow);
@@ -932,6 +932,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
       gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}
     {error&&<div className="sheet-error" role="alert">{error}</div>}
+    <div className={'lw-grid-content'+(sidePanel?' lw-grid-with-summary':'')}>
     <div ref={container} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,baseAnchorAddress);}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,baseAnchorAddress);}} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
       if(extras.handleKey(e))return;
@@ -1047,7 +1048,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
           </tr>}
         </tbody>{extras.rows}
       </table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows} breakPositions={guides.breakPositions}
-        onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div>{sidePanel}</div>
+        onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div></div>
+    </div>
+    {sidePanel&&<aside className="lw-grid-summary-panel">{sidePanel}</aside>}
     </div>
     {teamColor&&<WorkbookColorMenu label="팀 색상" value={rowMap.get(teamColor.rowId)?.color}
       fallback="#2563eb" resetLabel="색상 없음" compact launch={teamColor.launch}

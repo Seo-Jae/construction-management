@@ -29,7 +29,7 @@ function printExtraOffsets(area,prefix,used){
   }).sort((a,b)=>a-b);
 }
 
-export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,compact=false,expandBaseBounds,
+export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,growColumns=false,compact=false,expandBaseBounds,
   cells=EMPTY_EXTRAS,onUpdate,onClearRange,onFormatRange,onWriteRange,onPasteError,readBaseInput,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
@@ -52,7 +52,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,baseW
   const printRows=printExtraOffsets(printArea?.rows,'extra-row:',printing?usedExtent.rows:0);
   const printColumns=printExtraOffsets(printArea?.columns,'extra-column:',printing?usedExtent.columns:0);
   const rowCount=printing?printRows.length:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,(printRows.at(-1)??-1)+1,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
-  const colCount=compact?0:printing?printColumns.length:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,(printColumns.at(-1)??-1)+1,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
+  const scrollColumns=growColumns?window.x+window.columns:0;
+  const colCount=compact?0:printing?printColumns.length:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,scrollColumns,(printColumns.at(-1)??-1)+1,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
   const reader=extraCellReader(cells,geometry,readBase);
   const position=active&&extraKey(active.row,active.column,geometry)?active:null;
   const key=position&&extraKey(position.row,position.column,geometry);

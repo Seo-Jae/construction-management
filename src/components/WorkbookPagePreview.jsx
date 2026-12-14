@@ -1,11 +1,12 @@
 import WorkbookPrintHandles from './WorkbookPrintHandles';
+import {worksheetCoordinateRow} from './WorkbookPrintTables';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {getPrintGeometry,PRINT_DEFAULTS} from '../utils/laborWorksheetPrint';
 
 // Split only between grid entries. A repeated title consumes space on each new page.
-function bands(items,capacity,firstTitle=0,repeatTitle=0,automatic=true){
+function bands(items,capacity,firstTitle=0,repeatTitle=0,automatic=true,firstReserve=0){
   const result=[];
-  let start=0,size=firstTitle,used=firstTitle;
+  let start=0,size=firstTitle,used=firstTitle+firstReserve;
   for(const [index,item] of items.entries()){
     if(size>0&&(item.manual||automatic&&used+item.size>capacity+0.5)&&size!==(result.length?0:firstTitle)){
       result.push({start,size,next:index});
@@ -36,9 +37,14 @@ export default function WorkbookPagePreview({settings=PRINT_DEFAULTS,columns,row
       const box=table.getBoundingClientRect();
       const zoom=table.currentCSSZoom||box.width/table.offsetWidth||1;
       const size=(el,axis)=>el.getBoundingClientRect()[axis]/zoom;
-      const first=head.rows[0],gutter=size(first.cells[0],'width'),letters=size(first,'height');
+      const coordinates=worksheetCoordinateRow(head);
+      const gutter=size(coordinates.cells[0],'width'),coordinateHeight=size(coordinates,'height');
+      const leadingTitle=Array.from(head.rows).slice(0,coordinates.sectionRowIndex)
+        .reduce((height,row)=>height+size(row,'height'),0);
+      const letters=leadingTitle+coordinateHeight;
       const title=size(head,'height')-letters;
-      const measuredColumns=Array.from(first.cells).slice(1).map((c,i)=>({size:size(c,'width'),included:i<first.cells.length-1-outsideColumns,printable:i<first.cells.length-1-outsideColumns}));
+      const measuredColumns=Array.from(coordinates.cells).slice(1).map((c,i)=>({size:size(c,'width'),
+        included:i<coordinates.cells.length-1-outsideColumns,printable:i<coordinates.cells.length-1-outsideColumns}));
       const measuredRows=[];
       if(!rows){
         for(const body of table.tBodies){
@@ -85,11 +91,13 @@ export default function WorkbookPagePreview({settings=PRINT_DEFAULTS,columns,row
         {left,top:letters,width,height:top-letters},
         {left,top:top+height,width,height:tableHeight-top-height},
       ].filter(rect=>rect.width>0.5&&rect.height>0.5);
-      const g=getPrintGeometry(settings,width+(settings.printHeadings?gutter:0),height+(settings.printHeadings?letters:0));
+      const printedCoordinates=settings.printHeadings?coordinateHeight:0;
+      const printedLeadingTitle=firstTitle?leadingTitle:0;
+      const g=getPrintGeometry(settings,width+(settings.printHeadings?gutter:0),height+printedCoordinates+printedLeadingTitle);
       const unit=96/25.4/g.scale;
       const x=bands(horizontal.items,(g.pageWidth-2*g.horizontal)*unit-(settings.printHeadings?gutter:0),0,0,columnAxis.automatic);
-      const y=bands(vertical.items,(g.pageHeight-2*g.vertical)*unit-(settings.printHeadings?letters:0),
-        firstTitle,settings.repeatTitles?title:0,rowAxis.automatic);
+      const y=bands(vertical.items,(g.pageHeight-2*g.vertical)*unit-printedCoordinates,
+        firstTitle,settings.repeatTitles?title+leadingTitle:0,rowAxis.automatic,printedLeadingTitle);
       const pages=y.flatMap(row=>x.map(col=>({left:left+col.start,top:top+row.start,width:col.size,height:row.size})));
       function guides({entries,extent},segments,start,firstEdge=start){
         const positions=[start];

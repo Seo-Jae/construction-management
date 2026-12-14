@@ -1,3 +1,7 @@
+export function worksheetCoordinateRow(head){
+  return head.querySelector(':scope > .lw-letters, :scope > .lw-contract-letters')??head.rows[0];
+}
+
 function splitAt(items,hasBreak){
   const groups=[];
   for(const item of items){
@@ -54,9 +58,9 @@ export function preparePrintTables(table,settings,{area,fixedRows=false,rowBreak
   const pages=splitAt(selectedRows,({row,key})=>row.hasAttribute('data-page-break')||rowBreaks?.has(key));
   if(!bands.length||(!area&&bands.length===1&&!fixedRows))return null;
   if(!pages.length)pages.push([]);
-  const hints=Array.from(head.rows[0].cells);
+  const coordinates=worksheetCoordinateRow(head);
   const scale=table.currentCSSZoom||1;
-  const widthOf=index=>hints[index]?.getBoundingClientRect().width/scale||cols[index].getBoundingClientRect().width/scale;
+  const widthOf=index=>cols[index].getBoundingClientRect().width/scale;
   const heightOf=row=>row.getBoundingClientRect().height/scale;
   const headCells=cellRanges(head),bodyCells=new Map(bodies.flatMap(body=>[...cellRanges(body)]));
   const wrapper=table.ownerDocument.createElement('div');
@@ -70,8 +74,8 @@ export function preparePrintTables(table,settings,{area,fixedRows=false,rowBreak
     for(const index of columns)group.append(cols[index].cloneNode(false));
     clone.append(group);
     const header=head.cloneNode(false);
-    Array.from(head.rows).forEach((row,index)=>{
-      if(index===0?!settings.printHeadings:pageIndex>0&&!settings.repeatTitles)return;
+    const headerRows=Array.from(head.rows).filter(row=>row===coordinates?settings.printHeadings:pageIndex===0||settings.repeatTitles);
+    headerRows.forEach(row=>{
       header.append(cloneRow(row,headCells,columns));
     });
     clone.append(header);
@@ -81,7 +85,7 @@ export function preparePrintTables(table,settings,{area,fixedRows=false,rowBreak
     const section=wrapper.appendChild(table.ownerDocument.createElement('section'));
     section.append(clone);
     width=Math.max(width,pageWidth);
-    height=Math.max(height,Array.from(head.rows).reduce((sum,row)=>sum+heightOf(row),0)+
+    height=Math.max(height,headerRows.reduce((sum,row)=>sum+heightOf(row),0)+
       page.reduce((sum,{row})=>sum+heightOf(row),0));
   }));
   table.after(wrapper);

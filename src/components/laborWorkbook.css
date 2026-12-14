@@ -351,7 +351,7 @@
 .lw-team-manager > footer > div {display:flex;gap:8px;margin-left:auto}
 .lw-team-manager > footer .lw-team-manager-save {background:#243b59;border-color:#243b59;color:#fff}
 .lw-team-manager > footer .lw-team-manager-save:hover {background:#1d314b;border-color:#1d314b}
-.lw-team-manager > .lw-grid > .lw-grid-scroll {flex:1;min-height:0}
+.lw-team-manager > .lw-grid .lw-grid-scroll {flex:1;min-height:0}
 .lw-team-actions {
   display:flex;gap:5px;align-items:center;flex:none;padding:5px 8px;
   border-bottom:1px solid #d1dbe7;background:#f3f6fa;
@@ -537,6 +537,25 @@
 .lw-payroll-document-totals {
   display:inline-flex;flex-wrap:wrap;gap:2px 10px;align-items:center;
   white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.lw-grid-content {display:contents}
+.lw-grid-with-summary {display:flex;align-items:flex-start;min-height:0}
+@media screen {
+  .lw-grid-with-summary {flex:1;align-items:stretch}
+  .lw-grid-with-summary > .lw-grid-scroll {min-width:0}
+  .lw-grid-summary-panel {
+    flex:0 0 clamp(180px,14vw,300px);min-width:0;overflow:auto;
+    border-inline-start:1px solid #cbd5e1;background:#fff;
+  }
+  .lw-grid-summary-panel .lw-cost-summary {width:auto;margin:124px 8px 12px;gap:8px}
+  .lw-grid-summary-panel .lw-cost-summary :is(b,strong) {overflow-wrap:anywhere}
+  .lw-grid-summary-panel .lw-cost-summary strong {font-size:14px;padding:18px 3px}
+}
+@media screen and (max-width:720px) {
+  .lw-grid-with-summary {flex-direction:column}
+  .lw-grid-summary-panel {flex:0 0 auto;max-height:140px;border-inline-start:0;border-top:1px solid #cbd5e1}
+  .lw-grid-summary-panel .lw-cost-summary {grid-template-columns:repeat(4,minmax(95px,1fr));margin:4px 6px}
+  .lw-grid-summary-panel .lw-cost-summary :is(h3,b,strong) {padding:4px}
 }
 .lw-ribbon .lw-color-control{display:inline-flex;align-items:center;flex:none}
 .lw-ribbon .lw-color-control button{min-height:25px;height:25px;padding:2px}
