@@ -10,31 +10,12 @@ export function constructionPaymentKeys(payment){
   return [...new Set([payment.sourceUnit,...(Array.isArray(payment.sourceUnits)?payment.sourceUnits:[])].filter(Boolean))];
 }
 
-export function constructionMonthPaymentUnits(source){
+export function constructionPaymentUnits(source){
   return Object.entries(source?.rowsByProcess||{}).flatMap(([process,rows])=>{
     const code=constructionPaymentProcess(process);
-    return code?rows.filter(unit=>unit.status==='current').map(unit=>({
+    return code?rows.map(unit=>({
       key:constructionAssignmentKey(unit,process),unit,process,code,
     })):[];
-  });
-}
-
-export function constructionOutsidePeriodTeams(rows,process,selection,teams,assignments){
-  const code=constructionPaymentProcess(process);
-  if(!code||!selection?.size)return [];
-  const entries=rows.flatMap(unit=>{
-    if(unit.status==='current')return [];
-    const key=constructionAssignmentKey(unit,process);
-    return selection.has(key)&&assignments?.[key]?[{key,unit,process,code}]:[];
-  });
-  const statusByKey=new Map(entries.map(({key,unit})=>[key,unit.status]));
-  return constructionPaymentScope(entries,null,teams,assignments,[]).lines.map(line=>{
-    const statuses=new Map();
-    for(const key of line.keys){
-      const status=statusByKey.get(key);
-      statuses.set(status,(statuses.get(status)||0)+1);
-    }
-    return {...line,statuses};
   });
 }
 
@@ -58,10 +39,8 @@ function paymentGroup(payment){
   return 'payment:'+payment.id;
 }
 
-export function constructionPaymentScope(monthUnits,selection,teams,assignments,payments){
+export function constructionPaymentScope(monthUnits,selection,teams,assignments,payments,printSelection=null){
   const unitsByKey=new Map(monthUnits.map(entry=>[entry.key,entry]));
-  const visible=selection?monthUnits.filter(entry=>selection.has(entry.key)):monthUnits;
-  const visibleKeys=new Set(visible.map(entry=>entry.key));
   const teamsById=new Map(teams.filter(team=>team.name?.trim()).map(team=>[team.id,team]));
   const existingByKey=new Map();
   for(const payment of payments){
@@ -70,6 +49,9 @@ export function constructionPaymentScope(monthUnits,selection,teams,assignments,
       if(!existingByKey.has(key))existingByKey.set(key,record);
     }
   }
+  const visible=monthUnits.filter(({key,unit})=>(!printSelection||printSelection.has(key))&&
+    (selection?selection.has(key):unit.status==='current'||assignments?.[key]||existingByKey.has(key)));
+  const visibleKeys=new Set(visible.map(entry=>entry.key));
   const groups=new Map();
   let unassigned=0;
   for(const entry of visible){
@@ -98,13 +80,14 @@ export function constructionPaymentScope(monthUnits,selection,teams,assignments,
     const linkedHousehold=first&&String(first.building).replace(/동$/,'')+'동 '+first.unit+'호';
     return {id,team,payment,members,processes,linkedHousehold,...paymentCoverage(covered),
       outside:payment?keys.filter(key=>!visibleKeys.has(key)).length:0,keys,
+      outsideCompletionMonth:covered.filter(({unit})=>unit.status!=='current').length,
       incompleteCoverage:covered.length<keys.length,
       signature:JSON.stringify([team.id,keys,members.map(({payment:p,keys})=>
         [p.id,keys,p.unit,p.amount,p.amountBasis,p.quantity,p.rate,p.cut,p.extra,p.deduction])]),
     };
   });
   lines.sort((a,b)=>a.team.name.localeCompare(b.team.name,'ko-KR')||Number(Boolean(b.payment))-Number(Boolean(a.payment)));
-  return {lines,unassigned,eligible:visible.length};
+  return {lines,unassigned};
 }
 
 export const MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH=24;

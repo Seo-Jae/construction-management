@@ -254,7 +254,6 @@
 .lw-payment-team i {width:7px;height:7px;flex:none;border-radius:50%;border:1px solid #0002}
 .lw-workspace .lw-payment-team[type=button] {border:0;background:transparent;color:inherit;height:auto;min-height:0;padding:0;text-align:left;font:inherit}
 .lw-workspace .lw-payment-team[type=button]:is(:hover,:focus-visible,[aria-pressed=true]) {text-decoration:underline;text-underline-offset:2px}
-.lw-payment-outside-period {background:#f3f5f8;color:#46556d}
 .lw-payment-number {text-align:right;font-variant-numeric:tabular-nums}
 .lw-payment-result {color:#203b60;font-weight:700}
 .lw-payment-result output {overflow-wrap:anywhere}

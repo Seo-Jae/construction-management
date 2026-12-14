@@ -1,5 +1,5 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {constructionPaymentScope,constructionOutsidePeriodTeams,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
+import {constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
   from '../utils/laborConstructionPayments.js';
 
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
@@ -80,7 +80,7 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({id,popup,month,process,rowsByProcess,statusLabels,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
+export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
   editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,inspectedPayment,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
@@ -101,13 +101,8 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
   const selection=activeRange.mode==='selection'&&activeRange.keys.size?activeRange.keys:null;
   const switchQueued=hasChanges&&selectionRequest&&draftContext.request!==selectionRequest&&
     (!selection||draftContext.keys!==availableSelection);
-  const scope=useMemo(()=>printSelection&&selection
-    ?new Set([...printSelection].filter(key=>selection.has(key))):printSelection??selection,[printSelection,selection]);
-  const {lines,unassigned,eligible}=useMemo(()=>constructionPaymentScope(monthUnits,scope,teams,assignments,payments),
-    [monthUnits,scope,teams,assignments,payments]);
-  const selectionProcess=activeRange.process;
-  const outsidePeriod=useMemo(()=>printSelection?[]:constructionOutsidePeriodTeams(rowsByProcess?.[selectionProcess]||[],selectionProcess,selection,teams,assignments),
-    [printSelection,rowsByProcess,selectionProcess,selection,teams,assignments]);
+  const {lines,unassigned}=useMemo(()=>constructionPaymentScope(monthUnits,selection,teams,assignments,payments,printSelection),
+    [monthUnits,selection,teams,assignments,payments,printSelection]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
@@ -200,10 +195,11 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
         {dot}{line.team.name}
       </button>;
   }
-  function teamQuantity(line,caption){
+  function teamQuantity(line){
     return <td>
       {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
-      <small>{money(line.households)}세대{caption&&' · '+caption}{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
+      <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
+      {line.outsideCompletionMonth>0&&<small>금월 완료 기록 외 {money(line.outsideCompletionMonth)}세대</small>}
     </td>;
   }
   return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
@@ -233,7 +229,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
     </header>
     <form id={content} hidden={collapsed} onSubmit={apply}>
       <div className="lw-payment-table-scroll">
-        {displayRows.length||outsidePeriod.length?<table aria-label="시공팀별 단가와 지급금액">
+        {displayRows.length?<table aria-label="시공팀별 단가와 지급금액">
           <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
           <thead><tr><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
             <th scope="col">지급 수량</th><th scope="col">단가 (원)</th><th scope="col">금회금액 (원)</th></tr></thead>
@@ -271,17 +267,8 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
                   <output aria-label={label+' 금회금액'}>{grossValue||'–'}</output>}
               </td>
             </tr>;
-          })}{outsidePeriod.map(line=>{
-            const id='outside-period:'+line.id;
-            return <tr key={id} className="lw-payment-outside-period">
-              <th scope="row">{teamName(line,id)}<small>{line.processes.join(' · ')} · 금월 지급 제외</small></th>
-              {teamQuantity(line,'배정 물량')}
-              <td colSpan={4}>선택한 작성월의 시공 완료일을 확인하세요.
-                <small>{[...line.statuses].map(([status,count])=>(statusLabels[status]||'미시공')+' '+money(count)+'세대').join(' · ')}</small>
-              </td>
-            </tr>;
           })}</tbody>
-        </table>:<p className="lw-payment-empty">{eligible?'금월 시공 세대에 시공팀을 배정하면 여기에 표시됩니다.':'이 범위에 금월 시공 세대가 없습니다.'}</p>}
+        </table>:<p className="lw-payment-empty">지급할 세대에 시공팀을 배정하면 여기에 표시됩니다.</p>}
       </div>
       <footer>
         <div className="lw-payment-footer-notes">

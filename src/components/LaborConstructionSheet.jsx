@@ -4,7 +4,7 @@ import {constructionGroups, constructionPaymentProcess, constructionAssignmentKe
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
-import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
+import {constructionPaymentUnits} from '../utils/laborConstructionPayments';
 import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -483,7 +483,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   function selectedUnitIds(){
     return new Set(batchCells.length?batchCells.map(({unit})=>unit.id):selected&&!selected.batch?[selected.unit.id]:[]);
   }
-  const monthPaymentUnits=useMemo(()=>constructionMonthPaymentUnits(data),[data]);
+  const monthPaymentUnits=useMemo(()=>constructionPaymentUnits(data),[data]);
   const printPaymentKeys=useMemo(()=>printing?new Set(monthPaymentUnits
     .filter(entry=>entry.process===actual&&(!chosenBuildings.size||chosenBuildings.has(entry.unit.building)))
     .map(entry=>entry.key)):null,[printing,monthPaymentUnits,actual,chosenBuildings]);
@@ -737,7 +737,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>
     <WorkbookConstructionPayments id={paymentPanelId} key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
-      rowsByProcess={data?.rowsByProcess} statusLabels={LABELS} monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
+      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
@@ -776,7 +776,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
               {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
             </select></label>}
             {editable&&<button type="button" className="lw-map-detail-manage" aria-haspopup="dialog" onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
-            {!selected.batch&&selectable&&assigned&&selected.unit.status==='current'&&
+            {!selected.batch&&selectable&&assigned&&
               <button type="button" onClick={openSelectedPayments}>이 세대 지급 작성</button>}
           </div>}
         </div>
@@ -788,7 +788,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           </select></label>}
           <div className="lw-map-batch-buttons">
             {selectable&&<button type="button" className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>}
-            {selectable&&batchCells.some(({unit})=>unit.status==='current')&&
+            {selectable&&[...paymentSelection].some(key=>assignments?.[key])&&
               <button type="button" aria-label="선택 범위 지급 작성" onClick={openSelectedPayments}>지급 작성</button>}
           </div>
         </footer>}
