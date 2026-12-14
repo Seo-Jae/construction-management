@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,payrollSummary,COST_POSTED } from './laborWorkbook.js';
+import { uid,monthDays,n,payrollSummary,COST_POSTED,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
@@ -265,6 +265,15 @@ export function createLaborWorkbook(state,project){
       const cell=target.sheet.getCell(ref(entry.sheet,entry.key,rowIndex+5));
       cell.value=result??null;
       cell.note=[cell.note,`원본 수식: ${entry.expression}`].filter(Boolean).join('\n');
+    }
+  }
+  if(state.author||state.approver){
+    const signatureLabel=workbookSignatureLabel(state);
+    for(const sheet of workbook.worksheets.filter(sheet=>sheet.state==='visible')){
+      const title=sheet.getCell('A1');
+      title.value=title.value+'\n'+signatureLabel;
+      title.alignment={vertical:'middle',wrapText:true};
+      sheet.getRow(1).height=42;
     }
   }
   return workbook;

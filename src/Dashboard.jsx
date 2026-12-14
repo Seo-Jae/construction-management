@@ -4617,6 +4617,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             canAccessView('labor-statement-settings', activeProjectName) && (
               <LaborStatementSettings
                 currentUserId={user?.id || userProfile?.auth_user_id || ''}
+                currentUserName={activeUserProfile?.manager_name || ''}
                 buildingConfigs={buildingConfigs}
                 key={activeProjectName + ':' + user?.id}
                 projectName={activeProjectName}

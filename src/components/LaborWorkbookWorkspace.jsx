@@ -40,7 +40,7 @@ function readSheetZooms(popup,key){
   }catch{return {};}
 }
 export default function LaborWorkbookWorkspace(props) {
-  const {popup,projectName,currentUserId,canManage,versions,initialRows,onReadVersion,onSave,onClose,buildingConfigs=EMPTY_CONFIG}=props;
+  const {popup,projectName,currentUserId,currentUserName,canManage,versions,initialRows,onReadVersion,onSave,onClose,buildingConfigs=EMPTY_CONFIG}=props;
   const [initialSource]=useState(()=>({rows:initialRows,version:versions[0]?.id||null}));
   const [persisted,setPersisted]=useState(false);
   const [monthConfigured,setMonthConfigured]=useState(false);
@@ -108,6 +108,10 @@ export default function LaborWorkbookWorkspace(props) {
   useEffect(()=>{const warn=e=>{if((dirtyRef.current||pendingPayment.current)&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
+  const loginName=currentUserName?.trim();
+  const hasSignatureChange=snapshot=>Boolean(loginName&&(snapshot.author!==loginName||snapshot.approver!==loginName));
+  const draftSignatures={author:loginName||state?.author||'',approver:loginName||state?.approver||''};
+  const signatures=history?{author:history.author,approver:history.approver}:draftSignatures;
   const cachedConstruction=constructionRequest.current?.projectName===projectName&&
     constructionRequest.current?.buildingConfigs===buildingConfigs&&constructionRequest.current?.month===(monthConfigured?state?.month:null)
     ?constructionRequest.current?.result:null;
@@ -282,8 +286,11 @@ export default function LaborWorkbookWorkspace(props) {
     if(!monthConfigured)throw Error('상단에서 시작월을 먼저 선택해 주세요.');
     const original=stateRef.current;
     const source=sourceRef.current?.month===original.month?sourceRef.current:original.systemConstruction;
-    if(original===lastSavedWorkbook.current&&source===original.systemConstruction)return original;
-    const snapshot=source===original.systemConstruction?original:{...original,systemConstruction:source};
+    if(original===lastSavedWorkbook.current&&source===original.systemConstruction&&!hasSignatureChange(original))return original;
+    const snapshot={
+      ...original,systemConstruction:source,
+      ...(loginName&&{author:loginName,approver:loginName}),
+    };
     const pendingAtSave=new Map(pendingConstructionAssignments.current);
     const issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
     report(45,'노임 문서를 서버에 저장하고 있습니다.');
@@ -295,7 +302,8 @@ export default function LaborWorkbookWorkspace(props) {
   }
   async function saveBoth(snapshot,{showProgress=true}={}){
     const save=async(report=()=>{})=>{
-      if(stateRef.current&&(dirtyRef.current||(monthConfigured&&sourceRef.current?.month===stateRef.current.month)))await saveWorkspace(report);
+      const current=stateRef.current;
+      if(current&&(dirtyRef.current||monthConfigured&&(sourceRef.current?.month===current.month||!history&&hasSignatureChange(current))))await saveWorkspace(report);
       report(78,'계약·실행내역을 저장하고 있습니다.');
       return onSave(snapshot);
     };
@@ -521,7 +529,7 @@ export default function LaborWorkbookWorkspace(props) {
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>
-    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} selectionTarget={tab==='contract'?selectionTarget:null} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
+    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} {...signatures} selectionTarget={tab==='contract'?selectionTarget:null} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
       <header className={'sheet-title'+(sheetTools?' lw-title-has-tools':'')}>
         <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
@@ -537,7 +545,7 @@ export default function LaborWorkbookWorkspace(props) {
             if(!monthConfigured)throw Error('상단에서 시작월을 먼저 선택해 주세요.');
             const systemConstruction=history?displayed.systemConstruction:await readConstructionSource(supabase,projectName,buildingConfigs,displayed.month);
             if(!history)sourceRef.current=systemConstruction;
-            await downloadLaborWorkbook({...displayed,systemConstruction},projectName,popup.document);
+            await downloadLaborWorkbook({...displayed,...signatures,systemConstruction},projectName,popup.document);
           })}>엑셀 다운로드</button>
           <button disabled={!editable} onClick={()=>setClosePreview(true)}>월마감</button>
           <button disabled={busy} onClick={requestClose}>닫기</button>
@@ -545,7 +553,7 @@ export default function LaborWorkbookWorkspace(props) {
       </header>
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
-      {constructionMap&&<LaborConstructionSheet selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
+      {constructionMap&&<LaborConstructionSheet {...signatures} selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>openSubSheet('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
@@ -564,8 +572,8 @@ export default function LaborWorkbookWorkspace(props) {
           return true;
         }:undefined}
         onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
-        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}<div className="lw-cost-current" title="내역서 금회 기성금액 합계"><b>금월 금액</b><strong>{n(sum(ledgerRows(displayed),'currentAmount')).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div></div>:null}/>}
-      {teamView&&<WorkbookTeamManager processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
+        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} {...signatures} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}<div className="lw-cost-current" title="내역서 금회 기성금액 합계"><b>금월 금액</b><strong>{n(sum(ledgerRows(displayed),'currentAmount')).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div></div>:null}/>}
+      {teamView&&<WorkbookTeamManager {...signatures} processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}
           extraCells={displayed.extraCells?.teams} onExtraCells={editable?cells=>updateExtraCells('teams',cells):undefined}
@@ -576,7 +584,7 @@ export default function LaborWorkbookWorkspace(props) {
           onRemove={editable?id=>remove(id,'teams'):undefined} onDocumentSave={editable?()=>action(saveAll):undefined}
           onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null}
           onRecalculate={!history?recalculate:undefined} zoom={teamZoom} onZoom={value=>changeSheetZoom(value,'teams')}
-          popup={popup} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver}/>
+          popup={popup} month={displayed.month} projectName={projectName} {...signatures}/>
       </WorkbookTeamManager>}
       <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
     </section>}
@@ -585,6 +593,6 @@ export default function LaborWorkbookWorkspace(props) {
     {error&&tab==='contract'&&<div className="lw-floating-error" role="alert">{error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {closePreview&&state&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-close-preview"><h3>{state.month} 월마감</h3><p>금회 기성 {money(sum(ledgerRows(state),'currentAmount'))}원<br/>노임분할표 지급합계 {money(splitTotals(state).total)}원</p><p>현재 월을 수정할 수 없는 마감본으로 보관하고, 누계기성과 시공현황을 다음 달로 이월합니다.</p>{validateWorkbook(state,{closing:true}).map(issue=><p className="lw-issue" key={issue}>{issue}</p>)}{error&&<p className="lw-issue">{error}</p>}<button className="primary" disabled={busy||validateWorkbook(state,{closing:true}).length>0} onClick={()=>action(closeMonth)}>마감 및 다음 달 이월</button><button disabled={busy} onClick={()=>setClosePreview(false)}>취소</button></div></div>}
-    {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율·작성자 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly={!editable} value={displayed.author} onChange={e=>edit(next=>({...next,author:e.target.value}))}/></label><label>결재자<input readOnly={!editable} value={displayed.approver} onChange={e=>edit(next=>({...next,approver:e.target.value}))}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
+    {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={signatures.author||''}/></label><label>결재자<input readOnly value={signatures.approver||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
   </div></WorkbookViewProvider>;
 }

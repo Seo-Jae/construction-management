@@ -703,11 +703,25 @@
   font-size:12px;
   font-weight:400;
 }
-.lw-workspace .sheet-title-actions .lw-month-navigation button {
+.lw-workspace .sheet-title-actions .lw-month-navigation > button {
   min-width:25px;
   padding:0 6px;
   font-size:16px;
 }
+.lw-month-picker {
+  width:min(320px,95vw);padding:16px;border:1px solid #bbc7d5;border-radius:8px;
+  color:#172033;background:#fff;box-shadow:0 12px 32px #17203338;
+}
+.lw-month-picker::backdrop {background:#17203355}
+.lw-month-picker h2 {margin:0 0 12px;font-size:16px}
+.lw-month-picker-year {display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:6px;margin-bottom:10px}
+.lw-month-picker-year button {padding:0;font-size:16px}
+.lw-month-picker-year input {min-width:0;text-align:center;border:1px solid #cbd5e1;border-radius:4px}
+.lw-month-picker-months {display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.lw-workspace .lw-month-picker-months button {height:42px;padding:3px}
+.lw-month-picker-months button[aria-pressed=true] {border-color:#2563eb;background:#eff6ff;color:#1745a0}
+.lw-month-picker-months small {display:block;font-size:10px}
+.lw-month-picker-close {display:block;margin:12px 0 0 auto}
 
 .lw-ribbon-home .lw-ribbon-group .xl-stack button {
   height:22px;
