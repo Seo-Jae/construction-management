@@ -1,5 +1,4 @@
 import {useId,useLayoutEffect,useRef} from 'react';
-import {MONTH_CLOSE_ALLOCATION_ISSUE} from '../utils/laborWorkbook';
 
 const amount=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4})+'원';
 const monthLabel=month=>month.slice(0,4)+'년 '+Number(month.slice(5))+'월';
@@ -14,7 +13,7 @@ function CloseAmounts({summary}){
   </dl>;
 }
 
-export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onAllocations,onClose,onCancel}){
+export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClose,onCancel}){
   const title=useId();
   return <div className="sheet-dialog-backdrop">
     <section className="sheet-dialog lw-close-preview lw-month-close" role="dialog" aria-modal="true" aria-labelledby={title}>
@@ -23,10 +22,7 @@ export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onAll
         <p>현재 월을 마감본으로 보관하고 계약 기성과 시공현황을 다음 달로 이월합니다.</p>
         <CloseAmounts summary={summary}/>
         {summary.outsideAmount>0&&<p>계약 외 경비는 이번 달 투입비에 따로 집계하고, 내역서 수량과 금액은 다음 달 전회기성에 반영합니다.</p>}
-        {issues.map(issue=><p className={'lw-close-dialog-error'+(issue===MONTH_CLOSE_ALLOCATION_ISSUE?' lw-close-issue-action':'')} key={issue}>
-          <span>{issue}</span>
-          {issue===MONTH_CLOSE_ALLOCATION_ISSUE&&<button type="button" disabled={busy} onClick={onAllocations}>복합공종 배분 열기</button>}
-        </p>)}
+        {issues.map(issue=><p className="lw-close-dialog-error" key={issue}>{issue}</p>)}
         {error&&<p role="alert" className="lw-close-dialog-error">{error}</p>}
       </div>
       <div className="lw-close-dialog-actions">

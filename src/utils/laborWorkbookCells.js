@@ -121,7 +121,7 @@ export function recalculateWorkbook(state){
       const total=b.display._subtotal||b.display._footer&&key==='payout';
       return entries.filter(f=>(f.sheet==='payroll'&&(total||f.row===row))||(f.sheet==='split'&&(total||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&total));
     }
-    if(sheet==='process')return entries.filter(f=>['ledger','allocations','payroll','split','expenses','adjustments','payments'].includes(f.sheet));
+    if(sheet==='process')return entries.filter(f=>['ledger','expenses'].includes(f.sheet));
     if(sheet==='allocations')return same().filter(f=>f.key!==key);
     if(sheet==='cost'){
       const needed=new Set(),seen=new Set();let posted=false;

@@ -47,7 +47,14 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
     return {name:'3.노임분할표',columns:[col('process','공종 / 분류',{canEdit:other,width:170}),...WORKER_COLUMNS.filter(c=>['name','english','phone','residentId','bank','holder','account'].includes(c.key)).map(c=>({...c,canEdit:other})),num('amount','금액',{canEdit:other}),num('lodging','숙박 공제',{canEdit:input}),num('meal','식대 공제',{canEdit:input}),num('construction','시공 공제',{canEdit:input}),calc('payout','지급금액','금액 − 숙박·식대·시공 공제'),col('note','비고',{width:180,canEdit:input})],rows:splitWorksheetRows(state,template)};
   }
   if(view==='expenses'||view==='adjustments')return {name:view==='expenses'?'노임분할표_경비':'노임분할표_공제분',columns:OTHER_COLUMNS.map(c=>view==='adjustments'&&c.key==='category'?{...c,options:null}:c),rows:state[view].map(r=>({...r,payout:otherPayout(r)}))};
-  if(view==='process')return {name:'4.공종별집계표',columns:[col('code','공종코드',{readonly:true}),col('label','공종명',{readonly:true,width:180}),calc('contract','계약 노무비','계약수량 × 계약노무비 (복합공종은 배분 비율)'),calc('budget','실행예산','실행수량 × 실행노무비 (복합공종은 배분 단가)'),calc('spent','누계 집행액','내역서 누계기성금액을 공종별 집계'),calc('difference','계약·실행 차액','계약 노무비 − 실행예산'),calc('remaining','실행잔액','실행예산 − 누계 집행액'),{...calc('ratio','집행률','누계 집행액 ÷ 실행예산'),percent:true},col('status','집행상태',{readonly:true,width:180})],rows:processRows(state).map(r=>({...r,id:r.code}))};
+  if(view==='process')return {name:'4.공종별집계표',columns:[col('code','공종코드',{readonly:true}),col('label','공종명',{readonly:true,width:240}),
+    calc('contract','계약 노무비','계약수량 × 계약 노무비 단가'),calc('budget','실행예산','실행수량 × 실행 노무비 단가'),
+    calc('spent','누계 집행액','내역서 누계기성 및 계약 외 경비'),calc('difference','계약·실행 차액','계약 노무비 − 실행예산'),
+    calc('remaining','실행잔액','실행예산 − 누계 집행액'),{...calc('ratio','집행률','누계 집행액 ÷ 실행예산'),percent:true},
+    col('status','집행상태',{readonly:true,width:180}),
+    {...calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액'),defaultFormat:costAmountFormat}],
+    rows:processRows(state).map(r=>({...r,id:r.code}))};
+  // Keep references from existing worksheet formulas readable after retiring the allocation sheet.
   if(view==='allocations')return {name:'복합공종 배분',columns:[col('item_name','품명',{readonly:true,width:180}),col('specification','규격',{readonly:true,width:260}),calc('rate','실행 노무비 단가','내역서 실행 노무비'),...['a','b','c'].flatMap(letter=>[col('process_'+letter,'공종 '+letter.toUpperCase(),{readonly:true,options:PROCESS_OPTIONS,width:170}),num('rate_'+letter,'배분 단가 '+letter.toUpperCase(),{canEdit:r=>Boolean(r['process_'+letter])})]),calc('balance','미배분 단가','실행노무비 − 배분단가 합계')],rows:ledgerRows(state).filter(r=>r.composition==='복합').map(r=>{const rates=state.allocations[r.id]||{};return {...r,rate_a:rates[r.process_a]??'',rate_b:rates[r.process_b]??'',rate_c:rates[r.process_c]??'',balance:r.rate-Number(rates[r.process_a]||0)-Number(rates[r.process_b]||0)-Number(rates[r.process_c]||0)};})};
   if(view==='cost'){
     const startMonth=firstCostMonth??costStartMonth(state);

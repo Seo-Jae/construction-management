@@ -5,7 +5,6 @@ import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import WorkbookTeamManager from './WorkbookTeamManager';
-import WorkbookSheetHelp from './WorkbookSheetHelp';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
@@ -22,7 +21,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,sum,payrollSummary,splitTotals,processRows,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,sum,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
@@ -390,9 +389,9 @@ export default function LaborWorkbookWorkspace(props) {
     focusAfterSheetChange.current=true;
     setSub(next);
   }
-  function go(next,{keyboard=false,subSheet=''}={}){
+  function go(next,{keyboard=false}={}){
     if(editor.current?.uploading||keyboard&&busy||!confirmDiscardPayment())return false;
-    if(next===tab&&subSheet===sub&&!teamManager){
+    if(next===tab&&!sub&&!teamManager){
       if(!keyboard)focusCurrentSheet();
       return false;
     }
@@ -401,14 +400,8 @@ export default function LaborWorkbookWorkspace(props) {
       if(focused?.matches('input,select,textarea'))flushSync(()=>focused.blur());
     }
     focusAfterSheetChange.current=true;
-    setTab(next);setSub(subSheet);setTeamManager(false);setError('');
+    setTab(next);setSub('');setTeamManager(false);setError('');
     return true;
-  }
-  function openClosingAllocations(){
-    if(tab==='process'&&sub==='allocations'){
-      setClosePreview(false);
-      focusCurrentSheet();
-    }else if(go('process',{subSheet:'allocations'}))setClosePreview(false);
   }
   useLayoutEffect(()=>{
     if(!focusAfterSheetChange.current)return;
@@ -527,12 +520,9 @@ export default function LaborWorkbookWorkspace(props) {
   const closeIssues=closePreview&&state?validateWorkbook(state,{closing:true}):[];
   const closeSummary=closePreview&&state?{...monthCloseAmounts(state),paymentAmount:splitTotals(state).total}:null;
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
+  const processSummary=viewId==='process'&&displayed?monthCloseAmounts(displayed):null;
   const sheetTools=displayed&&({
-    process:<>
-      <button aria-pressed={!sub} onClick={()=>openSubSheet('')}>공종별집계</button>
-      <button aria-pressed={sub==='allocations'} onClick={()=>openSubSheet('allocations')}>복합공종 노무비 배분</button>
-      {tab==='process'&&processRows(displayed).some(row=>row.unallocated)&&<WorkbookSheetHelp text="배분되지 않은 복합공종은 집계에서 제외됩니다. 복합공종 노무비 배분에서 확인할 수 있습니다."/>}
-    </>,
+    cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
@@ -592,7 +582,16 @@ export default function LaborWorkbookWorkspace(props) {
           return true;
         }:undefined}
         onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
-        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}<div className="lw-cost-current" title="금회 계약 기성금액 합계"><b>금월 금액</b><strong>{monthCloseAmounts(displayed).contractAmount.toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div></div>:null}/>}
+        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author}
+        sidePanel={processSummary?<div className="lw-cost-summary">
+          <h3>원가 관리 (*노무비)</h3>
+          {[
+            ['계약 노무비',sum(rows,'contract')],['실행예산',sum(rows,'budget')],
+            ['누계 집행액',sum(rows,'spent')],['실행잔액',sum(rows,'remaining')],
+            ['계약 대비 집행 차액',sum(rows,'actualDifference')],
+            ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount],
+          ].map(([label,value])=><div key={label}><b>{label}</b><strong>{value.toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}
+        </div>:null}/>}
       {teamView&&<WorkbookTeamManager author={author} processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}
@@ -613,7 +612,7 @@ export default function LaborWorkbookWorkspace(props) {
     {error&&tab==='contract'&&!closePreview&&<div className="lw-floating-error" role="alert">{error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
-      busy={busy} onAllocations={openClosingAllocations} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
+      busy={busy} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
   </div></WorkbookViewProvider>;

@@ -34,7 +34,6 @@ export const COST_LINES = [
 ];
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
-export const MONTH_CLOSE_ALLOCATION_ISSUE='복합공종의 노무비 배분을 완료해 주세요.';
 export function blankWorkbook(month = currentMonth()) {
   return {schema:1,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
@@ -127,25 +126,41 @@ export function splitTotals(state) {
   const rows=splitRows(state), labor=sum(rows,'payout'), expenses=state.expenses.reduce((v,r)=>v+otherPayout(r),0),adjustments=state.adjustments.reduce((v,r)=>v+otherPayout(r),0);
   return {labor,expenses,adjustments,total:labor+expenses-adjustments,gross:sum(rows,'amount')};
 }
-export function processRows(state) {
-  const result=PROCESS_STANDARDS.map(p=>({...p,contract:0,budget:0,spent:0,unallocated:0}));
-  const index=new Map(result.map(row=>[row.code,row]));
+const processLabels=new Map(PROCESS_STANDARDS.map(process=>[process.code,process.label]));
+export const OUTSIDE_EXPENSE_PROCESS={code:'계약 외',label:'계약 외 경비'};
+export function processExecutionEntries(state) {
   const ledger=ledgerRows(state),{outsideEntries}=monthCloseAmounts(state,ledger);
-  for(const row of ledger) {
-    const codes=row.composition==='복합'?[row.process_a,row.process_b,row.process_c].filter(Boolean):[row.process].filter(Boolean);
-    const assigned=state.allocations[row.id]||{};
-    const total=codes.reduce((v,code)=>v+n(assigned[code]),0);
-    if(codes.length>1&&Math.abs(total-row.rate)>0.00001){for(const code of codes)if(index.has(code))index.get(code).unallocated++;continue;}
-    for(const code of codes) {
-      const target=index.get(code);if(!target)continue;
-      const share=codes.length===1?1:row.rate===0?0:n(assigned[code])/row.rate;
-      target.contract+=n(row.contract_quantity)*n(row.contract_labor)*share;
-      target.budget+=row.quantity*row.rate*share;
-      const outsideAmount=row.outsidePreviousAmount+(outsideEntries.has(row.id)?row.currentAmount:row.outsideCurrentAmount);
-      target.spent+=(row.cumulativeAmount-outsideAmount)*share;
-    }
+  return ledger.map(row=>{
+    const composite=row.composition==='복합';
+    const assigned=composite?[row.process_a,row.process_b,row.process_c].filter(Boolean):[row.process];
+    const codes=[...new Set(assigned)].sort();
+    const classified=codes.length>=(composite?2:1)&&codes.every(code=>processLabels.has(code));
+    const code=classified?codes.join('+'):'미분류';
+    const label=classified?codes.map(code=>processLabels.get(code)).join(' + '):'공종 미분류';
+    const outside=outsideEntries.get(row.id);
+    const excludedAmount=row.outsidePreviousAmount+(outside?row.currentAmount:row.outsideCurrentAmount);
+    return {id:row.id,code,label,contract:n(row.contract_quantity)*n(row.contract_labor),
+      budget:row.quantity*row.rate,spent:row.cumulativeAmount-excludedAmount,excludedAmount,
+      outsideSpent:row.outsidePreviousAmount+(outside?.amount??row.outsideCurrentAmount)};
+  });
+}
+export function processRows(state) {
+  const groups=new Map(PROCESS_STANDARDS.map(({code,label})=>[code,{code,label,contract:0,budget:0,spent:0}]));
+  let outsideSpent=0;
+  for(const entry of processExecutionEntries(state)){
+    if(!groups.has(entry.code))groups.set(entry.code,{code:entry.code,label:entry.label,contract:0,budget:0,spent:0});
+    const group=groups.get(entry.code);
+    group.contract+=entry.contract;group.budget+=entry.budget;group.spent+=entry.spent;
+    outsideSpent+=entry.outsideSpent;
   }
-  return result.map(row=>({...row,difference:row.contract-row.budget,remaining:row.budget-row.spent,ratio:row.budget?row.spent/row.budget:null,status:row.unallocated?'복합공종 배분 필요':!row.budget?(row.spent?'예산 외 집행':'미배정'):!row.spent?'미집행':row.spent>row.budget?'초과집행':row.spent===row.budget?'예산소진':'집행중'}));
+  if(outsideSpent)groups.set(OUTSIDE_EXPENSE_PROCESS.code,{...OUTSIDE_EXPENSE_PROCESS,contract:0,budget:0,spent:outsideSpent});
+  return [...groups.values()].map(row=>{
+    const remaining=row.budget-row.spent;
+    const status=row.code===OUTSIDE_EXPENSE_PROCESS.code?'계약 외 경비':!row.budget?(row.spent?'예산 외 집행':'미배정'):
+      !row.spent?'미집행':remaining< -0.000001?'초과집행':remaining<=0.000001?'예산소진':'집행중';
+    return {...row,difference:row.contract-row.budget,remaining,actualDifference:row.contract-row.spent,
+      ratio:row.budget?row.spent/row.budget:null,status};
+  });
 }
 export function paymentResult(row) {
   const hasQuantity=row.quantity!==''&&row.quantity!=null, hasAmount=row.amount!==''&&row.amount!=null;
@@ -292,7 +307,6 @@ export function validateWorkbook(state,{closing=false}={}) {
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.length&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
     if(Math.abs(contractAmount+outsideAmount-split.total)>0.000001)errors.push('금회 기성과 계약 외 경비의 합계가 노임분할표 지급합계와 일치하지 않습니다.');
-    if(processRows(state).some(r=>r.unallocated))errors.push(MONTH_CLOSE_ALLOCATION_ISSUE);
     for(const row of ledger){
       if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
       if(row.outsidePreviousQuantity<0||row.outsidePreviousQuantity>row.previous+0.00001||

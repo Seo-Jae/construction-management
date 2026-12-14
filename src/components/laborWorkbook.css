@@ -604,8 +604,6 @@
   background:#fff2f0;
   color:#8b2823;
 }
-.lw-close-issue-action{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
-.lw-close-issue-action button{height:24px;padding:0 8px;font-size:inherit;white-space:nowrap}
 .lw-workspace .sheet-table thead tr:not(:first-child)>th:not(.row-number),
 .lw-workspace .lw-template .lw-header>th:not(.lw-row-number),
 .lw-workspace .lw-template .lw-section-row>td,
@@ -645,7 +643,6 @@
   .lw-grid-summary-panel .lw-cost-summary :is(b,strong) {overflow-wrap:anywhere}
   .lw-grid-summary-panel .lw-cost-summary strong {font-size:14px;padding:18px 3px}
 }
-.lw-cost-summary > .lw-cost-current {grid-column:1/-1}
 @media screen and (max-width:720px) {
   .lw-grid-with-summary {flex-direction:column}
   .lw-grid-summary-panel {flex:0 0 auto;max-height:140px;border-inline-start:0;border-top:1px solid #cbd5e1}
@@ -3019,31 +3016,6 @@
   background:#e1f0e6;
   border-color:#a0cbb1;
   font-weight:700;
-}
-.lw-sheet-help {position:relative}
-.lw-workspace .lw-main > .sheet-title .lw-sheet-help button {
-  width:19px;
-  height:19px;
-  min-height:19px;
-  padding:0;
-  border-radius:50%;
-  font-weight:700;
-}
-.lw-sheet-help-card {
-  position:absolute;
-  z-index:60;
-  top:calc(100% + 8px);
-  right:0;
-  width:230px;
-  max-width:70vw;
-  padding:9px 11px;
-  border:1px solid #b9cebf;
-  border-radius:6px;
-  background:white;
-  color:#274435;
-  font-size:11px;
-  line-height:1.6;
-  box-shadow:0 6px 18px #182d253a;
 }
 @media (max-width:1280px) {
   .lw-workspace .lw-main > .lw-title-has-tools {grid-template-columns:minmax(0,1fr) auto;row-gap:5px}

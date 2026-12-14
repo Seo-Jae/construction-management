@@ -13,7 +13,34 @@ test('fresh workspace contains no source payroll, workers, construction or histo
 test('ledger uses execution labor and preserves previously recorded amounts',()=>{const s=example();s.ledger[s.basis[0].id]={previous:2,previousAmount:39000,current:3};const r=ledgerRows(s)[0];assert.equal(r.currentAmount,60000);assert.equal(r.cumulativeAmount,99000);assert.equal(r.remainingAmount,101000);assert.equal(r.rate,20000);assert.equal(s.basis[0].contract_labor,30000);});
 test('original payroll tax rules, zero and manual overrides',()=>{const s=example();let r=payrollRows(s)[0];assert.equal(r.gross,200000);assert.equal(r.income,1350);assert.equal(r.resident,130);assert.equal(r.pension,0);assert.equal(r.employment,1600);s.payroll[0].income=0;assert.equal(payrollRows(s)[0].income,0);s.payroll[0].income='';assert.equal(payrollRows(s)[0].income,1350);s.payroll[0].rate=0;assert.equal(payrollRows(s)[0].gross,0);assert.ok(validateWorkbook(s,{closing:true}).some(x=>x.includes('일당')));});
 test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
-test('composite allocation must reconcile and follows current execution amount',()=>{const s=example();s.basis[0]={...s.basis[0],composition:'복합',process:'',process_a:'P01',process_b:'P02'};assert.ok(processRows(s)[0].unallocated);s.allocations[s.basis[0].id]={P01:5000,P02:15000};const r=processRows(s);assert.equal(r[0].contract,75000);assert.equal(r[1].contract,225000);assert.equal(r[0].budget,50000);assert.equal(r[1].spent,150000);assert.equal(r[0].unallocated,0);});
+test('composite items close and report execution once regardless of legacy allocations or code order',()=>{
+  const composite={...item,composition:'복합',process:'',process_a:'P01',process_b:'P02'};
+  const additional={...composite,item_name:'추가 복합공사',process_a:'P02',process_b:'P01',
+    contract_quantity:4,contract_labor:50000,execution_quantity:4,execution_labor:25000};
+  const state=syncBasis(example(),[composite,additional],'v2');
+  state.ledger[state.basis[1].id]={current:2};
+  state.allocations[state.basis[0].id]={P01:5000};
+  state.payroll[0].rate=250000;
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  const rows=processRows(state);
+  assert.equal(rows[0].spent,0);
+  assert.equal(rows[1].spent,0);
+  const groups=rows.filter(row=>row.code.includes('+'));
+  assert.deepEqual(groups,[{code:'P01+P02',label:'먹매김 + 단열재 붙이기',
+    contract:500000,budget:300000,spent:250000,difference:200000,remaining:50000,
+    actualDifference:250000,ratio:5/6,status:'집행중'}]);
+  const exported=createLaborWorkbook(state,'검증 현장');
+  const report=exported.getWorksheet('4.공종별집계표');
+  const groupRow=rows.indexOf(groups[0])+5;
+  assert.equal(report.getCell('A'+groupRow).value,'P01+P02');
+  assert.equal(report.getCell('E'+groupRow).value.result,250000);
+  assert.equal(report.getCell('G'+groupRow).value.result,50000);
+  assert.equal(report.getCell('J'+groupRow).value.formula,`C${groupRow}-E${groupRow}`);
+  assert.equal(report.getCell('J'+groupRow).value.result,250000);
+  assert.equal(exported.getWorksheet('복합공종 배분'),undefined);
+  state.payroll[0].rate=249999;
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('일치하지 않습니다')));
+});
 test('pay calculation honors exclusive input and truncation unit',()=>{assert.deepEqual(paymentResult({quantity:3.333,rate:1000,cut:100,extra:10,deduction:5}).net,3305);assert.equal(paymentResult({amount:10000,rate:2000}).settled,5);assert.equal(paymentResult({amount:0}).net,0);assert.throws(()=>paymentResult({quantity:1,amount:100,rate:100}),/하나만/);assert.throws(()=>paymentResult({quantity:1,cut:7}),/절사단위/);});
 test('construction status and monthly rollover retain prior work',()=>{const s=example();s.units=[{id:'u1',building:'101',unit:'101',quantities:{P01:50},status:{P01:2},teams:{}}];assert.deepEqual(constructionSummary(s,'P01'),{total:50,previous:0,current:50,remaining:0});assert.deepEqual(validateWorkbook(s,{closing:true}),[]);const next=rollover(s);assert.equal(next.month,'2026-03');assert.equal(next.units[0].status.P01,1);assert.equal(next.ledger[s.basis[0].id].previous,10);assert.equal(next.payroll[0].days.length,0);assert.equal(s.units[0].status.P01,2);assert.equal(s.payroll[0].days[0],1);assert.equal(next.costs['2026-02'][18],200000);});
 test('closing blocks mismatched totals and impossible dates; failed close leaves input intact',()=>{const s=example();s.ledger[s.basis[0].id].current=9;const original=JSON.stringify(s);assert.throws(()=>rollover(s),/일치/);assert.equal(JSON.stringify(s),original);s.payroll[0].days[30]=1;assert.ok(validateWorkbook(s).some(e=>e.includes('없는 날짜')));});
@@ -32,6 +59,8 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   assert.equal(summary.outsideAmount,1020000);
   assert.deepEqual([...summary.outsideEntries.keys()],[lodgingId]);
   assert.equal(processRows(state)[0].spent,410000);
+  assert.equal(processRows(state).find(row=>row.code==='계약 외').spent,1020000);
+  assert.equal(processRows(state).reduce((total,row)=>total+row.spent,0),1430000);
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
   delete state.ledger[lodgingId];
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
