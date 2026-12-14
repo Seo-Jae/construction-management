@@ -326,7 +326,7 @@ export default function Login({ loginNotice = '' }) {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
         bgcolor: '#eef3f8',
         background:
           'linear-gradient(135deg, #e9eff6 0%, #f8fafc 48%, #e7edf5 100%)',
@@ -334,7 +334,7 @@ export default function Login({ loginNotice = '' }) {
         alignItems: 'center',
         justifyContent: 'center',
         px: { xs: 2, md: 4, xl: 7 },
-        py: { xs: 3, md: 5 },
+        py: { xs: 2, md: 1.5 },
         position: 'relative',
         overflow: 'hidden',
       }}
@@ -375,7 +375,7 @@ export default function Login({ loginNotice = '' }) {
         sx={{
           width: '100%',
           maxWidth: 1220,
-          minHeight: { xs: 'auto', md: 680 },
+          minHeight: { xs: 'auto', md: 'clamp(680px, calc(100dvh - 24px), 736px)' },
           borderRadius: { xs: 3, md: 4 },
           border: '1px solid rgba(148, 163, 184, 0.28)',
           boxShadow: '0 28px 75px rgba(15, 23, 42, 0.14)',
@@ -383,7 +383,7 @@ export default function Login({ loginNotice = '' }) {
           display: 'grid',
           gridTemplateColumns: {
             xs: '1fr',
-            md: 'minmax(440px, 0.9fr) minmax(500px, 1.1fr)',
+            md: 'minmax(0, 0.9fr) minmax(0, 1.1fr)',
           },
           position: 'relative',
           zIndex: 1,
@@ -392,11 +392,11 @@ export default function Login({ loginNotice = '' }) {
       >
         <Box
           sx={{
-            px: { xs: 3, sm: 5, md: 6 },
-            py: { xs: 4, md: 5 },
+            minHeight: { xs: 820, sm: 680, md: 0 },
+            px: { xs: 3, sm: 5, md: 4, lg: 6 },
+            py: { xs: 3, md: 3.5 },
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'center',
             bgcolor: '#ffffff',
             position: 'relative',
           }}
@@ -413,7 +413,7 @@ export default function Login({ loginNotice = '' }) {
             }}
           />
 
-          <Box sx={{ mb: mode === 'login' ? 3.5 : 2.3 }}>
+          <Box sx={{ mb: 2.3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.6, mb: 1.5 }}>
               {!logoError ? (
                 <Box
@@ -572,6 +572,7 @@ export default function Login({ loginNotice = '' }) {
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
                 <TextField
                   label="이름"
+                  size="small"
                   value={signupForm.managerName}
                   onChange={(event) => handleSignupChange('managerName', event.target.value)}
                   required
@@ -580,6 +581,7 @@ export default function Login({ loginNotice = '' }) {
                 />
                 <TextField
                   label="직책"
+                  size="small"
                   placeholder="예: 소장, 차장, 과장"
                   value={signupForm.positionTitle}
                   onChange={(event) => handleSignupChange('positionTitle', event.target.value)}
@@ -591,6 +593,7 @@ export default function Login({ loginNotice = '' }) {
 
               <TextField
                 label="이메일 아이디"
+                size="small"
                 type="email"
                 value={signupForm.email}
                 onChange={(event) => handleSignupChange('email', event.target.value)}
@@ -603,6 +606,7 @@ export default function Login({ loginNotice = '' }) {
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
                 <TextField
                   label="비밀번호"
+                  size="small"
                   type="password"
                   value={signupForm.password}
                   onChange={(event) => handleSignupChange('password', event.target.value)}
@@ -614,6 +618,7 @@ export default function Login({ loginNotice = '' }) {
                 />
                 <TextField
                   label="비밀번호 확인"
+                  size="small"
                   type="password"
                   value={signupForm.passwordConfirm}
                   onChange={(event) => handleSignupChange('passwordConfirm', event.target.value)}
@@ -627,6 +632,7 @@ export default function Login({ loginNotice = '' }) {
               <TextField
                 select
                 label="구분"
+                size="small"
                 value={signupForm.organizationType}
                 onChange={(event) =>
                   handleSignupChange('organizationType', event.target.value)
@@ -641,6 +647,7 @@ export default function Login({ loginNotice = '' }) {
               {signupForm.organizationType === '본사' ? (
                 <TextField
                   label="근무처"
+                  size="small"
                   value="본사"
                   fullWidth
                   disabled
@@ -648,6 +655,7 @@ export default function Login({ loginNotice = '' }) {
                 />
               ) : (
                 <Autocomplete
+                  size="small"
                   options={visibleProjectOptions}
                   value={signupForm.projectName || null}
                   onChange={(_event, value) =>
@@ -699,7 +707,7 @@ export default function Login({ loginNotice = '' }) {
             </Box>
           )}
 
-          <Box sx={{ mt: 2.5 }}>
+          <Box sx={{ mt: 'auto', pt: 2.5 }}>
             <Divider />
             <Typography sx={{ mt: 1.6, color: '#94a3b8', fontSize: '0.7rem', lineHeight: 1.65 }}>
               회원가입 후 최고관리자 승인이 완료되어야 이용할 수 있습니다.
