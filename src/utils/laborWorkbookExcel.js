@@ -182,7 +182,17 @@ export function createLaborWorkbook(state,project){
   const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
   const formula=(id,key,row,expression,result)=>{views[id].sheet.getCell(ref(id,key,row)).value={formula:expression,result:result??0};};
   const cross=(id,key,row)=>`'${views[id].name}'!${ref(id,key,row)}`;
-  for(const [i,item] of views.ledger.rows.entries()){const r=i+5,c=k=>ref('ledger',k,r);for(const [key,f] of Object.entries({budget:`TRUNC(${c('quantity')}*${c('rate')},0)`,currentAmount:`${c('current')}*${c('rate')}`,cumulative:`${c('previous')}+${c('current')}`,cumulativeAmount:`${c('previousAmount')}+${c('currentAmount')}`,remaining:`${c('quantity')}-${c('cumulative')}`,remainingAmount:`${c('budget')}-${c('cumulativeAmount')}`}))formula('ledger',key,r,f,item[key]);}
+  for(const [i,item] of views.ledger.rows.entries()){
+    const r=i+5,c=k=>ref('ledger',k,r);
+    const outsideQuantity=item.outsidePreviousQuantity+(item.outsideCurrentAmount?item.current:0);
+    const outsideAmount=item.outsidePreviousAmount+item.outsideCurrentAmount;
+    const fs={budget:`TRUNC(${c('quantity')}*${c('rate')},0)`,
+      cumulative:`${c('previous')}+${c('current')}`,cumulativeAmount:`${c('previousAmount')}+${c('currentAmount')}`,
+      remaining:`${c('quantity')}-${c('cumulative')}${outsideQuantity?'+'+outsideQuantity:''}`,
+      remainingAmount:`${c('budget')}-${c('cumulativeAmount')}${outsideAmount?'+'+outsideAmount:''}`};
+    if(!item.outsideCurrentAmount)fs.currentAmount=`${c('current')}*${c('rate')}`;
+    for(const [key,f] of Object.entries(fs))formula('ledger',key,r,f,item[key]);
+  }
   const rates=workbook.addWorksheet('계산기준');rates.state='hidden';Object.entries(state.rates).forEach(([key,value],i)=>{rates.getCell(i+1,1).value=key;rates.getCell(i+1,2).value=n(value);});
   const rateRef=k=>`'계산기준'!$B$${Object.keys(state.rates).indexOf(k)+1}`;
   for(const [i,item] of views.payroll.rows.entries()){
@@ -197,12 +207,15 @@ export function createLaborWorkbook(state,project){
   for(const [i,item] of views.split.rows.entries()){const r=i+5;for(const key of ['name','english','phone','residentId','bank','holder','account','process']){const source=key==='name'?'workerId':key;if(views.payroll.columns.some(c=>c.key===source))formula('split',key,r,cross('payroll',source,r),item[key]);}formula('split','amount',r,cross('payroll','gross',r),item.amount);formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);}
   for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
   const allocations=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true}],[],project);allocations.state='hidden';
-  let ar=5;const byProcess={},{outsideLedgerIds}=monthCloseAmounts(state,views.ledger.rows);
+  let ar=5;const byProcess={},{outsideEntries}=monthCloseAmounts(state,views.ledger.rows);
   for(const [i,item] of state.basis.entries()){
-    if(outsideLedgerIds.has(item.id))continue;
+    const ledger=views.ledger.rows[i];
+    const outsideAmount=ledger.outsidePreviousAmount+(outsideEntries.has(item.id)?ledger.currentAmount:ledger.outsideCurrentAmount);
     const codes=item.composition==='복합'?[item.process_a,item.process_b,item.process_c].filter(Boolean):[item.process].filter(Boolean),assigned=state.allocations[item.id]||{},total=codes.reduce((v,c)=>v+n(assigned[c]),0),valid=codes.length===1||Math.abs(total-n(item.execution_labor))<0.00001;
     if(!valid)continue;
-    for(const code of codes){const share=codes.length===1?1:n(item.execution_labor)?n(assigned[code])/n(item.execution_labor):0;allocations.getRow(ar).values=[item.id,code,n(item.contract_quantity)*n(item.contract_labor)*share,n(item.execution_quantity)*n(item.execution_labor)*share,{formula:`${cross('ledger','cumulativeAmount',i+5)}*${share}`,result:views.ledger.rows[i].cumulativeAmount*share}];(byProcess[code]??=[]).push(ar++);}
+    const cumulativeRef=cross('ledger','cumulativeAmount',i+5);
+    const contractCumulative=outsideAmount?`(${cumulativeRef}-${outsideAmount})`:cumulativeRef;
+    for(const code of codes){const share=codes.length===1?1:n(item.execution_labor)?n(assigned[code])/n(item.execution_labor):0;allocations.getRow(ar).values=[item.id,code,n(item.contract_quantity)*n(item.contract_labor)*share,n(item.execution_quantity)*n(item.execution_labor)*share,{formula:`${contractCumulative}*${share}`,result:(ledger.cumulativeAmount-outsideAmount)*share}];(byProcess[code]??=[]).push(ar++);}
   }
   for(const [i,item] of views.process.rows.entries()){const r=i+5;for(const [key,c] of [['contract','C'],['budget','D'],['spent','E']])formula('process',key,r,byProcess[item.code]?.length?'SUM('+byProcess[item.code].map(row=>`'연동기준'!${c}${row}`).join(',')+')':'0',item[key]);const c=k=>ref('process',k,r);for(const [key,f] of Object.entries({difference:`${c('contract')}-${c('budget')}`,remaining:`${c('budget')}-${c('spent')}`,ratio:`IF(${c('budget')}=0,"",${c('spent')}/${c('budget')})`}))formula('process',key,r,f,item[key]??'');}
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';

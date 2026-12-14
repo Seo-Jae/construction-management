@@ -46,6 +46,71 @@ export function toggleCompositeProcess(row,code){
   return setCompositeProcesses(row,codes.includes(code)?codes.filter(value=>value!==code):[...codes,code]);
 }
 
+const classificationText=value=>String(value??'').normalize('NFKC').toUpperCase().replace(/\s+/g,'');
+const knownProcessCodes=new Set(PROCESS_STANDARDS.map(item=>item.code));
+const familyRules=[
+  {name:/^(경량벽체칸막이|경량벽체설치|미확인점선건식벽체)/,spec:/^(?!.*(?:골조만|석고만))/,codes:['P04','P05']},
+  {name:/합지|단열재붙이기/,spec:/(?=.*(?:단열(?!무|없음)|우레탄|EPS|PF보드))(?=.*(?:석고|GB\d))/,codes:['P02','P03']},
+  {name:/^먹[매메]김/,codes:['P01']},
+  {name:/^단열재붙이기/,codes:['P02']},
+  {name:/^석고(?:보드)?붙이기/,codes:['P03']},
+  {name:/^경량천[정장]틀설치.*<INT>/,codes:['P07']},
+  {name:/^경량천[정장]틀설치/,codes:['P06']},
+  {name:/^SMC천[정장]/,codes:['P08']},
+  {name:/^(AL|알루미늄)타일(?:판|천[정장])/,codes:['P09']},
+  {name:/^(AL|알루미늄)루버천[정장]재.*<특화>/,codes:['P10']},
+  {name:/^.*몰딩(?:설치)?$/,codes:['P11']},
+  {name:/^걸레받이설치/,codes:['P12']},
+  {name:/^비닐타일붙이기/,codes:['P14']},
+  {name:/^(숙소|지게차|식대|생수|렌탈)(?:\d+|\([^()]+\))?$/,codes:['P20']},
+];
+
+function codeLists(row){
+  const composite=COMPOSITE_PROCESS_FIELDS.map(key=>row[key]).filter(Boolean);
+  if(row.process&&!composite.length)return [row.process];
+  return row.process?[]:composite;
+}
+
+function withProcessCodes(row,codes){
+  return codes.length===1?{...setCompositeProcesses(row,[]),composition:'단독',process:codes[0]}
+    :{...setCompositeProcesses(row,codes),composition:'복합'};
+}
+
+export function classifyStatementRows(rows,referenceRows=[]){
+  const exact=new Map(),byName=new Map();
+  const keyOf=row=>JSON.stringify([row.item_name,row.specification,row.unit].map(classificationText));
+  function remember(index,key,codes){
+    if(!index.has(key))index.set(key,codes);
+    else if(index.get(key)?.join('|')!==codes.join('|'))index.set(key,null);
+  }
+  for(const row of referenceRows){
+    const codes=codeLists(row);
+    const complete=row.composition==='단독'?codes.length===1:row.composition==='복합'&&codes.length>=2;
+    if(!row.item_name||!complete||codes.some(code=>!knownProcessCodes.has(code))
+      ||new Set(codes).size!==codes.length)continue;
+    remember(exact,keyOf(row),codes);
+    remember(byName,classificationText(row.item_name),codes);
+  }
+  return rows.map(row=>{
+    if(!row.item_name)return row;
+    const explicit=codeLists(row);
+    if(row.composition||explicit.length){
+      return !row.composition&&explicit.length&&explicit.every(code=>knownProcessCodes.has(code))&&
+        (row.process||explicit.length>1)?withProcessCodes(row,explicit):row;
+    }
+    const key=keyOf(row),name=classificationText(row.item_name),spec=classificationText(row.specification);
+    if(exact.has(key))return exact.get(key)?withProcessCodes(row,exact.get(key)):row;
+    const family=familyRules.find(rule=>rule.name.test(name)&&(!rule.spec||rule.spec.test(spec)))?.codes;
+    if(family?.length>1)return withProcessCodes(row,family);
+    const confirmed=byName.get(name);
+    if(confirmed)return withProcessCodes(row,confirmed);
+    if(byName.has(name))return row;
+    const standard=PROCESS_STANDARDS.find(item=>classificationText(item.label)===name);
+    const suggested=standard?[standard.code]:family;
+    return suggested?withProcessCodes(row,suggested):row;
+  });
+}
+
 export function standardIssues(row,{complete=false}={}) {
   const issues=[];
   for(const [key,field] of Object.entries(STANDARD_FIELDS)) {

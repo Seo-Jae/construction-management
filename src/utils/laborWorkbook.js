@@ -65,7 +65,13 @@ export function ledgerRows(state) {
     const input=state.ledger[item.id]||{}, rate=n(item.execution_labor), quantity=n(item.execution_quantity);
     const previous=n(input.previous), current=n(input.current), cumulative=previous+current;
     const previousAmount=input.previousAmount==null?previous*rate:n(input.previousAmount);
-    return {...item,_hasCurrentInput:input.current!=null&&String(input.current).trim()!=='',quantity,rate,budget:trunc(quantity*rate),previous,previousAmount,current,currentAmount:current*rate,cumulative,cumulativeAmount:previousAmount+current*rate,remaining:quantity-cumulative,remainingAmount:trunc(quantity*rate)-previousAmount-current*rate};
+    const outsidePreviousQuantity=n(input.outsidePreviousQuantity),outsidePreviousAmount=n(input.outsidePreviousAmount);
+    const outsideCurrentAmount=n(input.outsideCurrentAmount),currentAmount=outsideCurrentAmount||current*rate;
+    const budget=trunc(quantity*rate);
+    return {...item,_hasCurrentInput:input.current!=null&&String(input.current).trim()!=='',quantity,rate,budget,previous,previousAmount,
+      outsidePreviousQuantity,outsidePreviousAmount,outsideCurrentAmount,current,currentAmount,cumulative,cumulativeAmount:previousAmount+currentAmount,
+      remaining:quantity-cumulative+outsidePreviousQuantity+(outsideCurrentAmount?current:0),
+      remainingAmount:budget-previousAmount-currentAmount+outsidePreviousAmount+outsideCurrentAmount};
   });
 }
 // Match the original WorkerSearch VBA; explicit DB values always take priority.
@@ -124,9 +130,8 @@ export function splitTotals(state) {
 export function processRows(state) {
   const result=PROCESS_STANDARDS.map(p=>({...p,contract:0,budget:0,spent:0,unallocated:0}));
   const index=new Map(result.map(row=>[row.code,row]));
-  const ledger=ledgerRows(state),{outsideLedgerIds}=monthCloseAmounts(state,ledger);
+  const ledger=ledgerRows(state),{outsideEntries}=monthCloseAmounts(state,ledger);
   for(const row of ledger) {
-    if(outsideLedgerIds.has(row.id))continue;
     const codes=row.composition==='복합'?[row.process_a,row.process_b,row.process_c].filter(Boolean):[row.process].filter(Boolean);
     const assigned=state.allocations[row.id]||{};
     const total=codes.reduce((v,code)=>v+n(assigned[code]),0);
@@ -136,7 +141,8 @@ export function processRows(state) {
       const share=codes.length===1?1:row.rate===0?0:n(assigned[code])/row.rate;
       target.contract+=n(row.contract_quantity)*n(row.contract_labor)*share;
       target.budget+=row.quantity*row.rate*share;
-      target.spent+=row.cumulativeAmount*share;
+      const outsideAmount=row.outsidePreviousAmount+(outsideEntries.has(row.id)?row.currentAmount:row.outsideCurrentAmount);
+      target.spent+=(row.cumulativeAmount-outsideAmount)*share;
     }
   }
   return result.map(row=>({...row,difference:row.contract-row.budget,remaining:row.budget-row.spent,ratio:row.budget?row.spent/row.budget:null,status:row.unallocated?'복합공종 배분 필요':!row.budget?(row.spent?'예산 외 집행':'미배정'):!row.spent?'미집행':row.spent>row.budget?'초과집행':row.spent===row.budget?'예산소진':'집행중'}));
@@ -162,6 +168,9 @@ export function constructionSummary(state,process) {
 const EXPENSE_COST_LINES={지게차:25,숙소:26,생수:27,렌탈:28};
 // Bottled water is already included in the ledger's meal allowance.
 const OUTSIDE_CONTRACT_CATEGORIES=['지게차','숙소','렌탈'];
+const noExecutionBudget=row=>!row.quantity||(row.execution_amount==null||row.execution_amount===''
+  ?row.quantity*(n(row.execution_material)+row.rate+n(row.execution_expense))
+  :n(row.execution_amount))===0;
 export function expenseCategory(label){
   return /^(지게차|숙소|생수|렌탈)(?:\s*(?:\d+|\([^()]+\)))?$/.exec(String(label??'').normalize('NFKC').trim())?.[1]??'';
 }
@@ -188,23 +197,31 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
     if(OUTSIDE_CONTRACT_CATEGORIES.includes(category))
       expensesByCategory.set(category,(expensesByCategory.get(category)||0)+otherPayout(expense));
   }
-  const outsideExpenses=[],outsideLedgerIds=new Set();
+  const outsideExpenses=[],outsideEntries=new Map();
   for(const [category,amount] of expensesByCategory){
     if(amount<=0)continue;
     const rows=ledger.filter(row=>expenseCategory(row.item_name)===category);
-    if(!rows.length||rows.some(row=>row.composition==='복합'||n(row.contract_quantity)||row.quantity||row.previous||row.previousAmount))continue;
-    const entered=rows.filter(row=>row.current!==0);
-    if(entered.some(row=>row.current<0||row.currentAmount<=0))continue;
-    if(entered.length&&Math.abs(sum(entered,'currentAmount')-amount)>0.000001)continue;
-    const items=entered.map(row=>({id:row.id,quantity:row.current,amount:row.currentAmount}));
-    for(const item of items)outsideLedgerIds.add(item.id);
+    if(!rows.length||rows.some(row=>row.composition==='복합'||!noExecutionBudget(row)))continue;
+    const entered=rows.filter(row=>row.current!==0||row.outsideCurrentAmount!==0);
+    if(entered.some(row=>row.current<0||row.currentAmount<0))continue;
+    const ledgerAmount=sum(entered,'currentAmount');
+    let items;
+    if(entered.length&&entered.every(row=>row.currentAmount>0)&&Math.abs(ledgerAmount-amount)<=0.000001){
+      items=entered.map(row=>({id:row.id,quantity:row.current,amount:entered.length===1?amount:row.currentAmount}));
+    }else if(entered.length===1&&ledgerAmount===0){
+      items=[{id:entered[0].id,quantity:entered[0].current,amount}];
+    }else if(!entered.length&&rows.length===1){
+      const [row]=rows;
+      items=[{id:row.id,quantity:row.rate>0?amount/row.rate:0,amount}];
+    }else continue;
+    for(const item of items)outsideEntries.set(item.id,item);
     outsideExpenses.push({category,amount,items});
   }
   return {
-    contractAmount:sum(ledger.filter(row=>!outsideLedgerIds.has(row.id)),'currentAmount'),
+    contractAmount:sum(ledger.filter(row=>!outsideEntries.has(row.id)),'currentAmount'),
     outsideAmount:sum(outsideExpenses,'amount'),
     outsideExpenses,
-    outsideLedgerIds,
+    outsideEntries,
   };
 }
 
@@ -271,23 +288,33 @@ export function validateWorkbook(state,{closing=false}={}) {
   const unitIds=new Set();for(const unit of state.units)attempt(()=>{if(!unit.building||!unit.unit)throw Error('물량DB에 동과 호를 입력하세요.');const key=unit.building+'|'+unit.unit;if(unitIds.has(key))throw Error('동·호가 중복되었습니다: '+key);unitIds.add(key);for(const code of processes){if(n(unit.quantities?.[code])<0)throw Error('세대 물량은 0 이상이어야 합니다.');if(![0,1,2].includes(n(unit.status?.[code])))throw Error('시공상태가 올바르지 않습니다.');const team=unit.teams?.[code];if(team&&!state.teams.some(t=>t.id===team&&t.process===code))throw Error('세대에 등록되지 않은 시공팀이 지정되었습니다.');}});
   if(closing)attempt(()=>{
     const ledger=ledgerRows(state),split=splitTotals(state);
-    const {contractAmount,outsideAmount,outsideLedgerIds}=monthCloseAmounts(state,ledger);
+    const {contractAmount,outsideAmount,outsideEntries}=monthCloseAmounts(state,ledger);
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.length&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
     if(Math.abs(contractAmount+outsideAmount-split.total)>0.000001)errors.push('금회 기성과 계약 외 경비의 합계가 노임분할표 지급합계와 일치하지 않습니다.');
     if(processRows(state).some(r=>r.unallocated))errors.push(MONTH_CLOSE_ALLOCATION_ISSUE);
-    for(const row of ledger){if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');if(row.remaining< -0.00001&&!outsideLedgerIds.has(row.id))errors.push(row.item_name+': 누계수량이 실행수량을 초과합니다.');}
+    for(const row of ledger){
+      if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
+      if(row.outsidePreviousQuantity<0||row.outsidePreviousQuantity>row.previous+0.00001||
+        row.outsidePreviousAmount<0||row.outsidePreviousAmount>row.previousAmount+0.000001)
+        errors.push(row.item_name+': 계약 외 경비의 전회기성을 확인하세요.');
+      const contractQuantity=row.previous-row.outsidePreviousQuantity+(outsideEntries.has(row.id)?0:row.current);
+      if(contractQuantity-row.quantity>0.00001)errors.push(row.item_name+': 누계수량이 실행수량을 초과합니다.');
+    }
     costPosting(state);
   });
   return [...new Set(errors)];
 }
 export function rollover(state) {
   const issues=validateWorkbook(state,{closing:true});if(issues.length)throw Error(issues.join('\n'));
-  const rows=ledgerRows(state),{outsideLedgerIds}=monthCloseAmounts(state,rows);
-  const ledger=Object.fromEntries(rows.map(r=>[r.id,{
-    previous:outsideLedgerIds.has(r.id)?r.previous:r.cumulative,
-    previousAmount:outsideLedgerIds.has(r.id)?r.previousAmount:r.cumulativeAmount,current:'',
-  }]));
+  const rows=ledgerRows(state),{outsideEntries}=monthCloseAmounts(state,rows);
+  const ledger=Object.fromEntries(rows.map(row=>{
+    const outside=outsideEntries.get(row.id);
+    const outsidePreviousQuantity=row.outsidePreviousQuantity+(outside?.quantity??0);
+    const outsidePreviousAmount=row.outsidePreviousAmount+(outside?.amount??0);
+    return [row.id,{previous:row.previous+(outside?.quantity??row.current),previousAmount:row.previousAmount+(outside?.amount??row.currentAmount),
+      current:'',...(outsidePreviousQuantity||outsidePreviousAmount?{outsidePreviousQuantity,outsidePreviousAmount}:{})}];
+  }));
   const used=new Set(state.payroll.map(r=>r.workerId));
   const workers=state.workers.map(w=>used.has(w.id)?{...w,firstMonth:w.firstMonth||state.month,lastMonth:state.month,recordCount:n(w.recordCount)+1}:w);
   return {...state,workers,month:nextMonth(state.month),ledger,extraCells:{},payroll:state.payroll.map(r=>({id:r.id,workerId:r.workerId,process:r.process,rate:r.rate,days:[]})),split:{},expenses:[],adjustments:[],payments:[],units:state.units.map(u=>({...u,status:Object.fromEntries(Object.entries(u.status||{}).map(([k,v])=>[k,v===2?1:v]))})),costs:{...state.costs,[state.month]:{...state.costs[state.month],...costPosting(state)}}};

@@ -160,13 +160,13 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
     }
     for (const key of Object.keys(STANDARD_FIELDS)) row[key] = canonicalStandard(key, row[key]);
     errors.push(...standardIssues(row).map(issue => rowNumber + '행: ' + issue.message));
-    for (const key of (itemsOnly?['item_name','unit']:['location', 'item_name', 'unit'])) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
+    for (const key of (forEditor?['item_name','unit']:['location','item_name','unit'])) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
     const composite = [row.process_a, row.process_b, row.process_c].filter(Boolean);
-    if (!itemsOnly && row.composition === '단독') {
+    if (!forEditor && row.composition === '단독') {
       if (!row.process || composite.length) errors.push(rowNumber + '행: 단독 공종은 공종만 입력하고 복합공종은 비워 주세요.');
-    } else if (!itemsOnly && row.composition === '복합') {
+    } else if (!forEditor && row.composition === '복합') {
       if (row.process || composite.length < 2 || new Set(composite).size !== composite.length) errors.push(rowNumber + '행: 복합 공종은 서로 다른 공종 2~3개를 복합공종 열에 입력하고 공종 열은 비워 주세요.');
-    } else if(!itemsOnly) errors.push(rowNumber + '행: 공종구성은 단독 또는 복합이어야 합니다.');
+    } else if(!forEditor) errors.push(rowNumber + '행: 공종구성은 단독 또는 복합이어야 합니다.');
     if (errors.length === start) {
       try {
         if (!forEditor) for (const key of NUMBER_KEYS) if (blank(row[key])) row[key] = 0;

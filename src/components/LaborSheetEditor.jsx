@@ -29,7 +29,7 @@ import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOff
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import LaborStandardsPanel from './LaborStandardsPanel';
-import { STANDARD_FIELDS, normalizeStandardRows, setProcessComposition, standardIssues, toggleCompositeProcess } from '../config/laborStatementStandards';
+import { STANDARD_FIELDS, classifyStatementRows, normalizeStandardRows, setProcessComposition, standardIssues, toggleCompositeProcess } from '../config/laborStatementStandards';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement, statementAmountFormula } from '../utils/laborStatementExcel';
 import {prepareStatementImport,readStatementFile} from '../utils/laborStatementImport';
@@ -395,11 +395,15 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if(parsed.errors.length)throw Error(parsed.errors.slice(0,20).join('\n'));
       report(85,'불러온 품목을 시트에 반영하고 있습니다.');
       if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
-      commitRows(parsed.rows,EMPTY_EXTRAS);
+      const classified=classifyStatementRows(parsed.rows,initialRows);
+      commitRows(classified,EMPTY_EXTRAS);
       skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');extras.clearFocus();
       setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
-      const unclassified=parsed.rows.filter(row=>row.item_name&&standardIssues(row,{complete:true}).length).length;
-      setToast(parsed.rows.length+'개 품목 불러옴'+(unclassified?' · 공사위치·공종 미지정 '+unclassified+'행':''));
+      const autoCount=classified.filter((row,index)=>row!==parsed.rows[index]).length;
+      const unclassified=classified.filter(row=>row.item_name&&!row.composition).length;
+      const locations=classified.filter(row=>row.item_name&&!row.location).length;
+      setToast(classified.length+'개 품목 불러옴'+(autoCount?' · 공종 자동 분류 '+autoCount+'행':'')+
+        (unclassified?' · 공종 확인 '+unclassified+'행':'')+(locations?' · 공사위치 미지정 '+locations+'행':''));
     }catch(error){
       failed=true;
       setUploadProgress(current=>({percent:current?.percent??0,detail:'파일과 양식을 확인해 주세요.',error:error.message||String(error)}));
@@ -782,10 +786,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
         setErrors(evaluated.errors.slice(0,10).map(error=>error.replace(/^([A-T])(\d+):/,(_,column,row)=>column+rowNumber(Number(row)-1)+':')));
         return;
       }
-      const workbook=await createStatementWorkbook(projectName,evaluated.rows);
+      const classified=classifyStatementRows(evaluated.rows,initialRows);
+      const workbook=await createStatementWorkbook(projectName,classified);
       const result=await readStatementWorkbook(await workbook.xlsx.writeBuffer(),projectName);
       if(result.errors.length){setErrors(result.errors);return;}
-      const editor=snapshot();const applied=await onAccept({...result,editor});setDirty(false);setToast('계약·실행내역 '+applied.revision+'차 버전을 적용했습니다.');
+      const nextRows=classifyStatementRows(rows,initialRows);
+      const editor={...snapshot(),rows:nextRows};const applied=await onAccept({...result,editor});
+      setRows(nextRows);setDirty(false);setToast('계약·실행내역 '+applied.revision+'차 버전을 적용했습니다.');
     } catch(error){setErrors([error.message]);}
     finally{setBusy(false);}
   }
@@ -803,6 +810,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
   function selectCompositeProcess(code){
     change(rows.map((row,index)=>index===end.r?toggleCompositeProcess(row,code):row));
+  }
+  function classifyProcesses(){
+    const next=classifyStatementRows(rows,initialRows);
+    const count=next.filter((row,index)=>row!==rows[index]).length;
+    const unresolved=next.filter(row=>row.item_name&&!row.composition).length;
+    if(count&&!change(next))return;
+    setToast('공종 자동 분류 '+count+'행'+(unresolved?' · 공종 확인 '+unresolved+'행':''));
   }
   function finishClose() {
     // React state/effect cleanup may run after window.close(). Bypass the stale
@@ -980,6 +994,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
         <div className="sheet-title-actions">
           <button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button>
           <button disabled={!canManage||busy||Boolean(editing)} onClick={chooseUploadFile}>엑셀 업로드</button>
+          <button disabled={!canManage||busy||Boolean(editing)} onClick={classifyProcesses}>공종 자동 분류</button>
           <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/>
           {historyButton}{monthControls}
         </div>
