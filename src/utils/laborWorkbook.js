@@ -11,7 +11,12 @@ export const n = value => {
   return result;
 };
 export const sum = (rows, key) => rows.reduce((total, row) => total + n(row[key]), 0);
-export const trunc = (value, unit = 1) => Math.trunc((value + Math.sign(value) * 1e-8) / unit) * unit;
+export const trunc = (value, unit = 1) => {
+  const scaled=value/unit, integer=Math.round(scaled);
+  // Allow floating-point noise at an integer boundary without moving a real decimal across it.
+  const tolerance=Number.EPSILON*Math.abs(scaled);
+  return (Math.abs(scaled-integer)<=tolerance?integer:Math.trunc(scaled))*unit;
+};
 export const monthDays = month => new Date(Number(month.slice(0,4)), Number(month.slice(5)), 0).getDate();
 export const nextMonth = month => { const d = new Date(Number(month.slice(0,4)), Number(month.slice(5)), 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
 export const currentMonth = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());

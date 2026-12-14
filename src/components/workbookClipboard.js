@@ -1,8 +1,8 @@
-import {copyFormat} from '../utils/laborSheetFormatting';
-import {excelColumn} from '../utils/laborWorkbookLayout';
-import {parseTsv} from '../utils/laborSheetGrid';
-import {parseInsertAddress} from '../utils/laborWorkbookInsert';
-import {shiftExpression} from '../utils/workbookExpression';
+import {copyFormat,FONTS,FONT_SIZES} from '../utils/laborSheetFormatting.js';
+import {excelColumn} from '../utils/laborWorkbookLayout.js';
+import {parseTsv} from '../utils/laborSheetGrid.js';
+import {parseInsertAddress} from '../utils/laborWorkbookInsert.js';
+import {mapWorksheetReferences,shiftExpression} from '../utils/workbookExpression.js';
 
 const clips=new WeakMap();
 const clipboardType='application/x-labor-workbook-copy';
@@ -16,7 +16,7 @@ export function writeWorkbookCopy(win,data,text){
 
 function pasteSource(win,text,html='',token=''){
   const clip=clips.get(win);
-  if(clip&&(clip.token===token||!html&&typeof text==='string'&&normalizeText(text)===normalizeText(clip.text)))return {clip};
+  if(clip&&(clip.token===token||!clip.needsConfirmation&&!html&&typeof text==='string'&&normalizeText(text)===normalizeText(clip.text)))return {clip};
   if(text||html)clip?.stop();
   return {text:text??'',html};
 }
@@ -94,6 +94,58 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   win.addEventListener('keydown',key,true);win.addEventListener('pagehide',stop);
 }
 const numberFields=['numberFormat','decimals','thousands','symbol','negativeStyle','dateStyle','timeStyle','customMask'];
+const groupedNumber=/^[+-]?\d{1,3}(,\d{3})+(?:\.\d+)?$/;
+const percentNumber=/^[+-]?(?:\d+\.?\d*|\.\d+)%$/;
+const textNumberMask=/^['"]?@['"]?$/;
+const sideNames=['Top','Right','Bottom','Left'];
+
+function cssHex(color){
+  if(/^#[\da-f]{6}$/i.test(color))return color.toUpperCase();
+  if(/^#[\da-f]{3}$/i.test(color))return '#'+[...color.slice(1)].map(ch=>ch.repeat(2)).join('').toUpperCase();
+  const channels=color.match(/^rgba?\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})(?:,\s*1)?\s*\)$/i)?.slice(1).map(Number);
+  if(channels?.every(n=>n<=255))return '#'+channels.map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+  return {black:'#000000',white:'#FFFFFF',red:'#FF0000',blue:'#0000FF',green:'#008000'}[color];
+}
+
+function readExternalFormat(cell,declarations,display,numberMask,numeric){
+  const format={};
+  if(textNumberMask.test(numberMask))format.numberFormat='text';
+  else if(numeric||groupedNumber.test(display)||percentNumber.test(display)){
+    if(percentNumber.test(display)||numberMask.includes('%'))format.numberFormat='percent';
+    else if(numberMask.includes('#,##0')||groupedNumber.test(display))format.numberFormat='comma';
+    else if(/0\.0/.test(numberMask))format.numberFormat='number';
+    if(format.numberFormat)format.decimals=display.match(/\.(\d+)%?$/)?.[1].length??0;
+  }
+  const {fontWeight,fontStyle,textDecorationLine}=declarations;
+  const align=declarations.textAlign||cell.getAttribute('align');
+  const vertical=declarations.verticalAlign||cell.getAttribute('valign');
+  const font=declarations.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g,'');
+  const fontSize=parseFloat(declarations.fontSize);
+  if(['left','center','right'].includes(align))format.align=align;
+  if(['top','middle','bottom'].includes(vertical))format.vertical=vertical==='middle'?'center':vertical;
+  if(FONTS.includes(font))format.font=font;
+  if(FONT_SIZES.includes(fontSize))format.fontSize=fontSize;
+  if(fontWeight)format.bold=fontWeight==='bold'||Number(fontWeight)>=600;
+  if(fontStyle)format.italic=fontStyle==='italic';
+  if(textDecorationLine){
+    format.underline=textDecorationLine.includes('underline');
+    format.strike=textDecorationLine.includes('line-through');
+  }
+  const color=cssHex(declarations.color),fill=cssHex(declarations.backgroundColor);
+  if(color)format.color=color;
+  if(fill)format.fill=fill;
+  if(declarations.whiteSpace)format.wrap=['normal','pre-wrap','break-spaces'].includes(declarations.whiteSpace);
+  for(const side of sideNames){
+    const style=declarations['border'+side+'Style'];
+    const color=cssHex(declarations['border'+side+'Color']);
+    const width=parseFloat(declarations['border'+side+'Width']);
+    if(color&&['solid','dotted','dashed','double'].includes(style)){
+      format['border'+side]=Math.max(1,Math.min(3,Math.round(width)||1))+'px '+style+' '+color;
+    }
+  }
+  return Object.keys(format).length?format:undefined;
+}
+
 function externalTable(view,html){
   if(!html)return null;
   const template=view.ownerDocument.createElement('template');
@@ -102,7 +154,9 @@ function externalTable(view,html){
   if(!rows.length)return null;
   const values=[],formats=[];
   const classStyles=new Map();
+  let defaultStyle='';
   for(const style of template.content.querySelectorAll('style')){
+    for(const [,css] of style.textContent.matchAll(/(?:^|[\n}])\s*td\s*\{([^}]*)\}/gi))defaultStyle+=';'+css;
     for(const [,name,css] of style.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)){
       classStyles.set(name,(classStyles.get(name)??'')+';'+css);
     }
@@ -117,28 +171,14 @@ function externalTable(view,html){
       const display=cell.textContent.trim();
       const raw=cell.getAttribute('x:num');
       const numeric=raw!=null&&raw.trim()!==''&&Number.isFinite(Number(raw));
-      const value=numeric?String(Number(raw)):cell.textContent;
-      const format={};
-      const inline=[...cell.classList].map(name=>classStyles.get(name)??'').concat(cell.getAttribute('style')??'').join(';');
+      const inline=[defaultStyle,...[...cell.classList].map(name=>classStyles.get(name)??''),cell.getAttribute('style')??''].join(';');
       declarations.cssText=inline;
-      const numberMask=inline.match(/(?:^|;)\s*mso-number-format\s*:\s*([^;]+)/i)?.[1]??'';
-      if(numeric||/^[+-]?\d+(?:\.\d+)?%$/.test(display)){
-        if(display.endsWith('%')||numberMask.includes('%'))format.numberFormat='percent';
-        else if(/#,##0/.test(numberMask)||/^[-+]?\d{1,3}(,\d{3})+/.test(display))format.numberFormat='comma';
-        else if(/0\.0/.test(numberMask))format.numberFormat='number';
-        if(format.numberFormat)format.decimals=display.match(/\.(\d+)%?$/)?.[1].length??0;
-      }
-      const {fontWeight,fontStyle,textDecorationLine}=declarations;
-      const align=declarations.textAlign||cell.getAttribute('align');
-      if(['left','center','right'].includes(align))format.align=align;
-      if(fontWeight)format.bold=fontWeight==='bold'||Number(fontWeight)>=600;
-      if(fontStyle)format.italic=fontStyle==='italic';
-      if(textDecorationLine){
-        format.underline=textDecorationLine.includes('underline');
-        format.strike=textDecorationLine.includes('line-through');
-      }
+      const numberMask=[...inline.matchAll(/(?:^|;)\s*mso-number-format\s*:\s*([^;]+)/gi)].at(-1)?.[1].replaceAll('\\','').trim()??'';
+      const textFormat=textNumberMask.test(numberMask);
+      const value=numeric?String(Number(raw)):!textFormat&&groupedNumber.test(display)?display.replaceAll(',',''):
+        !textFormat&&percentNumber.test(display)?String(Number(display.slice(0,-1))/100):cell.textContent.replace(/^\u00a0$/,'');
       values[r][c]=value;
-      formats[r][c]=Object.keys(format).length?format:undefined;
+      formats[r][c]=readExternalFormat(cell,declarations,display,numberMask,numeric);
       for(let dr=0;dr<Math.min(cell.rowSpan,rows.length-r);dr++){
         for(let dc=0;dc<cell.colSpan;dc++){
           if(dr===0&&dc===0)continue;
@@ -149,6 +189,18 @@ function externalTable(view,html){
     }
   });
   return {values,formats};
+}
+
+function transposeFormula(value,origin,address,fromSource,atDestination){
+  return mapWorksheetReferences(value,ref=>{
+    if(!ref.absoluteColumn&&!ref.absoluteRow){
+      return {...ref,row:address.row+ref.column-origin.column,column:address.column+ref.row-origin.row};
+    }
+    const cell=!ref.sheet&&fromSource(ref);
+    if(!cell)return ref;
+    const target=atDestination(cell.column,cell.row);
+    return target?{...ref,...target,absoluteColumn:ref.absoluteRow,absoluteRow:ref.absoluteColumn}:ref;
+  });
 }
 
 export function pasteGrid(source,mode,height,width,addressAt,view){
@@ -166,23 +218,34 @@ export function pasteGrid(source,mode,height,width,addressAt,view){
   const transpose=mode==='transpose';
   const blockHeight=transpose?sourceWidth:sourceHeight,blockWidth=transpose?sourceHeight:sourceWidth;
   const singleTarget=height===1&&width===1;
-  if(!singleTarget&&(height<blockHeight||width<blockWidth)){
-    throw Error('원본이 들어갈 범위를 선택하거나 시작 셀 하나를 선택해 주세요.');
-  }
   // Excel repeats only complete blocks. Otherwise, paste one block at the selection's start.
   const repeated=!singleTarget&&height%blockHeight===0&&width%blockWidth===0;
   const rows=repeated?height:blockHeight,columns=repeated?width:blockWidth;
   const keepStyles=['all','formats','numbers','formulaNumbers','transpose'].includes(mode);
+  const sourceAt=(r,c)=>clip?.origin&&(clip.sourceAt?.(r,c)??{row:clip.origin.row+r,column:clip.origin.column+c});
+  let sourceIndices;
+  const fromSource=ref=>{
+    if(!sourceIndices){
+      sourceIndices=new Map();
+      for(let r=0;r<sourceHeight;r++)for(let c=0;c<sourceWidth;c++){
+        const cell=sourceAt(r,c);
+        if(cell)sourceIndices.set(cell.row+':'+cell.column,{row:r,column:c});
+      }
+    }
+    return sourceIndices.get(ref.row+':'+ref.column);
+  };
   return Array.from({length:rows},(_,r)=>Array.from({length:columns},(_,c)=>{
     const dr=r%blockHeight,dc=c%blockWidth;
     const sr=transpose?dc:dr,sc=transpose?dr:dc;
     let value=table[sr]?.[sc]??'';
-    const origin=clip?.origin&&(clip.sourceAt?.(sr,sc)??{row:clip.origin.row+sr,column:clip.origin.column+sc});
+    const origin=sourceAt(sr,sc);
     if(mode==='link')value='=$'+excelColumn(origin.column)+'$'+origin.row;
     else if(mode==='formats')value=undefined;
     else if(origin&&!valuesOnly&&value.startsWith('=')){
       const address=addressAt(r,c);
-      if(address)value=shiftExpression(value,address.row-origin.row,address.column-origin.column);
+      if(address)value=transpose
+        ?transposeFormula(value,origin,address,fromSource,(tr,tc)=>addressAt(r-dr+tr,c-dc+tc))
+        :shiftExpression(value,address.row-origin.row,address.column-origin.column);
     }
     let format=keepStyles?formats?.[sr]?.[sc]:undefined;
     if(format&&['numbers','formulaNumbers'].includes(mode)){

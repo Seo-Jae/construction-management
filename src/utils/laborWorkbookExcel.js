@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { uid,monthDays,n,payrollSummary,COST_POSTED } from './laborWorkbook.js';
+import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
 function sheetFor(workbook,name,columns,rows,title){
@@ -117,6 +118,60 @@ function formatPayrollReport(view,state){
   setTotal(sheet.getCell(2,sheet.getColumn('workDays').number),'SUM('+firstDay+'2:'+lastDay+'2)',totalAttendance,{count:true});
 }
 
+function reportNumberFormat(meta){
+  const {numberFormat:kind}=meta;
+  const precision=Number.isInteger(meta.decimals)?Math.max(0,Math.min(10,meta.decimals)):null;
+  const zeros=count=>count?'.'+'0'.repeat(count):'';
+  if(kind==='text')return '@';
+  if(kind==='date')return meta.dateStyle==='yyyy년 m월 d일'?'yyyy"년" m"월" d"일"':meta.dateStyle||'yyyy-mm-dd';
+  if(kind==='time')return meta.timeStyle||'h:mm:ss';
+  if(kind==='custom'||kind==='special')return meta.customMask;
+  if(kind==='percent')return (precision===null?'0.##':'0'+zeros(precision))+'%';
+  if(kind==='scientific')return '0'+zeros(precision??2)+'E+00';
+  if(kind==='fraction')return '# ??/??';
+  if(!kind&&precision===null)return undefined;
+  const grouping=kind==='comma'||kind==='accounting'||meta.thousands!==false;
+  const digits=precision??(['number','decimal'].includes(kind)?2:0);
+  const number=(grouping?'#,##0':'0')+zeros(digits);
+  if(kind==='comma')return number+';-'+number+';"-"';
+  if(kind!=='currency'&&kind!=='accounting')return number;
+  const symbol=String(meta.symbol??'₩').replaceAll('"','""');
+  const amount=(symbol?'"'+symbol+(kind==='accounting'?'   ':'')+'"':'')+number;
+  const negative=kind==='accounting'||meta.negativeStyle==='parentheses'?'('+amount+')':'-'+amount;
+  return amount+';'+negative+(kind==='accounting'?';"-"':'');
+}
+
+function formatReportCell(cell,meta){
+  const argb=color=>/^#[0-9a-f]{6}$/i.test(color)?'FF'+color.slice(1):null;
+  if(meta.note)cell.note=meta.note;
+  cell.font={...cell.font,...(meta.fontSize?{size:meta.fontSize}:{}),
+    ...(meta.font&&meta.font!=='기본 글꼴'?{name:meta.font}:{}),
+    bold:!!meta.bold,italic:!!meta.italic,underline:meta.underline&&(meta.underlineStyle==='double'?'double':true),
+    strike:!!meta.strike,...(argb(meta.color)?{color:{argb:argb(meta.color)}}:{})};
+  if(argb(meta.fill))cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:argb(meta.fill)}};
+  cell.alignment={...cell.alignment,
+    ...(meta.align?{horizontal:meta.align}:{}),...(meta.vertical?{vertical:meta.vertical==='center'?'middle':meta.vertical}:{}),
+    ...(meta.wrap!==undefined?{wrapText:!!meta.wrap,...(meta.wrap?{shrinkToFit:false}:{})}:{}),
+    ...(meta.shrink!==undefined&&!meta.wrap?{shrinkToFit:!!meta.shrink}:{}),
+    ...(meta.indent?{indent:Math.max(0,Math.min(8,Number(meta.indent)||0))}:{})};
+  const numberFormat=reportNumberFormat(meta);
+  if(numberFormat)cell.numFmt=numberFormat;
+  const borders=additionalCellStyle(meta);
+  if(!borders)return;
+  const border={...cell.border};
+  for(const side of BORDER_SIDES){
+    const css=borders['border'+side],key=side.toLowerCase();
+    if(css==='1px solid transparent'){delete border[key];continue;}
+    const match=/^([123])px (solid|dotted|dashed|double) (#[0-9a-f]{6})$/i.exec(css??'');
+    if(!match)continue;
+    const [,size,line,color]=match;
+    const style=line==='solid'?({1:'thin',2:'medium',3:'thick'})[size]
+      :line==='dashed'&&size==='2'?'mediumDashed':line==='dotted'&&size==='1'?'hair':line;
+    border[key]={style,color:{argb:argb(color)}};
+  }
+  cell.border=border;
+}
+
 export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=[...new Set([...Object.keys(state.costs),state.month])].sort(), views={};
@@ -173,24 +228,44 @@ export function createLaborWorkbook(state,project){
   const assignments=state.units.flatMap(u=>Object.entries(u.teams||{}).filter(([,t])=>t).map(([process,team])=>({month:state.month,process,building:u.building,unit:u.unit,team:state.teams.find(t=>t.id===team)?.name||team})));
   sheetFor(workbook,'00.팀배정DB',['month','process','building','unit','team'].map((key,i)=>({key,label:['작성월','공종','동','호','팀'][i]})),assignments);
   sheetFor(workbook,'00.노무지급DB',[{key:'month',label:'작성월'},...views.payments.columns],views.payments.rows.map(r=>({...r,month:state.month})));
-  for(const {sheet,columns,rows} of Object.values(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
-    const id=Object.keys(views).find(key=>views[key].sheet===sheet),meta=state.formats?.[`${id}:${row.id}:${column.key}`];if(!meta)continue;const cell=sheet.getCell(i+5,j+1);if(meta.note)cell.note=meta.note;cell.font={...cell.font,...(meta.fontSize?{size:meta.fontSize}:{}),...(meta.font&&meta.font!=='기본 글꼴'?{name:meta.font}:{}),bold:!!meta.bold,italic:!!meta.italic,underline:!!meta.underline,...(meta.color?{color:{argb:'FF'+meta.color.slice(1)}}:{})};if(meta.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+meta.fill.slice(1)}};
+  for(const [id,{sheet,columns,rows}] of Object.entries(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
+    const meta=state.formats?.[`${id}:${row.id}:${column.key}`];
+    if(meta)formatReportCell(sheet.getCell(i+5,j+1),meta);
   }
   // Preserve user formulas and remap physical on-screen addresses to report cells.
-  const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));names.set('근로자DB','workers');
+  const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));
+  names.set('근로자DB','workers');
+  const getGeometry=sheet=>{
+    if(!geometry.has(sheet))geometry.set(sheet,sheetCells(state,sheet));
+    return geometry.get(sheet);
+  };
   for(const entry of formulaEntries(state)){
     const target=views[entry.sheet];if(!target)continue;
     const rowIndex=target.rows.findIndex(r=>String(r.id)===entry.row);if(rowIndex<0)continue;
-    const expression=translateExpression(entry.expression,refText=>{
-      const parsed=splitReference(refText),sheet=parsed.sheet?(names.get(parsed.sheet)||parsed.sheet):(entry.context||entry.sheet);
-      if(!geometry.has(sheet))geometry.set(sheet,sheetCells(state,sheet));
-      const binding=geometry.get(sheet).addresses.get(parsed.address);if(!binding)return '0';
-      const cell=canonicalCell(sheet,binding.row,binding.key),v=views[cell.sheet];if(!v)return '0';
-      const ri=v.rows.findIndex(r=>String(r.id)===cell.row),ci=v.columns.findIndex(c=>c.key===cell.key);if(ri<0||ci<0)return '0';
-      const absColumn=/\$[A-Z]/i.test(refText),absRow=/\$\d/.test(refText);
-      return "'"+v.name+"'!"+(absColumn?'$':'')+letter(ci+1)+(absRow?'$':'')+(ri+5);
-    });
-    formula(entry.sheet,entry.key,rowIndex+5,expression,rawCell(state,entry.sheet,entry.row,entry.key));
+    const sourceSheet=name=>name?(names.get(name)||name):(entry.context||entry.sheet);
+    const result=rawCell(state,entry.sheet,entry.row,entry.key);
+    const unmapped=Symbol('unmapped report reference');
+    try{
+      const expression=translateExpression(entry.expression,refText=>{
+        const parsed=splitReference(refText),sheet=sourceSheet(parsed.sheet);
+        const binding=getGeometry(sheet).addresses.get(parsed.address);
+        if(!binding)throw unmapped;
+        const cell=canonicalCell(sheet,binding.row,binding.key),v=views[cell.sheet];
+        if(!v)throw unmapped;
+        const ri=v.rows.findIndex(r=>String(r.id)===cell.row),ci=v.columns.findIndex(c=>c.key===cell.key);
+        if(ri<0||ci<0)throw unmapped;
+        const absColumn=/\$[A-Z]/i.test(refText),absRow=/\$\d/.test(refText);
+        return "'"+v.name.replaceAll("'","''")+"'!"+(absColumn?'$':'')+letter(ci+1)+(absRow?'$':'')+(ri+5);
+      },{columnRangeEnd:name=>getGeometry(sourceSheet(name)).lastRow});
+      if(/_xlfn\.[HV]STACK\(/.test(expression))throw unmapped;
+      formula(entry.sheet,entry.key,rowIndex+5,expression,result);
+    }catch(error){
+      if(error!==unmapped&&error?.message!=='#LIMIT!')throw error;
+      // A compact report omits some worksheet cells. Keep the calculated value and record the original expression.
+      const cell=target.sheet.getCell(ref(entry.sheet,entry.key,rowIndex+5));
+      cell.value=result??null;
+      cell.note=[cell.note,`원본 수식: ${entry.expression}`].filter(Boolean).join('\n');
+    }
   }
   return workbook;
 }

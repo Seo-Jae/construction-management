@@ -127,13 +127,22 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const repeated=useRef(null);
   const lineCount=layout.pair?2:1;
   const lastDataRow=layout.firstRow+rows.length*lineCount-1;
+  const visibleSheetRows=useMemo(()=>filtered.flatMap(row=>{
+    const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
+    return layout.pair?[first,first+1]:[first];
+  }),[filtered,layout.firstRow,layout.pair,lineCount,sourceRowIndex]);
   const totalRow=footer?lastDataRow+1:null;
   const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
   const extras=useWorksheetExtras({viewport:container,popup,geometry:{firstRow:layout.firstRow,
     lastRow:totalRow??lastDataRow,columnCount:layout.allPhysicalColumns.length,
     rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
       return row===totalRow?'footer':item?String(item.id)+':'+offset%lineCount:null;}},
-    visibleColumns:physical.map(column=>column.index),baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
+    visibleColumns:physical.map(column=>column.index),visibleRows:visibleSheetRows,baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
+    baseRowSpan:layout.pair?(row,column)=>{
+      if(row<layout.firstRow||row>lastDataRow||layout.allPhysicalColumns[column]?.keys.length!==1)return null;
+      const first=row-(row-layout.firstRow)%2;
+      return {start:first,end:first+1};
+    }:undefined,
     expandBaseBounds:layout.pair?([top,bottom,left,right])=>{
       if(bottom<layout.firstRow||top>lastDataRow||!layout.allPhysicalColumns.slice(left,right+1).some(group=>group.keys.length===1))return [top,bottom,left,right];
       const first=Math.max(top,layout.firstRow),last=Math.min(bottom,lastDataRow);
@@ -325,27 +334,17 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(c.numeric&&value!==''){const result=n(value);if(c.min!=null&&result<c.min)throw Error(c.label+': '+c.min+' 이상 입력하세요.');return result;}
     return String(value).slice(0,2000);
   }
-  function move(dr,dc,event,{jump=false}={}){
+  function move(dr,dc,event){
     if(!active||!filtered.length)return;
     let row=rowIndex.get(active.id),column=columnIndex.get(active.key);
     if(row==null||column==null)return;
     const clamp=(value,max)=>Math.max(0,Math.min(max-1,value));
-    const inside=(r,c)=>r>=0&&r<filtered.length&&c>=0&&c<all.length;
-    const filled=(r,c)=>rawValue(filtered[r],all[c].key)!=='';
-    if(layout.pair&&dr&&!jump){
+    if(layout.pair&&dr){
       const group=physical.find(item=>item.keys.includes(active.key));
       const half=group.keys.indexOf(active.key);
       const position=clamp(row*2+half+dr+(group.keys.length===1&&dr>0?1:0),filtered.length*2);
       row=Math.floor(position/2);
       column=columnIndex.get(group.keys[position%2]||group.keys[0]);
-    }else if(jump&&inside(row+dr,column+dc)){
-      const inBlock=filled(row,column)&&filled(row+dr,column+dc);
-      while(inside(row+dr,column+dc)){
-        if(inBlock&&!filled(row+dr,column+dc))break;
-        row+=dr;
-        column+=dc;
-        if(!inBlock&&filled(row,column))break;
-      }
     }else{
       row=clamp(row+dr,filtered.length);
       if(dc&&event?.key?.startsWith('Arrow')){
@@ -454,11 +453,20 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const bounds=pairedRange()??selection();
     if(!editable||!bounds.length)return;
     const [top,bottom,left,right]=bounds;
-    const addressAt=(r,c)=>gridAddress(top+r,left+c);
+    const rowCount=filtered.length*lineCount;
+    const columnCount=layout.pair?physical.length:all.length;
+    const addressAt=(r,c)=>{
+      const row=top+r,column=left+c;
+      const base=gridAddress(Math.min(row,rowCount-1),Math.min(column,columnCount-1));
+      return {
+        row:row<rowCount?base.row:lastDataRow+1+row-rowCount,
+        column:column<columnCount?base.column:layout.allPhysicalColumns.length+column-columnCount,
+      };
+    };
     const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current);
-    if(top+block.length>filtered.length*lineCount||
-      left+block[0].length>(layout.pair?physical.length:all.length)){
-      throw Error('붙여넣을 범위를 초과했습니다.');
+    if(top+block.length>rowCount||left+block[0].length>columnCount){
+      extras.writePasteBlock(block,addressAt);
+      return;
     }
     const changes=[],styles=[];
     block.forEach((line,r)=>line.forEach(({value,format},c)=>{
@@ -934,6 +942,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {error&&<div className="sheet-error" role="alert">{error}</div>}
     <div className={'lw-grid-content'+(sidePanel?' lw-grid-with-summary':'')}>
     <div ref={container} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,baseAnchorAddress);}}
+      onMouseOverCapture={e=>{if(!editing&&!extras.active&&e.target.closest?.('td[data-extra-address]'))extras.extendDrag(e,baseAnchorAddress);}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,baseAnchorAddress);}} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={e=>{setScrollTop(e.currentTarget.scrollTop);if(filterMenu)setFilterMenu(null);}} onKeyDown={e=>{
       if(extras.handleKey(e))return;
       if(editing||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
@@ -951,7 +960,14 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(!active||!range.length)return;
       const anchorGroup=anchor&&physical.find(group=>group.keys.includes(anchor.key));
       const anchorAddress=anchorGroup&&worksheetCellAddress(layout,anchorGroup,sourceRowIndex.get(anchor.id),anchor.key);
-      if(extras.crossBoundary(e,address,anchorAddress||address))return;
+      if(extras.crossBoundary(e,address,anchorAddress||address,target=>{
+        const offset=target.row-layout.firstRow,group=layout.allPhysicalColumns[target.column];
+        const row=rowIndex.get(rows[Math.floor(offset/lineCount)]?.id);
+        const column=columnIndex.get(group?.keys[offset%lineCount]??group?.keys[0]);
+        if(row===undefined||column===undefined)return false;
+        selectPosition(row,column,e);
+        return true;
+      }))return;
       if(e.key==='F4'&&editable){
         e.preventDefault();
         const previous=repeated.current;
@@ -1000,7 +1016,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       const arrows={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
       if(arrows[e.key]){
         e.preventDefault();
-        move(...arrows[e.key],e,{jump:e.ctrlKey||e.metaKey});
+        move(...arrows[e.key],e);
         return;
       }
       if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();clear();}

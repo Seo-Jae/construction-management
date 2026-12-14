@@ -5,7 +5,8 @@ import {blankWorkbook,payrollRows,splitTotals,validateWorkbook} from '../src/uti
 import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,insertPayrollWorkers} from '../src/utils/laborWorkbookEntry.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
 test('comma style preserves blanks, displays zero dash and groups positive/negative numbers',()=>{
- for(const [value,expected] of [[0,'-'],['0','-'],['',''],[1234567,'1,234,567'],[-1234.5,'-1,234.5'],[1.25,'1.25']])assert.equal(formatCell(value,{numberFormat:'comma'},true),expected);
+ for(const [value,expected] of [[0,'-'],['0','-'],['',''],[1234567,'1,234,567'],[-1234.5,'-1,235'],[1.25,'1']])assert.equal(formatCell(value,{numberFormat:'comma'},true),expected);
+ assert.equal(formatCell(-1234.5,{numberFormat:'comma',decimals:2},true),'-1,234.50');
 });
 test('empty forms retain 200 payroll and 20 split labor, 20 expense and 10 deduction slots without creating data',()=>{
  const s=blankWorkbook(),r=splitTemplateRows(s);

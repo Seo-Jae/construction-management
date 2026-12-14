@@ -120,9 +120,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const notes=useWorkbookCellNotes({popup,viewport,onApply:applyNote,onDocumentSave:()=>{if(canManage&&!busy)save();}});
   const hasSelection=visibleRowIndex.has(end.r)&&visibleColumns.some(column=>column.c===end.c);
   const formWidth=rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0);
+  const visibleSheetRows=useMemo(()=>visibleRows.map(rowNumber),[visibleRows]);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    visibleColumns:visibleColumns.map(({c})=>c),baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
+    visibleColumns:visibleColumns.map(({c})=>c),visibleRows:visibleSheetRows,baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
     editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),onPasteError:message=>setErrors([message]),repeated,onSave:save,
     onClearRange:([top,bottom,left,right],nextExtras)=>change(rows.map((row,r)=>{
       if(rowNumber(r)<top||rowNumber(r)>bottom)return row;
@@ -154,7 +155,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       }
       return {...row,_cells:cells};
     }),nextExtras),
-    readBaseFormat,readBaseInput:(r,c)=>displayedFormula(rows[r-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[c][0]]),
+    readBaseFormat,readBaseInput:(r,c)=>isAmount(c)?evaluated.rows[r-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[c][0]]:
+      displayedFormula(rows[r-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[c][0]]),
     readBase:(row,column)=>evaluated.rows[row-CONTRACT_FIRST_DATA_ROW]?.[COLUMNS[column][0]],
     openBase:(row,column)=>jumpToAddress(cellAddress(row-CONTRACT_FIRST_DATA_ROW,column)),
   });
@@ -561,9 +563,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   function applyPaste(source,mode){
     if(!canManage||busy||!hasSelection)return;
     const {r0,r1,c0,c1}=range;
-    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,
-      (r,c)=>({row:rowNumber(r0+r),column:c0+c}),viewport.current);
-    if(c0+block[0].length>COLUMNS.length)throw Error('붙여넣을 열 범위를 초과했습니다.');
+    const addressAt=(r,c)=>({row:rowNumber(r0+r),column:c0+c});
+    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,addressAt,viewport.current);
+    if(c0+block[0].length>COLUMNS.length){
+      extras.writePasteBlock(block,addressAt);
+      return;
+    }
     const updated=mode==='formats'?rows:pasteCells(rows,{r:r0,c:c0},
       block.map(line=>line.map(({value})=>storedFormula(value))));
     const next=updated.map((row,r)=>{
@@ -604,7 +609,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(ctrl&&event.key.toLowerCase()==='y'){event.preventDefault();history(false);return;}
     if(ctrl&&event.key.toLowerCase()==='a'){event.preventDefault();selectAll();return;}
     if(!hasSelection)return;
-    if(extras.crossBoundary(event,cellAddress(end.r,end.c),cellAddress(anchor.r,anchor.c)))return;
+    if(extras.crossBoundary(event,cellAddress(end.r,end.c),cellAddress(anchor.r,anchor.c),target=>{
+      move(target.row-CONTRACT_FIRST_DATA_ROW,target.column,event.shiftKey);
+      return true;
+    }))return;
     if(event.key==='F4'&&canManage&&!busy){
       event.preventDefault();
       const previous=repeated.current;
@@ -871,6 +879,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     </WorkbookColumnGroup>
     <div className="sheet-workspace">
     <div ref={viewport} onMouseDownCapture={e=>{if(!editing)extras.extendClick(e,()=>cellAddress(anchor.r,anchor.c));}}
+      onMouseOverCapture={e=>{if(!editing&&!extras.active&&e.target.closest?.('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(extras.copy(event)||editing)return;event.preventDefault();const text=copyCells(rows,range,displayedFormula);clipboard.current={text,r:range.r0,c:range.c0,values:copyCells(evaluated.rows,range)};rememberCopy(viewport.current,text,clipboard.current.values,readBaseFormat,{row:rowNumber(range.r0),column:range.c0});writeWorkbookCopy(popup,event.clipboardData,text);}}

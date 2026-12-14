@@ -31,9 +31,11 @@ test('paired payroll keeps every daily and deduction binding and blocks nonexist
  const state=blankWorkbook('2026-02'),view=workbookView(state,'payroll');const layout=workbookLayout('payroll',view.columns,state.month);
  const keys=layout.physicalColumns.flatMap(p=>p.keys);
  for(let i=0;i<31;i++)assert.ok(keys.includes('day'+i));
- for(const k of ['income','resident','pension','health','care','employment','meal','construction'])assert.ok(keys.includes(k));
+ const deductionKeys=['income','resident','pension','health','care','employment','meal','construction'];
+ assert.ok(deductionKeys.every(k=>!keys.includes(k)));
+ assert.ok(deductionKeys.every(k=>layout.allPhysicalColumns.some(p=>p.keys.includes(k))));
  assert.equal(view.columns.find(c=>c.key==='day28').readonly,true);
- assert.equal(layout.physicalColumns.find(p=>p.keys.includes('income')).keys[1],'resident');
+ assert.equal(layout.allPhysicalColumns.find(p=>p.keys.includes('income')).keys[1],'resident');
 });
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 test('download contains linked system progress and distinguishes unknown quantity',()=>{

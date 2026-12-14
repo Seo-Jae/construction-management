@@ -55,7 +55,8 @@ export function sheetCells(state,sheet){
     const binding={sheet,row:String(row.id),key:column.key,column,display:row,address};
     addresses.set(address,binding);bindings.set(cellId(sheet,row.id,column.key),binding);
   })));
-  return {view,layout,addresses,bindings};
+  const lastRow=Math.max(1,layout.firstRow-1+view.rows.length*(layout.pair?2:1));
+  return {view,layout,addresses,bindings,lastRow};
 }
 
 // All formula results remain numeric in the business snapshot, so totals and the
@@ -71,23 +72,31 @@ export function recalculateWorkbook(state){
     }
   }
   const entries=formulaEntries(state);if(!entries.length)return state;
-  const formulas=new Map(entries.map(f=>[cellId(f.sheet,f.row,f.key),f])),done=new Set(),visiting=new Set(),layouts=new Map();
+  const formulas=new Map(entries.map(f=>[cellId(f.sheet,f.row,f.key),f])),results=new Map(),visiting=new Set(),layouts=new Map();
   const sheets=['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments'];
   const names=new Map([['1.내역서','ledger'],['2.일용노무비명세서','payroll'],['3.노임분할표','split'],['4.공종별집계표','process'],['5.매입매출투입현황','cost'],['근로자DB','workers'],['00.근로자DB','workers'],['노임분할표_경비','expenses'],['노임분할표_공제분','adjustments'],['복합공종 배분','allocations'],['00.골구도물량DB','units'],['00.특수층설정','specialFloors'],['00.시공팀DB','teams'],['00.노무지급작성','payments']]);
   function layout(sheet){if(!layouts.has(sheet))layouts.set(sheet,sheetCells(state,sheet));return layouts.get(sheet);}
+  function resolveSheet(f,name){
+    const sheet=name?(names.get(name)||name):(f.context||f.sheet);
+    if(!sheets.includes(sheet))throw Error('#REF! 시트를 찾을 수 없습니다: '+sheet);
+    return sheet;
+  }
   function resolveFormula(f){
-    const id=cellId(f.sheet,f.row,f.key);if(done.has(id))return rawCell(state,f.sheet,f.row,f.key);
+    const id=cellId(f.sheet,f.row,f.key);if(results.has(id))return results.get(id);
     if(visiting.has(id))throw Error('#CYCLE! 순환 참조입니다.');if(visiting.size>150)throw Error('#LIMIT!');
     visiting.add(id);
-    try{const value=evaluateExpression(f.expression,(ref,specifiedSheet)=>{
-      const parsed=splitReference(ref),name=specifiedSheet||parsed.sheet,sheet=name?(names.get(name)||name):(f.context||f.sheet);
-      if(!sheets.includes(sheet))throw Error('#REF! 시트를 찾을 수 없습니다: '+sheet);
-      return read(sheet,parsed.address);
-    });
+    try{const result=evaluateExpression(f.expression,(ref,specifiedSheet)=>{
+      const parsed=splitReference(ref);
+      return read(resolveSheet(f,specifiedSheet||parsed.sheet),parsed.address);
+    },{scalar:true,columnRangeEnd:name=>layout(resolveSheet(f,name)).lastRow});
+      // Keep typed references within recalculation. The stored payroll values remain numeric.
+      const value=typeof result==='string'?Number(result.replaceAll(',','')):Number(result);
+      if(!Number.isFinite(value))throw Error('#VALUE!');
+      if(Math.abs(value)>1e15)throw Error('#NUM!');
       const binding=layout(f.sheet).bindings.get(id);
       if(!binding||binding.display._placeholder)throw Error('#REF! 수식이 입력된 행이 삭제되었습니다.');
       if(binding.column.min!=null&&value<binding.column.min)throw Error(binding.column.label+': '+binding.column.min+' 이상 입력하세요.');
-      put(state,f.sheet,f.row,f.key,value);done.add(id);return value;
+      put(state,f.sheet,f.row,f.key,value);results.set(id,result);return result;
     }finally{visiting.delete(id);}
   }
   function dependencies(b){
@@ -125,15 +134,16 @@ export function recalculateWorkbook(state){
   function read(sheet,address){
     const b=layout(sheet).addresses.get(address);
     // Empty/title/header cells and the lower half of a merged cell are blank.
-    if(!b)return 0;
+    if(!b||b.display._placeholder)return null;
     const c=canonicalCell(sheet,b.row,b.key),id=cellId(c.sheet,c.row,c.key),f=formulas.get(id);
     if(f)return resolveFormula(f);
     const input=rawCell(state,c.sheet,c.row,c.key);
     if(!b.column.readonly&&input!==undefined&&input!=='')return input;
+    if(!b.column.readonly&&b.column.numeric&&!b.column.formula&&b.key!=='previousAmount')return null;
     for(const dependency of dependencies(b))resolveFormula(dependency);
     const projection=sheet==='payroll'?{...state,payroll:state.payroll.filter(r=>String(r.id)===b.row)}:state;
     const row=workbookView(projection,sheet,workbookMonths(state),{template:sheet!=='payroll'}).rows.find(r=>String(r.id)===b.row);
-    const value=row?.[b.key];return value??0;
+    const value=row?.[b.key];return value===''?null:value??null;
   }
   for(const f of entries)resolveFormula(f);
   return state;

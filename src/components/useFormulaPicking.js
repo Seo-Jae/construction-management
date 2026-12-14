@@ -1,8 +1,8 @@
 import {useEffect,useRef} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {excelColumn} from '../utils/laborWorkbookLayout';
+import {ARROW_STEPS,arrowDestination} from '../utils/workbookNavigation';
 
-const steps={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
 const address=p=>excelColumn(p.column)+p.row;
 
 export function useFormulaPicking(viewport,popup,origin,value,change,navigation){
@@ -87,7 +87,7 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       queueMicrotask(()=>{if(field?.value===current.text)field.setSelectionRange(current.caret,current.caret);});
     }
     function key(e){
-      if(e.altKey||e.isComposing||(!steps[e.key]&&e.key!=='F4')||!begin())return;
+      if(e.altKey||e.isComposing||(!ARROW_STEPS[e.key]&&e.key!=='F4')||!begin())return;
       if(e.key==='F4'){
         if(!pick.anchor)return;
         e.preventDefault();e.stopPropagation();
@@ -97,18 +97,8 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       const from=pick.end??parseInsertAddress(origin);
       if(!from)return;
       e.preventDefault();e.stopPropagation();
-      const [dr,dc]=steps[e.key],{lastRow,lastColumn,occupied}=latest.current.navigation;
-      const step=p=>({...p,row:Math.min(lastRow,Math.max(1,p.row+dr)),column:Math.min(lastColumn,Math.max(0,p.column+dc))});
-      let end=step(from);
-      if(e.ctrlKey||e.metaKey){
-        const contiguous=occupied(from)&&occupied(end);
-        while(true){
-          if(!contiguous&&occupied(end))break;
-          const next=step(end);
-          if(next.row===end.row&&next.column===end.column||contiguous&&!occupied(next))break;
-          end=next;
-        }
-      }
+      const target=arrowDestination(from,ARROW_STEPS[e.key],latest.current.navigation,e.ctrlKey||e.metaKey);
+      const end={...from,...target};
       update(e.shiftKey&&pick.anchor?pick.anchor:end,end);
       const a=address(end);
       view.querySelector('[data-extra-address="'+a+'"],[data-note-address="'+a+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
