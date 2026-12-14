@@ -18,48 +18,41 @@ export default function LaborMonthNavigation({month,activeMonth,drafts=[],archiv
   const today=currentMonth();
   const closed=new Set(archives.map(row=>row.month));
   const latestClosed=[...closed].sort().at(-1);
-  const beforeFirstClose=!unconfigured&&!latestClosed;
-  const listStart=beforeFirstClose?activeMonth:today;
-  const limit=shiftMonth(listStart,FUTURE_MONTHS);
+  const limit=shiftMonth(activeMonth>today?activeMonth:today,FUTURE_MONTHS);
   const saved=new Set(drafts.map(row=>row.month));
-  const accessibleDrafts=beforeFirstClose?[...saved]:[];
-  const lastYear=Math.max(...[limit,activeMonth,latestClosed||limit,...accessibleDrafts].map(value=>Number(value.slice(0,4))));
+  const lastYear=Math.max(...[limit,...saved,...closed].map(value=>Number(value.slice(0,4))));
   const selected=unconfigured?'':month;
-  const options=new Set(unconfigured?[]:[activeMonth,month,...accessibleDrafts]);
   const canOpen=value=>closed.has(value)||(!unconfigured&&value===activeMonth)||
-    (beforeFirstClose&&saved.has(value))||((!latestClosed||value>latestClosed)&&value<=limit);
-
-  for(let offset=0;offset<=FUTURE_MONTHS;offset++){
-    const value=shiftMonth(listStart,offset);
-    if((unconfigured||value>=activeMonth)&&canOpen(value))options.add(value);
-  }
-  const months=[...options].sort();
-  const previous=months.findLast(value=>value<month);
-  const next=months.find(value=>value>month);
+    ((!latestClosed||value>latestClosed)&&(value<=limit||saved.has(value)));
+  const earlierMonths=[...closed,...saved].filter(value=>value<activeMonth);
+  const months=unconfigured?[]:[...new Set([...earlierMonths,activeMonth,month])].sort();
+  const previous=months.findLast(value=>value<month&&canOpen(value));
+  const next=months.find(value=>value>month&&canOpen(value));
   const status=value=>closed.has(value)?'마감본':!unconfigured&&value===activeMonth?'작성 중':saved.has(value)?'저장본':'';
   const calendarYear=Number(year);
   const validYear=Number.isInteger(calendarYear)&&calendarYear>=1000&&calendarYear<=lastYear;
 
-  function select(value){
-    if(value===PICK_MONTH){
-      setYear((selected||today).slice(0,4));
-      picker.current.showModal();
-      return;
-    }
-    onChange(value);
+  function openPicker(){
+    setYear((selected||today).slice(0,4));
+    picker.current.showModal();
   }
 
   return <div className="lw-month-navigation" role="group" aria-label="작성월 이동">
     <button type="button" disabled={disabled||!previous} aria-label="이전 월" onClick={()=>onChange(previous)}>‹</button>
-    <select aria-label="작성월" disabled={disabled} value={selected} onChange={event=>select(event.target.value)}>
-      {unconfigured&&<option value="" disabled>시작월 선택</option>}
+    {unconfigured?<button type="button" className="lw-month-choose" aria-haspopup="dialog" disabled={disabled} onClick={openPicker}>
+      다른 연월 선택 <span aria-hidden="true">▾</span>
+    </button>:<select aria-label="작성월" disabled={disabled} value={selected} onChange={event=>{
+      const value=event.target.value;
+      if(value===PICK_MONTH)openPicker();
+      else onChange(value);
+    }}>
       {months.map(value=>{
         const [optionYear,optionMonth]=value.split('-');
         const label=status(value);
-        return <option key={value} value={value}>{optionYear}년 {optionMonth}월{label?' · '+label:''}</option>;
+        return <option key={value} value={value} disabled={!canOpen(value)}>{optionYear}년 {optionMonth}월{label?' · '+label:''}</option>;
       })}
-      <option value={PICK_MONTH}>다른 연월 선택…</option>
-    </select>
+      <option value={PICK_MONTH}>다른 연월 선택</option>
+    </select>}
     <button type="button" disabled={disabled||!next} aria-label="다음 월" onClick={()=>onChange(next)}>›</button>
     <dialog ref={picker} className="lw-month-picker" aria-modal="true" aria-labelledby={pickerTitle}>
       <h2 id={pickerTitle}>연월 선택</h2>
