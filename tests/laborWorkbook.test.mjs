@@ -88,6 +88,26 @@ test('cost view begins at the first recorded month and preserves saved cell refe
   assert.deepEqual(Array.from({length:13},(_,index)=>report.getRow(index+5).outlineLevel),
     [0,1,1,1,1,1,1,1,1,1,1,1,0]);
 });
+test('reports display the author and preserve formulas using current or previous sheet labels',()=>{
+  const state=example();
+  state.author='검증 작성자';
+  state.approver='이전 결재자';
+  state.costs={'2026-02':{5:200000}};
+  patchWorkbookCells(state,'payroll',[
+    {id:'p1',key:'day1',value:"=IF('매입매출투입현황'!F5='5.매입매출투입현황'!F5,1,0)"},
+  ]);
+  assert.equal(state.payroll[0].days[1],1);
+
+  const report=createLaborWorkbook(state,'시험현장');
+  for(const sheet of report.worksheets.filter(sheet=>sheet.state==='visible')){
+    assert.match(sheet.getCell('A1').value,/작성자 검증 작성자/);
+    assert.doesNotMatch(sheet.getCell('A1').value,/결재자/);
+  }
+  const payroll=report.getWorksheet('2.일용노무비명세서');
+  const secondDay=payroll.getCell(5,payroll.getColumn('day1').number);
+  assert.equal(secondDay.result,1);
+  assert.equal([...secondDay.formula.matchAll(/'5\.매입매출투입현황'!E5/g)].length,2);
+});
 test('sync never drops entered progress when a source item identity changes',()=>{const s=example();assert.throws(()=>syncBasis(s,[{...item,item_name:'다른 품목'}],'v2'),/기성 입력/);const s2=syncBasis(s,[{...item,execution_labor:25000}],'v2');assert.equal(s2.ledger[s.basis[0].id].current,10);assert.equal(s2.basisVersion,'v2');});
 test('all sheets open for a fresh empty month',()=>{const s=blankWorkbook();for(const id of ['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments','construction:P01'])assert.ok(workbookView(s,id).columns.length);});
 test('Excel report round trip preserves formulas, totals, numeric and text values',async()=>{const s=example();const workbook=createLaborWorkbook(s,'시험현장');const bytes=await workbook.xlsx.writeBuffer();const read=new ExcelJS.Workbook();await read.xlsx.load(bytes);assert.equal(read.getWorksheet('1.내역서').getCell('P5').result,200000);assert.ok(read.getWorksheet('1.내역서').getCell('P5').formula);assert.equal(read.getWorksheet('3.노임분할표').getCell('I5').result,200000);assert.equal(read.getWorksheet('00.근로자DB').getCell('I5').value,'001-000');assert.equal(read.getWorksheet('5.매입매출투입현황').getCell('E18').result,200000);assert.ok(read.worksheets.every(w=>!/^([A-D]\.|골구도_Setup)/.test(w.name)));});

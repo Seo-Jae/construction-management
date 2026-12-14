@@ -3,7 +3,7 @@ import {translateExpression,splitReference} from './workbookExpression.js';
 import {dayTone,workbookLayout} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
+import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { uid,monthDays,n,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
@@ -245,7 +245,7 @@ export function createLaborWorkbook(state,project){
   }
   // Preserve user formulas and remap physical on-screen addresses to report cells.
   const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));
-  names.set('근로자DB','workers');
+  for(const [id,label] of LABOR_WORKBOOK_TABS)if(views[id])names.set(label,id);
   const getGeometry=sheet=>{
     if(!geometry.has(sheet))geometry.set(sheet,sheetCells(state,sheet));
     return geometry.get(sheet);
@@ -278,7 +278,7 @@ export function createLaborWorkbook(state,project){
       cell.note=[cell.note,`원본 수식: ${entry.expression}`].filter(Boolean).join('\n');
     }
   }
-  if(state.author||state.approver){
+  if(state.author){
     const signatureLabel=workbookSignatureLabel(state);
     for(const sheet of workbook.worksheets.filter(sheet=>sheet.state==='visible')){
       const title=sheet.getCell('A1');

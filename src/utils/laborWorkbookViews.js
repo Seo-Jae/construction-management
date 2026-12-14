@@ -1,6 +1,16 @@
 import {payrollTemplateRows,splitTemplateRows} from './laborWorkbookEntry.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { workerDetails,ledgerRows,payrollRows,splitRows,processRows,costRows,costStartMonth,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
+export const LABOR_WORKBOOK_TABS=[
+  ['contract','계약·실행내역'],
+  ['cost','매입매출투입현황'],
+  ['split','노임분할표'],
+  ['payroll','일용노무비명세서'],
+  ['ledger','내역서'],
+  ['construction','공종별시공현황'],
+  ['workers','근로자DB'],
+  ['process','공종별집계표',{hidden:true}],
+];
 export const PROCESS_OPTIONS=PROCESS_STANDARDS.map(p=>({value:p.code,label:p.code+' · '+p.label}));
 export const CONSTRUCTION_TEAM_COLORS=[
   ['#2563eb','파랑'],['#16a34a','초록'],['#d97706','주황'],['#9333ea','보라'],

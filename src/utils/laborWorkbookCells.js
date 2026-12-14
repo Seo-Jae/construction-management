@@ -1,4 +1,4 @@
-import {workbookView} from './laborWorkbookViews.js';
+import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse} from './laborWorkbook.js';
 import {workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {patchSplitTemplate} from './laborWorkbookEntry.js';
@@ -75,6 +75,7 @@ export function recalculateWorkbook(state){
   const formulas=new Map(entries.map(f=>[cellId(f.sheet,f.row,f.key),f])),results=new Map(),visiting=new Set(),layouts=new Map();
   const sheets=['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments'];
   const names=new Map([['1.내역서','ledger'],['2.일용노무비명세서','payroll'],['3.노임분할표','split'],['4.공종별집계표','process'],['5.매입매출투입현황','cost'],['근로자DB','workers'],['00.근로자DB','workers'],['노임분할표_경비','expenses'],['노임분할표_공제분','adjustments'],['복합공종 배분','allocations'],['00.골구도물량DB','units'],['00.특수층설정','specialFloors'],['00.시공팀DB','teams'],['00.노무지급작성','payments']]);
+  for(const [id,label] of LABOR_WORKBOOK_TABS)if(sheets.includes(id))names.set(label,id);
   function layout(sheet){if(!layouts.has(sheet))layouts.set(sheet,sheetCells(state,sheet));return layouts.get(sheet);}
   function resolveSheet(f,name){
     const sheet=name?(names.get(name)||name):(f.context||f.sheet);

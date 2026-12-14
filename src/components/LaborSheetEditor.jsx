@@ -44,7 +44,7 @@ const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(completeFormula(value),false);
-export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget, author, approver }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget, author }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
   const extraRef=useRef(extraCells),repeated=useRef(null);
@@ -1017,7 +1017,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}} data-print-column-break={columnBreaks.has(c)||undefined}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-worksheet-column={c} data-heading-selected={pickedColumns(c)||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length} {...extras.headingProps(titleCell)}>
-            <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span><span>{workbookSignatureLabel({author,approver})}</span></div></div>
+            <div className="lw-sheet-title-content"><h2>계약·실행내역</h2><div><span>현장명 : {projectName}</span><span>{workbookSignatureLabel({author})}</span></div></div>
           </td>{extras.headerCells}</tr>
           {headingRows.map((cells,i)=><tr key={i} aria-rowindex={i+2}><th className="row-number">{i+2}</th>
             {cells.map(cell=><th key={cell.column} className={cell.tone} colSpan={cell.span} {...extras.headingProps(cell)}>{cell.label}</th>)}

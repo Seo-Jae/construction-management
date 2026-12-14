@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef} from 'react';
 import {useWorkbookPanelDrag} from './useWorkbookPanelDrag';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
 
-export default function WorkbookTeamManager({children,processLabel,error,onSave,onClose,author,approver}){
+export default function WorkbookTeamManager({children,processLabel,error,onSave,onClose,author}){
   const dialog=useRef(null);
   const movement=useWorkbookPanelDrag(dialog);
   useLayoutEffect(()=>{
@@ -20,7 +20,7 @@ export default function WorkbookTeamManager({children,processLabel,error,onSave,
     <header tabIndex={0} aria-label="시공팀 관리 창 이동" title="제목 표시줄을 끌거나 방향키로 창 이동"
       {...movement.header}>
       <h2 id="lw-team-manager-title">시공팀 관리</h2>
-      <span>{workbookSignatureLabel({author,approver})}</span>
+      <span>{workbookSignatureLabel({author})}</span>
       <button type="button" autoFocus aria-label="시공팀 관리 닫기" onClick={onClose}>×</button>
     </header>
     {error&&<div className="sheet-error" role="alert">{error}</div>}

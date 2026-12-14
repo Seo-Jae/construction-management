@@ -2,20 +2,26 @@ import {useEffect,useState} from 'react';
 import {WorksheetMenu} from './WorkbookDimensions';
 import WorkbookColorMenu from './WorkbookColorMenu';
 
+const TAB_LAYOUT_VERSION=2;
+
 function restoreTabs(popup,key,defaults){
   try {
     const saved=JSON.parse(popup.localStorage.getItem(key));
-    if(!Array.isArray(saved))return defaults;
+    const legacy=Array.isArray(saved);
+    const entries=legacy?saved:saved?.version===TAB_LAYOUT_VERSION?saved.tabs:null;
+    if(!Array.isArray(entries))return defaults;
     const known=new Map(defaults.map(tab=>[tab.id,tab]));
-    const result=[];
-    for(const tab of saved){
+    const result=new Map();
+    for(const tab of entries){
       const original=known.get(tab?.id);
       if(!original)continue;
       known.delete(tab.id);
-      result.push({...original,label:typeof tab.label==='string'&&tab.label.trim()?tab.label.slice(0,31):original.label,
-        hidden:tab.hidden===true,color:/^#[0-9a-f]{6}$/i.test(tab.color)?tab.color:''});
+      const savedLabel=typeof tab.label==='string'?tab.label.trim().slice(0,31):'';
+      const label=legacy&&savedLabel.replace(/^\d+\.\s*/,'')===original.label?original.label:savedLabel||original.label;
+      result.set(tab.id,{...original,label,hidden:tab.hidden===true||legacy&&original.hidden===true,
+        color:/^#[0-9a-f]{6}$/i.test(tab.color)?tab.color:''});
     }
-    const tabs=[...result,...known.values()];
+    const tabs=legacy?defaults.map(tab=>result.get(tab.id)??tab):[...result.values(),...known.values()];
     return tabs.some(tab=>!tab.hidden)?tabs:defaults;
   } catch {return defaults;}
 }
@@ -31,7 +37,7 @@ const action=(label,accessKey,run,options={})=>({label,accessKey,run,disabled:!r
 
 export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready}){
   const storageKey='labor-sheet-tabs:'+projectName;
-  const [tabs,setTabs]=useState(()=>restoreTabs(popup,storageKey,definitions.map(([id,label])=>({id,label}))));
+  const [tabs,setTabs]=useState(()=>restoreTabs(popup,storageKey,definitions.map(([id,label,options])=>({id,label,...options}))));
   const [group,setGroup]=useState([]);
   const [menu,setMenu]=useState(null),[dialog,setDialog]=useState(null),[palette,setPalette]=useState(null);
   const visible=tabs.filter(tab=>!tab.hidden||!ready&&tab.id===active);
@@ -40,7 +46,7 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
     if(ready&&!visible.some(tab=>tab.id===active))onChange(visible[0].id);
   },[active,ready,visible,onChange]);
   useEffect(()=>{
-    try{popup.localStorage.setItem(storageKey,JSON.stringify(tabs));}catch{/* Keep the layout for this window. */}
+    try{popup.localStorage.setItem(storageKey,JSON.stringify({version:TAB_LAYOUT_VERSION,tabs}));}catch{/* Keep the layout for this window. */}
   },[popup,storageKey,tabs]);
   useEffect(()=>{
     if(!ready)return;

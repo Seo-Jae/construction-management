@@ -142,7 +142,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,approver,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -667,7 +667,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <div className="lw-construction-viewport">
       {printing&&<div className="lw-construction-print-title"><h1>공종별 시공현황</h1><p>{projectName}</p></div>}
       <header className="lw-construction-topbar">
-        <ConstructionOverview process={actual} period={period} metrics={month?metrics:metrics.slice(0,1)} signatureLabel={workbookSignatureLabel({author,approver})}/>
+        <ConstructionOverview process={actual} period={period} metrics={month?metrics:metrics.slice(0,1)} signatureLabel={workbookSignatureLabel({author})}/>
         {constructionTools}
       </header>
       {needsBuildingSetup&&!printing&&<section className="lw-map-setup-empty" aria-label="골구도 초기 설정">

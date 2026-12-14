@@ -25,7 +25,7 @@ export function costStartMonth(state,savedMonths=[]){
     Object.values(rows??{}).some(value=>value!==''&&value!=null)?[month]:[]);
   return [state.month,...savedMonths,...recorded].filter(month=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)).sort()[0]??state.month;
 }
-export const workbookSignatureLabel = ({author,approver}) => `작성자 ${author||'–'} · 결재자 ${approver||'–'}`;
+export const workbookSignatureLabel = ({author}) => `작성자 ${author||'–'}`;
 export const DEFAULT_RATES = {exempt:150000,income:0.027,minIncome:1000,resident:0.1,pension:0.045,health:0.0343,care:0.1152,employment:0.008,insuranceDays:8};
 export const COST_LINES = [
   [5,'직접비_A','직접비'],[6,'간접비','안전관리비'],[7,'간접비','고용보험료'],[8,'간접비','국민연금'],[9,'간접비','건강보험료'],[10,'간접비','노인장기요양보험료'],[11,'간접비','매입부가세'],[12,'간접비','건설기계대금지급보증'],[13,'간접비','퇴직공제부금'],[14,'간접비','일반관리비 및 이윤 / 제잡비'],[15,'간접비','보증보험수수료'],[16,'간접비','환경관리비'],[17,'합계','총 공사비'],
