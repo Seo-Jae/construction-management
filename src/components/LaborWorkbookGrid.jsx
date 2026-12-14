@@ -281,7 +281,14 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   useLayoutEffect(()=>{const observer=new popup.ResizeObserver(([entry])=>{setHeight(entry.contentRect.height);setViewportWidth(entry.target.clientWidth);});if(container.current)observer.observe(container.current);return()=>observer.disconnect();},[popup]);
   useEffect(()=>{const before=()=>{if(container.current?.getClientRects().length)flushSync(()=>setPrinting(true));},after=()=>setPrinting(false);popup.addEventListener('beforeprint',before);popup.addEventListener('afterprint',after);return()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};},[popup]);
-  useLayoutEffect(()=>{const input=container.current?.querySelector('input.lw-ime-ready');if(!extras.active&&!editing&&!cellMenu&&!headerMenu&&!showFormat&&!notes.editing&&input&&input.ownerDocument.activeElement!==input)input.focus({preventScroll:true});},[active,editing===null]);
+  useLayoutEffect(()=>{
+    const view=container.current;
+    if(!view||!active||extras.active||editing||cellMenu||headerMenu||showFormat||notes.editing)return;
+    const input=view.querySelector('input.lw-ime-ready');
+    const document=view.ownerDocument;
+    if(input&&document.activeElement!==input)input.focus({preventScroll:true});
+    else if(!input&&document.activeElement===document.body)view.focus({preventScroll:true});
+  },[active,editing===null]);
   useLayoutEffect(()=>{
     if(!newRowId)return;
     const index=rowIndex.get(newRowId);

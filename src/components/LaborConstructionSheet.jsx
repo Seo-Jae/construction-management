@@ -5,7 +5,7 @@ import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
-import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll} from '../utils/workbookNavigation';
+import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
@@ -348,6 +348,19 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function navigateMap(event){
     if(!mapCells.length||printing)return;
+    const traversal=worksheetTraversalKey(event);
+    if(traversal&&batchCells.length>1){
+      const ordered=Array.from(batchCells).sort((a,b)=>traversal.across
+        ?b.floor-a.floor||a.left-b.left:a.left-b.left||b.floor-a.floor);
+      const cursor=unitPoint(event.target)??anchor.current;
+      const index=cursor?ordered.findIndex(cell=>cell.floor===cursor.floor&&cell.left===cursor.left):-1;
+      const {direction}=traversal;
+      const target=ordered[(index<0?(direction>0?0:ordered.length-1):index+direction+ordered.length)%ordered.length];
+      event.preventDefault();event.stopPropagation();
+      setSelected({unit:target.unit,batch:true});
+      focusMapUnit(target);
+      return;
+    }
     const pageKey=worksheetPageKey(event);
     if(pageKey){moveToMapPage(event,pageKey);return;}
     if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.isComposing||
@@ -361,6 +374,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const target=first?firstUnit:mapCells.reduce((limit,cell)=>edge(false,limit,cell)?cell:limit);
     const origin=anchor.current??unitPoint(event.target)??firstUnit;
     selectMapDestination(event,target,origin);
+    focusMapUnit(target);
+  }
+  function focusMapUnit(target){
     const view=viewport.current,button=view?.querySelector('[data-map-point="'+mapPointKey(target)+'"]');
     if(button){
       button.focus({preventScroll:true});

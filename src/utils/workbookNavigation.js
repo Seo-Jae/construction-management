@@ -8,6 +8,12 @@ export function worksheetPageKey(event){
   return {horizontal:event.altKey,direction:event.key==='PageDown'?1:-1};
 }
 
+export function worksheetTraversalKey(event){
+  if(event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return null;
+  if(event.key!=='Enter'&&event.key!=='Tab')return null;
+  return {across:event.key==='Tab',direction:event.shiftKey?-1:1};
+}
+
 export function worksheetPageViewport(view,table){
   const style=node=>view.ownerDocument.defaultView.getComputedStyle(node);
   const heading=table.tHead;
@@ -100,9 +106,11 @@ export function packWorksheetAreas(areas,limit=100000){
 }
 
 export function nextWorksheetAreaCell(areas,point,across,direction,available){
+  if(!areas.length)return point;
   const activeArea=areas.findIndex(area=>inWorksheetArea(area,point));
+  const startArea=activeArea<0?(direction>0?0:areas.length-1):activeArea;
   for(let step=0;step<=areas.length;step++){
-    const index=(Math.max(0,activeArea)+step*direction+areas.length)%areas.length;
+    const index=(startArea+step*direction+areas.length)%areas.length;
     const [top,bottom,left,right]=areas[index],height=bottom-top+1,width=right-left+1;
     const stride=across?width:height,size=height*width;
     const current=across?(point.row-top)*width+point.column-left:(point.column-left)*height+point.row-top;

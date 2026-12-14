@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetPageKey,worksheetPageDestination,worksheetPageScroll} from '../src/utils/workbookNavigation.js';
+import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
 
 test('page shortcuts keep Ctrl and Meta combinations available for switching worksheets',()=>{
   assert.deepEqual(worksheetPageKey({key:'PageDown',altKey:false}),{horizontal:false,direction:1});
@@ -67,4 +67,22 @@ test('Tab goes across and Enter goes down before cycling into the next selected 
   assert.deepEqual(nextWorksheetAreaCell(areas,cell,false,1,()=>true),{row:6,column:2});
   assert.deepEqual(nextWorksheetAreaCell(areas,cell,false,1,p=>p.row!==6),{row:5,column:3});
   assert.deepEqual(nextWorksheetAreaCell(areas,cell,true,-1,()=>true),{row:9,column:5});
+});
+
+test('Enter and Tab wrap both ways within the selected rectangle and visit merged cells once',()=>{
+  const areas=[[5,6,1,3]];
+  const available=({row,column})=>column!==1||row!==6;
+  const assertPath=(origin,keys,expected)=>{
+    const path=keys.map(key=>{
+      const traversal=worksheetTraversalKey(key);
+      origin=nextWorksheetAreaCell(areas,origin,traversal.across,traversal.direction,available);
+      return [origin.row,origin.column];
+    });
+    assert.deepEqual(path,expected);
+  };
+  assertPath({row:5,column:1},Array.from({length:6},()=>({key:'Enter'})),[[5,2],[6,2],[5,3],[6,3],[5,1],[5,2]]);
+  assertPath({row:5,column:1},Array.from({length:6},()=>({key:'Tab',shiftKey:true})),[[6,3],[6,2],[5,3],[5,2],[5,1],[6,3]]);
+  assert.deepEqual(nextWorksheetAreaCell([[5,6,1,1]],{row:5,column:1},true,1,()=>true),{row:6,column:1});
+  assert.equal(worksheetTraversalKey({key:'Enter',ctrlKey:true}),null);
+  assert.equal(worksheetTraversalKey({key:'Tab',altKey:true}),null);
 });
