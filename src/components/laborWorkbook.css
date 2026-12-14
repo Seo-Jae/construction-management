@@ -2598,11 +2598,12 @@
 }
 .lw-extra-index {text-align:center;background:#f1f1f1;font-weight:400;color:#555;border-left:var(--lw-grid-line)}
 .lw-extra-active :is(.sheet-table,.lw-contract-table) td:not(.lw-extra-cell) :is(.lw-selection-edge,.lw-fill-handle) {display:none}
+.lw-extra-active :is(.sheet-table,.lw-contract-table) .lw-multi-selection-mark .lw-selection-edge {display:block}
+.lw-multi-input {position:absolute;inset:0 auto 0 0;z-index:12;min-width:100%;padding:0 4px;border:1px solid #217346;background:#fff;color:inherit;font:inherit}
 .lw-workspace .lw-extra-active td[data-fill-row].selected {background-image:none}
-.lw-workspace .lw-form-total > :is(.lw-total-label,.lw-total-values) {
+.lw-workspace .lw-form-total > td[data-note-address] {
   background:#fff2cc;font-weight:700;height:var(--lw-row-height);
 }
-.lw-total-values {text-align:right}
 /* Use the same grid edges in the frozen band and the virtual worksheet margins. */
 .lw-workspace :is(.lw-template,.sheet-table) thead tr > .lw-extra-header-cell {
   background:#fff;

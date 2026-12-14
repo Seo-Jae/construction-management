@@ -254,4 +254,9 @@ export function pasteGrid(source,mode,height,width,addressAt,view){
     return {value,format};
   }));
 }
-export const clipboardTsv=matrix=>matrix.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join('\t')).join('\n');
+export function clipboardTsv(matrix){
+  return matrix.map(row=>row.map(value=>{
+    const text=String(value??'');
+    return /[\t\r\n"]/.test(text)?'"'+text.replaceAll('"','""')+'"':text;
+  }).join('\t')).join('\n');
+}

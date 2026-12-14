@@ -95,6 +95,7 @@ export function recalculateWorkbook(state){
       if(Math.abs(value)>1e15)throw Error('#NUM!');
       const binding=layout(f.sheet).bindings.get(id);
       if(!binding||binding.display._placeholder)throw Error('#REF! 수식이 입력된 행이 삭제되었습니다.');
+      if(binding.display._footer)throw Error('합계 행의 수식은 수정할 수 없습니다.');
       if(binding.column.min!=null&&value<binding.column.min)throw Error(binding.column.label+': '+binding.column.min+' 이상 입력하세요.');
       put(state,f.sheet,f.row,f.key,value);results.set(id,result);return result;
     }finally{visiting.delete(id);}
@@ -107,10 +108,18 @@ export function recalculateWorkbook(state){
       const dep={workDays:days,gross:base,income:base,resident:[...base,'income'],pension:base,health:base,care:[...base,'health'],employment:base,deduction:[...base,'income','resident','pension','health','care','employment','meal','construction'],net:[...base,'income','resident','pension','health','care','employment','meal','construction']};
       return same(dep[key]||[]);
     }
-    if(sheet==='ledger')return same(({previousAmount:['previous'],currentAmount:['current'],cumulative:['previous','current'],cumulativeAmount:['previous','previousAmount','current'],remaining:['previous','current'],remainingAmount:['previous','previousAmount','current']})[key]||[]);
+    if(sheet==='ledger'){
+      const keys=({previousAmount:['previous'],currentAmount:['current'],cumulative:['previous','current'],cumulativeAmount:['previous','previousAmount','current'],remaining:['previous','current'],remainingAmount:['previous','previousAmount','current']})[key]||[];
+      if(!b.display._footer)return same(keys);
+      if(!Object.hasOwn(b.display,key))return [];
+      return entries.filter(f=>f.sheet===sheet&&(f.key===key||keys.includes(f.key)));
+    }
     if(sheet==='expenses'||sheet==='adjustments'||sheet==='payments')return same().filter(f=>f.key!==key);
     if(sheet==='split'&&key==='amount')return entries.filter(f=>f.sheet==='payroll'&&f.row===row);
-    if(sheet==='split')return entries.filter(f=>(f.sheet==='payroll'&&(b.display._subtotal||f.row===row))||(f.sheet==='split'&&(b.display._subtotal||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&b.display._subtotal));
+    if(sheet==='split'){
+      const total=b.display._subtotal||b.display._footer&&key==='payout';
+      return entries.filter(f=>(f.sheet==='payroll'&&(total||f.row===row))||(f.sheet==='split'&&(total||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&total));
+    }
     if(sheet==='process')return entries.filter(f=>['ledger','allocations','payroll','split','expenses','adjustments','payments'].includes(f.sheet));
     if(sheet==='allocations')return same().filter(f=>f.key!==key);
     if(sheet==='cost'){
@@ -153,10 +162,12 @@ export function patchWorkbookCells(state,sheet,changes){
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   const view=workbookView(state,sheet,workbookMonths(state));
   const createdRows=new Map(),numericKeys=new Set(view.columns.filter(c=>c.numeric).map(c=>c.key));
+  const footerIds=new Set(view.rows.filter(row=>row._footer).map(row=>String(row.id)));
   const splitRows=sheet==='split'?new Map(view.rows.map(row=>[String(row.id),row])):null;
   const splitColumns=splitRows&&new Map(view.columns.map(column=>[column.key,column]));
   for(const change of changes){
     let {id:row,key,value}=change;
+    if(footerIds.has(String(row)))continue;
     if(splitRows){
       const display=splitRows.get(String(row)),column=splitColumns.get(key);
       if(!display||display._readonly||!column||column.readonly||(column.canEdit&&!column.canEdit(display)))continue;

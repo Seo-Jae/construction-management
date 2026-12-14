@@ -68,6 +68,31 @@ test('ledger and cost formulas persist, recompute totals and keep business input
  patch(s,'cost',5,'2025-07',400);assert.equal(s.costPlan.initial[5],800);
  assert.equal(cellFormula(JSON.parse(JSON.stringify(s)),'cost',5,'initial'),'=K5*2');
 });
+test('worksheet totals are protected numeric cells and recalculate references from other sheets',()=>{
+ const s=example();
+ s.basis=[
+  {id:'b1',item_name:'시험 1',execution_labor:100,execution_quantity:10},
+  {id:'b2',item_name:'시험 2',execution_labor:200,execution_quantity:10},
+ ];
+ s.expenses=[{id:'e',category:'지게차',amount:0}];
+ patch(s,'ledger','b1','current','=2+1');
+ patch(s,'ledger','b2','current',2);
+ const ledger=sheetCells(s,'ledger');
+ assert.equal(ledger.addresses.get('G6').display.item_name,'합계');
+ assert.equal(ledger.addresses.get('P6').display.currentAmount,700);
+ assert.equal(ledger.addresses.get('P6').display._readonly,true);
+ patch(s,'expenses','e','amount',"='1.내역서'!P6");
+ assert.equal(s.expenses[0].amount,700);
+ patch(s,'ledger','b2','current','=3+1');
+ assert.equal(s.expenses[0].amount,1100);
+ patch(s,'ledger','print-footer','currentAmount','');
+ assert.equal(s.ledger['print-footer'],undefined);
+ assert.equal(sheetCells(s,'ledger').addresses.get('P6').display.currentAmount,1100);
+ const split=sheetCells(s,'split'),payoutAddress='M'+split.lastRow;
+ assert.equal(split.addresses.get(payoutAddress).display.payout,splitTotals(s).total);
+ patch(s,'cost',5,'changed',"='3.노임분할표'!"+payoutAddress);
+ assert.equal(s.costPlan.changed[5],splitTotals(s).total);
+});
 test('split placeholder paste creates one row and retains its formula context',()=>{
  const s=example();patchWorkbookCells(s,'split',[{id:'__blank:expenses:0',key:'name',value:'시험경비'},{id:'__blank:expenses:0',key:'amount',value:'=100*3'},{id:'__blank:expenses:0',key:'meal',value:10}]);
  assert.equal(s.expenses.length,1);assert.equal(s.expenses[0].amount,300);assert.equal(s.expenses[0].meal,10);assert.equal(cellFormula(s,'split','expenses:'+s.expenses[0].id,'amount'),'=100*3');

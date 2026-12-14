@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {clipboardTsv,pasteGrid,readWorkbookCopy,rememberCopy} from '../src/components/workbookClipboard.js';
+import {parseTsv} from '../src/utils/laborSheetGrid.js';
 
 function clip(formulas,values=formulas,formats){
   return {clip:{text:clipboardTsv(formulas),values:clipboardTsv(values),formats,origin:{row:2,column:1}}};
@@ -8,6 +9,13 @@ function clip(formulas,values=formulas,formats){
 
 const point=(row,column)=>(r,c)=>({row:row+r,column:column+c});
 const output=grid=>grid.map(line=>line.map(({value})=>value));
+
+test('clipboard text preserves plain numbers and escapes only fields that need it',()=>{
+  const matrix=[['20','검증'],['탭\t포함','따옴표 "']],
+    text=clipboardTsv(matrix);
+  assert.equal(text,'20\t검증\n"탭\t포함"\t"따옴표 """');
+  assert.deepEqual(parseTsv(text),matrix);
+});
 
 test('Excel pastes the first block when the selection cannot fit complete repeats',()=>{
   const source=clip([['11','22'],['33','44']]);

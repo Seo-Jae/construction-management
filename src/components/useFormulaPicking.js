@@ -5,6 +5,16 @@ import {ARROW_STEPS,arrowDestination} from '../utils/workbookNavigation';
 
 const address=p=>excelColumn(p.column)+p.row;
 
+function insideFunctionArguments(prefix){
+  const stack=[];
+  for(const token of prefix.matchAll(/"(?:[^"]|"")*"|[()]/g)){
+    if(token[0]==='(')stack.push(token.index);
+    if(token[0]===')')stack.pop();
+  }
+  const open=stack.at(-1);
+  return open!==undefined&&/[A-Z_][A-Z0-9_.]*\s*$/i.test(prefix.slice(0,open));
+}
+
 export function useFormulaPicking(viewport,popup,origin,value,change,navigation){
   const latest=useRef(null);
   latest.current={value,change,navigation};
@@ -106,6 +116,10 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
     function down(e){
       const target=cell(e);
       if(e.button!==0||!target||e.target.closest('input,textarea')||!begin())return;
+      if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&pick.anchor&&insideFunctionArguments(pick.prefix)){
+        const text=latest.current.value,caret=pick.caret??input()?.selectionStart??text.length;
+        pick={prefix:text.slice(0,caret)+',',suffix:text.slice(caret)};
+      }
       e.preventDefault();e.stopPropagation();drag=true;update(e.shiftKey&&pick.anchor?pick.anchor:target,target);
     }
     function over(e){

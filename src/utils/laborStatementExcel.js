@@ -59,6 +59,11 @@ export function totalsFor(rows) {
     return total;
   }, { contract: 0, execution: 0 });
 }
+export function statementAmountFormula(row, prefix) {
+  const [quantity, firstRate, lastRate] = prefix === 'contract' ? ['J','K','M'] : ['O','P','R'];
+  const inputs = quantity+row+':'+lastRate+row;
+  return 'IF(COUNT('+inputs+')=0,"",ROUND('+quantity+row+'*SUM('+firstRate+row+':'+lastRate+row+'),0))';
+}
 export async function createStatementWorkbook(projectName, rows = []) {
   const workbook = new ExcelJS.Workbook();
   const help = workbook.addWorksheet('작성안내');
@@ -98,8 +103,8 @@ export async function createStatementWorkbook(projectName, rows = []) {
     const n = i + 4;
     const row = rows[i];
     if (row) COLUMNS.forEach(([key], c) => { sheet.getCell(n, c + 1).value = row[key] ?? ''; });
-    sheet.getCell(n, 14).value = { formula: 'IF(COUNT(J' + n + ':M' + n + ')=0,"",ROUND(J' + n + '*SUM(K' + n + ':M' + n + '),0))' };
-    sheet.getCell(n, 19).value = { formula: 'IF(COUNT(O' + n + ':R' + n + ')=0,"",ROUND(O' + n + '*SUM(P' + n + ':R' + n + '),0))' };
+    sheet.getCell(n, 14).value = { formula: statementAmountFormula(n,'contract') };
+    sheet.getCell(n, 19).value = { formula: statementAmountFormula(n,'execution') };
     for (const c of [1,3,4,5,6]) sheet.getCell(n,c).dataValidation = { type: 'list', allowBlank: true, formulae: [c === 1 ? 'LaborLocations' : 'LaborProcesses'], showErrorMessage: true, errorStyle: 'stop', errorTitle: '당사 기준표', error: '기준 목록의 코드만 입력할 수 있습니다.' };
     sheet.getCell(n, 2).dataValidation = { type: 'list', allowBlank: true, formulae: ['"단독,복합"'], showErrorMessage: true, error: '단독 또는 복합을 선택하세요.' };
     for (let c = 10; c <= 19; c++) {
