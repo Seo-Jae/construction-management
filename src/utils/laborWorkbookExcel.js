@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,payrollSummary,COST_POSTED,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,payrollSummary,COST_POSTED,expenseCategory,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
@@ -210,7 +210,7 @@ export function createLaborWorkbook(state,project){
     if(item.id===46)f=[20,24,29,42,45].map(c).join('+');if(item.id===48)f=`${c(5)}-${c(46)}`;
     if(item.id===49&&months.includes(month)){const mi=months.indexOf(month);f=mi?`${ref('cost',months[mi-1],r)}+${c(48)}`:c(48);}
     if(month===state.month&&COST_POSTED.has(item.id)){
-      if(item.id>=25){const category={25:'지게차',26:'숙소',27:'생수',28:'렌탈'}[item.id];const refs=views.expenses.rows.flatMap((e,j)=>e.category===category?[cross('expenses','payout',j+5)]:[]);f=refs.length?refs.join('+'):'0';}
+      if(item.id>=25){const category={25:'지게차',26:'숙소',27:'생수',28:'렌탈'}[item.id];const refs=views.expenses.rows.flatMap((e,j)=>expenseCategory(e.category)===category?[cross('expenses','payout',j+5)]:[]);f=refs.length?refs.join('+'):'0';}
       if(item.id===19){const refs=state.basis.flatMap((b,j)=>b.item_name.replaceAll(' ','')==='식대'?[cross('ledger','currentAmount',j+5)]:[]);f=`(${refs.join('+')||'0'})-${c(27)}`;}
       if(item.id===18)f=`${sumRef('split','payout')}-${sumRef('adjustments','payout')}-${c(19)}`;
     }
@@ -230,7 +230,7 @@ export function createLaborWorkbook(state,project){
   sheetFor(workbook,'00.노무지급DB',[{key:'month',label:'작성월'},...views.payments.columns],views.payments.rows.map(r=>({...r,month:state.month})));
   for(const [id,{sheet,columns,rows}] of Object.entries(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
     const meta=state.formats?.[`${id}:${row.id}:${column.key}`];
-    if(meta)formatReportCell(sheet.getCell(i+5,j+1),meta);
+    if(meta||column.defaultFormat)formatReportCell(sheet.getCell(i+5,j+1),{...column.defaultFormat,...meta});
   }
   // Preserve user formulas and remap physical on-screen addresses to report cells.
   const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));

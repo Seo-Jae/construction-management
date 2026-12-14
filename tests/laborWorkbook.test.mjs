@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,paymentResult,constructionSummary,costRows,costPosting,validateWorkbook,rollover} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,paymentResult,constructionSummary,costRows,costPosting,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover} from '../src/utils/laborWorkbook.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
+import {formatCell} from '../src/utils/laborSheetFormatting.js';
 const item={location:'L01',composition:'단독',process:'P01',item_name:'테스트 공사',specification:'시험규격',unit:'M2',contract_quantity:10,contract_material:100,contract_labor:30000,contract_expense:100,execution_quantity:10,execution_material:0,execution_labor:20000,execution_expense:0};
 function example(){const s=syncBasis(blankWorkbook('2026-02'),[item],'v1');s.workers=[{id:'w1',name:'시험근로자',residentId:'000000-0000000',account:'001-000'}];s.payroll=[{id:'p1',workerId:'w1',process:'P01',rate:200000,days:[1]}];s.ledger[s.basis[0].id]={current:10};return s;}
 test('fresh workspace contains no source payroll, workers, construction or history',()=>{const s=blankWorkbook();for(const k of ['workers','payroll','expenses','adjustments','units','teams','payments','specialFloors'])assert.deepEqual(s[k],[]);});
@@ -17,25 +18,49 @@ test('closing blocks mismatched totals and impossible dates; failed close leaves
 test('cost rows reconcile monthly posting and carry prior costs once',()=>{const s=example();s.costs={'2026-01':{18:100,5:200},'2026-02':{5:300000}};const rows=costRows(s,['2026-01','2026-02']);assert.equal(rows.find(r=>r.id===18).total,200100);assert.equal(rows.find(r=>r.id===46)['2026-02'],200000);assert.equal(rows.find(r=>r.id===49).total,100100);assert.equal(costPosting(s)[18],200000);});
 test('draft cost sheet stays open with unclassified expenses while export and month close require classification',()=>{
   const state=example();
-  state.expenses=[{category:'지게차',amount:75000},{category:'숙소(1)',amount:50000},{amount:30000},{amount:0}];
+  state.expenses=[{category:'지게차',amount:75000},{category:'숙소(1)',amount:50000},{amount:30000},{category:'경비 메모'}];
   const issue=/경비의 분류를/;
   const view=workbookView(state,'cost');
   const current=(sheet,id)=>sheet.rows.find(row=>row.id===id)[state.month];
-  assert.equal(view.unclassifiedExpenses,2);
+  assert.equal(view.unclassifiedExpenses,1);
   assert.equal(current(view,25),75000);
-  assert.equal(current(view,26),0);
-  assert.equal(current(view,29),75000);
+  assert.equal(current(view,26),50000);
+  assert.equal(current(view,29),125000);
   assert.equal(splitTotals(state).expenses,155000);
   assert.deepEqual(validateWorkbook(state),[]);
   assert.ok(validateWorkbook(state,{closing:true}).some(message=>issue.test(message)));
   assert.throws(()=>createLaborWorkbook(state,'시험현장'),issue);
 
-  state.expenses[1].category='숙소';
   state.expenses[2].category='숙소';
   const classified=workbookView(state,'cost');
   assert.equal(classified.unclassifiedExpenses,0);
   assert.equal(current(classified,26),80000);
   assert.equal(costPosting(state)[26],80000);
+});
+test('numbered lodging and forklift rows keep their labels through save and sum in the screen and report',()=>{
+  const state=example();
+  state.expenses=[
+    {category:'숙소(1)',amount:40000},
+    {category:'숙소（2）',amount:80000,lodging:5000},
+    {category:'지게차 1',amount:210000},
+    {category:'지게차(추가)',amount:90000},
+    {category:'숙소(3)'},
+  ];
+  const saved=serializeExpenseCategories(state);
+  assert.deepEqual(saved.expenses.map(row=>row.category),['숙소','숙소','지게차','지게차','숙소']);
+  assert.equal(serializeExpenseCategories(saved),saved);
+  assert.deepEqual(restoreExpenseCategories(saved),state);
+  assert.equal(costPosting(saved)[25],300000);
+  assert.equal(costPosting(saved)[26],115000);
+  const view=workbookView(state,'cost');
+  const format=view.columns.find(column=>column.key===state.month).defaultFormat;
+  assert.equal(formatCell(view.rows.find(row=>row.id===28)[state.month],format,true),'−');
+  assert.equal(formatCell(-1000,format,true),'(1,000)');
+  const report=createLaborWorkbook(state,'시험현장').getWorksheet('5.매입매출투입현황');
+  assert.equal(report.getCell('E25').result,300000);
+  assert.match(report.getCell('E25').formula,/\+/);
+  assert.equal(report.getCell('E26').result,115000);
+  assert.equal(report.getCell('E28').numFmt,'#,##0;(#,##0);"-"');
 });
 test('sync never drops entered progress when a source item identity changes',()=>{const s=example();assert.throws(()=>syncBasis(s,[{...item,item_name:'다른 품목'}],'v2'),/기성 입력/);const s2=syncBasis(s,[{...item,execution_labor:25000}],'v2');assert.equal(s2.ledger[s.basis[0].id].current,10);assert.equal(s2.basisVersion,'v2');});
 test('all sheets open for a fresh empty month',()=>{const s=blankWorkbook();for(const id of ['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments','construction:P01'])assert.ok(workbookView(s,id).columns.length);});

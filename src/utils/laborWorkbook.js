@@ -151,14 +151,35 @@ export function constructionSummary(state,process) {
   const total=sum(rows,'quantity'),previous=sum(rows.filter(r=>r.status===1),'quantity'),current=sum(rows.filter(r=>r.status===2),'quantity');
   return {total,previous,current,remaining:total-previous-current};
 }
+const EXPENSE_COST_LINES={지게차:25,숙소:26,생수:27,렌탈:28};
+export function expenseCategory(label){
+  return /^(지게차|숙소|생수|렌탈)(?:\s*(?:\d+|\([^()]+\)))?$/.exec(String(label??'').normalize('NFKC').trim())?.[1]??'';
+}
+export function serializeExpenseCategories(state){
+  // Month closing reads the standard category from the saved document.
+  const expenses=state.expenses.map(row=>{
+    const category=expenseCategory(row.category);
+    return category&&category!==row.category?{...row,category,categoryLabel:row.category}:row;
+  });
+  return expenses.some((row,i)=>row!==state.expenses[i])?{...state,expenses}:state;
+}
+export function restoreExpenseCategories(state){
+  if(!state.expenses.some(row=>row.categoryLabel!=null))return state;
+  return {...state,expenses:state.expenses.map(row=>{
+    const {categoryLabel,...fields}=row;
+    return categoryLabel!=null?{...fields,category:categoryLabel}:row;
+  })};
+}
 export function costPosting(state,{onUnclassified}={}) {
-  const split=splitTotals(state), types={지게차:25,숙소:26,생수:27,렌탈:28};
+  const split=splitTotals(state);
   const posting={18:0,19:0,25:0,26:0,27:0,28:0};
   let unclassified=0;
   for(const row of state.expenses){
     const payout=otherPayout(row);
-    if(Object.hasOwn(types,row.category))posting[types[row.category]]+=payout;
-    else if(payout)unclassified++;
+    if(!payout)continue;
+    const line=EXPENSE_COST_LINES[expenseCategory(row.category)];
+    if(line)posting[line]+=payout;
+    else unclassified++;
   }
   if(unclassified){
     if(!onUnclassified)throw Error('경비의 분류를 지게차·숙소·생수·렌탈 중 선택해 주세요.');
@@ -177,7 +198,12 @@ export function costRows(state, months, archiveCosts={}, postingOptions) {
   }
   let cumulative=0;for(const month of months){cumulative+=monthMap[month][48];monthMap[month][49]=cumulative;}
   const plans={};for(const key of ['initial','changed']){const v={...(state.costPlan?.[key]||{})};for(const [target,start,end] of [[17,5,16],[20,18,19],[24,21,23],[29,25,28],[42,30,41],[45,43,44]])v[target]=Array.from({length:end-start+1},(_,i)=>n(v[start+i])).reduce((a,b)=>a+b,0);v[46]=[20,24,29,42,45].reduce((a,k)=>a+n(v[k]),0);v[48]=n(v[5])-v[46];plans[key]=v;}
-  return COST_LINES.map(([id,group,label])=>{const total=id===49?cumulative:months.reduce((v,m)=>v+n(monthMap[m][id]),0);return {id,group,label:state.costLabels[id]||label,initial:plans.initial[id]??'',changed:plans.changed[id]??'',...Object.fromEntries(months.map(m=>[m,monthMap[m][id]??''])),total,remaining:id===49?'':n(plans.changed[id])-total};});
+  return COST_LINES.map(([id,group,label])=>{
+    const total=id===49?cumulative:months.reduce((v,m)=>v+n(monthMap[m][id]),0);
+    const displayLabel=state.costLabels[id]||label;
+    return {id,group,label:displayLabel,_customLabel:displayLabel!==label,initial:plans.initial[id]??'',changed:plans.changed[id]??'',
+      ...Object.fromEntries(months.map(m=>[m,monthMap[m][id]??''])),total,remaining:id===49?'':n(plans.changed[id])-total};
+  });
 }
 export function validateWorkbook(state,{closing=false}={}) {
   const errors=[];const attempt=fn=>{try{fn();}catch(e){errors.push(e.message);}};

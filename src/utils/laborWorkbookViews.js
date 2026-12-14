@@ -14,6 +14,7 @@ const num=(key,label,extra={})=>col(key,label,{numeric:true,min:0,...extra});
 const calc=(key,label,formula)=>num(key,label,{readonly:true,formula});
 const totalRow=values=>({id:'print-footer',_readonly:true,_footer:true,...values});
 const ledgerTotalKeys=['budget','previousAmount','currentAmount','cumulativeAmount','remainingAmount'];
+const costAmountFormat={numberFormat:'accounting',symbol:''};
 function ledgerWorksheetRows(state,template){
   const rows=ledgerRows(state);
   if(!template)return rows;
@@ -41,7 +42,8 @@ export function workbookView(state,view,months=[state.month],{template=true}={})
   if(view==='cost'){
     let unclassifiedExpenses=0;
     const rows=costRows(state,months,{},template?{onUnclassified:count=>{unclassifiedExpenses=count;}}:undefined);
-    return {name:'5.매입매출투입현황',columns:[col('group','구분',{readonly:true}),col('label','항목',{width:230}),num('initial','최초계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),num('changed','변경계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),...months.map(m=>num(m,m,{readonly:m!==state.month,canEdit:r=>![17,18,19,20,24,25,26,27,28,29,42,45,46,48,49].includes(r.id)})),calc('total','누계','월별 금액 합계'),calc('remaining','잔여기성','변경계약 − 누계')],rows,unclassifiedExpenses};
+    const columns=[col('group','구분',{readonly:true}),col('label','항목',{width:230}),num('initial','최초계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),num('changed','변경계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),...months.map(m=>num(m,m,{readonly:m!==state.month,canEdit:r=>![17,18,19,20,24,25,26,27,28,29,42,45,46,48,49].includes(r.id)})),calc('total','누계','월별 금액 합계'),calc('remaining','잔여기성','변경계약 − 누계')];
+    return {name:'5.매입매출투입현황',columns:columns.map(column=>column.numeric?{...column,defaultFormat:costAmountFormat}:column),rows,unclassifiedExpenses};
   }
   if(view==='workers')return {name:'00.근로자DB',columns:WORKER_COLUMNS,rows:state.workers.map(workerDetails)};
   if(view==='units')return {name:'00.골구도물량DB',columns:[col('building','동'),num('floor','층',{min:-20}),col('unit','호'),col('type','타입'),...PROCESS_STANDARDS.map(p=>num(p.code,p.code+' '+p.label,{width:150}))],rows:state.units.map(u=>({...u,...u.quantities}))};

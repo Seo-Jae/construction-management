@@ -33,6 +33,11 @@ import {DimensionEditor,SizeHandle,WorksheetMenu,rowAtOffset,rowOffsets,useWorkb
 const rawValue=(row,key)=>row?._formulas?.[key]??row?._inputs?.[key]??row?.[key]??'';
 const widths=new Map();
 const SPLIT_SECTIONS={__labor:'split',__expenses:'expenses',__adjustments:'adjustments'};
+const COST_ROW_GROUPS=[
+  {group:'간접비',total:17,all:true},
+  {group:'외주비',total:42},
+  {group:'기타',total:45},
+];
 const PAYROLL_ATTENDANCE_HEIGHT=21;
 const formatPayrollTotal=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 function fittedSize(text,width,size,font,popup){
@@ -54,6 +59,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const [headerLines,setHeaderLines]=useState(null);
   const [paint,setPaint]=useState(null),[sort,setSort]=useState(null);
   const [openSplitSections,setOpenSplitSections]=useState({});
+  const [openCostGroups,setOpenCostGroups]=useState({'간접비':true});
   const [columnFilters,setColumnFilters]=useState({}),[filterMenu,setFilterMenu]=useState(null);
   const [newRowId,setNewRowId]=useState(null);
   const [viewportWidth,setViewportWidth]=useState(0);
@@ -94,6 +100,24 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }
     return {ids,counts};
   },[id,rows,all,formats]);
+  const costRowGroups=useMemo(()=>{
+    if(id!=='cost')return null;
+    const inputs=columns.filter(column=>column.numeric&&column.key!=='total'&&column.key!=='remaining');
+    const rightCells=Object.entries(extraCells).filter(([key,cell])=>key.startsWith('["right",')&&hasWorksheetCellContent(cell?.value,cell?.format));
+    const hasInput=row=>row._customLabel||inputs.some(column=>String(rawValue(row,column.key)).trim()!=='')||
+      columns.some(column=>String(formats[`cost:${row.id}:${column.key}`]?.note??'').trim()!=='')||
+      rightCells.some(([key])=>key.startsWith(`["right","${row.id}:0",`));
+    const hidden=new Set(),controls=new Map();
+    for(const section of COST_ROW_GROUPS){
+      const members=rows.filter(row=>row.group===section.group);
+      const empty=section.all?members:members.filter(row=>!hasInput(row));
+      const collapsible=section.all?members:empty.slice(Math.max(0,2-(members.length-empty.length)));
+      if(!collapsible.length)continue;
+      controls.set(section.total,{...section,rows:collapsible});
+      if(!openCostGroups[section.group])collapsible.forEach(row=>hidden.add(row.id));
+    }
+    return {hidden,controls};
+  },[id,columns,rows,extraCells,formats,openCostGroups]);
   const filtered=useMemo(()=>{
     const filters=Object.entries(columnFilters);
     const result=rows.filter(row=>
@@ -102,6 +126,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         (!paginated||printRows||pageBreaks.has(row.id)||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
           String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note))))
         &&(!emptySplit.ids.has(row.id)||openSplitSections[row._source])
+        &&!costRowGroups?.hidden.has(row.id)
         &&(!query||all.some(col=>String(row[col.key]??'').toLowerCase().includes(query.toLowerCase())))
         &&filters.every(([key,values])=>values.includes(String(row[key]??'')))
       )));
@@ -109,7 +134,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const numeric=all.find(c=>c.key===sort.key)?.numeric;
     return result.sort((a,b)=>Number(!!a._footer)-Number(!!b._footer)||
       (numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));
-  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,hidden.rows,printRows,paginated,id,formats,pageBreaks]);
+  },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,costRowGroups,hidden.rows,printRows,paginated,id,formats,pageBreaks]);
   function toggleEmptySplit(section){
     if(openSplitSections[section]&&emptySplit.ids.has(active?.id)&&rowMap.get(active.id)?._source===section){
       setActive(null);
@@ -121,7 +146,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const sourceRowIndex=useMemo(()=>new Map(rows.map((row,index)=>[row.id,index])),[rows]);
   const rowIndex=useMemo(()=>new Map(filtered.map((r,i)=>[r.id,i])),[filtered]);
   const columnIndex=useMemo(()=>new Map(all.map((c,i)=>[c.key,i])),[all]);
-  const selected=rowMap.get(active?.id),col=all.find(c=>c.key===active?.key),key=active?`${id}:${active.id}:${active.key}`:'',meta=formats[key]||{};
+  const selected=rowMap.get(active?.id),col=all.find(c=>c.key===active?.key),meta=cellFormat(selected,col)||{};
+  function cellFormat(row,column){
+    if(!row||!column)return;
+    const stored=formats[`${id}:${row.id}:${column.key}`];
+    return column.defaultFormat?{...column.defaultFormat,...stored}:stored;
+  }
   const rowHeight=layout.rowHeight*(layout.pair?2:1),scale=zoom/100;
   const headerHeight=teamManager?30:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
   const offsets=useMemo(()=>rowOffsets(filtered,row=>(settings.rows[row.id]??layout.rowHeight)*(layout.pair?2:1)),[filtered,settings.rows,layout.rowHeight,layout.pair]);
@@ -507,8 +537,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       for(let c=left;c<=right;c++)visit(filtered[Math.floor(r/2)],physical[c]?.columns[r%2],r-top,c-left);
     }
   }
-  function readBaseFormat(r,c){const offset=r-layout.firstRow,group=layout.allPhysicalColumns[c],row=rows[Math.floor(offset/lineCount)],key=group?.keys[offset%lineCount]??group?.keys[0];
-    return row&&key?formats[id+':'+row.id+':'+key]:null;}
+  function readBaseFormat(r,c){
+    const {row,column}=baseCell(r,c);
+    return cellFormat(row,column);
+  }
   function gridAddress(row,column){
     const cell=fillCell(row,column);
     return cell.row&&cell.group?{
@@ -923,7 +955,24 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       {label}<SizeHandle axis="rows" label={label+'행'} size={size} scale={scale} onSize={value=>setSize('rows',[row.id],value)}/>
     </th>;
   }
-  function renderCell(row,c,ri,pi){const cellKey=`${id}:${row.id}:${c.key}`,style={...(id==='payroll'&&pi<7?{align:'center'}:{}),...formats[cellKey]},isActive=!extras.active&&active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const physicalRow=ri*2+physical[pi].keys.indexOf(c.key);
+  function costGroupToggle(section){
+    const expanded=Boolean(openCostGroups[section.group]);
+    const label=section.all?(expanded?'6~16행 접기':'6~16행 펼치기')
+      :expanded?'빈 행 숨기기':`빈 행 ${section.rows.length}개 펼치기`;
+    return <button type="button" className="lw-empty-row-toggle lw-cost-row-toggle" aria-label={section.group+' '+label}
+      aria-expanded={expanded} onMouseDown={event=>event.stopPropagation()}
+      onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}
+      onClick={()=>{
+        if(expanded){
+          const selectedRow=extras.active?baseCell(extras.active.row,extras.active.column).row:selected;
+          if(section.rows.includes(selectedRow)){
+            extras.clearFocus();setActive(null);setAnchor(null);setHeaderAxis(null);notes.close();
+          }
+        }
+        setOpenCostGroups(current=>({...current,[section.group]:!expanded}));
+      }}>{label}</button>;
+  }
+  function renderCell(row,c,ri,pi){const style={...(id==='payroll'&&pi<7?{align:'center'}:{}),...cellFormat(row,c)},isActive=!extras.active&&active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const physicalRow=ri*2+physical[pi].keys.indexOf(c.key);
     const physicalEnd=physicalRow+(physical[pi].keys.length===1?1:0);
     const isSelected=paired?physicalEnd>=paired[0]&&physicalRow<=paired[1]&&pi>=paired[2]&&pi<=paired[3]
       :range.length&&ri>=range[0]&&ri<=range[1]&&ci>=range[2]&&ci<=range[3];const expression=row._formulas?.[c.key],label=showFormulas&&expression?expression:c.options?.find(o=>String(o.value)===String(row[c.key]))?.label??formatCell(c.numeric&&String(row[c.key]).startsWith('=')?n(row[c.key]):row[c.key]??'',{...(c.percent?{numberFormat:'percent'}:{}),...style,...(id==='process'&&c.numeric&&!c.percent?{decimals:0}: {})},c.numeric);
@@ -935,6 +984,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const teamColorCell=teamManager&&c.key==='color';
     const noteVisible=!printing&&Boolean(style.note)&&notes.isVisible(noteAddress,style.noteVisible);
     const lastSheetRow=sheetRow+(layout.pair?physicalEnd-physicalRow:0);
+    const costGroup=c.key==='label'&&!printing?costRowGroups?.controls.get(row.id):null;
     return <td key={c.key} data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[extras.rangeClass(noteAddress,lastSheetRow),c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')} style={{...cellStyle(style,row[c.key]),...(teamColorCell?{backgroundColor:row.color||'#fff'}:{}),...(id==='ledger'&&row._hasCurrentInput&&!style.fill?{backgroundColor:'#fff0f0'}:{}),'--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}} title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>startEdit(row,c)}>
       {noteVisible&&notes.pinned(noteAddress,style.note)}
       {!printing&&(extras.active
@@ -950,7 +1000,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
-      {!teamColorCell&&!isEditing&&<div className="lw-cell" style={{...cellContentStyle(style),justifyContent:style.align==='center'?'center':style.align==='left'?'flex-start':style.align==='right'?'flex-end':undefined}}><span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,flexShrink:style.wrap?1:0,wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',fontSize:style.wrap||style.shrink===false?size:fittedSize(label,physical[pi].width-14-(Number(style.indent)||0)*8,size,font,popup)}}>{label}</span></div>}
+      {!teamColorCell&&!isEditing&&<div className="lw-cell" style={{...cellContentStyle(style),justifyContent:style.align==='center'?'center':style.align==='left'?'flex-start':style.align==='right'?'flex-end':undefined}}><span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,flexShrink:style.wrap||costGroup?1:0,overflow:costGroup?'hidden':undefined,textOverflow:costGroup?'ellipsis':undefined,wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',fontSize:style.wrap||style.shrink===false?size:fittedSize(label,physical[pi].width-14-(Number(style.indent)||0)*8,size,font,popup)}}>{label}</span>{costGroup&&costGroupToggle(costGroup)}</div>}
 
     </td>;
   }

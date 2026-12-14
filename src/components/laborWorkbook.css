@@ -539,6 +539,7 @@
 @media print{.lw-team-filter-menu,.lw-team-filter-button{display:none!important}}
 
 .lw-empty-row-toggle{margin-left:10px;padding:0 7px;min-height:18px;line-height:17px;font-size:11px;border:1px solid #a9c2b2;border-radius:3px;background:white;color:#215c3b}
+.lw-cost-row-toggle{flex-shrink:0;height:18px;white-space:nowrap}
 @media print{.lw-empty-row-toggle{display:none!important}}
 
 .lw-middle-panning,.lw-middle-panning *{cursor:move!important;user-select:none!important}
