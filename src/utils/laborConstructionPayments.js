@@ -19,6 +19,25 @@ export function constructionMonthPaymentUnits(source){
   });
 }
 
+export function constructionOutsidePeriodTeams(rows,process,selection,teams,assignments){
+  const code=constructionPaymentProcess(process);
+  if(!code||!selection?.size)return [];
+  const entries=rows.flatMap(unit=>{
+    if(unit.status==='current')return [];
+    const key=constructionAssignmentKey(unit,process);
+    return selection.has(key)&&assignments?.[key]?[{key,unit,process,code}]:[];
+  });
+  const statusByKey=new Map(entries.map(({key,unit})=>[key,unit.status]));
+  return constructionPaymentScope(entries,null,teams,assignments,[]).lines.map(line=>{
+    const statuses=new Map();
+    for(const key of line.keys){
+      const status=statusByKey.get(key);
+      statuses.set(status,(statuses.get(status)||0)+1);
+    }
+    return {...line,statuses};
+  });
+}
+
 export function constructionPaymentScope(monthUnits,selection,teams,assignments,payments){
   const unitsByKey=new Map(monthUnits.map(entry=>[entry.key,entry]));
   const visible=selection?monthUnits.filter(entry=>selection.has(entry.key)):monthUnits;

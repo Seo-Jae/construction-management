@@ -7,7 +7,7 @@ import {workbookSignatureLabel} from '../utils/laborWorkbook';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
-import {Fragment,useEffect,useEffectEvent,useId,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료',unconfigured:'시작월 미설정'};
 const MAP_STATES=['previous','current','pending'];
@@ -157,6 +157,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [quantityRange,setQuantityRange]=useState(null);
   const paymentPanelId=useId(),detailPanelId=useId();
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
+  const [paymentFocus,setPaymentFocus]=useState(null);
   const [paymentReset,setPaymentReset]=useState(0);
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
@@ -183,7 +184,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function cancelMapEdits(includeSingle=false){
     const cancelled=editable&&onCancelAssignments({includeSingle});
-    if(!cancelled&&!selected&&!quantityRange&&!paymentSelectionRequest&&!pendingPayment.current)return false;
+    if(!cancelled&&!selected&&!quantityRange&&!paymentSelectionRequest&&!pendingPayment.current&&!paymentFocus)return false;
     clearMapSelection();
     setPaymentRequest(null);
     setPaymentReset(value=>value+1);
@@ -195,6 +196,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setBatchTeam('');
     setSelected(null);
     setQuantityRange(null);
+    setPaymentFocus(null);
   }
   useEffect(()=>{
     let cancelled=false;
@@ -226,6 +228,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   function showUnit(unit,batch=false){
     setBatchTeam('');
     setSelected({unit,batch});
+    setPaymentFocus(null);
   }
   const dismissMapEdits=useEffectEvent(event=>{
     if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
@@ -282,6 +285,19 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const stored=new Set(preferences.buildings);
     return new Set(buildings.filter(building=>stored.has(building)));
   },[buildings,preferences.buildings]);
+  const inspectedKeys=!printing&&paymentFocus&&paymentFocus.month===month&&paymentFocus.process===actual?paymentFocus.keys:null;
+  function inspectPayment(line){
+    if(!line){setPaymentFocus(null);return;}
+    const keys=new Set(line.keys);
+    const matching=name=>(data?.rowsByProcess?.[name]||EMPTY_ROWS).filter(unit=>keys.has(constructionAssignmentKey(unit,name)));
+    const process=[actual,...line.processes.filter(name=>name!==actual)].find(name=>matching(name).length);
+    if(!process)return;
+    if(process!==actual)showProcess(process);
+    if(chosenBuildings.size&&!matching(process).some(unit=>chosenBuildings.has(unit.building))){
+      setPreferences(current=>({...current,buildings:[]}));
+    }
+    setPaymentFocus({id:line.id,month,process,keys});
+  }
   const shown=useMemo(()=>chosenBuildings.size?rows.filter(row=>chosenBuildings.has(row.building)):rows,[rows,chosenBuildings]);
   const groups=useMemo(()=>{
     let start=0;
@@ -291,6 +307,19 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       return positioned;
     });
   },[shown,buildingConfigs]);
+  useLayoutEffect(()=>{
+    const view=viewport.current;
+    if(!view||!inspectedKeys)return;
+    const bounds=view.getBoundingClientRect();
+    const matches=Array.from(view.querySelectorAll('[data-payment-match]'),button=>button.getBoundingClientRect());
+    if(!matches.length||matches.some(rect=>rect.right>bounds.left&&rect.left<bounds.left+view.clientWidth&&
+      rect.bottom>bounds.top&&rect.top<bounds.top+view.clientHeight))return;
+    const first=matches[0];
+    view.scrollLeft=worksheetPageScroll(view.scrollLeft,0,first.left-bounds.left+view.scrollLeft,
+      first.right-bounds.left+view.scrollLeft,view.clientWidth,0);
+    view.scrollTop=worksheetPageScroll(view.scrollTop,0,first.top-bounds.top+view.scrollTop,
+      first.bottom-bounds.top+view.scrollTop,view.clientHeight,0);
+  },[inspectedKeys,groups]);
   const mapCells=useMemo(()=>groups.flatMap(group=>group.floors.flatMap(([floor,cells],row)=>
     cells.filter(cell=>cell.record).map(cell=>({
       unit:cell.record,floor,left:group.start+cell.visualStart,right:group.start+cell.visualEnd,
@@ -517,6 +546,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const quantitySummary=quantityRange&&summarizeQuantities(selectedCells);
   const batchSummary=selected?.batch&&(quantitySummary||summarizeQuantities(batchCells));
   function selectUnit(event,unit,floor,left,right){
+    setPaymentFocus(null);
     const point={floor,left,right};
     if(!selectable||(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)){
       setQuantityRange(null);
@@ -644,7 +674,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                     <td className={cells?'lw-construction-floor':'lw-map-empty'}>{cells&&<>{floor}F<MapOutline occupancy={group.occupancy} row={row} start={0} end={0}/></>}</td>
                     {cells?cells.map(cell=>{
                       const unit=cell.record;
-                      const team=unit&&teamsById.get(assignments?.[constructionAssignmentKey(unit,actual)]);
+                      const assignmentKey=unit&&constructionAssignmentKey(unit,actual);
+                      const team=unit&&teamsById.get(assignments?.[assignmentKey]);
+                      const paymentMatch=inspectedKeys?.has(assignmentKey);
                       const address=excelColumn(group.start+cell.visualStart)+(index+firstFloorRow);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
                         {(unit||cell.type==='piloti')&&<MapOutline occupancy={group.occupancy} row={row} start={cell.visualStart} end={cell.visualEnd}/>}
@@ -652,6 +684,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
                           data-team-assigned={team?true:undefined} style={team?{'--lw-map-team-color':team.color||'#217346'}:undefined}
+                          data-payment-match={paymentMatch||undefined} data-payment-muted={inspectedKeys&&!paymentMatch?true:undefined}
                           data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
                           data-quantity-selected={inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
                           aria-controls={detailPanelId} aria-expanded={!selected?.batch&&selected?.unit.id===unit.id}
@@ -677,11 +710,11 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </div>
     <WorkbookConstructionPayments id={paymentPanelId} key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
-      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
+      rowsByProcess={data?.rowsByProcess} statusLabels={LABELS} monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
-      onCancelDraft={()=>cancelMapEdits(true)}/>
+      onCancelDraft={()=>cancelMapEdits(true)} inspectedPayment={inspectedKeys?paymentFocus.id:null} onInspectPayment={inspectPayment}/>
     </div>
     <aside className="lw-construction-sidebar" aria-label="시공현황 상세">
       <h2 className="lw-map-sidebar-title">시공 관리</h2>
@@ -711,7 +744,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           </dl>
           {paymentProcess&&<div className="lw-map-detail-team">
             {!selected.batch&&<label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
-              onChange={event=>onAssign([selected.unit],actual,event.target.value)}>
+              onChange={event=>{const team=event.target.value;if(onAssign([selected.unit],actual,team)&&team)openSelectedPayments();}}>
               <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
               {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
             </select></label>}

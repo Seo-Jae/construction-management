@@ -42,18 +42,19 @@
 
 @media (max-width:1600px){.lw-ribbon .lw-ribbon-group{padding-left:5px;padding-right:5px}.lw-ribbon .xl-font{width:112px}}
 
-.lw-worker-picker{width:min(900px,94vw);max-height:88vh;display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 20px 70px #122c4660;overflow:hidden}
+.lw-worker-picker{width:min(900px,94vw);height:min(570px,88dvh);display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 20px 70px #122c4660;overflow:hidden}
+.lw-worker-picker > :is(header,footer,.lw-worker-search,.sheet-error){flex:none}
 .lw-worker-picker>header{display:flex;justify-content:space-between;gap:16px;padding:22px 24px 16px;background:#f4f8f6;border-bottom:1px solid #dce5df}
 .lw-worker-picker h2{font-size:20px;margin:0 0 8px;color:#205d40}.lw-worker-picker p{margin:0;color:#64748b;font-size:12px}
 .lw-worker-search{display:flex;gap:10px;padding:16px 24px}.lw-worker-search input{flex:1;min-width:0;height:38px}.lw-worker-search button{height:38px}
-.lw-worker-results{overflow:auto;min-height:180px;max-height:46vh;padding:0 24px}.lw-worker-results table{width:100%;border-collapse:collapse;font-size:12px}
+.lw-worker-results{flex:1;overflow:auto;min-height:0;padding:0 24px;scrollbar-gutter:stable}.lw-worker-results table{width:100%;border-collapse:collapse;font-size:12px}
 .lw-worker-results th{position:sticky;top:0;background:#edf3f0;color:#315643;padding:10px;text-align:left}
 .lw-worker-results td{padding:12px 10px;border-bottom:1px solid #e3e9e6}.lw-worker-results tr.chosen{background:#e8f6ed}
 .lw-worker-results small{display:block;color:#64748b;margin-top:4px}.lw-worker-picker input[type=checkbox]{width:17px;height:17px;min-height:0;accent-color:#217346}
 .lw-worker-empty{padding:40px 15px;text-align:center;color:#64748b;line-height:1.8}
 .lw-worker-picker>footer{display:flex;align-items:center;gap:8px;padding:16px 24px;border-top:1px solid #dce5df;background:#f8faf9}
 .lw-worker-picker>footer>span{margin-right:auto;color:#64748b}.lw-worker-picker .primary{background:#217346;border-color:#217346}
-.lw-worker-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;padding:20px 24px;overflow:auto}
+.lw-worker-form{flex:1;min-height:0;align-content:start;display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;padding:20px 24px;overflow:auto;scrollbar-gutter:stable}
 .lw-worker-form label{display:flex;flex-direction:column;gap:6px;color:#475569}.lw-worker-form input,.lw-worker-form select{height:34px}
 .lw-template .lw-section-row td{background:#e5eee9;font-weight:700;color:#205d40;text-align:left}
 .lw-template .lw-subtotal-row td{background:#edf3f9!important;font-weight:700}
@@ -251,6 +252,9 @@
 .lw-payment-table-scroll small {color:#536477;font-size:10px;font-weight:400}
 .lw-payment-team {display:flex;gap:4px;align-items:baseline;overflow-wrap:anywhere}
 .lw-payment-team i {width:7px;height:7px;flex:none;border-radius:50%;border:1px solid #0002}
+.lw-workspace .lw-payment-team[type=button] {border:0;background:transparent;color:inherit;height:auto;min-height:0;padding:0;text-align:left;font:inherit}
+.lw-workspace .lw-payment-team[type=button]:is(:hover,:focus-visible,[aria-pressed=true]) {text-decoration:underline;text-underline-offset:2px}
+.lw-payment-outside-period {background:#f3f5f8;color:#46556d}
 .lw-payment-number {text-align:right;font-variant-numeric:tabular-nums}
 .lw-payment-result {color:#203b60;font-weight:700}
 .lw-payment-result output {overflow-wrap:anywhere}
@@ -491,7 +495,7 @@
 .lw-template-teams .lw-team-filter-button{float:right;padding:0 5px;min-height:19px;border:1px solid #bfc9c2;border-radius:2px;background:#fff;color:#33483c}
 .lw-template-teams .lw-team-filter-button[data-filtered=true]{background:#d6efdf;border-color:#217346;color:#185735}
 .lw-team-filter-menu{position:fixed;z-index:25;box-sizing:border-box;width:246px;padding:10px;background:#fff;border:1px solid #bac9c0;border-radius:4px;box-shadow:0 5px 15px #0002;font-size:12px}
-.lw-team-filter-values{max-height:min(205px,40vh);overflow:auto;margin:8px 0;border:1px solid #d6e0da}
+.lw-team-filter-values{height:min(205px,40dvh);overflow:auto;margin:8px 0;border:1px solid #d6e0da;scrollbar-gutter:stable}
 .lw-team-filter-values label{display:flex;align-items:center;gap:5px;padding:3px 6px}
 .lw-team-filter-menu footer{display:flex;justify-content:flex-end;gap:5px}
 @media print{.lw-team-filter-menu,.lw-team-filter-button{display:none!important}}
@@ -1375,8 +1379,9 @@
 .lw-insert-dialog {
   width:min(760px, calc(100vw - 32px));
   max-width:none;
-  max-height:85vh;
+  height:min(550px,85dvh);
   overflow:auto;
+  scrollbar-gutter:stable;
   font:inherit;
 }
 .lw-insert-dialog h3 {margin:0}
@@ -1483,6 +1488,7 @@
 }
 .lw-header-menu {
   display: grid;
+  align-content:start;
   width: 200px;
   max-width:calc(100vw - 8px);
   max-height:calc(100vh - 8px);
@@ -2014,6 +2020,13 @@
 .lw-command-dialog li span {white-space:pre-wrap;overflow-wrap:anywhere}
 .lw-command-dialog footer {display:flex;gap:6px;margin-top:12px}
 .lw-command-dialog .lw-team-filter-values {margin-block:8px}
+.lw-command-list-dialog {height:min(400px,82dvh);display:flex;flex-direction:column;overflow:hidden}
+.lw-command-list-dialog > :is(.lw-team-filter-values,ul) {flex:1;min-height:0;max-height:none;scrollbar-gutter:stable}
+.lw-command-list-dialog > :is(input,footer,button) {flex:none}
+.lw-command-list-dialog > button:last-child {margin-top:auto;align-self:flex-end}
+.sheet-history {height:min(650px,85dvh)}
+.sheet-history > header {flex:none}
+.sheet-history-body {flex:1;scrollbar-gutter:stable}
 @media screen {
   .lw-page-sheet[data-view-mode=page] :is(.sheet-scroll,.lw-grid-scroll) {
     padding:14px;
@@ -2957,6 +2970,10 @@
 
 .lw-construction-grid [data-map-point] {user-select:none}
 .lw-construction-grid :is([data-quantity-selected],.lw-unit-picked,[data-map-point][aria-expanded="true"]) {box-shadow:inset 0 0 0 2px #217346;color:#134d31}
+.lw-construction-grid .lw-construction-unit button[data-payment-muted] {background:#e8ebef!important;color:#637084!important;box-shadow:none}
+.lw-construction-grid button[data-payment-muted] .lw-team-mark {background:#9ba5b2}
+.lw-construction-grid button[data-payment-muted]::before {display:none}
+.lw-construction-grid .lw-construction-unit button[data-payment-match] {box-shadow:inset 0 0 0 2px var(--lw-map-team-color,#217346);font-weight:700}
 
 .lw-construction-sheet[data-printing] .lw-construction-body {display:block;overflow:visible}
 .lw-construction-sheet[data-printing] .lw-construction-main {

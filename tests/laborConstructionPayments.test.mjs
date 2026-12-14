@@ -4,7 +4,7 @@ import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWo
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
-import {applyConstructionPaymentAmounts,constructionMonthPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis}
+import {applyConstructionPaymentAmounts,constructionMonthPaymentUnits,constructionOutsidePeriodTeams,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis}
   from '../src/utils/laborConstructionPayments.js';
 
 const record=(unit,status,quantity)=>({building:'101',unit,status,quantity,measurementUnit:'M2'});
@@ -33,6 +33,29 @@ test('selection and full month include current supported work with independently
   assert.equal(month.eligible,4);
   assert.equal(month.unassigned,1);
   assert.equal(month.lines.length,2);
+});
+
+test('a newly assigned group outside the payment month is visible without entering the current payment scope',()=>{
+  const state=setup();
+  const rows=Array.from({length:20},(_,index)=>({building:'106',unit:String((6+Math.floor(index/4))*100+index%4+1),
+    status:index%2?'pending':'future',quantity:100,measurementUnit:'M2'}));
+  const keys=rows.map(unit=>constructionAssignmentKey(unit,'단열'));
+  const selection=new Set(keys);
+  assert.deepEqual(constructionOutsidePeriodTeams(rows,'단열',selection,state.teams,state.constructionTeams),[]);
+  keys.forEach(key=>{state.constructionTeams[key]='a';});
+  const [assigned]=constructionOutsidePeriodTeams(rows,'단열',selection,state.teams,state.constructionTeams);
+  assert.equal(assigned.team.id,'a');
+  assert.equal(assigned.households,20);
+  assert.equal(assigned.amounts.get('M2'),2000);
+  assert.deepEqual(assigned.keys,keys);
+  assert.deepEqual(Object.fromEntries(assigned.statuses),{future:10,pending:10});
+  assert.equal(scope(state,selection).eligible,0);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,selection,[update(assigned,{rate:'1000'})]),/다시 확인/);
+  assert.equal(state.payments.length,0);
+  rows[0].status='current';
+  const monthUnits=constructionMonthPaymentUnits({rowsByProcess:{단열:rows}});
+  assert.equal(constructionPaymentScope(monthUnits,selection,state.teams,state.constructionTeams,[]).lines[0].households,1);
+  assert.equal(constructionOutsidePeriodTeams(rows,'단열',selection,state.teams,state.constructionTeams)[0].households,19);
 });
 
 test('new payment lines show a default quantity while keeping the payment unit editable',()=>{

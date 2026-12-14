@@ -101,7 +101,7 @@ export function WorksheetValueFilter({label,values,checked,caption=value=>value|
     });
   }
   return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <section className="sheet-dialog lw-command-dialog" role="dialog" aria-modal="true" aria-label={label+' 필터'}
+    <section className="sheet-dialog lw-command-dialog lw-command-list-dialog" role="dialog" aria-modal="true" aria-label={label+' 필터'}
       onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
       <h3>{label} 필터</h3>
       <input autoFocus aria-label="필터 값 검색" placeholder="값 검색" value={search} onChange={event=>setSearch(event.target.value)}/>
@@ -119,7 +119,7 @@ export function WorksheetValueFilter({label,values,checked,caption=value=>value|
 
 export function SelectionsDialog({title,summary,items=[],onClose}){
   return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <section className="sheet-dialog lw-command-dialog" role="dialog" aria-modal="true" aria-label={title}
+    <section className="sheet-dialog lw-command-dialog lw-command-list-dialog" role="dialog" aria-modal="true" aria-label={title}
       onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
       <h3>{title}</h3>
       {summary&&<p>{summary}</p>}

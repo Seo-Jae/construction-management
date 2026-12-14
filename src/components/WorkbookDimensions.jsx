@@ -95,11 +95,21 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const [top,setTop]=useState(menu.y),[query,setQuery]=useState('');
   const actions=menu.actions.filter(action=>action.label.replace(/\s/g,'').includes(query.trim().replace(/\s/g,'')));
   useLayoutEffect(()=>{
-    const height=element.current.getBoundingClientRect().height;
-    const offset=menu.toolbar?element.current.firstElementChild.offsetHeight+5:0;
-    const position=menu.placement==='above'?menu.y-height-2:menu.y-offset;
-    setTop(Math.max(4,Math.min(position,popup.innerHeight-height-4)));
-  },[menu.x,menu.y,menu.placement,Boolean(menu.toolbar),actions.length,popup]);
+    const root=element.current,pane=root.querySelector('.lw-header-menu');
+    const offset=menu.toolbar?root.firstElementChild.offsetHeight+5:0;
+    if(menu.searchable){
+      pane.style.height=pane.getBoundingClientRect().height+'px';
+      pane.style.maxHeight='calc(100dvh - '+(offset+8)+'px)';
+    }
+    function position(){
+      const height=root.getBoundingClientRect().height;
+      const preferred=menu.placement==='above'?menu.y-height-2:menu.y-offset;
+      setTop(Math.max(4,Math.min(preferred,popup.innerHeight-height-4)));
+    }
+    position();
+    popup.addEventListener('resize',position);
+    return ()=>popup.removeEventListener('resize',position);
+  },[menu.x,menu.y,menu.placement,Boolean(menu.toolbar),menu.searchable,popup]);
   useEffect(()=>{
     const closeOutside=event=>{
       if(!element.current?.contains(event.target)&&!event.target.closest?.('.lw-color-popup'))onClose();

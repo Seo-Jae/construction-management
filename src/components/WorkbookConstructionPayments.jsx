@@ -1,5 +1,5 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
+import {constructionPaymentScope,constructionOutsidePeriodTeams,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
   from '../utils/laborConstructionPayments.js';
 
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
@@ -80,8 +80,8 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft}){
+export default function WorkbookConstructionPayments({id,popup,month,process,rowsByProcess,statusLabels,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,inspectedPayment,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -105,6 +105,9 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
     ?new Set([...printSelection].filter(key=>selection.has(key))):printSelection??selection,[printSelection,selection]);
   const {lines,unassigned,eligible}=useMemo(()=>constructionPaymentScope(monthUnits,scope,teams,assignments,payments),
     [monthUnits,scope,teams,assignments,payments]);
+  const selectionProcess=activeRange.process;
+  const outsidePeriod=useMemo(()=>printSelection?[]:constructionOutsidePeriodTeams(rowsByProcess?.[selectionProcess]||[],selectionProcess,selection,teams,assignments),
+    [printSelection,rowsByProcess,selectionProcess,selection,teams,assignments]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
@@ -119,6 +122,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
     setDrafts({});
     setFeedback(null);
     setScopeChoice({mode:next,request:selectionRequest});
+    onInspectPayment(null);
   }
   function changeField(line,field,value){
     if(!hasChanges)setDraftContext(activeRange);
@@ -179,6 +183,20 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
       feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):'');
 
   const headingProcess=selection&&!printSelection?activeRange.process:process;
+  function teamName(line,id){
+    const dot=<i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>;
+    return printSelection?<span className="lw-payment-team">{dot}{line.team.name}</span>:
+      <button type="button" className="lw-payment-team" aria-pressed={inspectedPayment===id}
+        onClick={()=>onInspectPayment(inspectedPayment===id?null:{id,keys:line.keys,processes:line.processes})}>
+        {dot}{line.team.name}
+      </button>;
+  }
+  function teamQuantity(line,caption){
+    return <td>
+      {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
+      <small>{money(line.households)}세대{caption&&' · '+caption}{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
+    </td>;
+  }
   return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
     aria-labelledby={title}
     onKeyDown={event=>{
@@ -206,7 +224,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
     </header>
     <form id={content} hidden={collapsed} onSubmit={apply}>
       <div className="lw-payment-table-scroll">
-        {displayRows.length?<table aria-label="시공팀별 단가와 지급금액">
+        {displayRows.length||outsidePeriod.length?<table aria-label="시공팀별 단가와 지급금액">
           <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
           <thead><tr><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
             <th scope="col">지급 수량</th><th scope="col">단가 (원)</th><th scope="col">금회금액 (원)</th></tr></thead>
@@ -214,14 +232,11 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
             const label=line.team.name+' '+(line.payment?'기존':'새');
             return <tr key={line.id}>
               <th scope="row">
-                <span className="lw-payment-team"><i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>{line.team.name}</span>
+                {teamName(line,line.id)}
                 <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
                 {line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
               </th>
-              <td>
-                {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
-                <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
-              </td>
+              {teamQuantity(line)}
               <td className="lw-payment-unit">
                 {editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
                   onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>}
@@ -239,6 +254,15 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
               </td>
               <td className="lw-payment-number lw-payment-result">
                 <output aria-label={label+' 금회금액'}>{totals?money(totals.gross):'–'}</output>
+              </td>
+            </tr>;
+          })}{outsidePeriod.map(line=>{
+            const id='outside-period:'+line.id;
+            return <tr key={id} className="lw-payment-outside-period">
+              <th scope="row">{teamName(line,id)}<small>{line.processes.join(' · ')} · 금월 지급 제외</small></th>
+              {teamQuantity(line,'배정 물량')}
+              <td colSpan={4}>선택한 작성월의 시공 완료일을 확인하세요.
+                <small>{[...line.statuses].map(([status,count])=>(statusLabels[status]||'미시공')+' '+money(count)+'세대').join(' · ')}</small>
               </td>
             </tr>;
           })}</tbody>
