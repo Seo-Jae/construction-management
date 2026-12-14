@@ -81,6 +81,7 @@ test('cost view begins at the first recorded month and preserves saved cell refe
   assert.match(report.getCell('E21').formula,/!E5/);
   assert.equal(report.getCell('E21').result,30000);
   assert.equal(report.getCell('E4').border.top.color.argb,'FFD32F2F');
+  assert.equal(report.getCell('E4').border.top.style,'thick');
   assert.equal(report.getCell('E21').border.left.color.argb,'FFD32F2F');
   assert.equal(report.getCell(report.rowCount,5).border.bottom.color.argb,'FFD32F2F');
   assert.equal(report.properties.outlineLevelRow,1);

@@ -237,7 +237,7 @@ export function createLaborWorkbook(state,project){
   const costSheet=views.cost.sheet,currentCostColumn=costSheet.getColumn(state.month).number,lastCostRow=views.cost.rows.length+4;
   costSheet.properties.outlineLevelRow=1;
   views.cost.rows.forEach((row,index)=>{if(row.group==='간접비')costSheet.getRow(index+5).outlineLevel=1;});
-  const monthBorder={style:'medium',color:{argb:'FFD32F2F'}};
+  const monthBorder={style:'thick',color:{argb:'FFD32F2F'}};
   for(let row=4;row<=lastCostRow;row++){
     const cell=costSheet.getCell(row,currentCostColumn);
     cell.border={...cell.border,left:monthBorder,right:monthBorder,

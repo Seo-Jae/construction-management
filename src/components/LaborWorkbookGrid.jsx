@@ -39,6 +39,7 @@ const COST_ROW_GROUPS=[
   {group:'외주비',total:42},
   {group:'기타',total:45},
 ];
+const ROW_OUTLINE_WIDTH=28;
 const PAYROLL_ATTENDANCE_HEIGHT=21;
 const formatPayrollTotal=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 function fittedSize(text,width,size,font,popup){
@@ -69,7 +70,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const preview=!teamManager&&viewMode==='breaks'&&!printing;
   const paginated=printing;
   const showRowOutline=id==='cost'&&!printing;
-  const gutter=teamManager?0:showRowOutline?78:44;
+  const gutter=teamManager?0:44+(showRowOutline?ROW_OUTLINE_WIDTH:0);
   const titleGutter=showRowOutline?gutter:44;
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
@@ -143,6 +144,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     return result.sort((a,b)=>Number(!!a._footer)-Number(!!b._footer)||
       (numeric?n(a[sort.key])-n(b[sort.key]):String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true}))*(sort.direction==='asc'?1:-1));
   },[rows,all,query,sort,columnFilters,emptySplit,openSplitSections,costRowGroups,hidden.rows,printRows,paginated,id,formats,pageBreaks]);
+  const firstIndirectRow=indirectGroup&&indirectExpanded?filtered.find(row=>row.group===indirectGroup.group):null;
   function toggleEmptySplit(section){
     if(openSplitSections[section]&&emptySplit.ids.has(active?.id)&&rowMap.get(active.id)?._source===section){
       setActive(null);
@@ -961,7 +963,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     return <th className="lw-row-number lw-command-heading" style={{height:size}}
       data-heading-selected={(extras.multiActive?extras.pickedHeader('rows',label):selectionArea&&visualRow>=selectionArea[0]&&visualRow<=selectionArea[1])||undefined}
       onClick={event=>selectHeader(event,'rows',row.id,label+'행',size,line)} onContextMenu={event=>selectHeader(event,'rows',row.id,label+'행',size,line)}>
-      {groupDetail&&<span className="lw-row-outline-bracket" data-first={row===indirectGroup.rows[0]||undefined} aria-hidden="true"/>}
+      {groupDetail&&<span className="lw-row-outline-guide" data-first={row===firstIndirectRow||undefined} aria-hidden="true"/>}
       {indirectGroup?.total===row.id&&<span className="lw-row-outline-toggle" data-expanded={indirectExpanded||undefined}>
         <WorkbookOutlineToggle label="간접비 6~16행" collapsed={!indirectExpanded}
           onChange={setIndirectCollapsed} disabled={Boolean(editing)}/>
@@ -1266,7 +1268,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(e.target.tagName!=='INPUT'&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canEdit(selected,col)){e.preventDefault();startEdit(selected,col,e.key);}
     }}>
       <div className="lw-paper-layout" style={{zoom:scale,'--lw-grid-scale':scale}}><div className={preview?'lw-preview-frame':undefined}>
-      <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')+(showRowOutline?' lw-template-row-outline':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-titleGutter,viewportWidth/scale-titleGutter))+'px'}}><colgroup>{!teamManager&&<col style={{width:gutter}}/>}{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
+      <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')+(showRowOutline?' lw-template-row-outline':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-titleGutter,viewportWidth/scale-titleGutter))+'px',...(showRowOutline&&{'--lw-row-outline-width':ROW_OUTLINE_WIDTH+'px'})}}><colgroup>{!teamManager&&<col style={{width:gutter}}/>}{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
         <thead>
           {attendanceColumns.length>0&&<tr className="lw-payroll-attendance" aria-label="출역 인원" style={{height:PAYROLL_ATTENDANCE_HEIGHT}}>
             <td className="lw-payroll-attendance-gap" colSpan={1+physical.indexOf(attendanceColumns[0])}/>
