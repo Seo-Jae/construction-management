@@ -2,25 +2,30 @@ import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from '../supabaseClient';
 import {buildSetupConfig} from '../utils/buildingSetupDraft';
 import {createSetupSaveChanges} from '../utils/buildingSetupPersistence';
-import {countUniqueUnits,getUnitCode} from '../utils/buildingUnits';
+import {buildFloorVisualCells,countUniqueUnits,getUnitCode} from '../utils/buildingUnits';
 
-const newDraft=()=>({id:crypto.randomUUID(),name:'',floors:'',lines:'',baseType:'',rooms:{}});
+const newDraft=()=>({id:crypto.randomUUID(),name:'',floors:'',lines:'',baseType:'',rooms:{},merges:[]});
 const standardRoom={kind:'unit',type:''};
 const lineLabel=line=>String(line).padStart(2,'0')+'호';
+const lineRange=(start,end)=>Array.from({length:end-start+1},(_,index)=>start+index);
 
 function geometry(draft){
   const floors=Number(draft.floors),columns=Number(draft.lines);
   if(!Number.isInteger(floors)||floors<1||floors>100||!Number.isInteger(columns)||columns<1||columns>30)return null;
+  const baseType=draft.baseType.trim();
+  const mergeStarts=new Map(draft.merges.filter(({floor,end})=>floor<=floors&&end<=columns)
+    .map(({floor,start,end})=>[getUnitCode(floor,start),lineRange(start+1,end).join(',')]));
   const lines=Array.from({length:columns},(_,index)=>{
     const line=index+1,piloti=[],specialFloors=[];
     for(let floor=1;floor<=floors;floor++){
-      const edit=draft.rooms[getUnitCode(floor,line)];
-      const type=edit?.type.trim();
+      const code=getUnitCode(floor,line),edit=draft.rooms[code],mergeLines=mergeStarts.get(code);
+      const type=edit?.type.trim()||'';
       if(edit?.kind==='piloti')piloti.push(floor);
       else if(edit?.kind==='excluded')specialFloors.push({floor,type:'',excluded:true});
+      else if(mergeLines)specialFloors.push({floor,type:type||baseType,excluded:false,mergeLines});
       else if(type)specialFloors.push({floor,type,excluded:false});
     }
-    return {floors:String(floors),type:draft.baseType.trim(),piloti:piloti.join(','),specialFloors};
+    return {floors:String(floors),type:baseType,piloti:piloti.join(','),specialFloors};
   });
   const config=buildSetupConfig({lines});
   return {name:draft.name.trim(),lines,config,count:countUniqueUnits(config)};
@@ -30,6 +35,8 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
   const [drafts,setDrafts]=useState(()=>[newDraft()]);
   const [activeId,setActiveId]=useState(()=>drafts[0].id);
   const [selection,setSelection]=useState(null);
+  const [multiSelect,setMultiSelect]=useState(false);
+  const [typeDraft,setTypeDraft]=useState(null);
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
   const dialog=useRef(null),writing=useRef(false),nameInput=useRef(null);
@@ -43,18 +50,31 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
   const layouts=useMemo(()=>drafts.map(geometry),[drafts]);
   const activeIndex=drafts.findIndex(draft=>draft.id===activeId);
   const draft=drafts[activeIndex],layout=layouts[activeIndex];
-  const selectedCodes=selection&&layout
-    ? Array.from({length:selection.floor?1:layout.config.floors},(_,i)=>selection.floor||i+1)
-      .flatMap(floor=>Array.from({length:selection.line?1:layout.lines.length},(_,i)=>getUnitCode(floor,selection.line||i+1)))
-    : [];
-  const selectedRooms=selectedCodes.map(code=>draft.rooms[code]||standardRoom);
-  const selectedKinds=new Set(selectedRooms.map(room=>room.kind));
-  const selectedTypes=new Set(selectedRooms.filter(room=>room.kind==='unit').map(room=>room.type));
+  const previewFloors=useMemo(()=>layout?Array.from({length:layout.config.floors},(_,index)=>{
+    const floor=layout.config.floors-index;
+    return {floor,cells:buildFloorVisualCells(layout.config,floor)};
+  }):[],[layout]);
+  const selectedLines=selection?.lines??(selection?.line?[selection.line]:null);
+  const selectedCells=selection?previewFloors.flatMap(({floor,cells})=>
+    selection.floor&&selection.floor!==floor?[]:cells.filter(cell=>!selectedLines||
+      selectedLines.some(line=>cell.visualStart<=line&&line<=cell.visualEnd)).map(cell=>({...cell,floor}))
+  ):[];
+  const highlighted=new Set(selectedCells.map(cell=>cell.unitCode));
+  const selectedCodes=new Set(selectedCells.flatMap(cell=>lineRange(cell.visualStart,cell.visualEnd)
+    .map(line=>getUnitCode(cell.floor,line))));
+  const selectedKinds=new Set(selectedCells.map(cell=>cell.span>1?'merged':(draft.rooms[cell.unitCode]||standardRoom).kind));
+  const selectedTypes=new Set(selectedCells.filter(cell=>cell.type==='valid').map(cell=>draft.rooms[cell.unitCode]?.type||''));
   const mixedTypes=selectedTypes.size>1;
-  const selectedKind=selectedKinds.size===1?[...selectedKinds][0]:'mixed';
+  const [firstKind]=selectedKinds;
+  const selectedKind=selectedKinds.size===1&&(firstKind!=='merged'||selectedCells.length===1)?firstKind:'mixed';
   const selectedType=selectedTypes.size===1?[...selectedTypes][0]:'';
-  const singleRoom=Boolean(selection?.floor&&selection?.line);
-  const selectionLabel=singleRoom ? selectedCodes[0]+'호'
+  const typeInput=typeDraft??selectedType;
+  const singleRoom=Boolean(selection?.lines&&selectedCells.length===1);
+  const mergeable=Boolean(selection?.lines&&selectedCells.length>1&&selectedCells.every((cell,index)=>
+    cell.type==='valid'&&(!index||cell.visualStart===selectedCells[index-1].visualEnd+1)));
+  const canUnmerge=Boolean(selection?.lines&&selectedCells.some(cell=>cell.span>1));
+  const selectionLabel=singleRoom ? selectedCells[0].unitCode+'호'+(selectedKind==='merged'?' 병합 세대':'')
+    : selection?.lines ? selection.floor+'층 선택 세대'
     : selection?.floor ? selection.floor+'층 전체'
     : selection ? lineLabel(selection.line)+' 라인' : '';
   const total=layouts.reduce((sum,layout)=>sum+(layout?.count||0),0);
@@ -64,10 +84,40 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
     setError('');
   }
 
+  function chooseSelection(next){
+    setSelection(next);
+    setTypeDraft(null);
+    setError('');
+  }
+
   function selectBuilding(id){
     setActiveId(id);
-    setSelection(null);
-    setError('');
+    chooseSelection(null);
+  }
+
+  function resize(field,value){
+    chooseSelection(null);
+    const limit=Number(value);
+    const valid=Number.isInteger(limit)&&limit>=1&&limit<=(field==='floors'?100:30);
+    const edge=field==='floors'?'floor':'end';
+    updateDraft({[field]:value,merges:valid?draft.merges.filter(group=>group[edge]<=limit):draft.merges});
+  }
+
+  function selectCell(event,floor,cell){
+    const current=selection?.floor===floor&&selection.lines?selection:null;
+    const lines=lineRange(cell.visualStart,cell.visualEnd);
+    if(event.shiftKey&&current){
+      chooseSelection({floor,anchor:current.anchor,
+        lines:lineRange(Math.min(current.anchor,cell.visualStart),Math.max(current.anchor,cell.visualEnd))});
+    }else if(current&&(multiSelect||event.ctrlKey||event.metaKey)){
+      const both=new Set(current.lines);
+      const alreadySelected=lines.every(line=>both.has(line));
+      for(const line of lines){
+        if(alreadySelected)both.delete(line);
+        else both.add(line);
+      }
+      chooseSelection(both.size?{floor,anchor:cell.visualStart,lines:[...both]}:null);
+    }else chooseSelection({floor,anchor:cell.visualStart,lines});
   }
 
   function addBuilding(copy=false){
@@ -82,6 +132,10 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
     selectBuilding(next[Math.min(activeIndex,next.length-1)].id);
   }
 
+  function intersectsSelection({floor,start,end}){
+    return lineRange(start,end).some(line=>selectedCodes.has(getUnitCode(floor,line)));
+  }
+
   function updateSelectedRooms(changes){
     const rooms={...draft.rooms};
     for(const code of selectedCodes){
@@ -92,11 +146,32 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
       if(next.kind==='unit'&&!next.type)delete rooms[code];
       else rooms[code]=next;
     }
-    updateDraft({rooms});
+    updateDraft({rooms,merges:changes.kind?draft.merges.filter(group=>!intersectsSelection(group)):draft.merges});
+    setTypeDraft(null);
+  }
+
+  function mergeSelectedRooms(){
+    if(!mergeable)return;
+    const first=selectedCells[0],last=selectedCells.at(-1);
+    const {floor,visualStart:start}=first,end=last.visualEnd;
+    const type=draft.rooms[first.unitCode]?.type||'';
+    const rooms={...draft.rooms};
+    for(const code of selectedCodes)rooms[code]={kind:'unit',type};
+    const merges=draft.merges.filter(group=>!intersectsSelection(group));
+    updateDraft({rooms,merges:[...merges,{floor,start,end}]});
+    setSelection({floor,anchor:start,lines:lineRange(start,end)});
+  }
+
+  function unmergeSelectedRooms(){
+    updateDraft({merges:draft.merges.filter(group=>!intersectsSelection(group))});
   }
 
   async function save(){
     if(writing.current)return;
+    if(typeDraft!==null&&typeDraft.trim()!==selectedType){
+      setError('입력한 타입은 적용을 눌러 반영해 주세요.');
+      return;
+    }
     const modal=dialog.current;
     const names=new Set();
     for(let index=0;index<drafts.length;index++){
@@ -152,41 +227,59 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
           <div className="lw-building-setup-fields">
             <label>동 이름<input ref={nameInput} value={draft.name} maxLength={80} placeholder="예: 101동" onChange={event=>updateDraft({name:event.target.value})}/></label>
             <label>기본 세대 타입<input value={draft.baseType} maxLength={30} placeholder="예: 84A" onChange={event=>updateDraft({baseType:event.target.value.toUpperCase()})}/></label>
-            <label>층 수<input type="number" min={1} max={100} value={draft.floors} onChange={event=>{setSelection(null);updateDraft({floors:event.target.value});}}/></label>
-            <label>층당 세대 수<input type="number" min={1} max={30} value={draft.lines} onChange={event=>{setSelection(null);updateDraft({lines:event.target.value});}}/></label>
+            <label>층 수<input type="number" min={1} max={100} value={draft.floors} onChange={event=>resize('floors',event.target.value)}/></label>
+            <label>층당 세대 수<input type="number" min={1} max={30} value={draft.lines} onChange={event=>resize('lines',event.target.value)}/></label>
           </div>
           {selection&&<div className="lw-building-setup-room">
-            <h3>{selectionLabel} 설정 {!singleRoom&&<span>· {selectedCodes.length}칸</span>}</h3>
+            <h3>{selectionLabel} 설정 {!singleRoom&&<span>· {selectedCodes.size}칸</span>}</h3>
             <div className="lw-building-setup-fields">
-              {selection.floor&&<label>세대 구분<select aria-label="세대 구분" value={selectedKind} onChange={event=>updateSelectedRooms({kind:event.target.value})}>
+              {selection.floor&&<label>세대 구분<select aria-label="세대 구분" value={selectedKind} onChange={event=>{
+                const kind=event.target.value;
+                if(kind==='merged')mergeSelectedRooms();
+                else updateSelectedRooms({kind});
+              }}>
                 {selectedKind==='mixed'&&<option value="mixed" disabled>여러 구분</option>}
                 <option value="unit">일반 세대</option><option value="piloti">필로티</option><option value="excluded">세대 제외</option>
+                <option value="merged" disabled={!mergeable&&selectedKind!=='merged'}>병합</option>
               </select></label>}
-              <label>{singleRoom?'이 세대의 타입':'선택 세대 타입'}<input disabled={!selectedTypes.size} maxLength={30} value={selectedType}
+              <label>{singleRoom?'이 세대의 타입':'선택 세대 타입'}<input disabled={!selectedTypes.size} maxLength={30} value={typeInput}
                 placeholder={mixedTypes?'여러 타입':draft.baseType||'예: 84A'}
-                onChange={event=>updateSelectedRooms({type:event.target.value.toUpperCase()})}/></label>
+                onChange={event=>{setTypeDraft(event.target.value.toUpperCase());setError('');}}
+                onKeyDown={event=>{
+                  if(event.key==='Enter'&&!event.nativeEvent.isComposing&&typeDraft!==null){
+                    event.preventDefault();
+                    updateSelectedRooms({type:typeInput.trim()});
+                  }
+                }}/></label>
             </div>
-            {!singleRoom&&selectedTypes.size>0&&<button className="lw-building-setup-reset-type" type="button"
-              disabled={!mixedTypes&&!selectedType} onClick={()=>updateSelectedRooms({type:''})}>기본 타입 적용</button>}
+            <div className="lw-building-setup-room-actions">
+              <button type="button" disabled={!selectedTypes.size||typeDraft===null} onClick={()=>updateSelectedRooms({type:typeInput.trim()})}>적용</button>
+              {canUnmerge&&<button type="button" onClick={unmergeSelectedRooms}>병합 해제</button>}
+            </div>
           </div>}
         </section>
         <section className="lw-building-setup-preview" aria-label="골구도 미리보기">
-          <h3>골구도 미리보기 {layout&&<span>{layout.count}세대</span>}</h3>
+          <div className="lw-building-setup-preview-title">
+            <h3>골구도 미리보기 {layout&&<span>{layout.count}세대</span>}</h3>
+            {layout&&<button type="button" aria-pressed={multiSelect} onClick={()=>setMultiSelect(value=>!value)}>다중 선택</button>}
+          </div>
           {!layout?<p>층 수와 층당 세대 수를 입력해 주세요.</p>:<>
-            <p>왼쪽 층 번호는 층 전체, 아래 호수는 같은 호 라인을 선택합니다.</p>
+            <p>층·호수 머리글로 전체를 선택하거나, 같은 층의 호를 다중 선택해 병합할 수 있습니다.</p>
             <div className="lw-building-setup-scroll">
               <table aria-label="층별 세대 구성"><tbody>
-              {Array.from({length:layout.config.floors},(_,index)=>{
-                const floor=layout.config.floors-index;
+              {previewFloors.map(({floor,cells})=>{
                 return <tr key={floor}><th scope="row"><button type="button" aria-label={floor+'층 전체 선택'}
-                  aria-pressed={selection?.floor===floor&&!selection.line} onClick={()=>setSelection({floor})}>{floor}층</button></th>
-                  {layout.lines.map((_,index)=>{
-                    const line=index+1,id=getUnitCode(floor,line),entry=draft.rooms[id]||standardRoom;
+                  aria-pressed={selection?.floor===floor&&!selection.lines} onClick={()=>chooseSelection({floor})}>{floor}층</button></th>
+                  {cells.map(cell=>{
+                    const id=cell.unitCode,entry=draft.rooms[id]||standardRoom;
                     const label=entry.kind==='piloti'?'필로티':entry.kind==='excluded'?'제외':entry.type||draft.baseType;
-                    return <td key={line}><button type="button" data-kind={entry.kind} aria-label={id+'호'} title={id+'호'+(label?' · '+label:'')}
-                      aria-pressed={Boolean(selection&&(!selection.floor||selection.floor===floor)&&(!selection.line||selection.line===line))}
-                      onClick={()=>setSelection({floor,line})}>
-                      <strong>{id}호</strong>{label&&<span>{label}</span>}
+                    const merged=cell.span>1;
+                    const roomLabel=merged?id+'~'+getUnitCode(floor,cell.visualEnd)+'호':id+'호';
+                    return <td key={cell.visualStart} colSpan={cell.span}><button type="button" data-kind={merged?'merged':entry.kind}
+                      style={merged?{'--lw-setup-unit-span':cell.span}:undefined}
+                      aria-label={merged?roomLabel+' 병합 세대':roomLabel} title={roomLabel+(label?' · '+label:'')}
+                      aria-pressed={highlighted.has(id)} onClick={event=>selectCell(event,floor,cell)}>
+                      <strong>{roomLabel}</strong>{(label||merged)&&<span>{label||'병합'}</span>}
                     </button></td>;
                   })}
                 </tr>;
@@ -195,7 +288,7 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
               <tfoot><tr><th scope="row">호수</th>{layout.lines.map((_,index)=>{
                 const line=index+1,label=lineLabel(line);
                 return <td key={line}><button type="button" aria-label={label+' 라인 전체 선택'}
-                  aria-pressed={selection?.line===line&&!selection.floor} onClick={()=>setSelection({line})}>{label}</button></td>;
+                  aria-pressed={selection?.line===line} onClick={()=>chooseSelection({line})}>{label}</button></td>;
               })}</tr></tfoot>
               </table>
             </div>

@@ -3004,7 +3004,7 @@
 .lw-building-setup-list {display:grid;gap:5px;max-height:175px;overflow:auto}
 .lw-building-setup-list button {display:flex;justify-content:space-between;gap:8px;text-align:left;overflow-wrap:anywhere}
 .lw-building-setup-list button span {flex:none;color:#526a84}
-.lw-building-setup-list button[aria-pressed=true],.lw-building-setup-scroll button[aria-pressed=true] {outline:2px solid #3168a0;outline-offset:-2px;background:#dbeaf8}
+.lw-building-setup-list button[aria-pressed=true],.lw-building-setup-scroll button[aria-pressed=true],.lw-building-setup-preview-title button[aria-pressed=true] {outline:2px solid #3168a0;outline-offset:-2px;background:#dbeaf8}
 .lw-building-setup-actions {display:flex;gap:5px;flex-wrap:wrap;margin:10px 0 14px}
 .lw-building-setup-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .lw-building-setup-fields label {display:grid;gap:4px;font-weight:650}
@@ -3012,8 +3012,11 @@
 .lw-building-setup-room {margin-top:14px;border-top:1px solid #cfd9e6;padding-top:12px}
 .lw-building-setup h3 {margin:0 0 8px;font-size:12px}
 .lw-building-setup-room h3 span {font-weight:500;color:#526a84}
-.lw-building-setup-reset-type {margin-top:8px}
+.lw-building-setup-room-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .lw-building-setup-preview {display:flex;flex-direction:column;background:#f3f7fb;border-inline-start:1px solid #d9e3ee}
+.lw-building-setup-preview-title {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.lw-building-setup-preview-title h3 {margin:0}
+.lw-building-setup-preview-title button {height:24px;padding:2px 8px}
 .lw-building-setup-preview h3 span {margin-inline-start:6px;color:#42627f;font-weight:500}
 .lw-building-setup-preview p {margin:0 0 8px;color:#526a84}
 .lw-building-setup-scroll {flex:1;min-height:0;overflow:auto}
@@ -3023,7 +3026,7 @@
 .lw-building-setup-scroll tfoot th {z-index:3}
 .lw-building-setup-scroll td {padding:0}
 .lw-building-setup-scroll button {
-  box-sizing:border-box;width:64px;height:34px;padding:2px 4px;
+  box-sizing:border-box;width:calc(67px * var(--lw-setup-unit-span,1) - 3px);height:34px;padding:2px 4px;
   display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
   overflow:hidden;font-size:11px;line-height:13px;text-align:center;white-space:nowrap;
 }
@@ -3032,6 +3035,7 @@
 .lw-building-setup-scroll tfoot button {height:26px;font-weight:650}
 .lw-building-setup-scroll button[data-kind=piloti]:not([aria-pressed=true]) {background:#dfe8f1}
 .lw-building-setup-scroll button[data-kind=excluded]:not([aria-pressed=true]) {background:#f1f4f7;color:#657587}
+.lw-building-setup-scroll button[data-kind=merged]:not([aria-pressed=true]) {background:#e5eff8}
 .lw-building-setup-error {flex:none;color:#a32222;background:#fff3f1;margin:0;padding:7px 12px}
 .lw-building-setup footer {border-top:1px solid #d9e3ee;background:#f3f7fb;justify-content:flex-end}
 .lw-building-setup footer strong {margin-right:auto}

@@ -13,7 +13,7 @@ export function buildSetupConfig(draft) {
     for (const special of line.specialFloors) {
       const floor = Number(special.floor);
       if (!Number.isInteger(floor) || floor < 1 || floor > floors || seen.has(floor) || piloti.includes(floor)) throw new Error(`${index + 1}라인 특수층의 층수·중복·필로티 여부를 확인해주세요.`);
-      if (!special.excluded && !special.type.trim()) throw new Error(`${index + 1}라인 특수층 타입을 입력해주세요.`);
+      if (!special.excluded && !special.type.trim() && !String(special.mergeLines || '').trim()) throw new Error(`${index + 1}라인 특수층 타입을 입력해주세요.`);
       seen.add(floor);
     }
     return { ...line, floors, piloti };
