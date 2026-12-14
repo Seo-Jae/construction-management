@@ -223,7 +223,6 @@
   min-height:var(--lw-construction-heading-height);background:#243b59;color:#fff;font-size:13px;line-height:1.35;
 }
 .lw-construction-payments > header {gap:6px;flex:none;padding:0 8px;overflow:hidden}
-.lw-construction-payments:focus-within > header {box-shadow:inset 3px 0 #8fbbe5}
 .lw-payment-heading {display:flex;align-items:center;flex:1;flex-wrap:wrap;gap:1px 7px;min-width:0}
 .lw-payment-heading h2 {margin:0;font-size:inherit;white-space:nowrap}
 .lw-payment-heading p {margin:0;display:flex;align-items:center;gap:5px;min-width:0;color:#e0e9f5;font-size:10px;white-space:nowrap}
@@ -2952,7 +2951,6 @@
 .lw-title-has-tools .sheet-title-content {min-width:0}
 .lw-workspace .lw-title-has-tools .lw-title-document-actions {justify-self:end}
 .lw-sheet-tools {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
-.lw-sheet-tool-slot {display:contents}
 .lw-workspace .lw-main > .sheet-title .lw-sheet-tools button {
   height:25px;
   min-height:25px;

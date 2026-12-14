@@ -127,7 +127,6 @@ export default function LaborWorkbookWorkspace(props) {
   const constructionMap=tab==='construction'&&!sub;
   const [contractZoomTarget,setContractZoomTarget]=useState(null);
   const [selectionTarget,setSelectionTarget]=useState(null);
-  const [paymentTarget,setPaymentTarget]=useState(null);
   const [saveProgress,setSaveProgress]=useState(null);
   const [constructionProcess,setConstructionProcess]=useState('');
   const processPreferences=useConstructionProcessPreferences(popup,projectName,currentUserId);
@@ -524,11 +523,7 @@ export default function LaborWorkbookWorkspace(props) {
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
     </>,
-    construction:<>
-      <button aria-pressed={!sub} onClick={()=>openSubSheet('')}>시스템 시공현황</button>
-      {sub==='payments'?<button aria-pressed="true">지급 내역 시트</button>:<div className="lw-sheet-tool-slot" ref={setPaymentTarget}/>}
-      <button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>
-    </>,
+    construction:<button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>,
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>
@@ -560,7 +555,7 @@ export default function LaborWorkbookWorkspace(props) {
       </header>
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
-      {constructionMap&&<LaborConstructionSheet {...signatures} selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
+      {constructionMap&&<LaborConstructionSheet {...signatures} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>openSubSheet('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}

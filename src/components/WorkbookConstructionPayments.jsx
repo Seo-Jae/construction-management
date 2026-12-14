@@ -80,7 +80,7 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({id,popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
+export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
   editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,inspectedPayment,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
@@ -202,7 +202,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
       {line.outsideCompletionMonth>0&&<small>금월 완료 기록 외 {money(line.outsideCompletionMonth)}세대</small>}
     </td>;
   }
-  return <section id={id} className="lw-construction-payments" data-collapsed={collapsed} data-sidebar={!printSelection||undefined}
+  return <section className="lw-construction-payments" data-collapsed={collapsed} data-sidebar={!printSelection||undefined}
     aria-labelledby={title}
     onKeyDown={event=>{
       if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||collapsed)return;
@@ -259,7 +259,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
               </td>
               <td className="lw-payment-number">
                 <span aria-hidden="true" className="lw-payment-field-label">단가 (원)</span>
-                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'} data-payment-rate
+                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
                   value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
                   title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:
                   <span>{rateValue||'–'}</span>}

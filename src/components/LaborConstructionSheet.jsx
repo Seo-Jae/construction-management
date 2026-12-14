@@ -142,7 +142,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,approver,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,approver,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -155,8 +155,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return ()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};
   },[popup]);
   const [quantityRange,setQuantityRange]=useState(null);
-  const paymentPanelId=useId(),detailPanelId=useId();
-  const focusPaymentAfterOpen=useRef(false);
+  const detailPanelId=useId();
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
   const [paymentFocus,setPaymentFocus]=useState(null);
   const [paymentReset,setPaymentReset]=useState(0);
@@ -510,30 +509,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPaymentRequest({month});
     setPaymentCollapsed(false);
   }
-  function focusPaymentPanel(){
-    if(paymentCollapsed){
-      focusPaymentAfterOpen.current=true;
-      setPaymentCollapsed(false);
-    }else focusPaymentEntry();
-  }
-  function focusPaymentEntry(){
-    const panel=popup.document.getElementById(paymentPanelId);
-    const rate=panel?.querySelector('input[data-payment-rate]');
-    const activeScope=panel?.querySelector('.lw-payment-scope button[aria-pressed=true]:not(:disabled)');
-    (rate??activeScope)?.focus({preventScroll:true});
-    if(!rate)return;
-    // Reveal the entry inside the payment panel without scrolling the construction map.
-    for(const scroller of [rate.closest('.lw-payment-table-scroll'),rate.form]){
-      if(!scroller)continue;
-      const entry=rate.getBoundingClientRect(),visible=scroller.getBoundingClientRect();
-      scroller.scrollTop+=Math.min(0,entry.top-visible.top)||Math.max(0,entry.bottom-visible.bottom);
-    }
-  }
-  useLayoutEffect(()=>{
-    if(paymentCollapsed||!focusPaymentAfterOpen.current)return;
-    focusPaymentAfterOpen.current=false;
-    focusPaymentEntry();
-  },[paymentCollapsed,paymentPanelId,popup]);
   function readQuantityGrid(table){
     const bounds=quantityRange??selectedCells.reduce((range,cell)=>({
       top:Math.max(range.top,cell.floor),bottom:Math.min(range.bottom,cell.floor),
@@ -826,7 +801,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       </section>
     </aside>
-    <WorkbookConstructionPayments id={paymentPanelId} key={month}
+    <WorkbookConstructionPayments key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
@@ -834,8 +809,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} inspectedPayment={inspectedKeys?paymentFocus.id:null} onInspectPayment={inspectPayment}/>
     </div>
-    {paymentTarget&&createPortal(<button type="button" aria-expanded={!paymentCollapsed}
-      aria-controls={paymentPanelId} onClick={focusPaymentPanel}>노무지급 작성</button>,paymentTarget)}
     {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
