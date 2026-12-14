@@ -5,6 +5,7 @@ import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
+import WorkbookBuildingSetup from './WorkbookBuildingSetup';
 import {Fragment,useEffect,useEffectEvent,useId,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
@@ -138,8 +139,10 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet,onBuildingSetupSaved}){
   const [printing,setPrinting]=useState(false);
+  const [setupOpen,setSetupOpen]=useState(false);
+  const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
   const page=useWorksheetPageSettings({sheet:'construction-map',popup,viewport,root:sheetRoot,
     storageKey:'labor-page:'+projectName+':construction-map',printing,fitContent:printContent});
@@ -507,7 +510,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {preferenceStatus==='saveError'?'시공현황 보기 설정을 계정에 저장하지 못했습니다.':'계정의 시공현황 보기 설정을 불러오지 못했습니다.'}
       <button type="button" onClick={retryPreferences}>보기 설정 다시 시도</button>
     </div>}
-    {data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
+    {!needsBuildingSetup&&data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
     <div className="lw-construction-body">
     <div ref={printContent} className="lw-construction-main">
     <div className="lw-construction-viewport">
@@ -516,7 +519,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         <ConstructionOverview process={actual} period={period} metrics={metrics}/>
         {constructionTools}
       </header>
-      {data&&actual&&<>
+      {needsBuildingSetup&&!printing&&<section className="lw-map-setup-empty" aria-label="골구도 초기 설정">
+        <h2>등록된 골구도가 없습니다</h2>
+        {onBuildingSetupSaved&&<><p>동·층·호를 입력해 이 현장의 골구도를 만드세요.</p>
+          <button type="button" onClick={()=>setSetupOpen(true)}>골구도 만들기</button></>}
+      </section>}
+      {setupOpen&&<WorkbookBuildingSetup projectName={projectName} onClose={()=>setSetupOpen(false)} onSaved={onBuildingSetupSaved}/>}
+      {!needsBuildingSetup&&data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
       <div ref={viewport} className="lw-construction-scroll"

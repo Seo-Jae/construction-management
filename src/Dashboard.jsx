@@ -1068,7 +1068,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [workAlertOpen, setWorkAlertOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [buildingConfigSnapshot, setBuildingConfigSnapshot] = useState(null);
-  const buildingConfigs = buildingConfigSnapshot?.projectName === activeProjectName
+  const buildingConfigsReady = buildingConfigSnapshot?.projectName === activeProjectName;
+  const buildingConfigs = buildingConfigsReady
     ? buildingConfigSnapshot.configs
     : EMPTY_BUILDING_CONFIGS;
   const [buildingSetupVersion, setBuildingSetupVersion] = useState(0);
@@ -4620,6 +4621,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 key={activeProjectName + ':' + user?.id}
                 projectName={activeProjectName}
                 launchRequest={laborSheetLaunch?.projectName === activeProjectName ? laborSheetLaunch : null}
+                canCreateBuildingSetup={buildingConfigsReady && Boolean(isSuperAdmin || hasPermission('construction.progress.view', activeProjectName) === true)}
+                onBuildingSetupSaved={(projectName, configs) => {
+                  setBuildingConfigSnapshot(current => current?.projectName === projectName ? { projectName, configs } : current);
+                  setBuildingSetupVersion(version => version + 1);
+                }}
                 canManage={Boolean(isSuperAdmin || hasPermission('labor.statement.manage', activeProjectName) === true)}
               />
             )}

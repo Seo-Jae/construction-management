@@ -40,6 +40,7 @@ export function buildConstructionSource({buildingConfigs,documents,progress,mont
   const byProcess=new Map();
   for(const row of progress){if(!byProcess.has(row.process_type))byProcess.set(row.process_type,new Map());byProcess.get(row.process_type).set(`${row.building}-${row.unit}`,row);}
   const processes=[...new Set([...byProcess.keys(),...[...savedQuantities.keys()].flatMap(name=>{const aliases=Object.entries(QUANTITY_PROCESS_MAP).filter(([,value])=>value===name).map(([key])=>key);return aliases.length?aliases:[name];}),...definitions.processes.map(p=>p.processName).filter(name=>!Object.values(QUANTITY_PROCESS_MAP).includes(name))])].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
+  if(!processes.length&&base.length)processes.push(...Object.keys(QUANTITY_PROCESS_MAP));
   const rowsByProcess={};
   for(const process of processes){const quantityName=QUANTITY_PROCESS_MAP[process]||process,unitQuantities=quantities.get(quantityName)||{},states=byProcess.get(process)||new Map();rowsByProcess[process]=base.map(unit=>{const record=states.get(unit.cellKey),q=unitQuantities[unit.cellKey];const saved=savedQuantities.get(process)?.get(unit.cellKey)??savedQuantities.get(quantityName)?.get(unit.cellKey);
     const numeric=saved!==null&&saved!==undefined&&saved!==''&&Number.isFinite(Number(saved))?Number(saved):null;

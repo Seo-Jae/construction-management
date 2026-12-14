@@ -488,6 +488,7 @@ export default function LaborWorkbookWorkspace(props) {
         onOpenPaymentSheet={()=>setSub('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable} documentDirty={dirty}
         processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
+        onBuildingSetupSaved={props.canCreateBuildingSetup ? props.onBuildingSetupSaved : undefined}
         onAssign={assignConstructionTeams} onCancelAssignments={cancelConstructionAssignments}
         onApplyPayments={applyConstructionPayments} popup={popup} zoom={sheetZoom}/>}
       {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
