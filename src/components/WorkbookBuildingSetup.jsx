@@ -183,7 +183,7 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
                   {layout.lines.map((_,index)=>{
                     const line=index+1,id=getUnitCode(floor,line),entry=draft.rooms[id]||standardRoom;
                     const label=entry.kind==='piloti'?'필로티':entry.kind==='excluded'?'제외':entry.type||draft.baseType;
-                    return <td key={line}><button type="button" data-kind={entry.kind} aria-label={id+'호'}
+                    return <td key={line}><button type="button" data-kind={entry.kind} aria-label={id+'호'} title={id+'호'+(label?' · '+label:'')}
                       aria-pressed={Boolean(selection&&(!selection.floor||selection.floor===floor)&&(!selection.line||selection.line===line))}
                       onClick={()=>setSelection({floor,line})}>
                       <strong>{id}호</strong>{label&&<span>{label}</span>}
