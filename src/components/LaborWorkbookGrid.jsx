@@ -70,7 +70,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const preview=!teamManager&&viewMode==='breaks'&&!printing;
   const paginated=printing;
   const showRowOutline=id==='cost'&&!printing;
-  const gutter=teamManager?0:44+(showRowOutline?ROW_OUTLINE_WIDTH:0);
+  const scale=zoom/100;
+  const rowOutlineScale=Math.max(scale,.6);
+  const rowOutlineWidth=ROW_OUTLINE_WIDTH/rowOutlineScale;
+  const gutter=teamManager?0:44+(showRowOutline?rowOutlineWidth:0);
   const titleGutter=showRowOutline?gutter:44;
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
@@ -162,7 +165,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const stored=formats[`${id}:${row.id}:${column.key}`];
     return column.defaultFormat?{...column.defaultFormat,...stored}:stored;
   }
-  const rowHeight=layout.rowHeight*(layout.pair?2:1),scale=zoom/100;
+  const rowHeight=layout.rowHeight*(layout.pair?2:1);
   const headerHeight=teamManager?30:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
   const offsets=useMemo(()=>rowOffsets(filtered,row=>(settings.rows[row.id]??layout.rowHeight)*(layout.pair?2:1)),[filtered,settings.rows,layout.rowHeight,layout.pair]);
   const pageRowOffsets=useMemo(()=>layout.pair?offsets.flatMap((offset,index)=>index<offsets.length-1
@@ -1268,7 +1271,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       if(e.target.tagName!=='INPUT'&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canEdit(selected,col)){e.preventDefault();startEdit(selected,col,e.key);}
     }}>
       <div className="lw-paper-layout" style={{zoom:scale,'--lw-grid-scale':scale}}><div className={preview?'lw-preview-frame':undefined}>
-      <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')+(showRowOutline?' lw-template-row-outline':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-titleGutter,viewportWidth/scale-titleGutter))+'px',...(showRowOutline&&{'--lw-row-outline-width':ROW_OUTLINE_WIDTH+'px'})}}><colgroup>{!teamManager&&<col style={{width:gutter}}/>}{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
+      <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')+(showRowOutline?' lw-template-row-outline':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-titleGutter,viewportWidth/scale-titleGutter))+'px',...(showRowOutline&&{'--lw-row-outline-width':rowOutlineWidth+'px','--lw-row-outline-scale':rowOutlineScale})}}><colgroup>{!teamManager&&<col style={{width:gutter}}/>}{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
         <thead>
           {attendanceColumns.length>0&&<tr className="lw-payroll-attendance" aria-label="출역 인원" style={{height:PAYROLL_ATTENDANCE_HEIGHT}}>
             <td className="lw-payroll-attendance-gap" colSpan={1+physical.indexOf(attendanceColumns[0])}/>
