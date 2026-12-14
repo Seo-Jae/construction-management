@@ -482,7 +482,7 @@ export default function LaborWorkbookWorkspace(props) {
           <button disabled={busy} onClick={requestClose}>닫기</button>
         </div>
       </header>
-      {displayed.basisVersion!==versions[0]?.id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
+      {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {constructionMap&&<LaborConstructionSheet selectionTarget={selectionTarget} paymentTarget={paymentTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>setSub('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={displayed.month} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
@@ -500,7 +500,7 @@ export default function LaborWorkbookWorkspace(props) {
           return true;
         }:undefined}
         onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
-        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}</div>:null}/>}
+        zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} footer={totals} month={displayed.month} projectName={projectName} author={displayed.author} approver={displayed.approver} sidePanel={tab==='process'&&!sub?<div className="lw-cost-summary"><h3>원가 관리 (*노무비)</h3>{[['계약 노무비','contract'],['실행예산','budget'],['누적집행액','spent'],['실행잔액','remaining']].map(([label,key])=><div key={key}><b>{label}</b><strong>{n(sum(rows,key)).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}<div className="lw-cost-current" title="내역서 금회 기성금액 합계"><b>금월 금액</b><strong>{n(sum(ledgerRows(displayed),'currentAmount')).toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div></div>:null}/>}
       {teamView&&<WorkbookTeamManager processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}

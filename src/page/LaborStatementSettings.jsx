@@ -8,6 +8,8 @@ import { UI_FONT_FAMILY } from '../theme';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { supabase } from '../supabaseClient';
 
+const sheetWindowOwners = new WeakMap();
+
 const errorText = error => {
   if (['42P01', 'PGRST205', 'PGRST202'].includes(error?.code)) return '내역서 저장 기능의 DB 설정이 아직 적용되지 않았습니다. 관리자에게 설정 적용을 요청해 주세요.';
   return error?.message || '처리 중 오류가 발생했습니다.';
@@ -35,6 +37,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
     const reserved=launchRequest?.window;
     if(reserved&&!reserved.closed) {
       popupWindow.current=reserved;
+      sheetWindowOwners.set(reserved,mounted);
       if(!reserved.document.getElementById('sheet-root'))reserved.document.body.textContent='Loading...';
     }
     async function load() {
@@ -46,7 +49,14 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
       setVersions(data || []); setLoadingRows(Boolean(data?.length)); setSelected(data?.[0]?.id || ''); setReady(true);
     }
     load();
-    return () => { cancelled = true; mounted.current = false; const win = popupWindow.current; setTimeout(() => { if (!mounted.current && win && !win.closed) win.close(); }, 0); };
+    return () => {
+      cancelled = true;
+      mounted.current = false;
+      const win = popupWindow.current;
+      setTimeout(() => {
+        if (!mounted.current && win && !win.closed && sheetWindowOwners.get(win) === mounted) win.close();
+      }, 0);
+    };
   }, [projectName]);
 
   useEffect(() => {
@@ -106,6 +116,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
     if (!win) { setError('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
     opening.current=true;
     popupWindow.current = win;
+    sheetWindowOwners.set(win,mounted);
     win.document.title = projectName + ' · 계약·실행내역';
     win.document.body.replaceChildren();
     win.document.head.querySelector('[data-labor-sheet-style]')?.remove();
@@ -120,11 +131,11 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
       const context=selected||'initial';
       const {data,error:loadError}=await supabase.from('labor_sheet_drafts').select('snapshot,revision').eq('project_name',projectName).eq('context_key',context).maybeSingle();
       if(loadError)throw loadError;
-      if(!mounted.current||win.closed)return;
+      if(!mounted.current||win.closed||sheetWindowOwners.get(win)!==mounted)return;
       draftRevision.current=data?.revision||0;
       const snapshot=data?.snapshot||null;
       setPopup({window:win,container,context,snapshot:snapshot?restoreSheetSnapshot(snapshot):null,rows:savedRows.map(row=>({...row}))});
-    } catch(loadError){setError(errorText(loadError));win.close();}
+    } catch(loadError){if(mounted.current&&sheetWindowOwners.get(win)===mounted){setError(errorText(loadError));win.close();}}
     finally{opening.current=false;if(mounted.current)setBusy(false);}
 
   };

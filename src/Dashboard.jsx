@@ -106,6 +106,7 @@ const drawerWidth = 240;
 const SUPABASE_PAGE_SIZE = 1000;
 const PROGRESS_WRITE_CHUNK_SIZE = 500;
 const ALL_PROJECTS_OPTION = '전체현장';
+const EMPTY_BUILDING_CONFIGS = Object.freeze({});
 const MANAGEMENT_AREA_CONSTRUCTION = 'construction';
 const MANAGEMENT_AREA_SAFETY = 'safety';
 const MANAGEMENT_AREA_MATERIAL = 'material';
@@ -1066,7 +1067,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [managementMenuAnchor, setManagementMenuAnchor] = useState(null);
   const [workAlertOpen, setWorkAlertOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [buildingConfigs, setBuildingConfigs] = useState({});
+  const [buildingConfigSnapshot, setBuildingConfigSnapshot] = useState(null);
+  const buildingConfigs = buildingConfigSnapshot?.projectName === activeProjectName
+    ? buildingConfigSnapshot.configs
+    : EMPTY_BUILDING_CONFIGS;
   const [buildingSetupVersion, setBuildingSetupVersion] = useState(0);
   const [selectedDateKey, setSelectedDateKey] = useState('');
   const [selectedDateDisplay, setSelectedDateDisplay] = useState('');
@@ -1601,6 +1605,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return;
     }
 
+    let targetProjectName = activeProjectName;
     if (
       !['daily-cumulative-workers', 'guide', 'business-library'].includes(nextView) &&
       selectedProjectName === ALL_PROJECTS_OPTION
@@ -1613,12 +1618,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           ? lastSelectedProjectName
           : accessibleProjectNames[0] || '';
 
+      targetProjectName = restoreProjectName;
       setSelectedProjectName(restoreProjectName);
     }
 
-    if(nextView==='labor-statement-settings') {
+    if(nextView==='labor-statement-settings' && targetProjectName) {
       const win=window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
-      setLaborSheetLaunch({window:win,sequence:Date.now()});
+      setLaborSheetLaunch({window:win,projectName:targetProjectName});
     }
     setCurrentView(nextView);
   };
@@ -1676,7 +1682,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     let active = true;
 
     if (!activeProjectName) {
-      setBuildingConfigs({});
+      setBuildingConfigSnapshot(null);
       setUnitProgressData({});
       setUnitProgressProjectName('');
       setUnitProgressProcess('');
@@ -1693,7 +1699,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         if (!active) return;
         const configs = {};
         data.forEach(row => { configs[row.building_name] = row.config_json; });
-        setBuildingConfigs(configs);
+        setBuildingConfigSnapshot({projectName:activeProjectName,configs});
     };
 
     const fetchUnitProgress = async () => {
@@ -4613,7 +4619,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 buildingConfigs={buildingConfigs}
                 key={activeProjectName + ':' + user?.id}
                 projectName={activeProjectName}
-                launchRequest={laborSheetLaunch}
+                launchRequest={laborSheetLaunch?.projectName === activeProjectName ? laborSheetLaunch : null}
                 canManage={Boolean(isSuperAdmin || hasPermission('labor.statement.manage', activeProjectName) === true)}
               />
             )}

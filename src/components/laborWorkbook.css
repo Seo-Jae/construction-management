@@ -551,6 +551,7 @@
   .lw-grid-summary-panel .lw-cost-summary :is(b,strong) {overflow-wrap:anywhere}
   .lw-grid-summary-panel .lw-cost-summary strong {font-size:14px;padding:18px 3px}
 }
+.lw-cost-summary > .lw-cost-current {grid-column:1/-1}
 @media screen and (max-width:720px) {
   .lw-grid-with-summary {flex-direction:column}
   .lw-grid-summary-panel {flex:0 0 auto;max-height:140px;border-inline-start:0;border-top:1px solid #cbd5e1}
