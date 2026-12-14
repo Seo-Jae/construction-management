@@ -16,18 +16,21 @@ export default function LaborMonthNavigation({month,activeMonth,drafts=[],archiv
   const pickerTitle=useId();
   const [year,setYear]=useState('');
   const today=currentMonth();
-  const limit=shiftMonth(today,FUTURE_MONTHS);
   const closed=new Set(archives.map(row=>row.month));
   const latestClosed=[...closed].sort().at(-1);
-  const lastYear=Math.max(...[limit,activeMonth,latestClosed||limit].map(value=>Number(value.slice(0,4))));
+  const beforeFirstClose=!unconfigured&&!latestClosed;
+  const listStart=beforeFirstClose?activeMonth:today;
+  const limit=shiftMonth(listStart,FUTURE_MONTHS);
   const saved=new Set(drafts.map(row=>row.month));
+  const accessibleDrafts=beforeFirstClose?[...saved]:[];
+  const lastYear=Math.max(...[limit,activeMonth,latestClosed||limit,...accessibleDrafts].map(value=>Number(value.slice(0,4))));
   const selected=unconfigured?'':month;
-  const options=new Set(unconfigured?[]:[activeMonth,month]);
+  const options=new Set(unconfigured?[]:[activeMonth,month,...accessibleDrafts]);
   const canOpen=value=>closed.has(value)||(!unconfigured&&value===activeMonth)||
-    ((!latestClosed||value>latestClosed)&&value<=limit);
+    (beforeFirstClose&&saved.has(value))||((!latestClosed||value>latestClosed)&&value<=limit);
 
   for(let offset=0;offset<=FUTURE_MONTHS;offset++){
-    const value=shiftMonth(today,offset);
+    const value=shiftMonth(listStart,offset);
     if((unconfigured||value>=activeMonth)&&canOpen(value))options.add(value);
   }
   const months=[...options].sort();
