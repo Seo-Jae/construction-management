@@ -417,25 +417,43 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     }
   }
   function startQuantityRange(event){
-    if(event.button!==0||event.pointerType==='touch'||event.shiftKey||event.ctrlKey||event.metaKey)return;
+    if(event.button!==0||event.pointerType==='touch'||event.shiftKey)return;
     const origin=unitPoint(event.target);
-    if(origin)quantityDrag.current={id:event.pointerId,x:event.clientX,y:event.clientY,origin,moved:false};
+    if(!origin)return;
+    const combined=event.ctrlKey||event.metaKey;
+    const before=combined?selectedUnitIds():null;
+    const first=combined&&mapCells.find(cell=>cell.floor===origin.floor&&cell.left===origin.left);
+    quantityDrag.current={id:event.pointerId,x:event.clientX,y:event.clientY,origin,moved:false,
+      before,remove:first&&before.has(first.unit.id),previous:{picked,range:quantityRange,selected}};
+  }
+  function updateDraggedRange(drag,range){
+    const cells=mapCells.filter(cell=>inQuantityRange(range,cell.floor,cell.left,cell.right));
+    if(!drag.before){setQuantityRange(range);return cells;}
+    const next=new Set(drag.before);
+    for(const {unit} of cells){
+      if(drag.remove)next.delete(unit.id);
+      else next.add(unit.id);
+    }
+    setQuantityRange(null);
+    setPicked(next);
+    return mapCells.filter(cell=>next.has(cell.unit.id));
   }
   function moveQuantityRange(event){
     const drag=quantityDrag.current;
     if(!drag||drag.id!==event.pointerId)return;
-    if(!(event.buttons&1)){quantityDrag.current=null;return;}
+    if(!(event.buttons&1)){cancelQuantityRange(event);return;}
     if(!drag.moved){
       if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
       drag.moved=true;suppressUnitClick.current=true;
-      setRangeError('');setSelected(null);setPicked(new Set());
+      setRangeError('');setSelected(null);setPaymentFocus(null);
+      if(!drag.before)setPicked(new Set());
       event.currentTarget.focus({preventScroll:true});
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     const point=unitPoint(popup.document.elementFromPoint(event.clientX,event.clientY));
     if(point||!drag.range){
       drag.range=rangeBetween(drag.origin,point||drag.origin);
-      setQuantityRange(drag.range);
+      updateDraggedRange(drag,drag.range);
     }
   }
   function endQuantityRange(event){
@@ -445,21 +463,26 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(!drag.moved)return;
     const point=unitPoint(popup.document.elementFromPoint(event.clientX,event.clientY));
     const range=point?rangeBetween(drag.origin,point):drag.range;
-    const cells=mapCells.filter(cell=>inQuantityRange(range,cell.floor,cell.left,cell.right));
+    const cells=updateDraggedRange(drag,range);
     const cell=cells.find(cell=>point&&cell.floor===point.floor&&cell.left===point.left)||cells[0];
-    if(!cell)return;
-    setQuantityRange(range);
     anchor.current=drag.origin;
-    showUnit(cell.unit,true);
+    if(cell)showUnit(cell.unit,true);
+    else setSelected(null);
   }
   function cancelQuantityRange(event){
     if(quantityDrag.current?.id!==event.pointerId)return;
-    if(quantityDrag.current.moved)setQuantityRange(null);
+    if(quantityDrag.current.moved){
+      const {picked,range,selected}=quantityDrag.current.previous;
+      setPicked(picked);setQuantityRange(range);setSelected(selected);
+    }
     quantityDrag.current=null;
   }
-  const selectedCells=useMemo(()=>quantityRange?mapCells.filter(cell=>inQuantityRange(quantityRange,cell.floor,cell.left,cell.right)):EMPTY_ROWS,
-    [mapCells,quantityRange]);
-  const batchCells=useMemo(()=>picked.size?mapCells.filter(cell=>picked.has(cell.unit.id)):selectedCells,[mapCells,picked,selectedCells]);
+  const selectedCells=useMemo(()=>picked.size?mapCells.filter(cell=>picked.has(cell.unit.id)):
+    quantityRange?mapCells.filter(cell=>inQuantityRange(quantityRange,cell.floor,cell.left,cell.right)):EMPTY_ROWS,[mapCells,picked,quantityRange]);
+  const batchCells=selectedCells;
+  function selectedUnitIds(){
+    return new Set(batchCells.length?batchCells.map(({unit})=>unit.id):selected&&!selected.batch?[selected.unit.id]:[]);
+  }
   const monthPaymentUnits=useMemo(()=>constructionMonthPaymentUnits(data),[data]);
   const printPaymentKeys=useMemo(()=>printing?new Set(monthPaymentUnits
     .filter(entry=>entry.process===actual&&(!chosenBuildings.size||chosenBuildings.has(entry.unit.building)))
@@ -477,7 +500,11 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     popup.document.getElementById(paymentPanelId)?.querySelector('.lw-payment-toggle')?.focus({preventScroll:true});
   }
   function readQuantityGrid(table){
-    const {top,bottom,left,right}=quantityRange;
+    const bounds=quantityRange??selectedCells.reduce((range,cell)=>({
+      top:Math.max(range.top,cell.floor),bottom:Math.min(range.bottom,cell.floor),
+      left:Math.min(range.left,cell.left),right:Math.max(range.right,cell.right),
+    }),{top:-Infinity,bottom:Infinity,left:Infinity,right:-Infinity});
+    const {top,bottom,left,right}=bounds;
     const zoom=table.currentCSSZoom||table.getBoundingClientRect().width/table.offsetWidth||1;
     const measure=(element,axis)=>Math.round(element.getBoundingClientRect()[axis]/zoom);
     const columns=Array.from(table.querySelectorAll(':scope > colgroup > col')).slice(left+1,right+2)
@@ -543,12 +570,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       setSavingRange(false);
     }
   }
-  const quantitySummary=quantityRange&&summarizeQuantities(selectedCells);
-  const batchSummary=selected?.batch&&(quantitySummary||summarizeQuantities(batchCells));
+  const quantitySummary=selectedCells.length?summarizeQuantities(selectedCells):null;
+  const batchSummary=selected?.batch&&quantitySummary;
   function selectUnit(event,unit,floor,left,right){
     setPaymentFocus(null);
     const point={floor,left,right};
-    if(!selectable||(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)){
+    if(!event.shiftKey&&!event.ctrlKey&&!event.metaKey){
       setQuantityRange(null);
       setPicked(new Set());
       anchor.current=point;
@@ -565,7 +592,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     }
     anchor.current=point;
     setQuantityRange(null);
-    const next=new Set(batchCells.map(cell=>cell.unit.id));
+    const next=selectedUnitIds();
     if(next.has(unit.id))next.delete(unit.id);
     else next.add(unit.id);
     setPicked(next);
@@ -686,7 +713,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                           data-team-assigned={team?true:undefined} style={team?{'--lw-map-team-color':team.color||'#217346'}:undefined}
                           data-payment-match={paymentMatch||undefined} data-payment-muted={inspectedKeys&&!paymentMatch?true:undefined}
                           data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
-                          data-quantity-selected={inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
+                          data-quantity-selected={picked.has(unit.id)||inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
                           aria-controls={detailPanelId} aria-expanded={!selected?.batch&&selected?.unit.id===unit.id}
                           aria-pressed={selected?.batch?picked.has(unit.id)||Boolean(inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)):undefined}
                           onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>

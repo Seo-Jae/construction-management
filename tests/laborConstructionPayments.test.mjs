@@ -4,7 +4,7 @@ import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWo
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
-import {applyConstructionPaymentAmounts,constructionMonthPaymentUnits,constructionOutsidePeriodTeams,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis}
+import {applyConstructionPaymentAmounts,constructionMonthPaymentUnits,constructionOutsidePeriodTeams,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
 
 const record=(unit,status,quantity)=>({building:'101',unit,status,quantity,measurementUnit:'M2'});
@@ -76,6 +76,49 @@ test('new payment lines show a default quantity while keeping the payment unit e
   assert.equal(constructionPaymentBasis(aliases).quantity,22);
   const mixed={...aliases,amounts:new Map([['M2',22],['EA',5]])};
   assert.deepEqual([constructionPaymentBasis(mixed).unit,constructionPaymentBasis(mixed).quantity],['세대',2]);
+});
+
+test('entering the exact payment total preserves won amounts and the original quantity after reopening',()=>{
+  const state=setup(),one=new Set([key('101')]);
+  const work=units.filter(item=>item.key===key('101')).map(item=>({...item,unit:{...item.unit,quantity:3591}}));
+  const getLine=()=>constructionPaymentScope(work,one,state.teams,state.constructionTeams,state.payments).lines[0];
+  const line=getLine(),draft=update(line,{amount:'14,566,000'});
+  assert.deepEqual([constructionPaymentBasis(line,draft).rate,constructionPaymentTotals(line,draft).gross],[4056,14566000]);
+  applyConstructionPaymentAmounts(state,work,one,[draft]);
+  const payment=state.payments[0];
+  assert.deepEqual([payment.amount,payment.rate,payment.quantity],[14566000,4056,'']);
+  assert.deepEqual([paymentResult(payment).settled,paymentResult(payment).gross],[3591,14566000]);
+  assert.equal(constructionPaymentBasis(getLine()).quantity,3591);
+  assert.deepEqual(validateWorkbook(state),[]);
+  applyConstructionPaymentAmounts(state,work,one,[update(getLine(),{rate:'4,056'})]);
+  assert.deepEqual([payment.amount,payment.quantity,payment.amountBasis,paymentResult(payment).gross],['',3591,null,14565096]);
+});
+
+test('saved records at the same team, unit and rate share one row without combining the underlying payments',()=>{
+  const state=setup();
+  const work=[...units,{key:constructionAssignmentKey({building:'102',unit:'101'},'단열'),unit:{building:'102',unit:'101',status:'current',quantity:78,measurementUnit:'M2'},process:'단열',code:'P02'}];
+  state.constructionTeams[work.at(-1).key]='a';
+  state.constructionTeams[key('104')]='a';
+  state.payments=[
+    {id:'one',sourceUnits:[key('101')],team:'a',process:'P02',name:'단열팀',unit:'M2',quantity:22,rate:4000,amount:'',extra:100,cut:1},
+    {id:'two',sourceUnits:[work.at(-1).key],team:'a',process:'P02',name:'단열팀',unit:'㎡',quantity:78,rate:4000,amount:'',deduction:40,cut:1},
+    {id:'different-rate',sourceUnits:[key('104')],team:'a',process:'P02',name:'단열팀',unit:'M2',quantity:17,rate:6000,amount:'',cut:1},
+  ];
+  const scopeFor=selection=>constructionPaymentScope(work,selection,state.teams,state.constructionTeams,state.payments);
+  const group=scopeFor(null).lines.find(line=>line.members.length===2);
+  assert.deepEqual(group.keys,[key('101'),work.at(-1).key]);
+  assert.equal(scopeFor(null).lines.filter(line=>line.payment).length,2);
+  assert.equal(scopeFor(new Set([work.at(-1).key])).lines[0].members.length,1);
+  assert.equal(constructionPaymentTotals(group).gross,400000);
+  const draft=update(group,{amount:'400,057'});
+  assert.deepEqual([constructionPaymentBasis(group,draft).rate,constructionPaymentTotals(group,draft).net],[4001,400117]);
+  applyConstructionPaymentAmounts(state,work,null,[draft]);
+  assert.deepEqual(state.payments.map(payment=>[payment.id,payment.amount,paymentResult(payment).settled]),
+    [['one',88013,22],['two',312044,78],['different-rate','',17]]);
+  const reopened=scopeFor(null).lines.find(line=>line.members.length===2);
+  assert.equal(constructionPaymentTotals(reopened).gross,400057);
+  assert.deepEqual(state.payments.map(payment=>[payment.extra,payment.deduction]),[[100,undefined],[undefined,40],[undefined,undefined]]);
+  assert.deepEqual(validateWorkbook(state),[]);
 });
 
 test('a household rate covers the selected households once and subset edits preserve the saved quantity',()=>{

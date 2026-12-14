@@ -139,7 +139,9 @@ export function paymentResult(row) {
   if(![1,10,100,1000,10000].includes(cut))throw Error('절사단위는 1, 10, 100, 1000, 10000 중 선택하세요.');
   if(hasQuantity&&hasAmount)throw Error('수량과 금액 중 하나만 입력하세요.');
   const gross=hasAmount?n(row.amount):hasQuantity?trunc(n(row.quantity)*rate,cut):0;
-  return {...row,settled:hasQuantity?n(row.quantity):rate>0?gross/rate:null,gross,net:gross+n(row.extra)-n(row.deduction)};
+  const pricedQuantity=hasAmount&&row.amountBasis?.unit===row.unit?row.amountBasis?.quantity:null;
+  return {...row,settled:hasQuantity?n(row.quantity):pricedQuantity!=null?n(pricedQuantity):rate>0?gross/rate:null,
+    gross,net:gross+n(row.extra)-n(row.deduction)};
 }
 export function constructionRows(state, process) {
   return state.units.map(unit=>({...unit,quantity:n(unit.quantities?.[process]),status:n(unit.status?.[process]),team:unit.teams?.[process]||''}));

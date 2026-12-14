@@ -5,8 +5,8 @@ import {constructionPaymentScope,constructionOutsidePeriodTeams,constructionPaym
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const quantity=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:6});
 
-function formatRate(value){
-  const text=String(value).trim();
+function formatWon(value){
+  const text=String(value??'').trim();
   const digits=text.replaceAll(',','');
   return /^\d+$/.test(digits)?digits.replace(/\B(?=(\d{3})+(?!\d))/g,','):text;
 }
@@ -130,19 +130,27 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
       const next={...current};
       const change={...(current[line.id]??{id:line.id,signature:line.signature}),[field]:value};
       if(field==='unit')delete change.quantity;
+      if(field==='rate')delete change.amount;
+      if(field==='amount')delete change.rate;
       const initial=constructionPaymentBasis(line,field==='quantity'?{unit:change.unit,rate:change.rate}:undefined);
-      const original=field==='rate'?formatRate(initial.rate):String(initial[field]??'');
-      if(value.trim()===original)delete change[field];
-      if(change.rate===undefined&&change.quantity===undefined&&change.unit===undefined)delete next[line.id];
+      let original=String(initial[field]??'');
+      if(field==='rate')original=formatWon(original);
+      if(field==='amount'){
+        try{original=formatWon(constructionPaymentTotals(line)?.gross);}
+        catch{/* A replacement amount can correct an invalid saved line. */}
+      }
+      const changesBasis=line.payment&&(field==='rate'&&initial.directAmount||field==='amount'&&!initial.directAmount);
+      if(value.trim()===original&&!changesBasis)delete change[field];
+      if(change.rate===undefined&&change.amount===undefined&&change.quantity===undefined&&change.unit===undefined)delete next[line.id];
       else next[line.id]=change;
       return next;
     });
     setFeedback(null);
   }
-  function changeRate(line,event){
+  function changeMoney(line,field,event){
     const input=event.currentTarget;
-    const raw=input.value,formatted=formatRate(raw);
-    changeField(line,'rate',formatted);
+    const raw=input.value,formatted=formatWon(raw);
+    changeField(line,field,formatted);
     if(raw===formatted||input.selectionStart==null)return;
     const digitsBefore=raw.slice(0,input.selectionStart).replaceAll(',','').length;
     popup.requestAnimationFrame(()=>{
@@ -161,6 +169,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
     try{
       onApply({month,monthUnits,selection,updates:inputs});
       setDrafts({});
+      onInspectPayment(null);
       setFeedback({text:'문서에 반영했습니다.'});
     }catch(error){
       setFeedback({error:true,text:error.message});
@@ -175,7 +184,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
     try{totals=constructionPaymentTotals(line,draft);}
     catch(error){if(draft&&!firstError)firstError=error.message;}
     if(totals){gross+=totals.gross;net+=totals.net;}
-    return {line,basis,totals};
+    return {line,basis,totals,draft};
   });
   const stale=!printSelection&&inputs.some(draft=>!lines.some(line=>line.id===draft.id&&line.signature===draft.signature));
   const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
@@ -228,12 +237,15 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
           <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
           <thead><tr><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
             <th scope="col">지급 수량</th><th scope="col">단가 (원)</th><th scope="col">금회금액 (원)</th></tr></thead>
-          <tbody>{displayRows.map(({line,basis,totals})=>{
+          <tbody>{displayRows.map(({line,basis,totals,draft})=>{
             const label=line.team.name+' '+(line.payment?'기존':'새');
+            const grossValue=formatWon(draft?.amount??totals?.gross);
+            const storedRate=Number(String(basis.rate).replaceAll(',',''));
+            const rateValue=formatWon(draft?.rate===undefined&&basis.rate!==''&&Number.isFinite(storedRate)?Math.round(storedRate):basis.rate);
             return <tr key={line.id}>
               <th scope="row">
                 {teamName(line,line.id)}
-                <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
+                <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.members.length>1&&' '+line.members.length+'건 합산'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
                 {line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
               </th>
               {teamQuantity(line)}
@@ -249,11 +261,14 @@ export default function WorkbookConstructionPayments({id,popup,month,process,row
               </td>
               <td className="lw-payment-number">
                 {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
-                  value={formatRate(basis.rate)} onChange={event=>changeRate(line,event)} placeholder="단가 입력"/>:
-                  <span>{formatRate(basis.rate)||'–'}</span>}
+                  value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
+                  title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:
+                  <span>{rateValue||'–'}</span>}
               </td>
               <td className="lw-payment-number lw-payment-result">
-                <output aria-label={label+' 금회금액'}>{totals?money(totals.gross):'–'}</output>
+                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 금회금액'}
+                  value={grossValue} onChange={event=>changeMoney(line,'amount',event)} placeholder="금회금액 입력"/>:
+                  <output aria-label={label+' 금회금액'}>{grossValue||'–'}</output>}
               </td>
             </tr>;
           })}{outsidePeriod.map(line=>{
