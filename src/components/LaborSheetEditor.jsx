@@ -44,7 +44,7 @@ const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(completeFormula(value),false);
-export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthNavigation, zoomTarget, selectionTarget, author }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author }) {
   const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
   const extraRef=useRef(extraCells),repeated=useRef(null);
@@ -977,7 +977,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
           <button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button>
           <button disabled={!canManage||busy||Boolean(editing)} onClick={chooseUploadFile}>엑셀 업로드</button>
           <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/>
-          {historyButton}{monthNavigation}
+          {historyButton}{monthControls}
         </div>
       </div>
       <div className="sheet-title-actions lw-title-document-actions">

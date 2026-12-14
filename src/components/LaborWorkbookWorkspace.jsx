@@ -361,7 +361,11 @@ export default function LaborWorkbookWorkspace(props) {
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');
   }
-  const monthNavigation=displayed&&<LaborMonthNavigation popup={popup} month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives} unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>;
+  const monthControls=displayed&&<div className="lw-month-controls">
+    <LaborMonthNavigation popup={popup} month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives}
+      unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>
+    <button type="button" disabled={!editable} onClick={()=>setClosePreview(true)}>월마감</button>
+  </div>;
   async function closeMonth(){
     requireSavedDocument('월마감');
     sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);
@@ -537,11 +541,11 @@ export default function LaborWorkbookWorkspace(props) {
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>
-    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} author={author} selectionTarget={tab==='contract'?selectionTarget:null} monthNavigation={monthNavigation} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
+    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} author={author} selectionTarget={tab==='contract'?selectionTarget:null} monthControls={monthControls} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
       <header className={'sheet-title'+(sheetTools?' lw-title-has-tools':'')}>
         <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
-          <div className="sheet-title-actions"><button disabled={busy} onClick={()=>editor.current?.openHistory()}>적용 이력</button>{monthNavigation}
+          <div className="sheet-title-actions"><button disabled={busy} onClick={()=>editor.current?.openHistory()}>적용 이력</button>{monthControls}
             {constructionMap&&!history&&props.canCreateBuildingSetup&&Object.keys(buildingConfigs).length>0&&
               <button type="button" aria-haspopup="dialog" disabled={busy} onClick={()=>setBuildingSetupOpen(true)}>골구도 수정</button>}
           </div>
@@ -555,7 +559,6 @@ export default function LaborWorkbookWorkspace(props) {
             if(!history)sourceRef.current=systemConstruction;
             await downloadLaborWorkbook({...displayed,author,systemConstruction},projectName,popup.document);
           })}>엑셀 다운로드</button>
-          <button disabled={!editable} onClick={()=>setClosePreview(true)}>월마감</button>
           <button disabled={busy} onClick={requestClose}>닫기</button>
         </div>
       </header>
