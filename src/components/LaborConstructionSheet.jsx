@@ -156,6 +156,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[popup]);
   const [quantityRange,setQuantityRange]=useState(null);
   const paymentPanelId=useId(),detailPanelId=useId();
+  const focusPaymentAfterOpen=useRef(false);
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
   const [paymentFocus,setPaymentFocus]=useState(null);
   const [paymentReset,setPaymentReset]=useState(0);
@@ -510,9 +511,29 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPaymentCollapsed(false);
   }
   function focusPaymentPanel(){
-    setPaymentCollapsed(false);
-    popup.document.getElementById(paymentPanelId)?.querySelector('.lw-payment-toggle')?.focus({preventScroll:true});
+    if(paymentCollapsed){
+      focusPaymentAfterOpen.current=true;
+      setPaymentCollapsed(false);
+    }else focusPaymentEntry();
   }
+  function focusPaymentEntry(){
+    const panel=popup.document.getElementById(paymentPanelId);
+    const rate=panel?.querySelector('input[data-payment-rate]');
+    const activeScope=panel?.querySelector('.lw-payment-scope button[aria-pressed=true]:not(:disabled)');
+    (rate??activeScope)?.focus({preventScroll:true});
+    if(!rate)return;
+    // Reveal the entry inside the payment panel without scrolling the construction map.
+    for(const scroller of [rate.closest('.lw-payment-table-scroll'),rate.form]){
+      if(!scroller)continue;
+      const entry=rate.getBoundingClientRect(),visible=scroller.getBoundingClientRect();
+      scroller.scrollTop+=Math.min(0,entry.top-visible.top)||Math.max(0,entry.bottom-visible.bottom);
+    }
+  }
+  useLayoutEffect(()=>{
+    if(paymentCollapsed||!focusPaymentAfterOpen.current)return;
+    focusPaymentAfterOpen.current=false;
+    focusPaymentEntry();
+  },[paymentCollapsed,paymentPanelId,popup]);
   function readQuantityGrid(table){
     const bounds=quantityRange??selectedCells.reduce((range,cell)=>({
       top:Math.max(range.top,cell.floor),bottom:Math.min(range.bottom,cell.floor),

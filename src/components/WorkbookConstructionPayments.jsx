@@ -259,7 +259,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
               </td>
               <td className="lw-payment-number">
                 <span aria-hidden="true" className="lw-payment-field-label">단가 (원)</span>
-                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
+                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'} data-payment-rate
                   value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
                   title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:
                   <span>{rateValue||'–'}</span>}
