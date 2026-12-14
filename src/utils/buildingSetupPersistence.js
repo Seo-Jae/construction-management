@@ -7,10 +7,12 @@ const sortedJson = value => JSON.stringify(value, (_, item) => item && typeof it
 export const sameSetupDraft = (first, second) => sortedJson({ name: first.name, lines: first.lines }) === sortedJson({ name: second.name, lines: second.lines });
 
 // Compare geometry, not incidental JSON formatting or legacy config properties.
-function sameGeometry(first, second) {
+export function sameGeometry(first, second) {
   if (Number(first.floors) !== Number(second.floors) || Number(first.unitsPerFloor) !== Number(second.unitsPerFloor)) return false;
   for (let floor = 1; floor <= Number(first.floors); floor += 1) {
-    const cells = config => buildFloorVisualCells(config, floor).map(cell => ({ ...cell, unitType: getUnitType(config, floor, cell.visualStart) }));
+    const cells = config => buildFloorVisualCells(config, floor).map(cell => ({
+      ...cell, unitType: cell.type === 'valid' ? getUnitType(config, floor, cell.visualStart) : '',
+    }));
     if (sortedJson(cells(first)) !== sortedJson(cells(second))) return false;
   }
   return true;

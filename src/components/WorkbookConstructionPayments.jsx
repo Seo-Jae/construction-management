@@ -191,7 +191,7 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
     <header>
       <div className="lw-payment-heading">
         <h2 id={title}>노무지급 작성</h2>
-        <p><time>{month.replace("-","년 ")}월</time>{headingProcess&&<span>{headingProcess}</span>}</p>
+        <p><time>{month?month.replace("-","년 ")+"월":"시작월 미설정"}</time>{headingProcess&&<span>{headingProcess}</span>}</p>
       </div>
       <div className="lw-payment-scope" hidden={collapsed}>
         <div role="group" aria-label="노무지급 작성 범위">

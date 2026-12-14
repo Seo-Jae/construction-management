@@ -5,10 +5,9 @@ import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {constructionMonthPaymentUnits} from '../utils/laborConstructionPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
-import WorkbookBuildingSetup from './WorkbookBuildingSetup';
 import {Fragment,useEffect,useEffectEvent,useId,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
-const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료'};
+const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료',unconfigured:'시작월 미설정'};
 const MAP_STATES=['previous','current','pending'];
 const METRICS=[['all','전체물량'],['previous','전월누계'],['current','금월시공'],['remaining','잔여물량']];
 const mapState=status=>status==='previous'||status==='current'?status:'pending';
@@ -40,7 +39,7 @@ function ConstructionOverview({process,period,metrics}){
           </dd>
         </div>)}
       </dl>
-      <ConstructionLegend className="lw-map-overview-legend" caption/>
+      {metrics.length>1&&<ConstructionLegend className="lw-map-overview-legend" caption/>}
     </>}
   </section>;
 }
@@ -139,9 +138,8 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet,onBuildingSetupSaved}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,paymentTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
-  const [setupOpen,setSetupOpen]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
   const page=useWorksheetPageSettings({sheet:'construction-map',popup,viewport,root:sheetRoot,
@@ -469,7 +467,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const maxFloor=Math.max(0,...groups.map(group=>group.floors.length));
   const firstFloorRow=10;
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
-  const period=month.replace('-','년 ')+'월';
+  const period=month?month.replace('-','년 ')+'월':'미설정';
   const metricRows=printing?shown:rows;
   const metrics=useMemo(()=>METRICS.map(([kind,label])=>{
     const chosen=metricRows.filter(row=>kind==='all'||(kind==='remaining'?mapState(row.status)==='pending':row.status===kind));
@@ -516,15 +514,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <div className="lw-construction-viewport">
       {printing&&<div className="lw-construction-print-title"><h1>공종별 시공현황</h1><p>{projectName}</p></div>}
       <header className="lw-construction-topbar">
-        <ConstructionOverview process={actual} period={period} metrics={metrics}/>
+        <ConstructionOverview process={actual} period={period} metrics={month?metrics:metrics.slice(0,1)}/>
         {constructionTools}
       </header>
       {needsBuildingSetup&&!printing&&<section className="lw-map-setup-empty" aria-label="골구도 초기 설정">
         <h2>등록된 골구도가 없습니다</h2>
-        {onBuildingSetupSaved&&<><p>동·층·호를 입력해 이 현장의 골구도를 만드세요.</p>
-          <button type="button" onClick={()=>setSetupOpen(true)}>골구도 만들기</button></>}
+        {onOpenBuildingSetup&&<><p>동·층·호를 입력해 이 현장의 골구도를 만드세요.</p>
+          <button type="button" onClick={onOpenBuildingSetup}>골구도 만들기</button></>}
       </section>}
-      {setupOpen&&<WorkbookBuildingSetup projectName={projectName} onClose={()=>setSetupOpen(false)} onSaved={onBuildingSetupSaved}/>}
       {!needsBuildingSetup&&data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}

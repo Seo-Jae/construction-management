@@ -14,6 +14,7 @@ export const QUANTITY_PROCESS_MAP={단열:'단열',합지:'합지',경량골조:
 export function constructionPeriod(status,date,month){
   if(status!=='작업완료')return status==='작업중'?'working':'pending';
   if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date))return 'undated';
+  if(!month)return 'unconfigured';
   const completedMonth=date.slice(0,7);
   return completedMonth<month?'previous':completedMonth===month?'current':'future';
 }

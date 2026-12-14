@@ -1,8 +1,8 @@
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from '../supabaseClient';
 import {buildSetupConfig} from '../utils/buildingSetupDraft';
-import {createSetupSaveChanges} from '../utils/buildingSetupPersistence';
-import {buildFloorVisualCells,countUniqueUnits,getUnitCode} from '../utils/buildingUnits';
+import {createSetupSaveChanges,sameGeometry} from '../utils/buildingSetupPersistence';
+import {buildFloorVisualCells,countUniqueUnits,getUnitCode,getUnitType} from '../utils/buildingUnits';
 
 const newDraft=()=>({id:crypto.randomUUID(),name:'',floors:'',lines:'',baseType:'',rooms:{},merges:[]});
 const standardRoom={kind:'unit',type:''};
@@ -10,6 +10,7 @@ const lineLabel=line=>String(line).padStart(2,'0')+'호';
 const lineRange=(start,end)=>Array.from({length:end-start+1},(_,index)=>start+index);
 
 function geometry(draft){
+  if(draft.unsupported)return {name:draft.name,config:draft.originalConfig,count:countUniqueUnits(draft.originalConfig),unsupported:true};
   const floors=Number(draft.floors),columns=Number(draft.lines);
   if(!Number.isInteger(floors)||floors<1||floors>100||!Number.isInteger(columns)||columns<1||columns>30)return null;
   const baseType=draft.baseType.trim();
@@ -28,11 +29,37 @@ function geometry(draft){
     return {floors:String(floors),type:baseType,piloti:piloti.join(','),specialFloors};
   });
   const config=buildSetupConfig({lines});
-  return {name:draft.name.trim(),lines,config,count:countUniqueUnits(config)};
+  return {name:draft.name.trim(),lines,config,count:countUniqueUnits(config),originalConfig:draft.originalConfig};
 }
 
-export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
-  const [drafts,setDrafts]=useState(()=>[newDraft()]);
+function restoreDraft(name,config){
+  const draft={...newDraft(),name,floors:String(config.floors),lines:String(config.unitsPerFloor),originalConfig:config};
+  const floors=Number(draft.floors),lines=Number(draft.lines);
+  if(!Number.isInteger(floors)||floors<1||floors>100||!Number.isInteger(lines)||lines<1||lines>30)return {...draft,unsupported:true};
+  const baseTypes=new Set(lineRange(1,lines).map(line=>String(config.unitTypes?.[line]||'').trim()));
+  draft.baseType=baseTypes.size===1?[...baseTypes][0]:'';
+  for(let floor=1;floor<=floors;floor++){
+    for(const cell of buildFloorVisualCells(config,floor)){
+      const type=cell.type==='valid'?getUnitType(config,floor,cell.visualStart):'';
+      const kind=cell.type==='valid'?'unit':cell.type==='piloti'?'piloti':'excluded';
+      if(cell.span>1)draft.merges.push({floor,start:cell.visualStart,end:cell.visualEnd});
+      if(kind!=='unit'||type!==draft.baseType){
+        for(const line of lineRange(cell.visualStart,cell.visualEnd)){
+          draft.rooms[getUnitCode(floor,line)]={kind,type};
+        }
+      }
+    }
+  }
+  const restored=geometry(draft);
+  return sameGeometry(config,restored.config)?draft:{...draft,unsupported:true};
+}
+
+export default function WorkbookBuildingSetup({projectName,buildingConfigs={},onClose,onSaved,onBeforeSave}){
+  const [drafts,setDrafts]=useState(()=>{
+    const rows=Object.entries(buildingConfigs).sort(([a],[b])=>a.localeCompare(b,'ko',{numeric:true}));
+    return rows.length?rows.map(([name,config])=>restoreDraft(name,config)):[newDraft()];
+  });
+  const [editing]=useState(()=>drafts.some(draft=>draft.originalConfig));
   const [activeId,setActiveId]=useState(()=>drafts[0].id);
   const [selection,setSelection]=useState(null);
   const [multiSelect,setMultiSelect]=useState(false);
@@ -50,7 +77,7 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
   const layouts=useMemo(()=>drafts.map(geometry),[drafts]);
   const activeIndex=drafts.findIndex(draft=>draft.id===activeId);
   const draft=drafts[activeIndex],layout=layouts[activeIndex];
-  const previewFloors=useMemo(()=>layout?Array.from({length:layout.config.floors},(_,index)=>{
+  const previewFloors=useMemo(()=>layout&&!layout.unsupported?Array.from({length:layout.config.floors},(_,index)=>{
     const floor=layout.config.floors-index;
     return {floor,cells:buildFloorVisualCells(layout.config,floor)};
   }):[],[layout]);
@@ -121,7 +148,7 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
   }
 
   function addBuilding(copy=false){
-    const next=copy?{...structuredClone(draft),id:crypto.randomUUID(),name:''}:newDraft();
+    const next=copy?{...structuredClone(draft),id:crypto.randomUUID(),name:'',originalConfig:undefined}:newDraft();
     setDrafts(previous=>[...previous,next]);
     selectBuilding(next.id);
   }
@@ -181,7 +208,7 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
       if(!current)message='층 수는 1~100, 층당 세대 수는 1~30으로 입력해 주세요.';
       else if(!key||current.name.length>80)message='동 이름을 1~80자로 입력해 주세요.';
       else if(names.has(key))message='같은 이름의 동이 있습니다. 동 이름을 확인해 주세요.';
-      else if(!current.count)message='저장하려면 동마다 실제 세대가 한 세대 이상 있어야 합니다.';
+      else if(!current.count&&!current.unsupported)message='저장하려면 동마다 실제 세대가 한 세대 이상 있어야 합니다.';
       if(message){selectBuilding(drafts[index].id);setError(message);return;}
       names.add(key);
     }
@@ -189,8 +216,12 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
     setSaving(true);
     setError('');
     try{
+      const changes=createSetupSaveChanges(layouts);
+      if(!changes.length){onClose();return;}
+      await onBeforeSave?.(changes);
+      if(!modal.isConnected)return;
       const {data,error}=await supabase.rpc('save_building_setup_v199',{
-        p_project:projectName,p_changes:createSetupSaveChanges(layouts),
+        p_project:projectName,p_changes:changes,
       });
       if(error)throw error;
       if(!Array.isArray(data)||layouts.some(layout=>!data.some(row=>row.building_name===layout.name)))throw new Error('저장 결과를 확인하지 못했습니다. 화면을 새로고침해 확인해 주세요.');
@@ -208,8 +239,8 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
   return <dialog ref={dialog} className="lw-building-setup" aria-labelledby="lw-building-setup-title"
     onCancel={event=>{event.preventDefault();if(!writing.current)onClose();}}>
     <header>
-      <div><h2 id="lw-building-setup-title">골구도 만들기</h2><span>{projectName}</span></div>
-      <button type="button" aria-label="골구도 만들기 닫기" disabled={saving} onClick={onClose}>×</button>
+      <div><h2 id="lw-building-setup-title">{editing?'골구도 수정':'골구도 만들기'}</h2><span>{projectName}</span></div>
+      <button type="button" aria-label="골구도 창 닫기" disabled={saving} onClick={onClose}>×</button>
     </header>
     <fieldset disabled={saving}>
       <div className="lw-building-setup-body">
@@ -221,14 +252,14 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
           </div>
           <div className="lw-building-setup-actions">
             <button type="button" disabled={drafts.length>=500} onClick={()=>addBuilding()}>동 추가</button>
-            <button type="button" disabled={!layout||drafts.length>=500} onClick={()=>addBuilding(true)}>현재 동 복제</button>
-            {drafts.length>1&&<button type="button" onClick={removeBuilding}>현재 동 제거</button>}
+            <button type="button" disabled={!layout||draft.unsupported||drafts.length>=500} onClick={()=>addBuilding(true)}>현재 동 복제</button>
+            {drafts.length>1&&!draft.originalConfig&&<button type="button" onClick={removeBuilding}>현재 동 제거</button>}
           </div>
           <div className="lw-building-setup-fields">
-            <label>동 이름<input ref={nameInput} value={draft.name} maxLength={80} placeholder="예: 101동" onChange={event=>updateDraft({name:event.target.value})}/></label>
-            <label>기본 세대 타입<input value={draft.baseType} maxLength={30} placeholder="예: 84A" onChange={event=>updateDraft({baseType:event.target.value.toUpperCase()})}/></label>
-            <label>층 수<input type="number" min={1} max={100} value={draft.floors} onChange={event=>resize('floors',event.target.value)}/></label>
-            <label>층당 세대 수<input type="number" min={1} max={30} value={draft.lines} onChange={event=>resize('lines',event.target.value)}/></label>
+            <label>동 이름<input ref={nameInput} readOnly={Boolean(draft.originalConfig)} value={draft.name} maxLength={80} placeholder="예: 101동" onChange={event=>updateDraft({name:event.target.value})}/></label>
+            <label>기본 세대 타입<input readOnly={Boolean(draft.unsupported)} value={draft.baseType} maxLength={30} placeholder="예: 84A" onChange={event=>updateDraft({baseType:event.target.value.toUpperCase()})}/></label>
+            <label>층 수<input type="number" readOnly={Boolean(draft.unsupported)} min={1} max={100} value={draft.floors} onChange={event=>resize('floors',event.target.value)}/></label>
+            <label>층당 세대 수<input type="number" readOnly={Boolean(draft.unsupported)} min={1} max={30} value={draft.lines} onChange={event=>resize('lines',event.target.value)}/></label>
           </div>
           {selection&&<div className="lw-building-setup-room">
             <h3>{selectionLabel} 설정 {!singleRoom&&<span>· {selectedCodes.size}칸</span>}</h3>
@@ -261,9 +292,10 @@ export default function WorkbookBuildingSetup({projectName,onClose,onSaved}){
         <section className="lw-building-setup-preview" aria-label="골구도 미리보기">
           <div className="lw-building-setup-preview-title">
             <h3>골구도 미리보기 {layout&&<span>{layout.count}세대</span>}</h3>
-            {layout&&<button type="button" aria-pressed={multiSelect} onClick={()=>setMultiSelect(value=>!value)}>다중 선택</button>}
+            {layout&&!layout.unsupported&&<button type="button" aria-pressed={multiSelect} onClick={()=>setMultiSelect(value=>!value)}>다중 선택</button>}
           </div>
-          {!layout?<p>층 수와 층당 세대 수를 입력해 주세요.</p>:<>
+          {layout?.unsupported?<p>이 동은 별도 골구도 형식입니다. 기존 현장관리에서 수정해 주세요.</p>
+            :!layout?<p>층 수와 층당 세대 수를 입력해 주세요.</p>:<>
             <p>층·호수 머리글로 전체를 선택하거나, 같은 층의 호를 다중 선택해 병합할 수 있습니다.</p>
             <div className="lw-building-setup-scroll">
               <table aria-label="층별 세대 구성"><tbody>
