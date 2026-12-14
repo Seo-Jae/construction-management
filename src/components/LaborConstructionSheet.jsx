@@ -228,7 +228,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   function showUnit(unit,batch=false){
     setBatchTeam('');
     setSelected({unit,batch});
-    setPaymentFocus(null);
   }
   const dismissMapEdits=useEffectEvent(event=>{
     if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
@@ -285,20 +284,33 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const stored=new Set(preferences.buildings);
     return new Set(buildings.filter(building=>stored.has(building)));
   },[buildings,preferences.buildings]);
-  const inspectedKeys=!printing&&paymentFocus&&paymentFocus.month===month&&paymentFocus.process===actual?paymentFocus.keys:null;
+  const activePayment=paymentFocus?.month===month&&paymentFocus?.process===actual?paymentFocus:null;
+  const inspectedBuildings=useMemo(()=>activePayment?new Set(rows
+    .filter(unit=>activePayment.keys.has(constructionAssignmentKey(unit,actual)))
+    .map(unit=>unit.building)):null,[activePayment,rows,actual]);
+  const displayedBuildings=inspectedBuildings?.size?inspectedBuildings:chosenBuildings;
+  const inspectedKeys=printing?null:activePayment?.keys;
+  function preserveMapSelection(){
+    anchor.current=null;
+    if(!quantityRange)return;
+    setPicked(new Set(selectedCells.map(({unit})=>unit.id)));
+    setQuantityRange(null);
+  }
   function inspectPayment(line){
-    if(!line){setPaymentFocus(null);return;}
+    if(!line){
+      if(activePayment)preserveMapSelection();
+      setPaymentFocus(null);
+      return;
+    }
     const keys=new Set(line.keys);
-    const matching=name=>(data?.rowsByProcess?.[name]||EMPTY_ROWS).filter(unit=>keys.has(constructionAssignmentKey(unit,name)));
-    const process=[actual,...line.processes.filter(name=>name!==actual)].find(name=>matching(name).length);
+    const process=[actual,...line.processes.filter(name=>name!==actual)].find(name=>
+      data?.rowsByProcess?.[name]?.some(unit=>keys.has(constructionAssignmentKey(unit,name))));
     if(!process)return;
     if(process!==actual)showProcess(process);
-    if(chosenBuildings.size&&!matching(process).some(unit=>chosenBuildings.has(unit.building))){
-      setPreferences(current=>({...current,buildings:[]}));
-    }
+    else preserveMapSelection();
     setPaymentFocus({id:line.id,month,process,keys});
   }
-  const shown=useMemo(()=>chosenBuildings.size?rows.filter(row=>chosenBuildings.has(row.building)):rows,[rows,chosenBuildings]);
+  const shown=useMemo(()=>displayedBuildings.size?rows.filter(row=>displayedBuildings.has(row.building)):rows,[rows,displayedBuildings]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -445,7 +457,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     if(!drag.moved){
       if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
       drag.moved=true;suppressUnitClick.current=true;
-      setRangeError('');setSelected(null);setPaymentFocus(null);
+      setRangeError('');setSelected(null);
       if(!drag.before)setPicked(new Set());
       event.currentTarget.focus({preventScroll:true});
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -485,12 +497,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   const monthPaymentUnits=useMemo(()=>constructionPaymentUnits(data),[data]);
   const printPaymentKeys=useMemo(()=>printing?new Set(monthPaymentUnits
-    .filter(entry=>entry.process===actual&&(!chosenBuildings.size||chosenBuildings.has(entry.unit.building)))
-    .map(entry=>entry.key)):null,[printing,monthPaymentUnits,actual,chosenBuildings]);
+    .filter(entry=>entry.process===actual&&(!displayedBuildings.size||displayedBuildings.has(entry.unit.building)))
+    .map(entry=>entry.key)):null,[printing,monthPaymentUnits,actual,displayedBuildings]);
   const paymentSelection=useMemo(()=>{
-    const units=selected?(selected.batch?batchCells.map(cell=>cell.unit):[selected.unit]):EMPTY_ROWS;
+    if(!selected)return new Set();
+    const units=!selected.batch?[selected.unit]:
+      picked.size?rows.filter(unit=>picked.has(unit.id)):batchCells.map(cell=>cell.unit);
     return new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
-  },[selected,batchCells,actual]);
+  },[selected,picked,rows,batchCells,actual]);
   function openSelectedPayments(){
     setPaymentRequest({month});
     setPaymentCollapsed(false);
@@ -573,7 +587,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const quantitySummary=selectedCells.length?summarizeQuantities(selectedCells):null;
   const batchSummary=selected?.batch&&quantitySummary;
   function selectUnit(event,unit,floor,left,right){
-    setPaymentFocus(null);
     const point={floor,left,right};
     if(!event.shiftKey&&!event.ctrlKey&&!event.metaKey){
       setQuantityRange(null);
@@ -636,7 +649,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           </div>)}</div>
         </div>}
       </div>
-      <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={chosenBuildings}
+      <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={displayedBuildings}
         disabled={preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
       <button type="button" disabled={busy||!groups.length||data?.month!==month} onClick={()=>popup.print()}>인쇄</button>
