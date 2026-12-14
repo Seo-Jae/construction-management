@@ -196,13 +196,13 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
       </button>;
   }
   function teamQuantity(line){
-    return <td>
+    return <td className="lw-payment-quantity">
       {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
       <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
       {line.outsideCompletionMonth>0&&<small>금월 완료 기록 외 {money(line.outsideCompletionMonth)}세대</small>}
     </td>;
   }
-  return <section id={id} className="lw-construction-payments" data-collapsed={collapsed}
+  return <section id={id} className="lw-construction-payments" data-collapsed={collapsed} data-sidebar={!printSelection||undefined}
     aria-labelledby={title}
     onKeyDown={event=>{
       if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||collapsed)return;
@@ -216,7 +216,11 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
         <h2 id={title}>노무지급 작성</h2>
         <p><time>{month?month.replace("-","년 ")+"월":"시작월 미설정"}</time>{headingProcess&&<span>{headingProcess}</span>}</p>
       </div>
-      <div className="lw-payment-scope" hidden={collapsed}>
+      <button type="button" className="lw-payment-toggle" aria-expanded={!collapsed} aria-controls={content}
+        onClick={onToggle}>{collapsed?"펼치기":"접기"}</button>
+    </header>
+    <form id={content} hidden={collapsed} onSubmit={apply}>
+      <div className="lw-payment-scope">
         <div role="group" aria-label="노무지급 작성 범위">
           <button type="button" aria-pressed={Boolean(selection)} onClick={()=>chooseScope("selection")}
             disabled={!availableSelection.size&&!selection}>선택 범위</button>
@@ -224,44 +228,44 @@ export default function WorkbookConstructionPayments({id,popup,month,process,ava
         </div>
         <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
       </div>
-      <button type="button" className="lw-payment-toggle" aria-expanded={!collapsed} aria-controls={content}
-        onClick={onToggle}>{collapsed?"펼치기":"접기"}</button>
-    </header>
-    <form id={content} hidden={collapsed} onSubmit={apply}>
       <div className="lw-payment-table-scroll">
-        {displayRows.length?<table aria-label="시공팀별 단가와 지급금액">
+        {displayRows.length?<table role="table" aria-label="시공팀별 단가와 지급금액">
           <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
-          <thead><tr><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
+          <thead role="rowgroup"><tr role="row"><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
             <th scope="col">지급 수량</th><th scope="col">단가 (원)</th><th scope="col">금회금액 (원)</th></tr></thead>
-          <tbody>{displayRows.map(({line,basis,totals,draft})=>{
+          <tbody role="rowgroup">{displayRows.map(({line,basis,totals,draft})=>{
             const label=line.team.name+' '+(line.payment?'기존':'새');
             const grossValue=formatWon(draft?.amount??totals?.gross);
             const storedRate=Number(String(basis.rate).replaceAll(',',''));
             const rateValue=formatWon(draft?.rate===undefined&&basis.rate!==''&&Number.isFinite(storedRate)?Math.round(storedRate):basis.rate);
-            return <tr key={line.id}>
-              <th scope="row">
+            return <tr key={line.id} role="row">
+              <th scope="row" role="rowheader">
                 {teamName(line,line.id)}
                 <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.members.length>1&&' '+line.members.length+'건 합산'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
                 {line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
               </th>
               {teamQuantity(line)}
               <td className="lw-payment-unit">
+                <span aria-hidden="true" className="lw-payment-field-label">지급 단위</span>
                 {editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
                   onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>}
               </td>
               <td className="lw-payment-number">
+                <span aria-hidden="true" className="lw-payment-field-label">지급 수량</span>
                 {editable&&basis.manualQuantity?
                   <input type="text" inputMode="decimal" autoComplete="off" aria-label={label+' 지급 수량'}
                     value={basis.quantity??''} onChange={event=>changeField(line,'quantity',event.target.value)} placeholder="수량 입력"/>:
                   <output aria-label={label+' 지급 수량'}>{typeof basis.quantity==='number'?quantity(basis.quantity):basis.quantity??'–'}</output>}
               </td>
               <td className="lw-payment-number">
+                <span aria-hidden="true" className="lw-payment-field-label">단가 (원)</span>
                 {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
                   value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
                   title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:
                   <span>{rateValue||'–'}</span>}
               </td>
               <td className="lw-payment-number lw-payment-result">
+                <span aria-hidden="true" className="lw-payment-field-label">금회금액 (원)</span>
                 {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 금회금액'}
                   value={grossValue} onChange={event=>changeMoney(line,'amount',event)} placeholder="금회금액 입력"/>:
                   <output aria-label={label+' 금회금액'}>{grossValue||'–'}</output>}

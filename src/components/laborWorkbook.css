@@ -94,9 +94,12 @@
 .lw-building td.lw-map-empty{border:0;background:transparent}
 .lw-workspace {--lw-construction-heading-height:38px}
 .lw-construction-body {
-  display:grid;grid-template-columns:minmax(0,1fr) clamp(188px,18vw,298px);flex:1;min-height:0;min-width:0;
+  display:grid;grid-template-columns:minmax(0,1fr) min(47%,clamp(260px,22vw,354px));
+  grid-template-rows:minmax(0,1fr) minmax(0,2fr);flex:1;min-height:0;min-width:0;
   overflow:hidden;
 }
+.lw-construction-body:has(> .lw-construction-payments[data-collapsed=true]) {grid-template-rows:minmax(0,1fr) auto}
+.lw-construction-main {grid-area:1 / 1 / -1 / 2}
 .lw-construction-main,.lw-construction-viewport {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .lw-construction-viewport {
   position:relative;margin:4px 5px;border:1px solid #b7c5d7;border-radius:4px;
@@ -104,6 +107,7 @@
 }
 .lw-construction-viewport > .lw-construction-scroll {border-radius:0 0 3px 3px}
 .lw-construction-sidebar {
+  grid-area:1 / 2;
   min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;border-left:1px solid #bbc7d5;
   background:#f4f7fa;color:#22344a;font-size:11px;line-height:1.35;
 }
@@ -198,24 +202,23 @@
 }
 
 .lw-construction-payments {
-  flex:0 0 auto;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
-  margin-top:auto;height:clamp(124px,19dvh,210px);box-sizing:border-box;border-top:1px solid #aebccc;
+  grid-area:2 / 2;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
+  box-sizing:border-box;border-top:1px solid #aebccc;border-left:1px solid #bbc7d5;
   background:#fff;color:#243447;font-size:11px;line-height:1.3;
 }
-@media screen and (max-height:540px) {
-  .lw-construction-payments {height:clamp(84px,23dvh,124px)}
-}
-.lw-construction-payments[data-collapsed=true] {height:auto}
 .lw-construction-payments > header,.lw-map-sidebar-title,.lw-team-manager > header {
   display:flex;align-items:center;box-sizing:border-box;height:var(--lw-construction-heading-height);
   min-height:var(--lw-construction-heading-height);background:#243b59;color:#fff;font-size:13px;line-height:1.35;
 }
-.lw-construction-payments > header {gap:6px;flex:none;padding:0 12px;overflow-x:auto;scrollbar-width:thin}
-.lw-payment-heading {display:flex;align-items:center;gap:6px;flex:none;margin-right:auto}
+.lw-construction-payments > header {gap:6px;flex:none;padding:0 8px;overflow:hidden}
+.lw-payment-heading {display:flex;align-items:center;flex:1;flex-wrap:wrap;gap:1px 7px;min-width:0}
 .lw-payment-heading h2 {margin:0;font-size:inherit;white-space:nowrap}
-.lw-payment-heading p {margin:0;display:flex;align-items:center;gap:5px;color:#e0e9f5;font-size:10px;white-space:nowrap}
+.lw-payment-heading p {margin:0;display:flex;align-items:center;gap:5px;min-width:0;color:#e0e9f5;font-size:10px;white-space:nowrap}
 .lw-payment-heading time {font-variant-numeric:tabular-nums}
-.lw-payment-heading p span {padding:1px 5px;border:1px solid #7790ac;border-radius:3px;background:#ffffff15;color:#fff;font-weight:600}
+.lw-payment-heading p span {
+  min-width:0;overflow:hidden;text-overflow:ellipsis;
+  padding:1px 5px;border:1px solid #7790ac;border-radius:3px;background:#ffffff15;color:#fff;font-weight:600;
+}
 .lw-construction-payments button,.lw-map-details :is(button,select) {
   box-sizing:border-box;height:22px;min-height:22px;padding:2px 6px;border:1px solid #c1cddd;border-radius:4px;
   background:#fff;color:#263c56;font:inherit;
@@ -228,8 +231,9 @@
 .lw-construction-payments form:not([hidden]) {
   display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
 }
-.lw-payment-scope:not([hidden]),.lw-payment-scope > div {display:flex;gap:3px}
-.lw-payment-scope:not([hidden]),.lw-payment-toggle {flex:none}
+.lw-payment-toggle {flex:none}
+.lw-payment-scope,.lw-payment-scope > div {display:flex;flex-wrap:wrap;gap:3px}
+.lw-payment-scope {justify-content:space-between;flex:none;padding:6px 8px;background:#f3f6fa;border-bottom:1px solid #d6dfe9}
 .lw-payment-scope button[aria-pressed=true] {background:#d7e4f2;border-color:#9cb2ce;color:#203c60;font-weight:700}
 .lw-payment-table-scroll {flex:1;min-height:42px;overflow:auto;overscroll-behavior:contain}
 .lw-payment-table-scroll table {width:100%;min-width:472px;border-spacing:0;table-layout:fixed;text-align:left;font:inherit}
@@ -248,7 +252,8 @@
 }
 .lw-payment-table-scroll :is(th,td):last-child {border-right:0}
 .lw-payment-table-scroll tbody th {font-weight:600}
-.lw-payment-table-scroll td > span,.lw-payment-table-scroll small {display:block;overflow-wrap:anywhere}
+.lw-payment-table-scroll td > span:not(.lw-payment-field-label),.lw-payment-table-scroll small {display:block;overflow-wrap:anywhere}
+.lw-payment-field-label {display:none}
 .lw-payment-table-scroll small {color:#536477;font-size:10px;font-weight:400}
 .lw-payment-team {display:flex;gap:4px;align-items:baseline;overflow-wrap:anywhere}
 .lw-payment-team i {width:7px;height:7px;flex:none;border-radius:50%;border:1px solid #0002}
@@ -291,7 +296,31 @@
 .lw-payment-totals button,.lw-map-batch-actions .lw-batch-apply:not(:disabled) {background:#2d4d73;border-color:#2d4d73;color:#fff;font-weight:700}
 .lw-payment-totals button:hover:not(:disabled),.lw-map-batch-actions .lw-batch-apply:hover:not(:disabled) {background:#203b60}
 
-.lw-map-sidebar-title {margin:0;padding:0 12px}
+@media screen {
+  .lw-construction-payments[data-sidebar] .lw-payment-table-scroll {background:#f3f6fa;scrollbar-gutter:stable}
+  .lw-construction-payments[data-sidebar] :is(table,tbody) {display:block;min-width:0}
+  .lw-construction-payments[data-sidebar] colgroup {display:none}
+  .lw-construction-payments[data-sidebar] thead {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+  }
+  .lw-construction-payments[data-sidebar] tbody {padding:6px}
+  .lw-construction-payments[data-sidebar] tbody tr {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;
+    padding:7px;margin-bottom:6px;border:1px solid #c8d4e2;border-radius:5px;background:#fff;
+  }
+  .lw-construction-payments[data-sidebar] tbody tr:last-child {margin-bottom:0}
+  .lw-construction-payments[data-sidebar] tbody :is(th,td) {display:block;min-width:0;padding:0;border:0}
+  .lw-construction-payments[data-sidebar] tbody .lw-payment-team {white-space:normal}
+  .lw-construction-payments[data-sidebar] .lw-payment-quantity {text-align:right;font-variant-numeric:tabular-nums}
+  .lw-construction-payments[data-sidebar] .lw-payment-field-label {
+    display:block;margin-bottom:2px;color:#536477;font-weight:400;
+  }
+  .lw-construction-payments[data-sidebar] .lw-payment-number:not(:has(input)) output {display:block;min-height:23px;padding-top:3px}
+  .lw-construction-payments[data-sidebar] .lw-payment-field-label {text-align:left;font-size:10px}
+  .lw-construction-payments[data-sidebar] .lw-payment-footer-notes:has(.lw-payment-status span:empty):not(:has(.lw-payment-unassigned)) {display:none}
+}
+
+.lw-map-sidebar-title {position:sticky;top:0;z-index:2;margin:0;padding:0 12px}
 .lw-map-details {border-top:1px solid #c8d3e0}
 .lw-map-details > header {display:flex;align-items:center;justify-content:space-between;gap:5px;padding:8px 12px;background:#e8eef5}
 .lw-map-details h3 {margin:0;font-size:12px;overflow-wrap:anywhere}
@@ -447,11 +476,14 @@
 .lw-construction-grid tbody tr,.lw-construction-grid tbody td{height:var(--lw-map-row-height)}
 .lw-construction-grid :is(.lw-construction-floor,.lw-construction-unit,.lw-piloti){border-right:var(--lw-grid-line);border-bottom:var(--lw-grid-line);text-align:center}
 .lw-construction-grid .lw-construction-floor{background:#edf2f6}
-.lw-construction-grid .lw-construction-unit button{display:block;width:100%;height:24px;min-height:0;border:0;border-radius:0;padding:0;font-size:11px;white-space:nowrap}
+.lw-construction-grid .lw-construction-unit button{display:block;width:100%;height:calc(var(--lw-map-row-height) - 1px);min-height:0;border:0;border-radius:0;padding:0;font-size:11px;white-space:nowrap}
 .lw-construction-grid .lw-map-empty{border:0;background:white}
 .lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty){background:#e2e8f0;text-align:center;font-weight:700}
 @media screen{
   .lw-construction-scroll{container-type:size}
+  .lw-construction-sheet:not([data-printing]) .lw-construction-grid {
+    --lw-map-row-height:clamp(25px,calc((100cqh - 18px) / var(--lw-grid-scale) / max(1,var(--lw-map-content-rows)) - 0.5px),29px);
+  }
   .lw-construction-sheet:not([data-printing]) .lw-map-spacer:first-child{display:none}
   .lw-construction-sheet:not([data-printing]) .lw-map-spacer,
   .lw-construction-sheet:not([data-printing]) .lw-map-spacer > td{
@@ -3013,10 +3045,10 @@
 .lw-construction-grid button[data-payment-muted]::before {display:none}
 .lw-construction-grid .lw-construction-unit button[data-payment-match] {box-shadow:inset 0 0 0 2px var(--lw-map-team-color,#217346);font-weight:700}
 
-.lw-construction-sheet[data-printing] .lw-construction-body {display:block;overflow:visible}
-.lw-construction-sheet[data-printing] .lw-construction-main {
-  display:block;width:var(--lw-print-content-width,700px);padding-bottom:1px;background:white;
+.lw-construction-sheet[data-printing] .lw-construction-body {
+  display:block;width:var(--lw-print-content-width,700px);padding-bottom:1px;overflow:visible;background:white;
 }
+.lw-construction-sheet[data-printing] .lw-construction-main {display:block}
 .lw-construction-sheet[data-printing] :is(.lw-construction-viewport,.lw-construction-scroll) {
   display:block;height:auto;max-height:none;overflow:visible;margin:0;border:0;border-radius:0;
 }
@@ -3056,7 +3088,7 @@
   .lw-workspace:has(.lw-construction-sheet[data-printing]) {background:#fff}
   .lw-workspace:has(.lw-construction-sheet[data-printing]) :is(.sheet-toast,.lw-floating-error) {display:none!important}
   .lw-main:has(> .lw-construction-sheet[data-printing]) {display:block;height:auto;overflow:visible}
-  .lw-construction-sheet[data-printing] .lw-construction-main {zoom:var(--lw-print-scale,1)}
+  .lw-construction-sheet[data-printing] .lw-construction-body {zoom:var(--lw-print-scale,1)}
 }
 
 .lw-map-setup-empty {flex:1;min-height:105px;display:grid;align-content:center;justify-items:center;gap:9px;padding:18px;text-align:center;background:#f5f8fc;border:1px solid #cfd9e6;color:#213852}

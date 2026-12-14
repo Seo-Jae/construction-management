@@ -653,8 +653,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <button type="button" onClick={retryPreferences}>보기 설정 다시 시도</button>
     </div>}
     {!needsBuildingSetup&&data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
-    <div className="lw-construction-body">
-    <div ref={printContent} className="lw-construction-main">
+    <div ref={printContent} className="lw-construction-body">
+    <div className="lw-construction-main">
     <div className="lw-construction-viewport">
       {printing&&<div className="lw-construction-print-title"><h1>공종별 시공현황</h1><p>{projectName}</p></div>}
       <header className="lw-construction-topbar">
@@ -735,13 +735,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </div>
       </>}
     </div>
-    <WorkbookConstructionPayments id={paymentPanelId} key={month}
-      popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
-      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
-      editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
-      printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
-      onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
-      onCancelDraft={()=>cancelMapEdits(true)} inspectedPayment={inspectedKeys?paymentFocus.id:null} onInspectPayment={inspectPayment}/>
     </div>
     <aside className="lw-construction-sidebar" aria-label="시공현황 상세">
       <h2 className="lw-map-sidebar-title">시공 관리</h2>
@@ -799,6 +792,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       </section>
     </aside>
+    <WorkbookConstructionPayments id={paymentPanelId} key={month}
+      popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
+      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
+      editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
+      printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
+      onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
+      onCancelDraft={()=>cancelMapEdits(true)} inspectedPayment={inspectedKeys?paymentFocus.id:null} onInspectPayment={inspectPayment}/>
     </div>
     {paymentTarget&&createPortal(<button type="button" aria-expanded={!paymentCollapsed}
       aria-controls={paymentPanelId} onClick={focusPaymentPanel}>노무지급 작성</button>,paymentTarget)}
