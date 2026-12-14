@@ -106,6 +106,8 @@ test('06: copied and exported ranges preserve relative, absolute and mixed refer
   assert.equal(shiftExpression('=SUM($A:$B)+$C1+C$2+G3+"B2"',2,3),'=SUM($A:$B)+$C3+F$2+J5+"B2"');
   assert.equal(shiftExpression('=SUM(A:$B)',2,3),'=SUM(D:$B)');
   assert.equal(shiftExpression('=A1+$B1+C$1+$D$1',-1,-1),'=#REF!+#REF!+B$1+$D$1');
+  assert.equal(shiftExpression("=1e3+'팀''명'!A1",2,1),"=1e3+'팀''명'!B3");
+  assert.equal(calculate(shiftExpression('=IFERROR(SUM(A:B),7)',0,-1)),7);
   assert.equal(shiftFormula('=SUM($A$1:B$2)+$C2+D$2',2,3),'=SUM($A$1:E$2)+$C4+G$2');
   assert.equal(translateExpression('=SUM($A$1:B$2,A$2:$A3)',address=>address),'SUM($A$1:B$2,A$2:$A3)');
 });

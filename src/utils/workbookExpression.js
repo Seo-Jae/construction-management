@@ -159,12 +159,12 @@ function xlookup(key,lookup,results,missing,mode=0,search=1){
 functions.set('XLOOKUP',xlookup);
 export const worksheetFunctionNames=Object.freeze([...functions.keys()].sort());
 
-const cellPattern=/^(?:(?:'[^']+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?([A-Z]{1,3})\$?([1-9]\d*)$/i;
-const columnPattern=/^(?:(?:'[^']+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?([A-Z]{1,3})$/i;
+const cellPattern=/^(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?([A-Z]{1,3})\$?([1-9]\d*)$/i;
+const columnPattern=/^(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?([A-Z]{1,3})$/i;
 const excelErrorPattern=/^#(?:REF!|N\/A|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|SPILL!|CALC!)$/i;
 const numeric=value=>{if(value===''||value==null)return 0;const result=typeof value==='boolean'?Number(value):Number(String(value).replaceAll(',',''));if(!Number.isFinite(result))throw Error('#VALUE!');return result;};
 export const columnName=index=>{let s='';for(let n=index+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};
-export function splitReference(ref){const i=ref.lastIndexOf('!');return {sheet:i<0?null:ref.slice(0,i).replace(/^'|'$/g,''),address:ref.slice(i+1).replaceAll('$','').toUpperCase()};}
+export function splitReference(ref){const i=ref.lastIndexOf('!');return {sheet:i<0?null:ref.slice(0,i).replace(/^'|'$/g,'').replaceAll("''","'"),address:ref.slice(i+1).replaceAll('$','').toUpperCase()};}
 function coordinates(ref){const m=ref.match(/^([A-Z]+)([1-9]\d*)$/i);if(!m)throw Error('#REF!');const c=[...m[1].toUpperCase()].reduce((v,ch)=>v*26+ch.charCodeAt(0)-64,0)-1,r=Number(m[2])-1;if(c>=MAX_COLUMNS||r>=MAX_ROWS)throw Error('#REF!');return [r,c];}
 function rangeBounds(node,columnRangeEnd){
   const a=splitReference(node.range?.[0]??node.ref),b=splitReference(node.range?.[1]??node.ref);
@@ -188,7 +188,7 @@ export function completeFormula(value){
 }
 export function parseFormula(source) {
   if(source.length>1000)throw Error('#LIMIT!');
-  const tokens=source.slice(1).match(/"(?:[^"]|"")*"|#(?:REF!|N\/A|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|SPILL!|CALC!)|[A-Z_][A-Z_0-9.]*(?=\s*\()|\s+|(?:(?:'[^']+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?:\$?[1-9]\d*|(?![A-Z0-9_.]))|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Z_]+|>=|<=|<>|[+\-*/^%(),:=<>&]/gi)||[];
+  const tokens=source.slice(1).match(/"(?:[^"]|"")*"|#(?:REF!|N\/A|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|SPILL!|CALC!)|[A-Z_][A-Z_0-9.]*(?=\s*\()|\s+|(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?:\$?[1-9]\d*|(?![A-Z0-9_.]))|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Z_]+|>=|<=|<>|[+\-*/^%(),:=<>&]/gi)||[];
   if(tokens.join('')!==source.slice(1))throw Error('#FORMULA!');
   const ts=tokens.filter(t=>!/^\s+$/.test(t));let pos=0,depth=0;
   const take=t=>ts[pos]===t?(pos++,true):false;
@@ -201,7 +201,10 @@ export function parseFormula(source) {
     else if(t?.startsWith('"'))node={value:t.slice(1,-1).replaceAll('""','"')};
     else if(excelErrorPattern.test(t||'')){
       node={error:t.toUpperCase()};
-      if(take(':')&&!cellPattern.test(ts[pos++]||''))throw Error(node.error);
+      if(take(':')){
+        const to=ts[pos++]||'';
+        if(!cellPattern.test(to)&&!columnPattern.test(to)&&!excelErrorPattern.test(to))throw Error(node.error);
+      }
     }
     else if(/^(TRUE|FALSE)$/i.test(t)&&ts[pos]!=='(')node={value:t.toUpperCase()==='TRUE'};
     else if(cellPattern.test(t||'')&&ts[pos]!=='(') {
@@ -214,8 +217,9 @@ export function parseFormula(source) {
       }
     } else if(columnPattern.test(t||'')&&take(':')){
       const to=ts[pos++];
-      if(!columnPattern.test(to||''))throw Error('#REF!');
-      node={range:[t,to],wholeColumn:true};
+      if(excelErrorPattern.test(to||''))node={error:to.toUpperCase()};
+      else if(!columnPattern.test(to||''))throw Error('#REF!');
+      else node={range:[t,to],wholeColumn:true};
     } else if(t && /^(\d|\.)/.test(t))node={value:Number(t)};
     else if(t && /^[A-Z_][A-Z_0-9.]*$/i.test(t)) {
       const fn=t.toUpperCase();need('(');const args=[];
@@ -383,10 +387,10 @@ export function evaluateExpression(source,resolve=()=>{throw Error("#REF!");}, {
   const value=numeric(result);if(!Number.isFinite(value)||Math.abs(value)>1e15)throw Error('#NUM!');return value;
 }
 export function mapWorksheetReferences(source,move,{moveColumn,maxRow=MAX_ROWS,maxColumn=MAX_COLUMNS-1}={}){
-  const tokens=/"(?:[^"]|"")*"|[A-Z_][A-Z_0-9.]*(?=\s*\()|(?<cols>(?<![\w.$!])(?:(?:'[^']+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}\s*:\s*(?:(?:'[^']+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?![\w.$!]))|(?<sheet>(?:(?:'[^']+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?)(?<ac>\$?)(?<col>[A-Z]{1,3})(?<ar>\$?)(?<row>[1-9]\d*)/gi;
+  const tokens=/"(?:[^"]|"")*"|[A-Z_][A-Z_0-9.]*(?=\s*\()|(?:\d+\.?\d*|\.\d+)[eE][+-]?\d+|(?<cols>(?<![\w.$!])(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}\s*:\s*(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?![\w.$!]))|(?<![\w.$!])(?<sheet>(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?)(?<ac>\$?)(?<col>[A-Z]{1,3})(?<ar>\$?)(?<row>[1-9]\d*)(?![\w.$!])/gi;
   return source.replace(tokens,(full,...args)=>{
     const {cols,sheet,ac,col,ar,row}=args.at(-1);
-    if(cols&&moveColumn)return cols.replace(/("(?:""|[^"])*"|'[^']+'!|[A-Z_가-힣][A-Z_가-힣0-9.]*!)|(\$?)([A-Z]{1,3})/gi,
+    if(cols&&moveColumn)return cols.replace(/('(?:[^']|'')+'!|[A-Z_가-힣][A-Z_가-힣0-9.]*!)|(\$?)([A-Z]{1,3})/gi,
       (token,prefix,absolute,letters)=>{
         if(prefix)return token;
         const [,column]=coordinates(letters+'1');
@@ -435,7 +439,7 @@ export function translateExpression(source,reference,{columnRangeEnd}={}){
       const rows=[];
       for(let r=row;r<row+height;r++){
         const refs=[];
-        for(let c=column;c<column+width;c++)refs.push(reference((sheet?"'"+sheet+"'!":'')+columnName(c)+(r+1)));
+        for(let c=column;c<column+width;c++)refs.push(reference((sheet?"'"+sheet.replaceAll("'","''")+"'!":'')+columnName(c)+(r+1)));
         rows.push(refs);
       }
       const start=rows[0][0],first=splitReference(start);
