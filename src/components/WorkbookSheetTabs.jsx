@@ -42,6 +42,22 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
   useEffect(()=>{
     try{popup.localStorage.setItem(storageKey,JSON.stringify(tabs));}catch{/* Keep the layout for this window. */}
   },[popup,storageKey,tabs]);
+  useEffect(()=>{
+    if(!ready)return;
+    function pageKey(event){
+      if((!event.ctrlKey&&!event.metaKey)||event.shiftKey||event.altKey||event.isComposing||
+        (event.key!=='PageUp'&&event.key!=='PageDown'))return;
+      const workspace=popup.document.querySelector('.lw-workspace');
+      if(!workspace||[...popup.document.querySelectorAll('[aria-modal="true"],.sheet-dialog-backdrop')].some(node=>node.getClientRects().length))return;
+      const index=visible.findIndex(sheet=>sheet.id===active);
+      if(index<0)return;
+      event.preventDefault();event.stopPropagation();
+      const next=visible[index+(event.key==='PageUp'?-1:1)];
+      if(next&&onChange(next.id,{keyboard:true}))setGroup([]);
+    }
+    popup.addEventListener('keydown',pageKey,true);
+    return ()=>popup.removeEventListener('keydown',pageKey,true);
+  },[ready,popup,visible,active,onChange]);
 
   function openMenu(event,sheet){
     event.preventDefault();

@@ -9,7 +9,7 @@ import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstr
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
-import { useEffect,useMemo,useRef,useState } from 'react';
+import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
 import LaborConstructionSheet from './LaborConstructionSheet';
@@ -51,6 +51,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [drafts,setDrafts]=useState([]);
   const [archives,setArchives]=useState([]),[history,setHistory]=useState(null),[historyMonth,setHistoryMonth]=useState(''),[undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
   const workspaceRef=useRef(null);
+  const sheetKeyboardFocus=useRef(false);
   useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
   const sourceRef=useRef(null);
   const constructionRequest=useRef(null);
@@ -359,7 +360,24 @@ export default function LaborWorkbookWorkspace(props) {
     data.snapshot=recalculateWorkbook(data.snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);setToast(data.closed_month+' 마감 완료 · '+data.snapshot.month+'월로 이월했습니다.');
   }
   async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
-  function go(next){if(!editor.current?.uploading&&confirmDiscardPayment()){setTab(next);setSub('');setTeamManager(false);setError('');}}
+  function go(next,{keyboard=false}={}){
+    if(editor.current?.uploading||keyboard&&busy||!confirmDiscardPayment())return false;
+    if(keyboard&&next!==tab){
+      const focused=popup.document.activeElement;
+      if(focused?.matches('input,select,textarea'))flushSync(()=>focused.blur());
+      sheetKeyboardFocus.current=true;
+    }
+    if(next===tab&&keyboard)return false;
+    setTab(next);setSub('');setTeamManager(false);setError('');
+    return true;
+  }
+  useLayoutEffect(()=>{
+    if(!sheetKeyboardFocus.current)return;
+    sheetKeyboardFocus.current=false;
+    const workspace=workspaceRef.current;
+    const selector=tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
+    (workspace?.querySelector(selector)??workspace?.querySelector('.lw-tabs [aria-current="page"]'))?.focus({preventScroll:true});
+  },[tab]);
   async function validateBuildingChanges(changes){
     const removed=new Set(changes.flatMap(({building_name,expected_config,config_json})=>{
       if(!expected_config)return [];

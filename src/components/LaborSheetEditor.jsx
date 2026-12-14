@@ -204,9 +204,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const next={r:visibleRows[0],c:end.c};
     setAnchor(next);setEnd(next);notes.close();viewport.current.scrollTop=0;
   },[visibleRows,visibleRowIndex,end.r,end.c,printing]);
-  const showDimensions=(axis,selection=range)=>{
+  const showDimensions=(axis,selection=range,chosen)=>{
     const columns=axis==='columns',first=columns?selection.c0:selection.r0,last=columns?selection.c1:selection.r1;
-    const ids=Array.from({length:last-first+1},(_,index)=>first+index);
+    const ids=chosen??Array.from({length:last-first+1},(_,index)=>first+index);
     const label=columns?letters[first]+(first===last?'':':'+letters[last])+'열':rowNumber(first)+(first===last?'':':'+rowNumber(last))+'행';
     setDimension({axis,ids,label,size:columns?widths[first]:settings.rows[first]??defaultRowHeight});
   };
@@ -297,6 +297,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(editing||!visibleRows.length||!visibleColumns.length||(event.type!=='contextmenu'&&event.target.closest('.lw-size-handle')))return;
     const isColumn=axis==='columns',context=event.type==='contextmenu';
     if(context)event.preventDefault();
+    const physicalIndex=isColumn?index:rowNumber(index);
+    if(!context&&extras.pickHeader(event,axis,physicalIndex)){
+      setHeaderAxis(axis);setHeaderMenu(null);setCellMenu(null);notes.close();
+      return;
+    }
+    if(context&&extras.headerAxis===axis&&extras.pickedHeader(axis,physicalIndex)){
+      setCellMenu(null);notes.close();
+      setHeaderMenu({x:event.clientX,y:event.clientY,axis,selection:range,shared:true,label:isColumn?'열 메뉴':'행 메뉴'});
+      return;
+    }
     const full=isColumn?range.r0===visibleRows[0]&&range.r1===visibleRows.at(-1):range.c0===firstColumn&&range.c1===lastColumn;
     const first=isColumn?range.c0:range.r0,last=isColumn?range.c1:range.r1;
     const retain=context&&full&&index>=first&&index<=last;
@@ -311,20 +321,25 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     setHeaderMenu({x:event.clientX,y:event.clientY,axis,selection,label:isColumn?'열 메뉴':'행 메뉴'});
   }
   function headerActions(){
-    const {axis,selection}=headerMenu,isColumn=axis==='columns';
-    const ids=isColumn?visibleColumns.map(column=>column.c).filter(c=>c>=selection.c0&&c<=selection.c1):
-      visibleRows.filter(r=>r>=selection.r0&&r<=selection.r1);
+    const {axis,selection,shared}=headerMenu,isColumn=axis==='columns';
+    const ids=isColumn?visibleColumns.map(column=>column.c).filter(c=>shared?extras.pickedHeader(axis,c):c>=selection.c0&&c<=selection.c1):
+      visibleRows.filter(r=>shared?extras.pickedHeader(axis,rowNumber(r)):r>=selection.r0&&r<=selection.r1);
     const editable=canManage&&!busy&&!editing;
     const canHide=ids.length<(isColumn?visibleColumns.length:visibleRows.length);
-    return headerMenuActions({axis,copy:copySelection,cut:editable&&cutSelection,paste:editable&&(()=>pasteSelection()),
-      pasteOptions:editable&&(()=>setShowPasteOptions(true)),clear:editable&&clearCells,format:editable&&(()=>setShowFormat(true)),
-      insert:!isColumn&&editable&&rows.length+selection.r1-selection.r0+1<=MAX_ROWS&&(()=>insertRows(selection)),
-      remove:!isColumn&&editable&&(()=>removeRows(selection)),
-      size:()=>showDimensions(axis,selection),
+    const first=ids[0],last=ids.at(-1),contiguous=ids.length===last-first+1;
+    const selected=isColumn?{...selection,c0:first,c1:last}:{...selection,r0:first,r1:last};
+    return headerMenuActions({axis,copy:shared?extras.copySelection:copySelection,cut:editable&&(shared?extras.cutSelection:cutSelection),
+      paste:editable&&(shared?()=>extras.applyPasteOption():()=>pasteSelection()),
+      pasteOptions:editable&&(shared?extras.openPasteOptions:()=>setShowPasteOptions(true)),clear:editable&&clearCells,
+      format:editable&&(shared?extras.openFormat:()=>setShowFormat(true)),
+      insert:!isColumn&&editable&&contiguous&&rows.length+ids.length<=MAX_ROWS&&(()=>{extras.clearFocus();insertRows(selected);}),
+      remove:!isColumn&&editable&&contiguous&&(()=>{extras.clearFocus();removeRows(selected);}),
+      size:ids.length>0&&(()=>showDimensions(axis,selected,ids)),
       hide:canHide&&(()=>{
         const r=isColumn?end.r:visibleRows.find(row=>!ids.includes(row));
         const c=isColumn?visibleColumns.find(column=>!ids.includes(column.c)).c:end.c;
         setEnd({r,c});setAnchor({r,c});setPickerSearch('');notes.close();
+        extras.clearFocus();
         hide(axis,ids);
       }),
       unhide:hidden[axis].size>0&&(()=>unhide(axis)),
@@ -654,7 +669,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     setCellMenu({...cellMenuAt(event,viewport.current.querySelector('td.active')),r,c});
   }
   function keyDown(event) {
-    if(extras.handleKey(event,currentPhysicalRange))return;
+    if(!editing&&!extras.editing&&(event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.code==='Space'){
+      event.preventDefault();selectAll();return;
+    }
+    if(!editing&&extras.handleKey(event,currentPhysicalRange,()=>hasSelection?cellAddress(end.r,end.c):''))return;
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
     if(ctrl&&event.altKey&&event.key.toLowerCase()==='v'&&canInsert){event.preventDefault();setShowPasteOptions(true);return;}
@@ -689,11 +707,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       ((event.key==='ArrowRight'&&end.c===lastColumn)||(event.key==='ArrowDown'&&end.r===visibleRows.at(-1)))){
       const address=event.key==='ArrowRight'?'U'+rowNumber(end.r):letters[end.c]+rowNumber(rows.length);
       if(extras.enter(address)){event.preventDefault();return;}
-    }
-    if(event.code==='Space'&&(ctrl||event.shiftKey)){
-      event.preventDefault();
-      selectHeader({type:'keydown',target:event.target},ctrl?'columns':'rows',ctrl?end.c:end.r);
-      return;
     }
     const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],Tab:[0,event.shiftKey?-1:1],Enter:[event.shiftKey?-1:1,0]}[event.key];
     if(delta){event.preventDefault();move(end.r+delta[0],end.c+delta[1],event.shiftKey&&event.key.startsWith('Arrow'));return;}
@@ -811,6 +824,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     },
   };
   function setSelectedPrintArea(){
+    if(extras.headerAxis){
+      const axis=extras.headerAxis;
+      const ids=axis==='columns'?visibleColumns.map(column=>column.c).filter(c=>extras.pickedHeader(axis,c)):
+        visibleRows.filter(r=>extras.pickedHeader(axis,rowNumber(r)));
+      if(ids.length)setPrintArea({[axis]:new Set(ids)});
+      return;
+    }
     setPrintArea({
       rows:new Set(visibleRows.filter(r=>r>=range.r0&&r<=range.r1)),
       columns:new Set(visibleColumns.filter(column=>column.c>=range.c0&&column.c<=range.c1).map(column=>column.c)),

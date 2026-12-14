@@ -297,6 +297,61 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     return bounds??getPrimaryBounds?.()??null;
   }
   const firstPoint=([row,,column])=>({row,column});
+  function headerArea(axis,first,last=first){
+    const low=Math.min(first,last),high=Math.max(first,last);
+    return axis==='rows'
+      ?[low,high,visibleColumns[0]??0,Math.max(geometry.columnCount+colCount-1,0)]
+      :[visibleRows[0]??geometry.firstRow,Math.max(visibleRows.at(-1)??geometry.lastRow,geometry.lastRow+rowCount),low,high];
+  }
+  function expandHeaderAreas(areas,axis){
+    if(!axis)return areas;
+    const side=axis==='rows'?0:2;
+    return areas.map(area=>headerArea(axis,area[side],area[side+1]));
+  }
+  const pickedAreas=multi?expandHeaderAreas(multi.areas,multi.axis):null;
+  function pickedHeader(axis,index){
+    const side=axis==='rows'?0:2;
+    return Boolean(pickedAreas?.some(area=>index>=area[side]&&index<=area[side+1]));
+  }
+  function setHeaderSelection(axis,areas,index,anchor,earlier,point){
+    const row=axis==='rows'?index:point?.row??visibleRows[0]??geometry.firstRow;
+    const column=axis==='columns'?index:point?.column??visibleColumns[0]??0;
+    const cursor={row,column},target=normalizePosition(cursor);
+    setActive(null);setBaseAnchor(null);setRangeEnd(null);
+    setMulti({areas,target,base:earlier,start:target,end:target,axis,headerAnchor:anchor,headerPoint:cursor});
+    setSelectionMode(null);
+    focus();
+  }
+  function pickHeader(event,axis,index){
+    if(draftRef.current||multiDraft||printing||event.target?.closest?.('.lw-size-handle'))return false;
+    const previous=multi?.axis===axis?multi:null;
+    const extend=event.shiftKey&&previous;
+    const add=!extend&&(event.ctrlKey||event.metaKey)&&previous;
+    const earlier=extend?expandHeaderAreas(previous.base,axis):add?pickedAreas:[];
+    const anchor=extend?previous.headerAnchor:index;
+    const area=headerArea(axis,anchor,index);
+    const remove=add&&pickedHeader(axis,index);
+    const changed=changeWorksheetAreas(earlier,area,remove);
+    if(!changed.length)return true;
+    const side=axis==='rows'?0:2;
+    const cursor=remove?changed.at(-1)[side]:index;
+    setHeaderSelection(axis,changed,cursor,remove?cursor:anchor,remove?changed.slice(0,-1):earlier);
+    return true;
+  }
+  function pickHeaderFromKey(event,getPrimaryBounds,getActiveAddress){
+    const command=event.ctrlKey||event.metaKey;
+    if(event.code!=='Space'||event.altKey||command===event.shiftKey||draftRef.current||multiDraft||printing)return false;
+    const axis=command?'columns':'rows',side=command?2:0;
+    const primary=primaryArea(getPrimaryBounds);
+    const point=multi?.headerPoint??multi?.target??position??parseInsertAddress(getActiveAddress?.()??'')
+      ??(primary?firstPoint(primary):{row:visibleRows[0]??geometry.lastRow+1,column:visibleColumns[0]??0});
+    const ranges=pickedAreas??(primary?[primary]:[worksheetArea(point)]);
+    const areas=ranges.reduce((selected,area)=>changeWorksheetAreas(selected,headerArea(axis,area[side],area[side+1])),[]);
+    const index=command?point.column:point.row;
+    event.preventDefault();
+    setHeaderSelection(axis,areas,index,index,areas.slice(0,-1),point);
+    return true;
+  }
   function updateMulti(drag,end){
     const closest=normalizePosition(end),area=expandArea(worksheetArea(drag.start,closest));
     const changed=changeWorksheetAreas(drag.before,area,drag.remove);
@@ -316,7 +371,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     event.preventDefault();event.stopPropagation();
     const target=normalizePosition(point),primary=primaryArea(getPrimaryBounds);
     const extend=!command&&selectionMode!=='add'&&(selectionMode==='extend'||event.shiftKey);
-    const before=extend?(multi?.base??[]):(multi?.areas??(primary?[primary]:[]));
+    const before=extend?(multi?.base??[]):(pickedAreas??(primary?[primary]:[]));
     const start=extend?(multi?.start??(primary?firstPoint(primary):target)):target;
     const remove=command&&before.some(area=>inWorksheetArea(area,target));
     const drag={before,start,remove};
@@ -332,12 +387,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     popup.addEventListener('blur',end);
     return ()=>{popup.removeEventListener('mouseup',end,true);popup.removeEventListener('blur',end);};
   },[popup]);
-  const multiAreaAt=address=>{
+  const multiAreaAt=(address,lastRow)=>{
     const point=typeof address==='string'?parseInsertAddress(address):address;
-    return point?multi?.areas.find(area=>inWorksheetArea(area,point)):undefined;
+    return point?pickedAreas?.find(area=>inWorksheetArea(area,point)||lastRow!=null&&
+      area[1]>=point.row&&area[0]<=lastRow&&point.column>=area[2]&&point.column<=area[3]):undefined;
   };
   function visitPickedExtraValues(visit){
-    selectedExtraChanges((_,row,column)=>{visit(reader(row,column));return null;},multi?.areas??[]);
+    selectedExtraChanges((_,row,column)=>{visit(reader(row,column));return null;},pickedAreas??[]);
   }
   function fillExtras(source,target,alternate){
     const changes=[];
@@ -384,9 +440,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       format:{...cell?.format,...resolveFormatPatch(patch,{
         top:row===top,bottom:row===bottom,left:column===left,right:column+span-1>=right
       })},
-    }),multi?.areas);
+    }),pickedAreas??undefined);
     const applied=multi
-      ?onFormatRanges(multi.areas,patch,updateExtraCells(cells,changes))
+      ?onFormatRanges(pickedAreas,patch,updateExtraCells(cells,changes))
       :includesBase
       ?onFormatRange(bounds,patch,updateExtraCells(cells,changes))
       :accept(changes);
@@ -423,10 +479,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   }
   function clear(){
     if(!editable||!(position||multi))return;
-    const changes=selectedExtraChanges(cell=>cell?.value?{value:''}:null,multi?.areas);
+    const changes=selectedExtraChanges(cell=>cell?.value?{value:''}:null,pickedAreas??undefined);
     const next=changes.length?updateExtraCells(cells,changes):cells;
     const applied=multi
-      ?onClearRanges(multi.areas,next)
+      ?onClearRanges(pickedAreas,next)
       :includesBase
       ?onClearRange([top,bottom,left,right],next)
       :changes.length&&onUpdate(next)!==false;
@@ -436,6 +492,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     event.preventDefault();
     setPasteOptions({x:event.clientX,y:event.clientY});
   }
+  const openPasteOptions=()=>setPasteOptions(true);
+  const openFormat=()=>setShowFormat(true);
   function extendClick(event,getBaseAnchor){
     if(event.button!==0||!event.shiftKey)return false;
     return extendSelection(event,getBaseAnchor);
@@ -485,7 +543,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       event.preventDefault();
       const requested=event.shiftKey?'add':'extend';
       if(selectionMode!==requested&&requested==='add'&&multi){
-        setMulti({...multi,base:multi.areas,keyboardAdd:false});
+        setMulti({...multi,base:pickedAreas,keyboardAdd:false});
       }
       setSelectionMode(selectionMode===requested?null:requested);
       return true;
@@ -500,7 +558,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
         updateMulti({before:multi?.base??[],start:multi?.start??firstPoint(primary),remove:false},target);
       }else{
         // In add mode the earlier ranges stay selected while the next active cell moves.
-        const base=multi?.keyboardAdd?multi.base:multi?.areas??[primary];
+        const base=multi?.keyboardAdd?multi.base:pickedAreas??[primary];
         const areas=changeWorksheetAreas(base,expandArea(worksheetArea(target)));
         setMulti({areas,target,base,start:target,end:target,remove:false,keyboardAdd:true});
       }
@@ -543,7 +601,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       event.preventDefault();
       const target=arrowDestination(event.shiftKey?multi.end:multi.target,delta,navigation,command);
       if(event.shiftKey){
-        updateMulti({before:multi.base,start:multi.start,remove:false},target);
+        if(multi.axis==='rows'&&delta[0]||multi.axis==='columns'&&delta[1]){
+          const index=multi.axis==='rows'?target.row:target.column;
+          pickHeader(event,multi.axis,index);
+        }else updateMulti({before:multi.base,start:multi.start,remove:false},target);
         pending.current=target;
         setExtent(prev=>({rows:Math.max(prev.rows,target.row-geometry.lastRow),columns:Math.max(prev.columns,target.column-geometry.columnCount+1)}));
       }else if(!select(target))returnToBase(target);
@@ -552,7 +613,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(event.key==='Tab'||event.key==='Enter'){
       event.preventDefault();
       const horizontal=event.key==='Tab',direction=event.shiftKey?-1:1;
-      const target=nextWorksheetAreaCell(multi.areas,multi.target,horizontal,direction,point=>{
+      const target=nextWorksheetAreaCell(pickedAreas,multi.target,horizontal,direction,point=>{
         const {row,column}=point;
         if(row<=geometry.lastRow&&!visibleRowIndex.has(row)||column<geometry.columnCount&&!visibleColumns.includes(column))return false;
         const owner=normalizePosition(point);
@@ -576,7 +637,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     }
     return true;
   }
-  function handleKey(event,getPrimaryBounds){
+  function handleKey(event,getPrimaryBounds,getActiveAddress){
+    if(!event.nativeEvent?.isComposing&&event.keyCode!==229&&pickHeaderFromKey(event,getPrimaryBounds,getActiveAddress))return true;
     if(multiKey(event,getPrimaryBounds))return true;
     if(!position)return false;
     if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
@@ -634,12 +696,20 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(!(position||multi)||draft)return false;
     event.preventDefault();
     try{
-      const packed=packWorksheetAreas(multi?.areas??[bounds]);
+      const copyAreas=multi?.axis?pickedAreas.map(([top,bottom,left,right])=>multi.axis==='rows'
+        ?[top,bottom,left,Math.min(right,Math.max(visibleColumns.at(-1)??left,usedExtent.columns?geometry.columnCount+usedExtent.columns-1:left))]
+        :[top,Math.min(bottom,Math.max(top,...visibleRows,usedExtent.rows?geometry.lastRow+usedExtent.rows:top)),left,right])
+        :pickedAreas??[bounds];
+      const packed=packWorksheetAreas(copyAreas);
       if(!packed)throw Error(multiActionError);
-      const raw=packed.rows.map(row=>packed.columns.map(column=>rawAt(row,column)));
-      const values=packed.rows.map(row=>packed.columns.map(column=>reader(row,column)??''));
+      const selectedRows=multi?.axis?packed.rows.filter(row=>row>geometry.lastRow||visibleRowIndex.has(row)):packed.rows;
+      const selectedColumns=multi?.axis?packed.columns.filter(column=>column>=geometry.columnCount||visibleColumns.includes(column)):packed.columns;
+      if(!selectedRows.length||!selectedColumns.length)throw Error(multiActionError);
+      const sourceAt=(r,c)=>({row:selectedRows[r],column:selectedColumns[c]});
+      const raw=selectedRows.map(row=>selectedColumns.map(column=>rawAt(row,column)));
+      const values=selectedRows.map(row=>selectedColumns.map(column=>reader(row,column)??''));
       const text=clipboardTsv(raw);
-      rememberCopy(viewport.current,text,clipboardTsv(values),(row,column)=>formatAt({row,column}),packed.sourceAt(0,0),packed.sourceAt);
+      rememberCopy(viewport.current,text,clipboardTsv(values),(row,column)=>formatAt({row,column}),sourceAt(0,0),sourceAt);
       writeWorkbookCopy(popup,event.clipboardData,text);
       return true;
     }catch(error){
@@ -654,11 +724,11 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   }
   function pasteBlock(source,mode){
     if(!editable||!(position||multi))return;
-    const targets=(multi?.areas??[bounds]).map(([top,bottom,left,right])=>{
+    const targets=(pickedAreas??[bounds]).map(([top,bottom,left,right])=>{
       const addressAt=(r,c)=>({row:top+r,column:left+c});
       const height=bottom-top+1,width=right-left+1;
       const block=pasteGrid(source,mode,height,width,addressAt,viewport.current);
-      if(multi?.areas.length>1&&(height>1||width>1)&&(block.length!==height||block[0]?.length!==width)){
+      if(pickedAreas?.length>1&&(height>1||width>1)&&(block.length!==height||block[0]?.length!==width)){
         throw Error(multiActionError);
       }
       return {addressAt,block};
@@ -705,7 +775,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(!apply)return;
     try{
       const value=completeFormula(current.value);
-      const targets=(fillSelection?multi.areas:[worksheetArea(current)]).map(([top,bottom,left,right])=>({
+      const targets=(fillSelection?pickedAreas:[worksheetArea(current)]).map(([top,bottom,left,right])=>({
         addressAt:(r,c)=>({row:top+r,column:left+c}),
         block:Array.from({length:bottom-top+1},(_,r)=>Array.from({length:right-left+1},(_,c)=>({
           value:value.startsWith('=')?shiftExpression(value,top+r-current.row,left+c-current.column):value
@@ -723,6 +793,11 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   const c0=printing?0:Math.min(window.x,colCount),c1=printing?colCount:Math.min(colCount,c0+window.columns);
   const r0=printing?0:Math.min(window.y,rowCount),r1=printing?rowCount:Math.min(rowCount,r0+window.rows);
   const visibleExtraColumns=printing?printColumns.map(i=>geometry.columnCount+i):Array.from({length:c1-c0},(_,i)=>geometry.columnCount+c0+i);
+  function openExtraHeaderMenu(event,axis,index){
+    if(printing)return;
+    if(multi?.axis!==axis||!pickedHeader(axis,index))pickHeader(event,axis,index);
+    openMenu(event);
+  }
 
   function hasNextRowChoice(row,column,record){
     return editable&&!printing&&nextRowChoice?.column===column&&row===geometry.lastRow+1&&!record?.value&&!mergeInfo(row,column);
@@ -800,7 +875,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     return <>
       {gap(c0)}
       {visibleExtraColumns.map(column=>kind==='letters'
-        ?<th className="lw-extra-letter" key={column}>{excelColumn(column)}</th>
+        ?<th className="lw-extra-letter lw-command-heading" key={column} scope="col" data-heading-selected={pickedHeader('columns',column)||undefined}
+          onClick={event=>pickHeader(event,'columns',column)} onContextMenu={event=>openExtraHeaderMenu(event,'columns',column)}>{excelColumn(column)}</th>
         :kind==='header'?<td className="lw-extra-header-cell" key={column} aria-hidden="true" data-preview-unprinted={(printArea?.columns?!printArea.columns.has(printExtraColumn(column-geometry.columnCount)):column>=geometry.columnCount+usedExtent.columns)||undefined}/>:cell(row,column))}
       {gap(colCount-c1)}
     </>;
@@ -820,13 +896,14 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     {padding(r0,'before')}
     {Array.from({length:r1-r0},(_,i)=>{
       const offset=printing?printRows[i]:r0+i,row=geometry.lastRow+1+offset;
-      return <tr key={row} style={{height:rowHeight}} data-page-break={printRowBreaks?.has(printExtraRow(offset))||undefined}>{!compact&&<th className="lw-extra-index">{row}</th>}
+      return <tr key={row} style={{height:rowHeight}} data-page-break={printRowBreaks?.has(printExtraRow(offset))||undefined}>{!compact&&<th className="lw-extra-index lw-command-heading" scope="row"
+        data-heading-selected={pickedHeader('rows',row)||undefined} onClick={event=>pickHeader(event,'rows',row)} onContextMenu={event=>openExtraHeaderMenu(event,'rows',row)}>{row}</th>}
         {visibleColumns.map(column=>cell(row,column))}{extrasFor(row)}</tr>;
     })}
     {padding(rowCount-r1,'after')}
   </tbody>;
-  function rangeClass(address){
-    if(multi)return multiAreaAt(address)?'lw-cross-selected':'';
+  function rangeClass(address,lastRow){
+    if(multi)return multiAreaAt(address,lastRow)?'lw-cross-selected':'';
     if(!position||!rangeEnd)return '';
     const p=parseInsertAddress(address);
     return p&&p.row>=top&&p.row<=bottom&&p.column>=left&&p.column<=right?'lw-cross-selected':'';
@@ -840,7 +917,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     finally{restoreFocus();}
   }
   async function cutSelection(){
-    if(multi?.areas.length>1){onPasteError?.(multiActionError);return;}
+    if(pickedAreas?.length>1){onPasteError?.(multiActionError);return;}
     if(await copySelection())clear();
   }
   const current=multi?.target??position;
@@ -873,13 +950,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     pasteModes:applyPasteOption
   }} onClose={()=>setPasteOptions(false)} returnFocus={restoreFocus}/>,
     formatDialog:<>{multiEditor}{showFormat&&current&&<WorkbookCellFormat meta={currentMeta} value={reader(current.row,current.column)}
-      multipleRows={multi?multi.areas.some(area=>area[0]!==area[1]):top!==bottom}
-      multipleColumns={multi?multi.areas.some(area=>area[2]!==area[3]):left!==right}
+      multipleRows={pickedAreas?pickedAreas.some(area=>area[0]!==area[1]):top!==bottom}
+      multipleColumns={pickedAreas?pickedAreas.some(area=>area[2]!==area[3]):left!==right}
       onClose={()=>{setShowFormat(false);focus();}} onSave={patch=>{
         if(Object.keys(patch).length)format(patch);
         setShowFormat(false);focus();
       }}/>}</>,
-    fillDown:!multi&&top!==bottom?fillDown:undefined,autoSum:multi?undefined:autoSum,copySelection,cutSelection,applyPasteOption,openMenu,multiPointerDown,multiAreaAt,multiActive:Boolean(multi),ranges:multi?.areas,visitPickedExtraValues,
+    fillDown:!multi&&top!==bottom?fillDown:undefined,autoSum:multi?undefined:autoSum,copySelection,cutSelection,applyPasteOption,openPasteOptions,openFormat,openMenu,multiPointerDown,multiAreaAt,multiActive:Boolean(multi),ranges:pickedAreas,visitPickedExtraValues,pickHeader,pickedHeader,headerAxis:multi?.axis,
     extendClick,extendDrag,crossBoundary,rangeClass,baseSelectionBounds:!multi&&rangeEnd?bounds:null,headerCells:extrasFor(0,'header'),active:current,editing:Boolean(editedCell),value:activeValue,meta:currentMeta,canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&select(target));},
     navigation,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,writePasteBlock,columns,rows,extrasFor,colCount,rowCount,usedExtent,rightUsed:row=>rightRows.has(geometry.rowKey(row)),columnWidth:WIDTH,width:colCount*WIDTH,
