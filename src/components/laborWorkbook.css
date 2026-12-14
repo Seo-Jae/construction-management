@@ -561,6 +561,8 @@
 .lw-construction-grid .lw-construction-building-names td:not(.lw-map-empty){border-right:var(--lw-grid-line);border-bottom:var(--lw-grid-line)}
 
 .lw-workspace{--lw-section-bg:#002060;--lw-section-fg:#fff}
+.lw-close-issue-action{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.lw-close-issue-action button{height:24px;padding:0 8px;font-size:inherit;white-space:nowrap}
 .lw-workspace .sheet-table thead tr:not(:first-child)>th:not(.row-number),
 .lw-workspace .lw-template .lw-header>th:not(.lw-row-number),
 .lw-workspace .lw-template .lw-section-row>td,

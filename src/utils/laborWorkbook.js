@@ -34,6 +34,7 @@ export const COST_LINES = [
 ];
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
+export const MONTH_CLOSE_ALLOCATION_ISSUE='복합공종의 노무비 배분을 완료해 주세요.';
 export function blankWorkbook(month = currentMonth()) {
   return {schema:1,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
@@ -241,7 +242,7 @@ export function validateWorkbook(state,{closing=false}={}) {
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.length&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
     if(Math.abs(sum(ledger,'currentAmount')-split.total)>0.000001)errors.push('내역서 금회금액과 노임분할표 지급합계가 일치하지 않습니다.');
-    if(processRows(state).some(r=>r.unallocated))errors.push('복합공종의 노무비 배분을 완료해 주세요.');
+    if(processRows(state).some(r=>r.unallocated))errors.push(MONTH_CLOSE_ALLOCATION_ISSUE);
     for(const row of ledger){if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');if(row.remaining< -0.00001)errors.push(row.item_name+': 누계수량이 실행수량을 초과합니다.');}
     costPosting(state);
   });

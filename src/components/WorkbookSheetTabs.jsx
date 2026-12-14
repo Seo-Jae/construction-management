@@ -35,12 +35,12 @@ function tabTextColor(color){
 
 const action=(label,accessKey,run,options={})=>({label,accessKey,run,disabled:!run,...options});
 
-export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready}){
+export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready,showActiveHidden=false}){
   const storageKey='labor-sheet-tabs:'+projectName;
   const [tabs,setTabs]=useState(()=>restoreTabs(popup,storageKey,definitions.map(([id,label,options])=>({id,label,...options}))));
   const [group,setGroup]=useState([]);
   const [menu,setMenu]=useState(null),[dialog,setDialog]=useState(null),[palette,setPalette]=useState(null);
-  const visible=tabs.filter(tab=>!tab.hidden||!ready&&tab.id===active);
+  const visible=tabs.filter(tab=>!tab.hidden||tab.id===active&&(!ready||showActiveHidden));
   const hidden=tabs.filter(tab=>tab.hidden);
   useEffect(()=>{
     if(ready&&!visible.some(tab=>tab.id===active))onChange(visible[0].id);
