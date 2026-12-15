@@ -532,7 +532,7 @@ export default function LaborWorkbookWorkspace(props) {
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();if(editable)action(saveAll);}}}>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>
       <WorkbookSheetTabs definitions={LABOR_WORKBOOK_TABS} popup={popup} projectName={projectName} active={tab}
-        ready={Boolean(state)} showActiveHidden={tab==='process'} onChange={go}/>
+        ready={Boolean(state)} onChange={go}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>

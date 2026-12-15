@@ -305,10 +305,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const keys=new Set(line.keys);
     const process=[actual,...line.processes.filter(name=>name!==actual)].find(name=>
       data?.rowsByProcess?.[name]?.some(unit=>keys.has(constructionAssignmentKey(unit,name))));
-    if(!process)return;
+    if(!process){
+      setPaymentFocus(null);
+      return;
+    }
     if(process!==actual)showProcess(process);
     else preserveMapSelection();
-    setPaymentFocus({id:line.id,month,process,keys});
+    setPaymentFocus({month,process,keys});
   }
   const shown=useMemo(()=>displayedBuildings.size?rows.filter(row=>displayedBuildings.has(row.building)):rows,[rows,displayedBuildings]);
   const groups=useMemo(()=>{
@@ -807,7 +810,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
-      onCancelDraft={()=>cancelMapEdits(true)} inspectedPayment={inspectedKeys?paymentFocus.id:null} onInspectPayment={inspectPayment}/>
+      onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>
     </div>
     {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">

@@ -1,5 +1,5 @@
 import { prepareStatementTemplate } from './laborStatementTemplate.js';
-import { STANDARD_FIELDS, canonicalStandard, standardIssues, LOCATION_STANDARDS, PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
+import { STANDARD_FIELDS, canonicalStandard, standardIssues, LOCATION_STANDARDS, PROCESS_STANDARDS, COMPOSITE_PROCESS_GUIDE } from '../config/laborStatementStandards.js';
 import ExcelJS from 'exceljs';
 
 export const SHEET = '계약·실행내역';
@@ -72,7 +72,7 @@ export async function createStatementWorkbook(projectName, rows = []) {
     ['현장', projectName],
     ['작성 순서', '계약·실행내역 시트의 4행부터 작성 → 저장 → 업로드 → 검토 → 시스템 적용'],
     ['기준', 'C.계약,실행,집행 시트의 공사위치·공종·계약 및 실행 구조를 사용합니다.'],
-    ['공종', '단독: 공종 필수, 복합공종은 비움 / 복합: 공종은 비우고 서로 다른 복합공종 2~3개 입력'],
+    ['공종', '단독은 공종 1개, 복합은 서로 다른 공종 2~3개를 지정합니다. '+COMPOSITE_PROCESS_GUIDE],
     ['숫자', '수량·단가는 공란 또는 0 허용. 계약 없이 실행만 작성 가능. 소수점 4자리로 반올림. 수식은 값으로 붙여넣기.'],
     ['금액', '계약·실행 금액은 수량 × (재료비+노무비+경비), 원 단위 반올림. 업로드 시 재계산.'],
     ['주의', '1~3행과 시트명은 변경하지 마세요. 다른 현장 양식은 업로드할 수 없습니다.'],
@@ -83,9 +83,10 @@ export async function createStatementWorkbook(projectName, rows = []) {
   help.getColumn(1).width = 20; help.getColumn(2).width = 110;
   help.eachRow(row => { row.height = 32; row.alignment = { vertical: 'middle', wrapText: true }; });
   const standards = workbook.addWorksheet('당사 기준표');
-  standards.addRow(['공사위치 코드', '공사위치', '', '공종코드', '공종명', '', '공종구성']);
-  for (let i = 0; i < PROCESS_STANDARDS.length; i++) standards.addRow([LOCATION_STANDARDS[i]?.code || '', LOCATION_STANDARDS[i]?.label || '', '', PROCESS_STANDARDS[i].code, PROCESS_STANDARDS[i].label, '', ['단독','복합'][i] || '']);
+  standards.addRow(['공사위치 코드', '공사위치', '', '공종코드', '공종명', '', '공종구성', '집계 기준']);
+  for (let i = 0; i < PROCESS_STANDARDS.length; i++) standards.addRow([LOCATION_STANDARDS[i]?.code || '', LOCATION_STANDARDS[i]?.label || '', '', PROCESS_STANDARDS[i].code, PROCESS_STANDARDS[i].label, '', ['단독','복합'][i] || '', ['품목을 해당 공종에 집계합니다.',COMPOSITE_PROCESS_GUIDE][i]||'']);
   [1,2,4,5,7].forEach(c => { standards.getColumn(c).width = c === 5 ? 26 : 20; });
+  standards.getColumn(8).width=64;
   workbook.definedNames.add("'당사 기준표'!$A$2:$A$7", 'LaborLocations');
   workbook.definedNames.add("'당사 기준표'!$D$2:$D$21", 'LaborProcesses');
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', xSplit: 9, ySplit: 3 }] });

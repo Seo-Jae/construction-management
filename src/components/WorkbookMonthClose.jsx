@@ -21,7 +21,7 @@ export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClo
         <h2 id={title}>{monthLabel(month)} 월마감</h2>
         <p>현재 월을 마감본으로 보관하고 계약 기성과 시공현황을 다음 달로 이월합니다.</p>
         <CloseAmounts summary={summary}/>
-        {summary.outsideAmount>0&&<p>계약 외 경비는 이번 달 투입비에 따로 집계하고, 내역서 수량과 금액은 다음 달 전회기성에 반영합니다.</p>}
+        {summary.outsideAmount>0&&<p>계약 외 경비의 수량과 금액도 다음 달로 이월합니다.</p>}
         {issues.map(issue=><p className="lw-close-dialog-error" key={issue}>{issue}</p>)}
         {error&&<p role="alert" className="lw-close-dialog-error">{error}</p>}
       </div>

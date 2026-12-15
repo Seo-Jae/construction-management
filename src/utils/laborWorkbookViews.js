@@ -4,12 +4,12 @@ import { workerDetails,ledgerRows,payrollRows,splitRows,processRows,costRows,cos
 export const LABOR_WORKBOOK_TABS=[
   ['contract','계약·실행내역'],
   ['cost','매입매출투입현황'],
+  ['process','공종별집계표',{alwaysVisible:true}],
   ['split','노임분할표'],
   ['payroll','일용노무비명세서'],
   ['ledger','내역서'],
   ['construction','공종별시공현황'],
   ['workers','근로자DB'],
-  ['process','공종별집계표',{hidden:true}],
 ];
 export const PROCESS_OPTIONS=PROCESS_STANDARDS.map(p=>({value:p.code,label:p.code+' · '+p.label}));
 export const CONSTRUCTION_TEAM_COLORS=[

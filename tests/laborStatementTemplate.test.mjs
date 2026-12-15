@@ -7,6 +7,7 @@ import JSZip from 'jszip';
 import {prepareStatementTemplate} from '../src/utils/laborStatementTemplate.js';
 import {readStatementWorkbook,createStatementWorkbook,COLUMNS,ITEMS_MARKER} from '../src/utils/laborStatementExcel.js';
 import {restoreSheetSnapshot} from '../src/utils/laborSheetDocument.js';
+import {COMPOSITE_PROCESS_GUIDE} from '../src/config/laborStatementStandards.js';
 const bytes=await fs.readFile(new URL('../src/assets/laborStatementTemplate.xlsx',import.meta.url));
 const original=await JSZip.loadAsync(bytes), project='테스트 & <현장>';
 const prepared=await prepareStatementTemplate(bytes,project),zip=await JSZip.loadAsync(prepared);
@@ -26,6 +27,7 @@ assert.doesNotMatch(appXml,/LaborLocations|LaborProcesses/);
 
 const wb=new ExcelJS.Workbook();await wb.xlsx.load(prepared);const sheet=wb.getWorksheet('계약·실행내역');
 assert.equal(sheet.getCell('A1').value,ITEMS_MARKER);assert.equal(sheet.getCell('B1').value,project);assert.equal(wb.getWorksheet('작성안내').getCell('B2').value,project);assert.equal(sheet.views[0].ySplit,4);assert.equal(sheet.views[0].zoomScale,70);assert.equal(sheet.columnCount,13);assert.equal(wb.getWorksheet('당사 기준표'),undefined);
+assert.ok(wb.getWorksheet('작성안내').getCell('B5').value.includes(COMPOSITE_PROCESS_GUIDE));
 assert.deepEqual(Array.from({length:13},(_,i)=>sheet.getCell(4,i+1).value),['품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액']);
 assert.deepEqual(sheet.columns.map(c=>c.width),[26,63.625,4.625,9,11.375,11.375,11.375,12.625,9,11.375,11.375,11.375,12.625]);
 for(let r=5;r<=553;r++)for(const [col,q,a,b] of [['H','D','E','G'],['M','I','J','L']])assert.equal(sheet.getCell(col+r).formula,'IF(COUNT('+q+r+':'+b+r+')=0,"",ROUND('+q+r+'*SUM('+a+r+':'+b+r+'),0))');
@@ -41,6 +43,7 @@ const imported=await readStatementWorkbook(cross,project,{forEditor:true});asser
 const calculated=evaluateSheet(imported.rows);assert.deepEqual(calculated.errors,[]);assert.equal(calculated.rows[0].execution_amount,200);assert.equal(calculated.rows[0].contract_amount,'');assert.equal(calculated.rows[1].contract_amount,0);
 const completed=calculated.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));
 const reviewBook=await createStatementWorkbook(project,completed);const reviewed=await readStatementWorkbook(await reviewBook.xlsx.writeBuffer(),project);assert.deepEqual(reviewed.errors,[]);assert.equal(reviewed.rows[0].contract_quantity,0);assert.equal(reviewed.totals.contract,0);assert.equal(reviewed.totals.execution,200);
+assert.equal(reviewBook.getWorksheet('당사 기준표').getCell('H3').value,COMPOSITE_PROCESS_GUIDE);
 const row=['시험품목','규격','m2',2.5,100,50,0,'',2,100,50,0,''];
 const fill=r=>row.forEach((value,c)=>{if(c!==7&&c!==12)sheet.getCell(r,c+1).value=value;});fill(5);
 const read=async()=>readStatementWorkbook(await wb.xlsx.writeBuffer(),project,{forEditor:true});

@@ -2,13 +2,14 @@ import {useEffect,useState} from 'react';
 import {WorksheetMenu} from './WorkbookDimensions';
 import WorkbookColorMenu from './WorkbookColorMenu';
 
-const TAB_LAYOUT_VERSION=2;
+const TAB_LAYOUT_VERSION=3;
 
 function restoreTabs(popup,key,defaults){
   try {
     const saved=JSON.parse(popup.localStorage.getItem(key));
     const legacy=Array.isArray(saved);
-    const entries=legacy?saved:saved?.version===TAB_LAYOUT_VERSION?saved.tabs:null;
+    const previousLayout=saved?.version===2;
+    const entries=legacy?saved:(previousLayout||saved?.version===TAB_LAYOUT_VERSION)?saved.tabs:null;
     if(!Array.isArray(entries))return defaults;
     const known=new Map(defaults.map(tab=>[tab.id,tab]));
     const result=new Map();
@@ -18,10 +19,18 @@ function restoreTabs(popup,key,defaults){
       known.delete(tab.id);
       const savedLabel=typeof tab.label==='string'?tab.label.trim().slice(0,31):'';
       const label=legacy&&savedLabel.replace(/^\d+\.\s*/,'')===original.label?original.label:savedLabel||original.label;
-      result.set(tab.id,{...original,label,hidden:tab.hidden===true||legacy&&original.hidden===true,
+      result.set(tab.id,{...original,label,hidden:!original.alwaysVisible&&(tab.hidden===true||legacy&&original.hidden===true),
         color:/^#[0-9a-f]{6}$/i.test(tab.color)?tab.color:''});
     }
     const tabs=legacy?defaults.map(tab=>result.get(tab.id)??tab):[...result.values(),...known.values()];
+    if(previousLayout){
+      const processIndex=tabs.findIndex(tab=>tab.id==='process');
+      if(processIndex>=0){
+        const [process]=tabs.splice(processIndex,1);
+        const splitIndex=tabs.findIndex(tab=>tab.id==='split');
+        tabs.splice(splitIndex<0?tabs.length:splitIndex,0,process);
+      }
+    }
     return tabs.some(tab=>!tab.hidden)?tabs:defaults;
   } catch {return defaults;}
 }
@@ -35,12 +44,12 @@ function tabTextColor(color){
 
 const action=(label,accessKey,run,options={})=>({label,accessKey,run,disabled:!run,...options});
 
-export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready,showActiveHidden=false}){
+export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready}){
   const storageKey='labor-sheet-tabs:'+projectName;
   const [tabs,setTabs]=useState(()=>restoreTabs(popup,storageKey,definitions.map(([id,label,options])=>({id,label,...options}))));
   const [group,setGroup]=useState([]);
   const [menu,setMenu]=useState(null),[dialog,setDialog]=useState(null),[palette,setPalette]=useState(null);
-  const visible=tabs.filter(tab=>!tab.hidden||tab.id===active&&(!ready||showActiveHidden));
+  const visible=tabs.filter(tab=>!tab.hidden||tab.id===active&&!ready);
   const hidden=tabs.filter(tab=>tab.hidden);
   useEffect(()=>{
     if(ready&&!visible.some(tab=>tab.id===active))onChange(visible[0].id);
@@ -76,10 +85,11 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
     setTabs(current=>current.map(tab=>ids.includes(tab.id)?{...tab,...patch}:tab));
   }
   function hideTabs(ids){
-    const remaining=visible.filter(tab=>!ids.includes(tab.id));
-    if(!remaining.length)return;
-    updateTabs(ids,{hidden:true});setGroup([]);
-    if(ids.includes(active))onChange(remaining[0].id);
+    const hideable=visible.filter(tab=>ids.includes(tab.id)&&!tab.alwaysVisible).map(tab=>tab.id);
+    const remaining=visible.filter(tab=>!hideable.includes(tab.id));
+    if(!hideable.length||!remaining.length)return;
+    updateTabs(hideable,{hidden:true});setGroup([]);
+    if(hideable.includes(active))onChange(remaining[0].id);
   }
   function showColor(menu,ids){
     const rect=menu.target.getBoundingClientRect();
@@ -97,7 +107,8 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
       action('코드 보기','V',null,{description:'매크로 코드는 제공하지 않습니다.',divider:true}),
       action('시트 보호…','P',null,{description:'편집 권한은 문서 권한으로 관리합니다.'}),
       action('탭 색','T',()=>showColor(menu,ids),{submenu:true}),
-      action('숨기기','H',visible.some(tab=>!ids.includes(tab.id))?()=>hideTabs(ids):null,{divider:true}),
+      action('숨기기','H',visible.some(tab=>ids.includes(tab.id)&&!tab.alwaysVisible)&&
+        visible.some(tab=>!ids.includes(tab.id))?()=>hideTabs(ids):null,{divider:true}),
       action('숨기기 취소…','U',hidden.length?()=>setDialog({kind:'unhide'}):null),
       action(group.length?'시트 그룹 해제':'모든 시트 선택','S',
         ()=>setGroup(group.length?[]:visible.map(tab=>tab.id)),{divider:true}),

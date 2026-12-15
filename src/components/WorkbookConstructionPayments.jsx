@@ -4,6 +4,9 @@ import {constructionPaymentScope,constructionPaymentBasis,constructionPaymentTot
 
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const quantity=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:6});
+const detailFields=[
+  ['unit','지급 단위'],['quantity','지급 수량'],['rate','단가 (원)'],['amount','금회금액 (원)'],
+];
 
 function formatWon(value){
   const text=String(value??'').trim();
@@ -81,18 +84,20 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
 }
 
 export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,inspectedPayment,onInspectPayment}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
   const [drafts,setDrafts]=useState({});
   const [feedback,setFeedback]=useState(null);
+  const [expandedRow,setExpandedRow]=useState(null);
   useLayoutEffect(()=>{
     if(!resetRequest)return;
     setDrafts({});
     setDraftContext(null);
     setScopeChoice({mode:'month',request:null});
     setFeedback(null);
+    setExpandedRow(null);
   },[resetRequest]);
   const inputs=Object.values(drafts);
   const hasChanges=inputs.length>0;
@@ -116,6 +121,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     if(next===(selection?"selection":"month")||!confirmDiscard())return;
     setDrafts({});
     setFeedback(null);
+    setExpandedRow(null);
     setScopeChoice({mode:next,request:selectionRequest});
     onInspectPayment(null);
   }
@@ -164,6 +170,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     try{
       onApply({month,monthUnits,selection,updates:inputs});
       setDrafts({});
+      setExpandedRow(null);
       onInspectPayment(null);
       setFeedback({text:'문서에 반영했습니다.'});
     }catch(error){
@@ -187,20 +194,100 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
       feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):'');
 
   const headingProcess=selection&&!printSelection?activeRange.process:process;
-  function teamName(line,id){
-    const dot=<i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>;
-    return printSelection?<span className="lw-payment-team">{dot}{line.team.name}</span>:
-      <button type="button" className="lw-payment-team" aria-pressed={inspectedPayment===id}
-        onClick={()=>onInspectPayment(inspectedPayment===id?null:{id,keys:line.keys,processes:line.processes})}>
-        {dot}{line.team.name}
-      </button>;
+  function toggleRow(line){
+    const next=expandedRow===line.id?null:line.id;
+    setExpandedRow(next);
+    onInspectPayment(next?{keys:line.keys,processes:line.processes}:null);
   }
-  function teamQuantity(line){
-    return <td className="lw-payment-quantity">
-      {[...line.amounts].map(([unit,value])=><span key={unit}>{quantity(value)}{unit?' '+unit:''}</span>)}
-      <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
-      {line.outsideCompletionMonth>0&&<small>금월 완료 기록 외 {money(line.outsideCompletionMonth)}세대</small>}
-    </td>;
+  function teamName(line){
+    return <span className="lw-payment-team">
+      <i style={{backgroundColor:line.team.color||'#217346'}} aria-hidden="true"/>
+      <span title={line.team.name}>{line.team.name}</span>
+    </span>;
+  }
+  function paymentNote(line,basis){
+    return <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}
+      {line.members.length>1&&' '+line.members.length+'건 합산'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>;
+  }
+  function linkedHouseholds(line){
+    return line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>
+      {line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}
+    </small>;
+  }
+  function measurements(line){
+    return [...line.amounts].map(([unit,value])=>quantity(value)+(unit?' '+unit:'')).join(' · ');
+  }
+  function paymentFields({line,basis,totals,draft}){
+    const label=line.team.name+' '+(line.payment?'기존':'새');
+    const grossValue=formatWon(draft?.amount??totals?.gross);
+    const storedRate=Number(String(basis.rate).replaceAll(',',''));
+    const rateValue=formatWon(draft?.rate===undefined&&basis.rate!==''&&Number.isFinite(storedRate)?Math.round(storedRate):basis.rate);
+    return {
+      unit:editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
+        onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>,
+      quantity:editable&&basis.manualQuantity?<input type="text" inputMode="decimal" autoComplete="off" aria-label={label+' 지급 수량'}
+        value={basis.quantity??''} onChange={event=>changeField(line,'quantity',event.target.value)} placeholder="수량 입력"/>:
+        <output aria-label={label+' 지급 수량'}>{typeof basis.quantity==='number'?quantity(basis.quantity):basis.quantity??'–'}</output>,
+      rate:editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
+        value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
+        title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:<span>{rateValue||'–'}</span>,
+      amount:editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 금회금액'}
+        value={grossValue} onChange={event=>changeMoney(line,'amount',event)} placeholder="금회금액 입력"/>:
+        <output aria-label={label+' 금회금액'}>{grossValue||'–'}</output>,
+    };
+  }
+  function paymentTable(){
+    return <table aria-label="시공팀별 단가와 지급금액">
+      <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
+      <thead><tr><th scope="col">시공팀</th><th scope="col">시공 물량</th>
+        {detailFields.map(([key,label])=><th scope="col" key={key}>{label}</th>)}</tr></thead>
+      <tbody>{displayRows.map(row=>{
+        const {line,basis}=row,fields=paymentFields(row);
+        return <tr key={line.id}>
+          <th scope="row">{teamName(line)}{paymentNote(line,basis)}{linkedHouseholds(line)}</th>
+          <td className="lw-payment-quantity">
+            <span>{measurements(line)||'–'}</span>
+            <small>{money(line.households)}세대{line.missing>0&&' · 물량 미등록 '+money(line.missing)+'건'}</small>
+            {line.outsideCompletionMonth>0&&<small>금월 완료 기록 외 {money(line.outsideCompletionMonth)}세대</small>}
+          </td>
+          {detailFields.map(([key])=><td key={key} className={key==='amount'?'lw-payment-number lw-payment-result':key==='unit'?'':'lw-payment-number'}>{fields[key]}</td>)}
+        </tr>;
+      })}</tbody>
+    </table>;
+  }
+  function paymentList(){
+    return <ul className="lw-payment-list" aria-label="시공팀별 노무지급">
+      {displayRows.map((row,index)=>{
+        const {line,basis,totals}=row;
+        const expanded=expandedRow===line.id;
+        const detailsId=content+'-team-'+index;
+        const fields=expanded?paymentFields(row):null;
+        return <li className="lw-payment-list-item" key={line.id}>
+          <button type="button" className="lw-payment-list-toggle" aria-expanded={expanded} aria-controls={detailsId}
+            onClick={()=>toggleRow(line)}>
+            {teamName(line)}
+            <span className="lw-payment-list-count">{money(line.households)}세대</span>
+            <strong>{totals?money(totals.gross)+'원':'–'}</strong>
+            <span className="lw-payment-list-chevron" aria-hidden="true"/>
+          </button>
+          <div className="lw-payment-details" id={detailsId} hidden={!expanded}>
+            {expanded&&<>
+              <div className="lw-payment-detail-note">{paymentNote(line,basis)}{linkedHouseholds(line)}</div>
+              <div className="lw-payment-detail-quantity">
+                <span>시공 물량</span><b>{measurements(line)||'–'}</b>
+                {line.missing>0&&<small>물량 미등록 {money(line.missing)}건</small>}
+                {line.outsideCompletionMonth>0&&<small>금월 완료 기록 외 {money(line.outsideCompletionMonth)}세대</small>}
+              </div>
+              <dl className="lw-payment-detail-fields">
+                {detailFields.map(([key,label])=><div key={key}>
+                  <dt>{label}</dt><dd className={key==='unit'?undefined:'lw-payment-number'}>{fields[key]}</dd>
+                </div>)}
+              </dl>
+            </>}
+          </div>
+        </li>;
+      })}
+    </ul>;
   }
   return <section className="lw-construction-payments" data-collapsed={collapsed} data-sidebar={!printSelection||undefined}
     aria-labelledby={title}
@@ -229,50 +316,8 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
         <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
       </div>
       <div className="lw-payment-table-scroll">
-        {displayRows.length?<table role="table" aria-label="시공팀별 단가와 지급금액">
-          <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
-          <thead role="rowgroup"><tr role="row"><th scope="col">시공팀</th><th scope="col">시공 물량</th><th scope="col">지급 단위</th>
-            <th scope="col">지급 수량</th><th scope="col">단가 (원)</th><th scope="col">금회금액 (원)</th></tr></thead>
-          <tbody role="rowgroup">{displayRows.map(({line,basis,totals,draft})=>{
-            const label=line.team.name+' '+(line.payment?'기존':'새');
-            const grossValue=formatWon(draft?.amount??totals?.gross);
-            const storedRate=Number(String(basis.rate).replaceAll(',',''));
-            const rateValue=formatWon(draft?.rate===undefined&&basis.rate!==''&&Number.isFinite(storedRate)?Math.round(storedRate):basis.rate);
-            return <tr key={line.id} role="row">
-              <th scope="row" role="rowheader">
-                {teamName(line,line.id)}
-                <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}{line.members.length>1&&' '+line.members.length+'건 합산'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>
-                {line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>{line.linkedHousehold}{line.households>1&&' 외 '+(line.households-1)+'세대'}</small>}
-              </th>
-              {teamQuantity(line)}
-              <td className="lw-payment-unit">
-                <span aria-hidden="true" className="lw-payment-field-label">지급 단위</span>
-                {editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
-                  onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>}
-              </td>
-              <td className="lw-payment-number">
-                <span aria-hidden="true" className="lw-payment-field-label">지급 수량</span>
-                {editable&&basis.manualQuantity?
-                  <input type="text" inputMode="decimal" autoComplete="off" aria-label={label+' 지급 수량'}
-                    value={basis.quantity??''} onChange={event=>changeField(line,'quantity',event.target.value)} placeholder="수량 입력"/>:
-                  <output aria-label={label+' 지급 수량'}>{typeof basis.quantity==='number'?quantity(basis.quantity):basis.quantity??'–'}</output>}
-              </td>
-              <td className="lw-payment-number">
-                <span aria-hidden="true" className="lw-payment-field-label">단가 (원)</span>
-                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
-                  value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
-                  title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:
-                  <span>{rateValue||'–'}</span>}
-              </td>
-              <td className="lw-payment-number lw-payment-result">
-                <span aria-hidden="true" className="lw-payment-field-label">금회금액 (원)</span>
-                {editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 금회금액'}
-                  value={grossValue} onChange={event=>changeMoney(line,'amount',event)} placeholder="금회금액 입력"/>:
-                  <output aria-label={label+' 금회금액'}>{grossValue||'–'}</output>}
-              </td>
-            </tr>;
-          })}</tbody>
-        </table>:<p className="lw-payment-empty">지급할 세대에 시공팀을 배정하면 여기에 표시됩니다.</p>}
+        {displayRows.length?(printSelection?paymentTable():paymentList()):
+          <p className="lw-payment-empty">지급할 세대에 시공팀을 배정하면 여기에 표시됩니다.</p>}
       </div>
       <footer>
         <div className="lw-payment-footer-notes">

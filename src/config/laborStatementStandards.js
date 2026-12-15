@@ -13,6 +13,7 @@ export const PROCESS_STANDARDS = [
   ['P17','기타외주'],['P18','직영'],['P19','양중'],['P20','기타'],
 ].map(([code,label])=>({code,label}));
 export const COMPOSITION_STANDARDS = [{code:'단독',label:'한 가지 공종'},{code:'복합',label:'서로 다른 공종 2~3개'}];
+export const COMPOSITE_PROCESS_GUIDE='복합공종의 실행예산과 집행액은 공종 조합별로 한 번 집계합니다.';
 export const COMPOSITE_PROCESS_FIELDS=['process_a','process_b','process_c'];
 export const STANDARD_FIELDS = {
   location:{title:'공사위치',items:LOCATION_STANDARDS},
