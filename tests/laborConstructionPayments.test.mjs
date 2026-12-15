@@ -8,12 +8,13 @@ import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentU
   from '../src/utils/laborConstructionPayments.js';
 
 const record=(unit,status,quantity)=>({building:'101',unit,status,quantity,measurementUnit:'M2'});
+const standaloneInsulation='단열재 붙이기';
 const units=constructionPaymentUnits({rowsByProcess:{
-  단열:[record('101','current',22),record('102','current',null),record('103','previous',12),record('104','current',17)],
+  [standaloneInsulation]:[record('101','current',22),record('102','current',null),record('103','previous',12),record('104','current',17)],
   합지:[record('101','current',35)],
   미등록공정:[record('101','current',90)],
 }});
-const key=(unit,process='단열')=>constructionAssignmentKey({building:'101',unit},process);
+const key=(unit,process=standaloneInsulation)=>constructionAssignmentKey({building:'101',unit},process);
 const selected=new Set([key('101'),key('102'),key('103')]);
 function setup(){
   const state=blankWorkbook('2026-02');
@@ -51,23 +52,34 @@ test('company process groups retain site steps and pay a newly linked step again
     [['P11',[siteKey],50000]]);
 });
 
-test('P03 is available with unregistered quantities and retains existing site gypsum data',()=>{
+test('P04 includes both phases and keeps standalone P02 and P03 separate',()=>{
   const gypsum='석고보드 붙이기';
   const insulation={...record('101','current',22),id:'101-101',floor:1,unitType:'84A',date:'2026-02-04'};
   const source={processes:['단열'],rowsByProcess:{단열:[insulation]}};
   const view=withRequiredConstructionProcesses(source);
   assert.deepEqual(source.processes,['단열']);
   const {groups}=constructionProcessGroups(view.processes);
-  assert.deepEqual(groups.map(group=>[group.code,group.details]),[['P02',['단열']],['P03',[gypsum]],['P04',['합지']]]);
+  assert.deepEqual(groups.map(group=>[group.code,group.details]),[['P02',[standaloneInsulation]],['P03',[gypsum]],['P04',['단열','합지']]]);
   assert.equal(view.rowsByProcess.단열[0].quantity,22);
+  assert.equal(view.rowsByProcess[standaloneInsulation][0].quantity,null);
+  assert.equal(view.rowsByProcess[standaloneInsulation][0].date,'');
   assert.equal(view.rowsByProcess.합지[0].quantity,null);
   const [projected]=view.rowsByProcess[gypsum];
   assert.deepEqual([projected.id,projected.floor,projected.unitType,projected.quantity,projected.status,projected.date],
     ['101-101',1,'84A',null,'pending','']);
   assert.equal(constructionPaymentUnits(view).find(unit=>unit.process===gypsum).code,'P03');
 
-  const existing={processes:[gypsum],rowsByProcess:{[gypsum]:[insulation]}};
-  assert.equal(withRequiredConstructionProcesses(existing).rowsByProcess[gypsum],existing.rowsByProcess[gypsum]);
+  const laminate={...record('101','previous',35),date:'2026-01-28'};
+  const existing={processes:[standaloneInsulation,gypsum,'단열','합지'],rowsByProcess:{
+    [standaloneInsulation]:[record('101','current',70)],[gypsum]:[record('101','current',84)],단열:[insulation],합지:[laminate],
+  }};
+  assert.equal(withRequiredConstructionProcesses(existing),existing);
+  assert.deepEqual(constructionPaymentUnits(existing).map(entry=>[entry.code,entry.process,entry.unit.quantity]),
+    [['P02',standaloneInsulation,70],['P03',gypsum,84],['P04','단열',22],['P04','합지',35]]);
+  const laminateOnly={processes:['합지'],rowsByProcess:{합지:[laminate]}};
+  const fromLaminate=withRequiredConstructionProcesses(laminateOnly);
+  assert.equal(fromLaminate.rowsByProcess.합지,laminateOnly.rowsByProcess.합지);
+  assert.equal(fromLaminate.rowsByProcess.단열[0].quantity,null);
   const linked=new Map([['현장 석고 마감','P03']]);
   const linkedSource={processes:['현장 석고 마감'],rowsByProcess:{'현장 석고 마감':[insulation]}};
   assert.equal(withRequiredConstructionProcesses(linkedSource,linked).processes.includes(gypsum),false);
@@ -76,13 +88,34 @@ test('P03 is available with unregistered quantities and retains existing site gy
 test('the payment panel shows only teams and eligible units for the displayed site process',()=>{
   const state=setup();
   const assigned=key('101','합지');
-  const [insulation]=constructionPaymentScope(units,new Set([key('101')]),state,null,'단열').lines;
-  applyConstructionPaymentAmounts(state,units,new Set([key('101')]),[update(insulation,{unit:'세대',rate:'50000'})],'단열');
+  const [insulation]=constructionPaymentScope(units,new Set([key('101')]),state,null,standaloneInsulation).lines;
+  applyConstructionPaymentAmounts(state,units,new Set([key('101')]),[update(insulation,{unit:'세대',rate:'50000'})],standaloneInsulation);
   const {lines,unassigned}=constructionPaymentScope(units,null,state,null,'합지');
   assert.deepEqual(lines.map(line=>[line.team.id,line.keys]),[['b',[assigned]]]);
   assert.equal(unassigned,0);
   assert.throws(()=>applyConstructionPaymentAmounts(state,units,new Set([key('101')]),[update(insulation,{unit:'세대',rate:'60000'})],'합지'),/다시 확인/);
   assert.equal(state.payments.length,1);
+});
+
+test('P04 posts the two site phases under one company code and filters their payments separately',()=>{
+  const state=blankWorkbook('2026-02');
+  state.teams=[{id:'team',process:'P04',name:'합지팀'}];
+  const phases=['단열','합지'];
+  const work=constructionPaymentUnits({rowsByProcess:{단열:[record('101','current',22)],합지:[record('101','current',35)]}});
+  for(const phase of phases){
+    const sourceKey=key('101',phase);
+    setConstructionTeam(state,sourceKey,'team',state.month);
+    const [line]=constructionPaymentScope(work,null,state,null,phase).lines;
+    assert.deepEqual(line.keys,[sourceKey]);
+    applyConstructionPaymentAmounts(state,work,null,[update(line,{unit:'세대',rate:'50000'})],phase);
+  }
+  assert.deepEqual(state.payments.map(row=>[row.process,constructionPaymentKeys(row)]),
+    phases.map(phase=>['P04',[key('101',phase)]]));
+  for(const phase of phases){
+    const [line]=constructionPaymentScope(work,null,state,null,phase).lines;
+    assert.equal(constructionPaymentTotals(line).gross,50000);
+    assert.deepEqual(line.processes,[phase]);
+  }
 });
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{
@@ -103,9 +136,9 @@ test('all assigned households can be paid in the document month regardless of co
   const statuses=['previous','future','pending'];
   const rows=Array.from({length:16},(_,index)=>({building:'106',unit:String((2+Math.floor(index/4))*100+index%4+1),
     status:index<10?'current':statuses[index%statuses.length],quantity:100,measurementUnit:'M2'}));
-  const keys=rows.map(unit=>constructionAssignmentKey(unit,'단열'));
+  const keys=rows.map(unit=>constructionAssignmentKey(unit,standaloneInsulation));
   const selection=new Set(keys);
-  const monthUnits=constructionPaymentUnits({rowsByProcess:{단열:rows}});
+  const monthUnits=constructionPaymentUnits({rowsByProcess:{[standaloneInsulation]:rows}});
   const paymentScope=range=>constructionPaymentScope(monthUnits,range,state);
   assert.equal(paymentScope(null).unassigned,10);
   assert.equal(paymentScope(selection).unassigned,16);
@@ -195,7 +228,7 @@ test('entering the exact payment total preserves won amounts and the original qu
 
 test('saved records at the same team, unit and rate share one row without combining the underlying payments',()=>{
   const state=setup();
-  const work=[...units,{key:constructionAssignmentKey({building:'102',unit:'101'},'단열'),unit:{building:'102',unit:'101',status:'current',quantity:78,measurementUnit:'M2'},process:'단열',code:'P02'}];
+  const work=[...units,{key:constructionAssignmentKey({building:'102',unit:'101'},standaloneInsulation),unit:{building:'102',unit:'101',status:'current',quantity:78,measurementUnit:'M2'},process:standaloneInsulation,code:'P02'}];
   state.constructionTeams[work.at(-1).key]='a';
   state.constructionTeams[key('104')]='a';
   state.payments=[

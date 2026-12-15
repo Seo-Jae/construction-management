@@ -19,7 +19,7 @@ export function constructionGroups(rows, configs={}) {
 }
 
 const PAYMENT_PROCESSES = {
-  바닥먹:'P01', 허리먹:'P01', 먹매김:'P01', 단열:'P02', 합지:'P04', 합지석고:'P04',
+  바닥먹:'P01', 허리먹:'P01', 먹매김:'P01', 단열:'P04', 합지:'P04', 합지석고:'P04',
   경량골조:'P05', 경량석고:'P05', 경량벽체:'P05', 세대천정:'P06',
   몰딩:'P11', '1차몰딩':'P11', '2차몰딩':'P11',
   걸레받이:'P12', '1차 걸레받이':'P12', '2차 걸레받이':'P12', 아트월:'P13',
@@ -42,8 +42,9 @@ export function withRequiredConstructionProcesses(source,links){
   const codes=new Set(processes.map(name=>constructionPaymentProcess(name,links)));
   const gypsum=constructionPaymentProcess(gypsumBoardProcess,links)==='P03'
     ?gypsumBoardProcess:PROCESS_STANDARDS.find(item=>item.code==='P03').label;
-  const missing=[['P02','단열'],['P03',gypsum],['P04','합지']]
+  const missing=[['P02','단열재 붙이기'],['P03',gypsum]]
     .filter(([code])=>!codes.has(code)).map(([,name])=>name);
+  for(const step of ['단열','합지'])if(!processes.includes(step))missing.push(step);
   if(!missing.length)return source;
   const siteUnits=Object.values(rowsByProcess).find(rows=>rows.length)??[];
   const rows=siteUnits.map(unit=>({...unit,quantity:null,measurementUnit:'',missing:'연결된 세대별 물량 없음',status:'pending',date:''}));
