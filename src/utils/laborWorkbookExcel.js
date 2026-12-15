@@ -5,11 +5,16 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,directLaborRecords,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,directLaborRecords,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel,laborCostProcesses } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
 import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
+const ORIGINAL_PAYROLL_JOB_HEADER='원본 직종';
+function laborProcessText(assignment){
+  const {cost,related}=laborCostProcesses(assignment);
+  return cost&&related?`원가 ${cost}\n관련 ${related}`:null;
+}
 function sheetFor(workbook,name,columns,rows,title){
   const sheet=workbook.addWorksheet(name,{views:[{state:'frozen',ySplit:4}]});
   sheet.columns=columns.map(c=>({key:c.key,width:Math.max(9,(c.width||120)/7)}));
@@ -196,6 +201,7 @@ export function createLaborWorkbook(state,project){
   }
   const rates=workbook.addWorksheet('계산기준');rates.state='hidden';Object.entries(state.rates).forEach(([key,value],i)=>{rates.getCell(i+1,1).value=key;rates.getCell(i+1,2).value=n(value);});
   const rateRef=k=>`'계산기준'!$B$${Object.keys(state.rates).indexOf(k)+1}`;
+  const originalJobColumn=views.payroll.columns.length+2;
   for(const [i,item] of views.payroll.rows.entries()){
     const r=i+5,c=k=>ref('payroll',k,r),raw=state.payroll[i];
     const income=`ROUNDDOWN(MAX(0,${c('rate')}-${rateRef('exempt')})*${c('workDays')}*${rateRef('income')},-1)`;
@@ -204,8 +210,32 @@ export function createLaborWorkbook(state,project){
     for(const column of views.payroll.columns.filter(c=>c.numeric&&!c.readonly)){const value=column.key.startsWith('day')?raw.days?.[Number(column.key.slice(3))]:raw[column.key];if(typeof value==='string'&&value.startsWith('='))formula('payroll',column.key,r,value.slice(1),n(value));}
     views.payroll.sheet.getCell(c('workerId')).value=item.name;
     for(const key of ['process','workerId','english','nationality','visa','residentId','phone','bank','holder','holderEnglish','account'])views.payroll.sheet.getCell(c(key)).alignment={vertical:'middle',horizontal:'center',shrinkToFit:true};
+    const dualProcess=laborProcessText(item.directLabor);
+    if(dualProcess){
+      const sheet=views.payroll.sheet;
+      // Keep the original job available when this report is imported into the worker registry.
+      sheet.getColumn(originalJobColumn).hidden=true;
+      sheet.getCell(4,originalJobColumn).value=ORIGINAL_PAYROLL_JOB_HEADER;
+      sheet.getCell(r,originalJobColumn).value=item.process||' ';
+      sheet.getCell(c('process')).value=dualProcess;
+      sheet.getCell(c('process')).alignment={vertical:'middle',horizontal:'center',wrapText:true};
+      sheet.getRow(r).height=32;
+    }
   }
-  for(const [i,item] of views.split.rows.entries()){const r=i+5;for(const key of ['name','english','phone','residentId','bank','holder','account','process']){const source=key==='name'?'workerId':key;if(views.payroll.columns.some(c=>c.key===source))formula('split',key,r,cross('payroll',source,r),item[key]);}formula('split','amount',r,cross('payroll','gross',r),item.amount);formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);}
+  for(const [i,item] of views.split.rows.entries()){
+    const r=i+5,dualProcess=laborProcessText(item.directLabor);
+    for(const key of ['name','english','phone','residentId','bank','holder','account','process']){
+      const source=key==='name'?'workerId':key;
+      if(views.payroll.columns.some(c=>c.key===source))
+        formula('split',key,r,cross('payroll',source,r),key==='process'&&dualProcess?dualProcess:item[key]);
+    }
+    if(dualProcess){
+      views.split.sheet.getCell(ref('split','process',r)).alignment={vertical:'middle',wrapText:true};
+      views.split.sheet.getRow(r).height=32;
+    }
+    formula('split','amount',r,cross('payroll','gross',r),item.amount);
+    formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);
+  }
   for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
   const processSources=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true}],[],project);
   processSources.state='hidden';
@@ -424,13 +454,17 @@ function pairedWorkerFields(offset){
 const payrollWorkerFields=PAYROLL_PERSON_COLUMNS.map(({key,label},index)=>({
   key:({workerId:'name',process:'job'})[key]??key,label,column:index+1,
 }));
-function readWorkerRows(sheet,fields,{paired=false,statement=false}={}){
+function readWorkerRows(sheet,fields,{paired=false,statement=false,originalJobColumn=0}={}){
   if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
   const rows=[],nameColumn=fields.find(field=>field.key==='name').column;
   for(let top=5;top<=sheet.rowCount;top+=paired?2:1){
     const nameCell=sheet.getCell(top,nameColumn);
     if(['소계','합계','총계','계'].includes(nameCell.master.text.replace(/\s+/g,'')))continue;
-    const info=fields.map(({key,column,lower})=>[key,workerInputText(sheet.getCell(top+(lower?1:0),column),key)]);
+    const info=fields.map(({key,column,lower})=>{
+      const originalJob=key==='job'&&originalJobColumn>0?sheet.getCell(top,originalJobColumn):null;
+      const cell=originalJob?.value!=null?originalJob:sheet.getCell(top+(lower?1:0),column);
+      return [key,workerInputText(cell,key)];
+    });
     const entered=info.filter(([,value])=>value!=='');
     if(!entered.length)continue;
     const worker=Object.fromEntries(statement?entered:info);
@@ -453,7 +487,8 @@ function readPayrollStatements(workbook){
       rows.push(...readWorkerRows(sheet,pairedWorkerFields(offset),{paired:true,statement:true}));
     }else if(payrollWorkerFields.every(({column,label})=>sheet.getCell(4,column).text===label)){
       recognized=true;
-      rows.push(...readWorkerRows(sheet,payrollWorkerFields,{statement:true}));
+      const originalJobColumn=sheet.getRow(4).values.indexOf(ORIGINAL_PAYROLL_JOB_HEADER);
+      rows.push(...readWorkerRows(sheet,payrollWorkerFields,{statement:true,originalJobColumn}));
     }
   }
   if(!recognized)return null;

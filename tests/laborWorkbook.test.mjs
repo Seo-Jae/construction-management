@@ -48,7 +48,7 @@ test('unlisted lifting labor posts once to P19 and retains a P02 reference acros
   state.ledger[state.basis[0].id].current+=1;
   assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('지급합계와 일치하지 않습니다')));
   state.payroll[1].directLabor={...assignment,reason:''};
-  assert.ok(validateWorkbook(state).includes('계약 외 노무비의 사유를 입력하세요.'));
+  assert.ok(validateWorkbook(state).includes('노무 원가 지정 사유를 입력하세요.'));
 });
 test('composite items close and report execution once regardless of legacy allocations or code order',()=>{
   const composite={...item,composition:'복합',process:'',process_a:'P01',process_b:'P02'};
@@ -358,6 +358,28 @@ async function uploadWorkerSheet(workbook){
   const bytes=await workbook.xlsx.writeBuffer();
   return readLaborInput({size:bytes.length,arrayBuffer:async()=>bytes},'workers');
 }
+test('both labor classifications display in payroll and split exports without replacing the original job on import',async()=>{
+  const state=example();
+  state.payroll[0].directLabor={costProcess:'P19',relatedProcess:'P02',reason:'단열 양중'};
+  state.payroll.push(
+    {id:'onsite',workerId:'w1',process:'현장 정리',rate:100000,days:[1],directLabor:{costProcess:'P18',reason:'현장 정리'}},
+    {id:'regular',workerId:'w1',process:'기존 직종',rate:100000,days:[1]},
+  );
+  const exported=createLaborWorkbook(state,'검증 현장');
+  const payroll=exported.getWorksheet('2.일용노무비명세서');
+  const split=exported.getWorksheet('3.노임분할표');
+  const roleDisplay='원가 양중\n관련 단열재 붙이기';
+  assert.equal(payroll.getCell('B5').value,roleDisplay);
+  assert.equal(payroll.getCell('B6').value,'현장 정리');
+  assert.equal(payroll.getCell('B7').value,'기존 직종');
+  assert.equal(split.getCell('A5').result,roleDisplay);
+  assert.equal(split.getCell('A6').result,'현장 정리');
+  const jobColumn=payroll.getRow(4).values.indexOf('원본 직종');
+  assert.equal(payroll.getColumn(jobColumn).hidden,true);
+  const workers=await uploadWorkerSheet(exported);
+  assert.deepEqual(workers.map(row=>row.job),['먹매김','현장 정리','기존 직종']);
+  assert.equal(state.payroll[0].process,'P01');
+});
 test('worker registration downloads the payroll A:H layout and imports both rows of each worker',async()=>{
   const workbook=createLaborInput('workers');
   const sheet=workbook.getWorksheet('근로자');

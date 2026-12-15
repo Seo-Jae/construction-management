@@ -85,7 +85,8 @@
 .lw-template [data-negative-amount] .lw-text,.lw-cost-summary [data-negative-amount]{color:#c62828!important}
 .lw-template-payroll .lw-cell-with-labor-badge {height:calc(2 * var(--lw-content-row-height,var(--lw-row-height)) - 5px)}
 .lw-template-payroll .lw-cell-with-labor-badge .lw-text {min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-.lw-template button.lw-direct-labor-badge {
+.lw-template .lw-direct-labor-badge {
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
   flex:none;min-width:0;height:19px;min-height:19px;margin-inline-start:4px;padding:0 3px;
   border:1px solid #adc3dc;border-radius:3px;background:#edf4fb;color:#23496f;
   font-family:inherit;font-size:11px;font-weight:600;line-height:1;
@@ -93,7 +94,23 @@
 }
 .lw-template button.lw-direct-labor-badge:hover:not(:disabled) {background:#dcebf9;border-color:#769dc7}
 .lw-template button.lw-direct-labor-badge:focus-visible {outline:2px solid #2871ae;outline-offset:-2px}
-.lw-template button.lw-direct-labor-badge:disabled {cursor:default}
+.lw-template .lw-direct-labor-trigger {position:absolute;inset-inline-end:4px;bottom:4px;opacity:0}
+.lw-template td:hover .lw-direct-labor-trigger,.lw-template td:focus-within .lw-direct-labor-trigger {opacity:1}
+@media (hover:none) {.lw-template .lw-direct-labor-trigger {opacity:1}}
+.lw-template .lw-cell.lw-dual-labor-cell {display:grid;align-items:stretch;grid-template-rows:repeat(2,minmax(0,1fr))}
+.lw-workspace .lw-template td[data-fill-row][data-labor-process-pair] {--lw-cell-inset-inline:2px;padding-inline:2px}
+.lw-workspace .lw-template-payroll td[data-fill-row] > .lw-cell.lw-dual-labor-cell {
+  height:calc(2 * var(--lw-content-row-height,var(--lw-row-height)) - 5px);
+}
+.lw-template .lw-dual-labor-line {
+  display:flex;align-items:center;gap:2px;min-width:0;min-height:0;height:auto;padding:0;border:0;border-radius:0;
+  background:transparent;color:#243447;font-family:inherit;font-size:10px;line-height:1;white-space:nowrap;
+}
+.lw-template-payroll .lw-dual-labor-line:first-child {border-bottom:var(--lw-grid-line,1px solid #888)}
+.lw-template .lw-dual-labor-line > :first-child {flex:none;color:#456480;font-size:8px;font-weight:600}
+.lw-template .lw-dual-labor-line > :last-child {overflow:hidden;text-overflow:ellipsis}
+.lw-template button.lw-dual-labor-line {cursor:pointer}
+.lw-template button.lw-dual-labor-line:is(:hover,:focus-visible) {background:#edf4fb}
 @media print {.lw-direct-labor-badge {display:none!important}}
 .lw-direct-labor-dialog {
   width:min(640px,calc(100vw - 32px));height:min(370px,calc(100vh - 32px));padding:0;

@@ -1,5 +1,5 @@
 import {useId,useLayoutEffect,useRef,useState} from 'react';
-import {DIRECT_LABOR_CODES,directLaborAssignmentIssue} from '../utils/laborWorkbook';
+import {DIRECT_LABOR_CODES,LABOR_COST_ASSIGNMENT_LABEL,directLaborAssignmentIssue} from '../utils/laborWorkbook';
 import {PROCESS_OPTIONS} from '../utils/laborWorkbookViews';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
 
@@ -39,7 +39,7 @@ export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,on
     if(issue){setError(issue);return;}
     onApply(row.id,{...draft,reason:draft.reason.trim()});
   }
-  return <DirectLaborDialog title="계약 외 노무비 지정" onClose={onClose}>
+  return <DirectLaborDialog title={LABOR_COST_ASSIGNMENT_LABEL} onClose={onClose}>
     <form onSubmit={apply}>
       <div className="lw-direct-labor-fields">
         {rows.length>0?<><label>명세서 행

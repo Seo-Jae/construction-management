@@ -157,10 +157,14 @@ export function splitTotals(state) {
 }
 const processLabels=new Map(PROCESS_STANDARDS.map(process=>[process.code,process.label]));
 export const DIRECT_LABOR_CODES=['P18','P19'];
+export const LABOR_COST_ASSIGNMENT_LABEL='노무 원가 지정';
+export function laborCostProcesses(assignment){
+  return {cost:processLabels.get(assignment?.costProcess),related:processLabels.get(assignment?.relatedProcess)};
+}
 export function directLaborAssignmentIssue({costProcess,relatedProcess,reason}){
   if(!DIRECT_LABOR_CODES.includes(costProcess))return '원가 공종으로 직영 또는 양중을 선택하세요.';
   if(relatedProcess&&(!processLabels.has(relatedProcess)||relatedProcess===costProcess))return '관련 공종을 확인하세요.';
-  if(!String(reason??'').trim())return '계약 외 노무비의 사유를 입력하세요.';
+  if(!String(reason??'').trim())return '노무 원가 지정 사유를 입력하세요.';
   return '';
 }
 export function currentDirectLabor(state){

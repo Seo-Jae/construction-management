@@ -24,7 +24,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
@@ -579,7 +579,7 @@ export default function LaborWorkbookWorkspace(props) {
   const processSubtotal=processSummary?view.rows.at(-1):null;
   const sheetTools=displayed&&({
     cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
-    payroll:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'payroll'})}>계약 외 노무비</button>,
+    payroll:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'payroll'})}>{LABOR_COST_ASSIGNMENT_LABEL}</button>,
     process:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'process'})}>관련 공종 조회</button>,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
