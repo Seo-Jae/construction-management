@@ -22,7 +22,7 @@ import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtra
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 import {EMPTY_EXTRAS,hasWorksheetCellContent} from '../utils/workbookExtras';
-import {worksheetEntryArrow,worksheetF2TextMode} from '../utils/workbookNavigation';
+import {worksheetEntryArrow,worksheetF2TextMode,worksheetPageScroll,worksheetPageViewport} from '../utils/workbookNavigation';
 
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
@@ -457,14 +457,22 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const view=container.current;
     view?.focus({preventScroll:true});
     select(filtered[row],all[column],event);
-    if(!view)return;
-    const top=(headerHeight+offsets[row])*scale;
-    if(top<view.scrollTop+headerHeight*scale||(headerHeight+offsets[row+1])*scale>view.scrollTop+view.clientHeight){
-      view.scrollTop=Math.max(0,top-headerHeight*scale);
-    }
-    const physicalIndex=physical.findIndex(group=>group.keys.includes(all[column].key));
+    if(!view||!body.current)return;
+    const key=all[column].key;
+    const physicalIndex=physical.findIndex(group=>group.keys.includes(key));
     if(physicalIndex<0)return;
-    const left=(gutter+physical.slice(0,physicalIndex).reduce((width,group)=>width+group.width,0))*scale;
+    const group=physical[physicalIndex];
+    const line=row*lineCount+group.keys.indexOf(key);
+    const span=group.keys.length===1?lineCount:1;
+    const viewportTop=view.getBoundingClientRect().top+view.clientTop;
+    const scrollTop=view.scrollTop;
+    const cell=body.current.querySelector('td[data-fill-row="'+line+'"][data-fill-column="'+physicalIndex+'"]')?.getBoundingClientRect();
+    const bodyTop=body.current.getBoundingClientRect().top-viewportTop+scrollTop;
+    const top=cell?cell.top-viewportTop+scrollTop:bodyTop+pageRowOffsets[line]*scale;
+    const bottom=cell?top+cell.height:bodyTop+pageRowOffsets[line+span]*scale;
+    const frozenTop=worksheetPageViewport(view,body.current.closest('table')).top;
+    view.scrollTop=worksheetPageScroll(scrollTop,0,top,bottom,view.clientHeight,frozenTop);
+    const left=(gutter+pageColumnOffsets[physicalIndex])*scale;
     const right=left+physical[physicalIndex].width*scale;
     const frozenWidth=gutter*scale;
     if(left<view.scrollLeft+frozenWidth)view.scrollLeft=Math.max(0,left-frozenWidth);
