@@ -340,6 +340,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setMonthlyRosterMonth(null);
     setMonthlyFilter(null);
   }
+  function toggleMonthlyRoster(){
+    if(showMonthlyRoster){
+      leaveMonthlyRoster();
+      if(activePayment)preserveMapSelection();
+      setPaymentFocus(null);
+      return;
+    }
+    setMonthlyRosterMonth(month);
+    setPaymentCollapsed(false);
+  }
   function preserveMapSelection(){
     anchor.current=null;
     if(!quantityRange)return;
@@ -747,6 +757,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         </div>}
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
+      {showMonthlyRoster&&<div className="lw-monthly-roster-outline" aria-hidden="true"/>}
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
         <table aria-label="공종별 시공현황 골구도" data-monthly-review={monthlyReview?true:undefined} tabIndex={-1} onCopy={monthlyReview?undefined:copyQuantityRange} onKeyDown={navigateMap}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
@@ -885,8 +896,11 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       onLeaveMonthlyRoster={leaveMonthlyRoster} onApply={onApplyPayments} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>
     </div>
-    {month&&monthlyRosterTarget&&createPortal(<button type="button" aria-pressed={showMonthlyRoster}
-      onClick={()=>{setMonthlyRosterMonth(month);setPaymentCollapsed(false);}}>금월 지급대상 보기</button>,monthlyRosterTarget)}
+    {month&&monthlyRosterTarget&&createPortal(<button type="button" className="lw-monthly-roster-toggle" aria-pressed={showMonthlyRoster}
+      onClick={toggleMonthlyRoster}>
+      <span aria-hidden={showMonthlyRoster}>금월 지급대상 보기</span>
+      <span aria-hidden={!showMonthlyRoster}>해제</span>
+    </button>,monthlyRosterTarget)}
     {!monthlyReview&&selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>

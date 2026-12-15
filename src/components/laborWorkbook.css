@@ -186,6 +186,24 @@
   background:#fff;
 }
 .lw-construction-viewport > .lw-construction-scroll {border-radius:0 0 3px 3px}
+.lw-monthly-roster-outline {
+  position:sticky;top:0;left:0;width:0;height:0;z-index:8;pointer-events:none;
+}
+.lw-monthly-roster-outline::before {
+  --dash-color:#1678d2;
+  --dash-x:repeating-linear-gradient(90deg,var(--dash-color) 0 6px,transparent 6px 10px);
+  --dash-y:repeating-linear-gradient(180deg,var(--dash-color) 0 6px,transparent 6px 10px);
+  content:"";position:absolute;top:0;left:0;width:100cqw;height:100cqh;border-radius:3px;
+  background:var(--dash-x) 0 0,var(--dash-y) 100% 0,var(--dash-x) 100% 100%,var(--dash-y) 0 100%;
+  background-size:calc(100% + 10px) 2px,2px calc(100% + 10px);
+  background-repeat:no-repeat;
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .lw-monthly-roster-outline::before {animation:lw-monthly-roster-dashes .65s linear infinite}
+}
+@keyframes lw-monthly-roster-dashes {
+  to {background-position:100% 0,100% 100%,0 100%,0 0}
+}
 .lw-construction-sidebar {
   grid-area:1 / 2;
   min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;border-left:1px solid #bbc7d5;
@@ -3189,6 +3207,11 @@
   border-color:#a0cbb1;
   font-weight:700;
 }
+.lw-workspace .lw-main > .sheet-title .lw-sheet-tools button.lw-monthly-roster-toggle {
+  display:inline-grid;place-items:center;font-weight:600;
+}
+.lw-monthly-roster-toggle > span {grid-area:1 / 1}
+.lw-monthly-roster-toggle > span[aria-hidden=true] {visibility:hidden}
 @media (max-width:1280px) {
   .lw-workspace .lw-main > .lw-title-has-tools {grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
   .lw-title-has-tools .lw-sheet-tools {grid-column:1/-1;grid-row:2}
