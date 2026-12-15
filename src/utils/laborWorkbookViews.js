@@ -21,7 +21,7 @@ export const CONSTRUCTION_TEAM_COLORS=[
 ].map(([value,label])=>({value,label}));
 const col=(key,label,extra={})=>({key,label,width:120,...extra});
 const num=(key,label,extra={})=>col(key,label,{numeric:true,min:0,...extra});
-const calc=(key,label,formula)=>num(key,label,{readonly:true,formula});
+const calc=(key,label,formula,extra)=>num(key,label,{readonly:true,formula,...extra});
 const totalRow=values=>({id:'print-footer',_readonly:true,_footer:true,...values});
 const ledgerTotalKeys=['budget','previousAmount','currentAmount','cumulativeAmount','remainingAmount'];
 const costAmountFormat={numberFormat:'accounting',symbol:'',negativeStyle:'red-minus'};
@@ -47,13 +47,25 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
     return {name:'3.노임분할표',columns:[col('process','공종 / 분류',{canEdit:other,width:170}),...WORKER_COLUMNS.filter(c=>['name','english','phone','residentId','bank','holder','account'].includes(c.key)).map(c=>({...c,canEdit:other})),num('amount','금액',{canEdit:other}),num('lodging','숙박 공제',{canEdit:input}),num('meal','식대 공제',{canEdit:input}),num('construction','시공 공제',{canEdit:input}),calc('payout','지급금액','금액 − 숙박·식대·시공 공제'),col('note','비고',{width:180,canEdit:input})],rows:splitWorksheetRows(state,template)};
   }
   if(view==='expenses'||view==='adjustments')return {name:view==='expenses'?'노임분할표_경비':'노임분할표_공제분',columns:OTHER_COLUMNS.map(c=>view==='adjustments'&&c.key==='category'?{...c,options:null}:c),rows:state[view].map(r=>({...r,payout:otherPayout(r)}))};
-  if(view==='process')return {name:'4.공종별집계표',columns:[col('code','공종코드',{readonly:true}),col('label','공종명',{readonly:true,width:240}),
-    calc('contract','계약 노무비','계약수량 × 계약 노무비 단가'),calc('budget','실행예산','실행수량 × 실행 노무비 단가'),
-    calc('spent','누계 집행액','내역서 누계기성 및 계약 외 경비'),calc('difference','계약·실행 차액','계약 노무비 − 실행예산'),
-    calc('remaining','실행잔액','실행예산 − 누계 집행액'),{...calc('ratio','집행률','누계 집행액 ÷ 실행예산'),percent:true},
-    col('status','집행상태',{readonly:true,width:180}),
-    {...calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액'),defaultFormat:costAmountFormat}],
-    rows:processRows(state).map(r=>({...r,id:r.code}))};
+  if(view==='process'){
+    const columns=[
+      col('code','공종코드',{readonly:true,width:85}),
+      col('label','공종명',{readonly:true,width:200}),
+      calc('contract','계약 노무비','계약수량 × 계약 노무비 단가',{width:115}),
+      calc('budget','실행예산','실행수량 × 실행 노무비 단가',{width:115}),
+      calc('spent','누계 집행액','내역서 누계기성 및 계약 외 경비',{width:115}),
+      calc('difference','계약·실행 차액','계약 노무비 − 실행예산',{width:115}),
+      calc('remaining','실행잔액','실행예산 − 누계 집행액',{width:115}),
+      calc('ratio','집행률','누계 집행액 ÷ 실행예산',{percent:true,width:70}),
+      col('status','집행상태',{readonly:true,width:95,defaultFormat:{align:'right'}}),
+      calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액',{width:145,defaultFormat:costAmountFormat}),
+    ].map(column=>({...column,defaultFormat:{fontSize:9,...column.defaultFormat}}));
+    const rows=processRows(state).map(row=>({...row,id:row.code}));
+    const contract=sum(rows,'contract'),budget=sum(rows,'budget'),spent=sum(rows,'spent');
+    const subtotal=totalRow({label:'소계',contract,budget,spent,difference:contract-budget,
+      remaining:budget-spent,actualDifference:contract-spent,ratio:budget?spent/budget:null});
+    return {name:'4.공종별집계표',columns,rows:[...rows,subtotal]};
+  }
   // Keep references from existing worksheet formulas readable after retiring the allocation sheet.
   if(view==='allocations')return {name:'복합공종 배분',columns:[col('item_name','품명',{readonly:true,width:180}),col('specification','규격',{readonly:true,width:260}),calc('rate','실행 노무비 단가','내역서 실행 노무비'),...['a','b','c'].flatMap(letter=>[col('process_'+letter,'공종 '+letter.toUpperCase(),{readonly:true,options:PROCESS_OPTIONS,width:170}),num('rate_'+letter,'배분 단가 '+letter.toUpperCase(),{canEdit:r=>Boolean(r['process_'+letter])})]),calc('balance','미배분 단가','실행노무비 − 배분단가 합계')],rows:ledgerRows(state).filter(r=>r.composition==='복합').map(r=>{const rates=state.allocations[r.id]||{};return {...r,rate_a:rates[r.process_a]??'',rate_b:rates[r.process_b]??'',rate_c:rates[r.process_c]??'',balance:r.rate-Number(rates[r.process_a]||0)-Number(rates[r.process_b]||0)-Number(rates[r.process_c]||0)};})};
   if(view==='cost'){

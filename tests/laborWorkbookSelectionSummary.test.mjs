@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {selectionCellValue,summarizeSelection} from '../src/utils/workbookSelectionSummary.js';
+import {formatSelectionNumber,selectionCellValue,summarizeSelection} from '../src/utils/workbookSelectionSummary.js';
 
 const stats=(...values)=>summarizeSelection(visit=>values.forEach(visit));
 
@@ -20,4 +20,11 @@ test('numeric worksheet columns accept stored numeric text without counting labe
   assert.equal(selectionCellValue('01-001',true),'01-001');
   assert.equal(selectionCellValue('12,34',true),'12,34');
   assert.deepEqual(stats(0.1,0.2,0.3),{count:3,sum:0.6,average:0.6/3});
+});
+
+test('selection display rounds fractional values to at most two digits',()=>{
+  const summary=stats(1000,1000,1001);
+  assert.equal(formatSelectionNumber(summary.average),'1,000.33');
+  assert.equal(formatSelectionNumber(summary.sum),'3,001');
+  assert.equal(formatSelectionNumber(-1.5),'-1.5');
 });

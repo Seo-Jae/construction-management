@@ -226,7 +226,8 @@ export function createLaborWorkbook(state,project){
     const r=i+5,c=key=>ref('process',key,r);
     const lastSource=sourceRow-1;
     for(const [key,source] of [['contract','C'],['budget','D'],['spent','E']]){
-      const f=lastSource>=5?`SUMIF('연동기준'!$B$5:$B$${lastSource},${c('code')},'연동기준'!$${source}$5:$${source}$${lastSource})`:'0';
+      const f=item._footer?`SUM(${ref('process',key,5)}:${ref('process',key,r-1)})`:
+        lastSource>=5?`SUMIF('연동기준'!$B$5:$B$${lastSource},${c('code')},'연동기준'!$${source}$5:$${source}$${lastSource})`:'0';
       formula('process',key,r,f,item[key]);
     }
     const metrics={
@@ -263,7 +264,8 @@ export function createLaborWorkbook(state,project){
   sheetFor(workbook,'00.노무지급DB',[{key:'month',label:'작성월'},...views.payments.columns],views.payments.rows.map(r=>({...r,month:state.month})));
   for(const [id,{sheet,columns,rows}] of Object.entries(views))for(const [i,row] of rows.entries())for(const [j,column] of columns.entries()){
     const meta=state.formats?.[`${id}:${row.id}:${column.key}`];
-    if(meta||column.defaultFormat)formatReportCell(sheet.getCell(i+5,j+1),{...column.defaultFormat,...meta});
+    const subtotalStyle=id==='process'&&row._footer?{fill:'#FFF2CC',bold:true}:null;
+    if(meta||column.defaultFormat||subtotalStyle)formatReportCell(sheet.getCell(i+5,j+1),{...column.defaultFormat,...meta,...subtotalStyle});
   }
   const costSheet=views.cost.sheet,currentCostColumn=costSheet.getColumn(state.month).number,lastCostRow=views.cost.rows.length+4;
   costSheet.properties.outlineLevelRow=1;

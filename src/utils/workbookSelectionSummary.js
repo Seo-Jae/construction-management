@@ -1,3 +1,6 @@
+const selectionNumber=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2});
+export const formatSelectionNumber=value=>selectionNumber.format(value);
+
 export function selectionCellValue(value,numeric){
   if(!numeric||typeof value!=='string')return value;
   const text=value.trim();

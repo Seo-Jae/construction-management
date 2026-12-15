@@ -21,7 +21,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,sum,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
@@ -521,6 +521,7 @@ export default function LaborWorkbookWorkspace(props) {
   const closeSummary=closePreview&&state?{...monthCloseAmounts(state),paymentAmount:splitTotals(state).total}:null;
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const processSummary=viewId==='process'&&displayed?monthCloseAmounts(displayed):null;
+  const processSubtotal=processSummary?view.rows.at(-1):null;
   const sheetTools=displayed&&({
     cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
     workers:<>
@@ -583,15 +584,19 @@ export default function LaborWorkbookWorkspace(props) {
         }:undefined}
         onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
         zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author}
-        sidePanel={processSummary?<div className="lw-cost-summary">
-          <h3>원가 관리 (*노무비)</h3>
-          {[
-            ['계약 노무비',sum(rows,'contract')],['실행예산',sum(rows,'budget')],
-            ['누계 집행액',sum(rows,'spent')],['실행잔액',sum(rows,'remaining')],
-            ['계약 대비 집행 차액',sum(rows,'actualDifference')],
-            ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount],
-          ].map(([label,value])=><div key={label}><b>{label}</b><strong>{value.toLocaleString('ko-KR',{maximumFractionDigits:0})}</strong></div>)}
-        </div>:null}/>}
+        sidePanel={processSubtotal?<section className="lw-cost-summary" aria-label="노무비 요약">
+          <h3>노무비 요약</h3>
+          <dl>
+            {[
+              ['계약 노무비',processSubtotal.contract],['실행예산',processSubtotal.budget],
+              ['누계 집행액',processSubtotal.spent],['실행잔액',processSubtotal.remaining],
+              ['계약 대비 집행 차액',processSubtotal.actualDifference],
+              ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount,'lw-cost-summary-current'],
+            ].map(([label,value,tone])=><div key={label} className={tone}>
+              <dt>{label}</dt><dd>{value.toLocaleString('ko-KR',{maximumFractionDigits:0})}</dd>
+            </div>)}
+          </dl>
+        </section>:null}/>}
       {teamView&&<WorkbookTeamManager author={author} processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}

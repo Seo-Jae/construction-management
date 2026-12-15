@@ -6,6 +6,7 @@ import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
 import {constructionPaymentUnits} from '../utils/laborConstructionPayments';
 import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
+import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
@@ -816,7 +817,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
         {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>
-          합계 <b>{amount(quantity)} {unit}</b> · 평균 <b>{amount(quantity/count)} {unit}</b>
+          합계 <b>{formatSelectionNumber(quantity)} {unit}</b> · 평균 <b>{formatSelectionNumber(quantity/count)} {unit}</b>
         </span>)}
         {quantitySummary.missing>0&&<span>물량 미등록 {quantitySummary.missing}세대</span>}
       </div>

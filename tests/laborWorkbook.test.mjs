@@ -62,6 +62,18 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   assert.equal(processRows(state)[0].spent,410000);
   assert.equal(processRows(state).find(row=>row.code==='계약 외').spent,1020000);
   assert.equal(processRows(state).reduce((total,row)=>total+row.spent,0),1430000);
+  const [outside,subtotal]=workbookView(state,'process').rows.slice(-2);
+  assert.equal(outside.code,'계약 외');
+  assert.equal(subtotal.label,'소계');
+  assert.equal(subtotal.spent,1430000);
+  const processSheet=createLaborWorkbook(state,'검증 현장').getWorksheet('4.공종별집계표');
+  const subtotalRow=processSheet.lastRow;
+  assert.equal(subtotalRow.getCell('E').result,1430000);
+  assert.equal(subtotalRow.getCell('E').formula,`SUM(E5:E${subtotalRow.number-1})`);
+  assert.equal(subtotalRow.getCell('E').font.size,9);
+  assert.equal(subtotalRow.getCell('E').font.bold,true);
+  assert.equal(subtotalRow.getCell('E').fill.fgColor.argb,'FFFFF2CC');
+  assert.equal(subtotalRow.getCell('I').alignment.horizontal,'right');
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
   delete state.ledger[lodgingId];
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);

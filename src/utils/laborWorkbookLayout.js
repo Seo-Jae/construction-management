@@ -64,7 +64,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     headers=[[h('공종',1,2),h('이름',1,2),h('연락처',1,2),h('영문',1,2),h('송금자료',4),h('금액',1,2),h('공제내역',3),h('지급금액',1,2),h('비고',1,2)],[h('주민번호'),h('은행명'),h('예금주'),h('계좌번호'),h('(숙박)공제'),h('(식대)공제'),h('(시공)공제')]];
   }else if(id==='process'){
     title='공종별 노무비 집계표';firstRow=8;rowHeight=26;
-    physicalColumns=columns.map(c=>physical(c.key,c.key==='label'?240:c.key==='code'?115:130));
+    physicalColumns=columns.map(c=>physical(c.key,c.width));
     headers=[[h('공종코드',1,2),h('공종명',1,2),h('노무비 현황',3),h('예산 대비 현황',5)],
       [h('계약금액'),h('실행예산'),h('누계 집행액'),h('계약·실행 차액'),h('실행잔액'),h('집행률'),h('집행상태'),h('계약 대비 집행 차액')]];
   }else if(id==='cost'){
