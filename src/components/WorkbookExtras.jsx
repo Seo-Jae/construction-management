@@ -13,7 +13,7 @@ import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import {completeFormula,shiftExpression} from '../utils/workbookExpression';
 import {excelColumn} from '../utils/laborWorkbookLayout';
-import {ARROW_STEPS,arrowDestination,changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetPageKey,worksheetPageViewport,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
+import {ARROW_STEPS,arrowDestination,changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetF2TextMode,worksheetPageKey,worksheetPageViewport,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import {EXTRA_LIMIT,EMPTY_EXTRAS,extraKey,extraExtent,updateExtraCells,extraCellReader,extraAddress,worksheetLastCell} from '../utils/workbookExtras';
 
 const WIDTH=110;
@@ -230,7 +230,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(target&&editable&&!hasNextRowChoice(target.row,target.column,cells[extraKey(target.row,target.column,geometry)])){
       const current=draftRef.current;
       setInput({...target,source,value:initial,
-        textMode:textMode||Boolean(current?.textMode&&current.row===target.row&&current.column===target.column)});
+        textMode:current?.row===target.row&&current.column===target.column?current.textMode:textMode||source==='bar'});
     }
   }
   function move(dr,dc){
@@ -296,7 +296,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   useFormulaPicking(viewport,popup,editedCell&&extraAddress(editedCell),editedCell?.value,value=>{
     if(draft)setInput({...draft,value});
     else if(multiDraft)setMultiDraft({...multiDraft,value});
-  },navigation);
+  },navigation,editedCell?.textMode);
   const anchor=baseAnchor??position;
   let left=Math.min(anchor?.column,rangeEnd?.column??anchor?.column);
   let right=Math.max(anchor?.column,rangeEnd?.column??anchor?.column);
@@ -1062,7 +1062,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
           }else if(event.key==='Escape'){
             event.preventDefault();setInput(null);focusReady.current=true;
           }else if(event.key==='F2'){
-            event.preventDefault();setInput({...draft,textMode:true});
+            event.preventDefault();
+            if(!event.repeat)setInput({...draft,textMode:worksheetF2TextMode(draft.value,draft.textMode)});
           }
         }}/>}
       {!choice&&!isEditing&&<span style={{...formattedTextStyle(meta),paddingInlineStart:(Number(meta.indent)||0)*8,
@@ -1152,9 +1153,15 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
         else focus();
       }else if(event.key==='F2'){
         event.preventDefault();
-        setMultiDraft({...multiDraft,textMode:true});
+        if(!event.repeat)setMultiDraft({...multiDraft,textMode:worksheetF2TextMode(multiDraft.value,multiDraft.textMode)});
       }
     }}/>,editHost);
+  function editFormulaBar(value){
+    if(!multi){start('bar',value);return;}
+    if(!multiEditable)return;
+    if(select(current,false,true))start('bar',value,current);
+    else if(onEditBase){clearFocus();onEditBase(current.row,current.column,value,'bar');}
+  }
   return {pasteCapture,pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
     actions:[{label:'잘라내기',accessKey:'T',run:cutSelection,disabled:!editable},
       {label:'복사',accessKey:'C',run:copySelection},
@@ -1175,10 +1182,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&(selectHeading(target,target.row===firstSheetRow)||select(target)));},
     navigation,headingProps,canMerge,toggleMerge,merged:Boolean(merged),clearFocus,clear,format,handleKey,copy,paste,writePasteBlock,columns,rows,extrasFor,colCount,rowCount,usedExtent,rightUsed:row=>rightRows.has(geometry.rowKey(row)),columnWidth:WIDTH,width:colCount*WIDTH,
     formula:{address:current?extraAddress(current):'',disabled:!editable||Boolean(multi&&!multiEditable||position&&hasNextRowChoice(position.row,position.column,entry)),editing:Boolean(draft),value:activeValue,
-      onChange:next=>{
-        if(!multi){start('bar',next);return;}
-        if(!multiEditable)return;
-        if(select(current,false,true))start('bar',next,current);
-        else if(onEditBase){clearFocus();onEditBase(current.row,current.column,next,'bar');}
-      },onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
+      onChange:editFormulaBar,
+      onF2:()=>draft?setInput({...draft,textMode:worksheetF2TextMode(draft.value,draft.textMode)}):editFormulaBar(String(activeValue??'')),
+      onCommit:commit,onCancel:()=>{setInput(null);focus();}}};
 }

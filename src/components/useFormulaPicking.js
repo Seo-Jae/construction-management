@@ -1,7 +1,7 @@
 import {useEffect,useRef} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {excelColumn} from '../utils/laborWorkbookLayout';
-import {ARROW_STEPS,arrowDestination} from '../utils/workbookNavigation';
+import {ARROW_STEPS,arrowDestination,isWorksheetFormula} from '../utils/workbookNavigation';
 
 const address=p=>excelColumn(p.column)+p.row;
 
@@ -15,10 +15,10 @@ function insideFunctionArguments(prefix){
   return open!==undefined&&/[A-Z_][A-Z0-9_.]*\s*$/i.test(prefix.slice(0,open));
 }
 
-export function useFormulaPicking(viewport,popup,origin,value,change,navigation){
+export function useFormulaPicking(viewport,popup,origin,value,change,navigation,textMode){
   const latest=useRef(null);
   latest.current={value,change,navigation};
-  const enabled=Boolean(origin&&String(value??'').startsWith('='));
+  const enabled=Boolean(origin&&isWorksheetFormula(value));
   useEffect(()=>{
     const view=viewport.current;
     if(!enabled||!view)return;
@@ -98,7 +98,9 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
       queueMicrotask(()=>{if(field?.value===current.text)field.setSelectionRange(current.caret,current.caret);});
     }
     function key(e){
-      if(e.defaultPrevented||e.altKey||e.isComposing||e.keyCode===229||(!ARROW_STEPS[e.key]&&e.key!=='F4')||!begin())return;
+      if(e.defaultPrevented||e.altKey||e.isComposing||e.keyCode===229)return;
+      if(e.key!=='F4'&&(textMode||!ARROW_STEPS[e.key]))return;
+      if(!begin())return;
       if(e.key==='F4'){
         if(!pick.anchor)return;
         e.preventDefault();e.stopPropagation();
@@ -132,5 +134,5 @@ export function useFormulaPicking(viewport,popup,origin,value,change,navigation)
     view.addEventListener('mouseover',over,true);popup.addEventListener('mouseup',up);
     return ()=>{popup.removeEventListener('keydown',key,true);view.removeEventListener('mousedown',down,true);
       view.removeEventListener('mouseover',over,true);popup.removeEventListener('mouseup',up);};
-  },[enabled,origin,viewport,popup]);
+  },[enabled,origin,viewport,popup,textMode]);
 }

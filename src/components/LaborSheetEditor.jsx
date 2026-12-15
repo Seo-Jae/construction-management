@@ -13,7 +13,7 @@ import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,Works
 import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {CLASSIFICATION_COLUMN_COUNT,excelColumn,positionWorksheetHeaders} from '../utils/laborWorkbookLayout';
-import {worksheetEntryArrow} from '../utils/workbookNavigation';
+import {worksheetEntryArrow,worksheetF2TextMode} from '../utils/workbookNavigation';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
 import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
 import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/workbookExtras';
@@ -156,7 +156,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const r=row-CONTRACT_FIRST_DATA_ROW;
       if(!jumpToAddress(cellAddress(r,column)))return;
       skipBlur.current=false;
-      setEditing({r,c:column,value:initial??String(formulaBarValue(r,column)),source});
+      setEditing({r,c:column,value:initial??String(formulaBarValue(r,column)),source,textMode:source==='bar'||initial===undefined});
     },
     readBaseFormat,readBaseInput:(row,column)=>readClipboardCell(row,column),
     readBase:(row,column)=>readClipboardCell(row,column,true),
@@ -521,7 +521,15 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     skipBlur.current=false;
     setEditing({r:end.r,c:end.c,value:value??String(displayedFormula(rows[end.r][COLUMNS[end.c][0]])??''),textMode:value===undefined});
   }
-  useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}),extras.navigation);
+  function editFormulaBar(value){
+    skipBlur.current=false;
+    setEditing(current=>({r:end.r,c:end.c,value,source:'bar',
+      textMode:current?.r===end.r&&current.c===end.c?current.textMode:true}));
+  }
+  function toggleEditMode(){
+    setEditing(current=>current&&{...current,textMode:worksheetF2TextMode(current.value,current.textMode)});
+  }
+  useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}),extras.navigation,editing?.textMode);
   function commitEdit(dr=0,dc=0,entryArrow) {
     if(!editing)return;
     skipBlur.current=true;
@@ -550,7 +558,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       cancelEdit();
     }else if(event.key==='F2'){
       event.preventDefault();
-      setEditing({...editing,textMode:true});
+      if(!event.repeat)toggleEditMode();
     }
   }
   function cancelEdit(){
@@ -1015,7 +1023,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     <WorkbookFormulaBar hidden={!formulaBar} address={cellAddress(end.r,end.c)} onJump={jumpToAddress}
       disabled={!canManage||busy||!hasSelection||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)}
       value={editing?.value??formulaBarValue(end.r,end.c)} editing={Boolean(editing)}
-      onChange={value=>{skipBlur.current=false;setEditing({r:end.r,c:end.c,value,source:'bar'});}}
+      onChange={editFormulaBar}
+      onF2={()=>editing?toggleEditMode():editFormulaBar(String(formulaBarValue(end.r,end.c)))}
       onCommit={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onCancel={cancelEdit} {...(extras.active?extras.formula:{})}/>
     {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}
     <WorkbookColumnGroup collapsed={classificationCollapsed} onChange={toggleClassification} disabled={busy||Boolean(editing)}

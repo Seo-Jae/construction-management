@@ -22,7 +22,7 @@ import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtra
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 import {EMPTY_EXTRAS,hasWorksheetCellContent} from '../utils/workbookExtras';
-import {worksheetEntryArrow} from '../utils/workbookNavigation';
+import {worksheetEntryArrow,worksheetF2TextMode} from '../utils/workbookNavigation';
 
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
@@ -422,7 +422,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }
     committing.current=false;
     setEditing(current=>({id:row.id,key:c.key,source,value:value??rawValue(row,c.key),
-      textMode:current?.id===row.id&&current.key===c.key?current.textMode:source==='cell'&&value===undefined}));
+      textMode:current?.id===row.id&&current.key===c.key?current.textMode:source==='bar'||value===undefined}));
   }
   function converted(value,c){
     if(teamManager&&c.key==='color'&&/^#[\da-f]{6}$/i.test(value))return value.toLowerCase();
@@ -505,6 +505,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       container.current?.focus({preventScroll:true});
     }catch(e){setError(e.message);}
   }
+  function toggleEditMode(){
+    setEditing(current=>current&&{...current,textMode:worksheetF2TextMode(current.value,current.textMode)});
+  }
   function editKeyDown(event){
     if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||composing.current){
       event.stopPropagation();return;
@@ -523,7 +526,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});
     }else if(key==='F2'){
       event.preventDefault();
-      setEditing({...editing,textMode:true});
+      if(!event.repeat)toggleEditMode();
     }
   }
   function selection(){if(!active||!rowIndex.has(active.id)||!columnIndex.has(active.key))return [];const a=anchor&&rowIndex.has(anchor.id)&&columnIndex.has(anchor.key)?anchor:active;return [Math.min(rowIndex.get(a.id),rowIndex.get(active.id)),Math.max(rowIndex.get(a.id),rowIndex.get(active.id)),Math.min(columnIndex.get(a.key),columnIndex.get(active.key)),Math.max(columnIndex.get(a.key),columnIndex.get(active.key))];}
@@ -754,7 +757,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const addressedRow=active?rows.findIndex(r=>r.id===active.id):-1;
   const address=active&&physical[letter]&&addressedRow>=0?worksheetCellAddress(layout,physical[letter],addressedRow,active.key):'';
-  useFormulaPicking(container,popup,address,editing?.value,value=>setEditing({...editing,value}),extras.navigation);
+  useFormulaPicking(container,popup,address,editing?.value,value=>setEditing({...editing,value}),extras.navigation,editing?.textMode);
   function baseAnchorAddress(){
     const group=anchor&&physical.find(p=>p.keys.includes(anchor.key));
     return group?worksheetCellAddress(layout,group,sourceRowIndex.get(anchor.id),anchor.key):address;
@@ -1212,7 +1215,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {!teamManager&&<WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={jumpToAddress} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
       value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'}
-      onChange={value=>startEdit(selected,col,value,'bar')} onCommit={()=>commit()}
+      onChange={value=>startEdit(selected,col,value,'bar')}
+      onF2={()=>editing?toggleEditMode():startEdit(selected,col,undefined,'bar')} onCommit={()=>commit()}
       onCancel={()=>{committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});}} {...(extras.active?extras.formula:{})}/>}
     {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
       gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}

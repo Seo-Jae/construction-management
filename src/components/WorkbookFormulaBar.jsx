@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 
-export default function WorkbookFormulaBar({address,hidden,inputRef,disabled,editing,value,placeholder,onChange,onCommit,onCancel,onJump}){
+export default function WorkbookFormulaBar({address,hidden,inputRef,disabled,editing,value,placeholder,onChange,onCommit,onCancel,onJump,onF2}){
   const [draft,setDraft]=useState(null),[expanded,setExpanded]=useState(false);
   const name=useRef(null),fallback=useRef(null);
   const field=inputRef||fallback;
@@ -29,6 +29,10 @@ export default function WorkbookFormulaBar({address,hidden,inputRef,disabled,edi
           if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;
           if(event.key==='Enter'&&!event.altKey){event.preventDefault();onCommit();}
           if(event.key==='Escape'&&editing){event.preventDefault();onCancel();}
+          if(event.key==='F2'&&!disabled&&onF2){
+            event.preventDefault();event.stopPropagation();
+            if(!event.repeat)onF2();
+          }
         }}/>
       <button type="button" aria-expanded={expanded} aria-label={expanded?'수식 입력줄 접기':'수식 입력줄 펼치기'}
         onMouseDown={event=>event.preventDefault()} onClick={()=>setExpanded(open=>!open)}>

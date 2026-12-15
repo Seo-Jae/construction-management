@@ -2,9 +2,15 @@ export const ARROW_STEPS={
   ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],
 };
 
+export const isWorksheetFormula=value=>String(value??'').trimStart().startsWith('=');
+
+export function worksheetF2TextMode(value,textMode){
+  return isWorksheetFormula(value)?!textMode:true;
+}
+
 export function worksheetEntryArrow(event,value,textMode){
   if(textMode||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.isComposing||
-    String(value??'').trimStart().startsWith('='))return null;
+    isWorksheetFormula(value))return null;
   return ARROW_STEPS[event.key]??null;
 }
 

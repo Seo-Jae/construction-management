@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
+import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetF2TextMode,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
 
 test('plain arrows confirm direct cell entry without taking over text editing or formula references',()=>{
   assert.deepEqual(worksheetEntryArrow({key:'ArrowRight'},'1'),[0,1]);
@@ -9,6 +9,13 @@ test('plain arrows confirm direct cell entry without taking over text editing or
   assert.equal(worksheetEntryArrow({key:'ArrowRight'},'=sum(G13:'),null);
   assert.equal(worksheetEntryArrow({key:'ArrowRight',isComposing:true},'경'),null);
   assert.equal(worksheetEntryArrow({key:'ArrowRight',shiftKey:true},'경비'),null);
+});
+
+test('F2 switches between formula reference selection and caret movement while editing',()=>{
+  assert.equal(worksheetF2TextMode('=SUM(H5:',false),true);
+  assert.equal(worksheetF2TextMode('=SUM(H5:',true),false);
+  assert.equal(worksheetF2TextMode('1000',false),true);
+  assert.equal(worksheetF2TextMode('1000',true),true);
 });
 
 test('page shortcuts keep Ctrl and Meta combinations available for switching worksheets',()=>{
