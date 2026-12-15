@@ -647,7 +647,7 @@ export default function LaborWorkbookWorkspace(props) {
           onRecalculate={!history?recalculate:undefined} zoom={teamZoom} onZoom={value=>changeSheetZoom(value,'teams')}
           popup={popup} month={displayed.month} projectName={projectName} author={author}/>
       </WorkbookTeamManager>}
-      <input ref={file} hidden type="file" accept=".xlsx" onChange={upload}/>
+      <input ref={file} hidden type="file" accept={viewId==='workers'?'.xlsx,.xlsm':'.xlsx'} onChange={upload}/>
     </section>}
     {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>setSaveProgress(null)}/>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}

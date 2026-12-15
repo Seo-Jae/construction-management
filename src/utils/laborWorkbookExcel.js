@@ -3,7 +3,7 @@ import {translateExpression,splitReference} from './workbookExpression.js';
 import {dayTone,workbookLayout} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS } from './laborWorkbookViews.js';
+import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,directLaborRecords,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
@@ -405,43 +405,77 @@ function inputCellValue(cell){
   }
   return value;
 }
-function readWorkerRegistrationSheet(sheet,offset){
-  const rows=[];
-  const textAt=(r,c,key)=>{
-    const cell=sheet.getCell(r,c);
-    if(cell.isMerged&&cell.master!==cell)return '';
-    const value=inputCellValue(cell);
-    if(Number.isSafeInteger(value)&&['residentId','account','phone'].includes(key)){
-      const mask=cell.numFmt?.replace(/["\\]/g,'');
-      if(/^0+(?:-0+)*$/.test(mask??''))return customMaskFormat(value,mask);
-    }
-    return String(value??'').trim();
-  };
-  for(let top=5;top<=sheet.rowCount;top+=2){
-    const row={};
-    for(const [index,column] of WORKER_STATEMENT_COLUMNS.entries()){
-      if(column.key==='sequence')continue;
-      const c=index+1+offset;
-      row[column.key]=textAt(top,c,column.key);
-      if(column.lowerKey)row[column.lowerKey]=textAt(top+1,c,column.lowerKey);
-    }
-    if(!Object.values(row).some(Boolean)||['소계','합계','총계','계'].includes(row.name.replace(/\s+/g,'')))continue;
-    if(!row.name)throw Error(top+'행에 성명이 없습니다.');
-    rows.push({id:uid(),...row});
+function workerInputText(cell,key){
+  if(cell.isMerged&&cell.master!==cell)return '';
+  const value=inputCellValue(cell);
+  if(Number.isSafeInteger(value)&&['residentId','account','phone'].includes(key)){
+    const mask=cell.numFmt?.replace(/["\\]/g,'');
+    if(/^0+(?:-0+)*$/.test(mask??''))return customMaskFormat(value,mask);
   }
+  return String(value??'').trim();
+}
+function pairedWorkerFields(offset){
+  return WORKER_STATEMENT_COLUMNS.flatMap(({key,lowerKey},index)=>{
+    if(key==='sequence')return [];
+    const column=index+1+offset;
+    return lowerKey?[{key,column},{key:lowerKey,column,lower:true}]:[{key,column}];
+  });
+}
+const payrollWorkerFields=PAYROLL_PERSON_COLUMNS.map(({key,label},index)=>({
+  key:({workerId:'name',process:'job'})[key]??key,label,column:index+1,
+}));
+function readWorkerRows(sheet,fields,{paired=false,statement=false}={}){
+  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
+  const rows=[],nameColumn=fields.find(field=>field.key==='name').column;
+  for(let top=5;top<=sheet.rowCount;top+=paired?2:1){
+    const nameCell=sheet.getCell(top,nameColumn);
+    if(['소계','합계','총계','계'].includes(nameCell.master.text.replace(/\s+/g,'')))continue;
+    const info=fields.map(({key,column,lower})=>[key,workerInputText(sheet.getCell(top+(lower?1:0),column),key)]);
+    const entered=info.filter(([,value])=>value!=='');
+    if(!entered.length)continue;
+    const worker=Object.fromEntries(statement?entered:info);
+    if(!worker.name){
+      if(statement&&!worker.residentId)continue;
+      throw Error(`${sheet.name} 시트 ${top}행에 성명이 없습니다.`);
+    }
+    rows.push({id:uid(),...worker});
+  }
+  return rows;
+}
+function readPayrollStatements(workbook){
+  const rows=[];
+  let recognized=false;
+  for(const sheet of workbook.worksheets){
+    if(sheet.state!=='visible')continue;
+    const offset=workerStatementOffset(sheet);
+    if(offset!==null){
+      recognized=true;
+      rows.push(...readWorkerRows(sheet,pairedWorkerFields(offset),{paired:true,statement:true}));
+    }else if(payrollWorkerFields.every(({column,label})=>sheet.getCell(4,column).text===label)){
+      recognized=true;
+      rows.push(...readWorkerRows(sheet,payrollWorkerFields,{statement:true}));
+    }
+  }
+  if(!recognized)return null;
+  if(!rows.length)throw Error('일용노무비명세서에 등록할 근로자 인적사항이 없습니다.');
   return rows;
 }
 export async function readLaborInput(file,kind){
   if(!['workers','units'].includes(kind))throw Error('이 화면에서는 업로드할 수 없습니다.');
   if(file.size>15*1024*1024)throw Error('15MB 이하의 파일을 업로드하세요.');
   const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(await file.arrayBuffer()));
-  const sheet=workbook.getWorksheet(kind==='workers'?'근로자':'물량')??(kind==='workers'?workbook.worksheets.find(item=>workerStatementOffset(item)!==null):null);
-  if(!sheet)throw Error(kind==='workers'?'근로자 등록 양식 또는 일용노무비명세서를 업로드하세요.':'시스템에서 내려받은 물량 양식을 사용하세요.');
-  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
+  const sheet=workbook.getWorksheet(kind==='workers'?'근로자':'물량');
   if(kind==='workers'){
-    const offset=workerStatementOffset(sheet);
-    if(offset!==null)return readWorkerRegistrationSheet(sheet,offset);
+    const offset=sheet?workerStatementOffset(sheet):null;
+    if(offset!==null)return readWorkerRows(sheet,pairedWorkerFields(offset),{paired:true});
+    if(!sheet||WORKER_COLUMNS.some(({label},index)=>sheet.getCell(4,index+1).text!==label)){
+      const workers=readPayrollStatements(workbook);
+      if(workers)return workers;
+      if(!sheet)throw Error('근로자 등록 양식 또는 일용노무비명세서를 업로드하세요.');
+    }
   }
+  if(!sheet)throw Error('시스템에서 내려받은 물량 양식을 사용하세요.');
+  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
   const columns=kind==='workers'?WORKER_COLUMNS:workbookView({units:[]},'units').columns;
   columns.forEach((c,i)=>{if(sheet.getCell(4,i+1).text!==c.label)throw Error('양식의 열 이름이나 순서를 변경하지 마세요: '+c.label);});
   const rows=[];for(let r=5;r<=sheet.rowCount;r++){const row={id:uid()};let any=false;columns.forEach((c,i)=>{const value=inputCellValue(sheet.getCell(r,i+1));if(value!=null&&value!=='')any=true;row[c.key]=c.numeric&&value!=null&&value!==''?n(value):value==null?'':String(value);});if(!any)continue;

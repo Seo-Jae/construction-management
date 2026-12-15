@@ -18,8 +18,7 @@ const getCellText = (sheet, row, column) => {
 
 const normalizeHeader = (value) =>
   normalizeText(value)
-    .replace(/\s+/g, '')
-    .replace(/[·ㆍ]/g, '/')
+    .replace(/[\s/·ㆍ]+/g, '')
     .toLowerCase();
 
 export const WORKER_STATEMENT_COLUMNS=[

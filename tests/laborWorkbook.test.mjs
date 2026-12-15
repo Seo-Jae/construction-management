@@ -403,7 +403,7 @@ test('worker upload accepts a paired statement without sequence and the previous
   const rows=await uploadWorkerSheet(paired);
   assert.equal(rows.length,1);
   assert.equal(rows[0].job,'양중');
-  assert.equal(rows[0].english,'');
+  assert.equal(rows[0].english,undefined);
   assert.equal(rows[0].account,'000-001');
 
   const flat=new ExcelJS.Workbook(),sheet=flat.addWorksheet('근로자');
@@ -413,4 +413,51 @@ test('worker upload accepts a paired statement without sequence and the previous
   assert.equal((await uploadWorkerSheet(flat))[0].account,'001-000');
   sheet.getCell('A4').value='다른 양식';
   await assert.rejects(()=>uploadWorkerSheet(flat),/열 이름/);
+});
+test('imports only worker details from all visible paired statements in an existing workbook',async()=>{
+  const workbook=createLaborInput('workers');
+  const july=workbook.getWorksheet('근로자');
+  july.name='7월 일용노무비명세서';
+  workbook.addWorksheet('근로자').getCell('A4').value='직접 관리한 참고표';
+  const august=workbook.addWorksheet('8월 일용노무비명세서');
+  august.getRow(3).values=['직종','성명','내외국인','주민등록번호','인적사항'];
+  august.getRow(4).values=[null,null,null,'연락처','은행명','예금주','계좌번호'];
+  july.getRow(5).values=[1,'직영','시험근로자','외국인','001231-5123456','시험은행','시험근로자','000-012'];
+  july.getCell('C6').value='TEST WORKER';
+  july.getCell('D6').value='F-5';
+  july.getCell('E6').value='010-0000-0012';
+  july.getCell('I5').value={formula:'1/0',result:{error:'#DIV/0!'}};
+  august.getRow(5).values=['양중','시험근로자','외국인','００１２３１－５１２３４５６'];
+  august.getCell('H5').value={formula:'1/0',result:{error:'#DIV/0!'}};
+  august.getRow(7).values=['단열','신규 근로자','내국인','000000-1123456'];
+  const hidden=workbook.addWorksheet('숨김 자료',{state:'hidden'});
+  hidden.getRow(3).values=august.getRow(3).values;
+  hidden.getRow(4).values=august.getRow(4).values;
+  hidden.getRow(5).values=['양중','숨김 근로자','내국인','000000-1123457'];
+  const imported=await uploadWorkerSheet(workbook);
+  assert.equal(imported.length,3);
+  const workers=mergeImportedWorkers([{id:'existing',residentId:'001231 5123456',address:'기존 주소'}],imported);
+  assert.equal(workers.length,2);
+  assert.equal(workers[0].id,'existing');
+  assert.equal(workers[0].job,'양중');
+  assert.equal(workers[0].english,'TEST WORKER');
+  assert.equal(workers[0].residentId,'001231-5123456');
+  assert.equal(workers[0].phone,'010-0000-0012');
+  assert.equal(workers[0].account,'000-012');
+  assert.equal(workers[0].address,'기존 주소');
+  assert.equal(workers[1].name,'신규 근로자');
+  assert.equal(workers.some(worker=>Object.hasOwn(worker,'days')||Object.hasOwn(worker,'rate')),false);
+  assert.equal(mergeImportedWorkers(workers,imported).length,2);
+});
+test('directly imports the payroll sheet from a full ERP export without importing other sheets',async()=>{
+  const state=example();
+  Object.assign(state.workers[0],{english:'TEST WORKER',visa:'F-5',phone:'010-0000-0007'});
+  state.workers.push({id:'database-only',name:'DB에만 등록된 근로자'});
+  const exported=createLaborWorkbook(state,'시험현장');
+  const sheet=exported.getWorksheet('2.일용노무비명세서');
+  sheet.getCell('L5').value={formula:'1/0',result:{error:'#DIV/0!'}};
+  const [{id,...worker}]=await uploadWorkerSheet(exported);
+  assert.ok(id);
+  assert.deepEqual(worker,{name:'시험근로자',job:'먹매김',english:'TEST WORKER',residentId:'000000-0000000',
+    phone:'010-0000-0007',nationality:'외국인',visa:'F-5',account:'001-000'});
 });

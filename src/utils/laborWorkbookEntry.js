@@ -1,5 +1,6 @@
 import {payrollRows,splitRows,otherPayout,splitTotals,uid} from './laborWorkbook.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
+import {formatWorkerRegistrationField} from './laborWorkerRegistration.js';
 
 export function payrollTemplateRows(state){
   const rows=payrollRows(state);
@@ -42,9 +43,8 @@ export function insertPayrollWorkers(state,workerIds,targetId){
 
 export function mergeImportedWorkers(workers,imported){
   const residentKey=worker=>{
-    const text=String(worker.residentId??'').trim();
-    const digits=text.replace(/[-\s]/g,'');
-    return /^\d{13}$/.test(digits)?digits:text;
+    const digits=String(worker.residentId??'').normalize('NFKC').replace(/[-.\s\u2010-\u2015\u2212]/g,'');
+    return /^\d{13}$/.test(digits)?digits:'';
   };
   const byId=new Map(workers.map(worker=>[worker.id,worker]));
   const idByResident=new Map();
@@ -55,7 +55,8 @@ export function mergeImportedWorkers(workers,imported){
   for(const worker of imported){
     const key=residentKey(worker);
     const id=idByResident.get(key)??worker.id;
-    byId.set(id,{...byId.get(id),...worker,id});
+    const residentId=key?formatWorkerRegistrationField('residentId',key):worker.residentId;
+    byId.set(id,{...byId.get(id),...worker,id,...(residentId!==undefined?{residentId}:{})});
     if(key)idByResident.set(key,id);
   }
   return [...byId.values()];
