@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
+import {constructionAssignmentKey,constructionProcessGroups} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
 
@@ -25,6 +25,31 @@ function setup(){
 }
 const scope=(state,selection)=>constructionPaymentScope(units,selection,state);
 const update=(line,fields)=>({id:line.id,signature:line.signature,...fields});
+
+test('company process groups retain site steps and pay a newly linked step against its company code',()=>{
+  const links=new Map([['현장 몰딩 마감','P11'],['바닥먹','P20'],['연결 오류','P99']]);
+  const steps=['1차몰딩','허리먹','경량석고','경량골조','바닥먹','2차몰딩','현장 몰딩 마감','합지석고','단열재 붙이기','연결 오류','미등록','constructor'];
+  const {groups,unlinked}=constructionProcessGroups(steps,links);
+  assert.deepEqual(groups.map(({code,details})=>[code,details]),[
+    ['P01',['허리먹','바닥먹']],['P02',['단열재 붙이기']],['P04',['합지석고']],
+    ['P05',['경량석고','경량골조']],['P11',['1차몰딩','2차몰딩','현장 몰딩 마감']],
+  ]);
+  assert.equal(groups[2].label,'합지(단열+석고)');
+  assert.deepEqual(unlinked,['연결 오류','미등록','constructor']);
+
+  const state=blankWorkbook('2026-02');
+  state.teams=[{id:'a',process:'P11',name:'몰딩팀'}];
+  const source={rowsByProcess:{'1차몰딩':[record('101','current',12)],'현장 몰딩 마감':[record('101','previous',22)]}};
+  const siteKey=key('101','현장 몰딩 마감');
+  setConstructionTeam(state,siteKey,'a',state.month);
+  const monthUnits=constructionPaymentUnits(source,links);
+  const selection=new Set([siteKey]);
+  const [line]=constructionPaymentScope(monthUnits,selection,state).lines;
+  assert.deepEqual(line.keys,[siteKey]);
+  applyConstructionPaymentAmounts(state,monthUnits,selection,[update(line,{unit:'세대',rate:'50,000'})]);
+  assert.deepEqual(state.payments.map(row=>[row.process,constructionPaymentKeys(row),paymentResult(row).gross]),
+    [['P11',[siteKey],50000]]);
+});
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{
   const state=setup();

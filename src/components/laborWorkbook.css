@@ -248,7 +248,6 @@
 .lw-map-building-menu > p {margin:6px 5px;color:#52657d}
 .lw-map-tools summary {cursor:pointer}
 .lw-map-tools summary::after {content:"▾";margin-left:5px}
-.lw-map-tools .lw-process-options > div > button[aria-pressed=true] {background:#d7e4f2;color:#203c60}
 @media screen {
   .lw-construction-sheet:not([data-printing]) .lw-map-gutter {width:0}
   .lw-construction-sheet:not([data-printing]) :is(.lw-construction-letters,.lw-construction-row-index) {visibility:hidden}
@@ -611,12 +610,22 @@
 
 .lw-process-menu{position:relative}
 .lw-process-popover{position:absolute;top:100%;left:0;z-index:15;width:300px;max-width:90vw;background:white;border:1px solid #bac9c0;border-radius:5px;box-shadow:0 5px 14px #0002;padding:6px}
-.lw-process-popover header,.lw-process-options>div{display:flex;align-items:center;gap:6px;padding:3px}
+.lw-process-popover header,.lw-process-detail{display:flex;align-items:center;gap:6px;padding:3px}
 .lw-process-popover header{border-bottom:1px solid #ddd}
-.lw-process-options>div button:nth-child(2){flex:1;text-align:left}
-.lw-process-options button[aria-current=true]{color:#194e38;font-weight:700}
-.lw-process-options{max-height:45vh;overflow:auto}
+.lw-process-options{display:grid;gap:4px;padding-top:4px;max-height:45vh;overflow:auto}
+.lw-workspace .lw-map-tools .lw-process-group-toggle{
+  width:100%;justify-content:space-between;background:#edf3fa;border-color:#d2dae5;font-weight:600;
+}
+.lw-workspace .lw-map-tools .lw-process-group-toggle[aria-expanded=true]{background:#d7e4f2}
+.lw-process-detail{padding-left:10px}
+.lw-workspace .lw-map-tools .lw-process-name{display:block;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.lw-map-tools .lw-process-name[aria-pressed=true]{background:#d7e4f2}
+.lw-workspace .lw-map-tools .lw-process-name[aria-current=true]{color:#194e38;font-weight:700}
 .lw-process-options .lw-process-order-target{background:#e1f1e8}
+.lw-process-link{padding:0 3px 5px 32px}
+.lw-process-link form{display:flex;gap:4px}
+.lw-process-link select{flex:1;width:0}
+.lw-process-link-error{margin:5px 3px 0;color:#a12727}
 @media print{.lw-process-popover{display:none!important}}
 
 .lw-template-teams .lw-team-filter-button{float:right;padding:0 5px;min-height:19px;border:1px solid #bfc9c2;border-radius:2px;background:#fff;color:#33483c}

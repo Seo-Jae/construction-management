@@ -1,6 +1,7 @@
 import {createPortal,flushSync} from 'react-dom';
 import {useWorksheetPageSettings} from './WorkbookPageLayout';
-import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
+import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey, constructionProcessGroups} from '../utils/laborConstructionLayout';
+import ConstructionProcessPicker from './ConstructionProcessPicker';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
@@ -143,7 +144,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -249,7 +250,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
   const preferredProcess=preferences.activeProcess;
   const actual=preferencesLoading?'':visibleProcesses.includes(preferredProcess)?preferredProcess:visibleProcesses[0]||'';
-  const paymentProcess=constructionPaymentProcess(actual);
+  const {links,status:linkStatus,connect,retry:retryLinks}=processLinks;
+  const paymentReady=linkStatus==='ready';
+  const paymentProcess=constructionPaymentProcess(actual,links);
+  const processGroups=useMemo(()=>constructionProcessGroups(ordered,links),[ordered,links]);
   useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
   function toggleProcess(name){
     setPreferences(current=>{
@@ -260,9 +264,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     });
     if(actual===name)resetBatch();
   }
-  function moveProcess(direction){
-    const index=ordered.indexOf(orderTarget),next=index+direction;
-    if(index<0||next<0||next>=ordered.length)return;
+  function moveProcess(name,neighbor){
+    const index=ordered.indexOf(name),next=ordered.indexOf(neighbor);
+    if(index<0||next<0)return;
     const order=[...ordered];
     [order[index],order[next]]=[order[next],order[index]];
     setPreferences(current=>({...current,order}));
@@ -342,7 +346,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       edges:mapOutlineEdges(group.occupancy,row,cell.visualStart,cell.visualEnd),
     }))
   )),[groups]);
-  const selectable=editable&&!busy&&!error&&Boolean(paymentProcess);
+  const selectable=editable&&paymentReady&&!busy&&!error&&Boolean(paymentProcess);
   function unitPoint(target){
     const point=target?.closest('[data-map-point]')?.dataset.mapPoint;
     if(!point)return null;
@@ -499,7 +503,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   function selectedUnitIds(){
     return new Set(batchCells.length?batchCells.map(({unit})=>unit.id):selected&&!selected.batch?[selected.unit.id]:[]);
   }
-  const monthPaymentUnits=useMemo(()=>constructionPaymentUnits(data),[data]);
+  const monthPaymentUnits=useMemo(()=>constructionPaymentUnits(data,links),[data,links]);
   const printPaymentKeys=useMemo(()=>printing?new Set(monthPaymentUnits
     .filter(entry=>entry.process===actual&&(!displayedBuildings.size||displayedBuildings.has(entry.unit.building)))
     .map(entry=>entry.key)):null,[printing,monthPaymentUnits,actual,displayedBuildings]);
@@ -637,18 +641,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         <button type="button" aria-label={actual?"공정선택 · "+actual:"공정선택"} aria-expanded={menuOpen}
           disabled={preferencesLoading||preferenceStatus==='loadError'||!ordered.length}
           onClick={()=>setMenuOpen(value=>!value)}>공정 선택 ▾</button>
-        {menuOpen&&<div className="lw-process-popover" aria-label="공정표시 설정">
-          <header>
-            <button aria-label="선택 공정 위로" disabled={ordered.indexOf(orderTarget)<=0} onClick={()=>moveProcess(-1)}>↑</button>
-            <button aria-label="선택 공정 아래로" disabled={!orderTarget||ordered.indexOf(orderTarget)>=ordered.length-1} onClick={()=>moveProcess(1)}>↓</button>
-          </header>
-          <div className="lw-process-options">{ordered.map(name=><div key={name} className={orderTarget===name?'lw-process-order-target':''}>
-            <input aria-label={name+' 표시'} type="checkbox" checked={!hidden.includes(name)} onChange={()=>{setOrderTarget(name);toggleProcess(name);}}/>
-            <button aria-pressed={orderTarget===name} aria-current={actual===name||undefined}
-              title="더블클릭하여 공정 보기" onClick={()=>setOrderTarget(name)} onDoubleClick={()=>showProcess(name)}>{name}</button>
-            <button aria-label={name+' 골구도 보기'} onClick={()=>showProcess(name)}>보기</button>
-          </div>)}</div>
-        </div>}
+        {menuOpen&&<ConstructionProcessPicker {...processGroups} actual={actual} activeCode={paymentProcess}
+          hidden={hidden} orderTarget={orderTarget} onSelectOrder={setOrderTarget} onMove={moveProcess}
+          onToggle={name=>{setOrderTarget(name);toggleProcess(name);}} onView={showProcess}
+          onConnect={connect} canConnect={canConnectProcess&&paymentReady}/>}
       </div>
       <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={displayedBuildings}
         disabled={preferencesLoading||preferenceStatus==='loadError'}
@@ -680,6 +676,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {onOpenBuildingSetup&&<><p>동·층·호를 입력해 이 현장의 골구도를 만드세요.</p>
           <button type="button" onClick={onOpenBuildingSetup}>골구도 만들기</button></>}
       </section>}
+      {!printing&&!needsBuildingSetup&&linkStatus==='error'&&<div className="lw-notice lw-construction-quantity-notice" role="status">
+        기준 공종 연결을 불러오지 못했습니다. <button type="button" onClick={retryLinks}>다시 불러오기</button>
+      </div>}
+      {!printing&&!needsBuildingSetup&&actual&&paymentReady&&!paymentProcess&&<div className="lw-notice lw-construction-quantity-notice" role="status">
+        지급을 작성하려면 공정 선택에서 이 현장 공정을 당사 기준 공종에 연결해 주세요.
+      </div>}
       {!needsBuildingSetup&&data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
@@ -809,7 +811,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <WorkbookConstructionPayments key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} assignmentMonths={assignmentMonths} payments={payments}
-      editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
+      editable={editable&&paymentReady&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>

@@ -18,6 +18,7 @@ import LaborWorkbookGrid from './LaborWorkbookGrid';
 import LaborConstructionSheet from './LaborConstructionSheet';
 import WorkbookBuildingSetup from './WorkbookBuildingSetup';
 import {useConstructionProcessPreferences} from './useConstructionProcessPreferences';
+import {useConstructionProcessLinks} from './useConstructionProcessLinks';
 import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
@@ -145,6 +146,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [saveProgress,setSaveProgress]=useState(null);
   const [constructionProcess,setConstructionProcess]=useState('');
   const processPreferences=useConstructionProcessPreferences(popup,projectName,currentUserId);
+  const processLinks=useConstructionProcessLinks(projectName,constructionMap);
   const [teamManager,setTeamManager]=useState(false);
   const savingDocument=useRef(null),lastSavedWorkbook=useRef(null);
   useEffect(()=>{
@@ -483,9 +485,9 @@ export default function LaborWorkbookWorkspace(props) {
   }
   function assignConstructionTeams(units,process,team,{batch=false}={}){
     const current=stateRef.current;
-    if(!editable||!units.length)return false;
-    const teamProcess=constructionPaymentProcess(process);
-    if(team&&!current.teams.some(item=>item.id===team&&item.process===teamProcess))return false;
+    if(!editable||!units.length||processLinks.status!=='ready')return false;
+    const teamProcess=constructionPaymentProcess(process,processLinks.links);
+    if(!teamProcess||team&&!current.teams.some(item=>item.id===team&&item.process===teamProcess))return false;
     const keys=new Set(units.map(unit=>constructionAssignmentKey(unit,process)));
     if(current.payments.some(row=>row.team!==team&&constructionPaymentKeys(row).some(key=>keys.has(key)))){
       setError('이미 지급 행이 있는 세대의 배정은 해당 지급 행을 먼저 정리해 주세요. 선택한 세대는 모두 기존 배정을 유지합니다.');
@@ -549,7 +551,7 @@ export default function LaborWorkbookWorkspace(props) {
     return changes.length>0;
   }
   function applyConstructionPayments({month,monthUnits,selection,updates}){
-    if(!editable||stateRef.current?.month!==month)throw Error('현재 작성월에서 노무지급 내역을 다시 열어 주세요.');
+    if(!editable||processLinks.status!=='ready'||stateRef.current?.month!==month)throw Error('현재 작성월에서 노무지급 내역을 다시 열어 주세요.');
     edit(next=>applyConstructionPaymentAmounts(next,monthUnits,selection,updates),{propagate:true});
     const pending=pendingConstructionAssignments.current;
     if(!pending.size)return;
@@ -622,7 +624,8 @@ export default function LaborWorkbookWorkspace(props) {
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>openSubSheet('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} assignmentMonths={displayed.constructionAssignmentMonths} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
-        processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
+        processPreferences={processPreferences} processLinks={processLinks} canConnectProcess={editable}
+        onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
         onOpenBuildingSetup={props.canCreateBuildingSetup?()=>setBuildingSetupOpen(true):undefined}
         onAssign={assignConstructionTeams} onCancelAssignments={cancelConstructionAssignments}
         onApplyPayments={applyConstructionPayments} popup={popup} zoom={sheetZoom}/>}

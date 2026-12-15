@@ -1,4 +1,5 @@
 import {buildFloorVisualCells} from './buildingUnits.js';
+import {canonicalStandard,PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 
 // Preserve the system floor/line geometry, including non-residential piloti cells.
 export function constructionGroups(rows, configs={}) {
@@ -24,5 +25,20 @@ const PAYMENT_PROCESSES = {
   걸레받이:'P12', '1차 걸레받이':'P12', '2차 걸레받이':'P12', 아트월:'P13',
 };
 
-export const constructionPaymentProcess = process => PAYMENT_PROCESSES[process] || '';
+const paymentCodes=new Set(PROCESS_STANDARDS.map(item=>item.code));
+
+export function constructionPaymentProcess(process,links){
+  const standard=Object.hasOwn(PAYMENT_PROCESSES,process)?PAYMENT_PROCESSES[process]:canonicalStandard('process',process);
+  if(paymentCodes.has(standard))return standard;
+  const linked=links?.get(process);
+  return paymentCodes.has(linked)?linked:'';
+}
+
+export function constructionProcessGroups(processes,links){
+  const groups=PROCESS_STANDARDS.map(item=>({...item,details:[]}));
+  const byCode=new Map(groups.map(group=>[group.code,group.details]));
+  const unlinked=[];
+  for(const process of processes)(byCode.get(constructionPaymentProcess(process,links))??unlinked).push(process);
+  return {groups:groups.filter(group=>group.details.length),unlinked};
+}
 export const constructionAssignmentKey = (unit, process) => JSON.stringify([unit.building, unit.unit, process]);

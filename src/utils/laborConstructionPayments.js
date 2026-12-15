@@ -10,9 +10,9 @@ export function constructionPaymentKeys(payment){
   return [...new Set([payment.sourceUnit,...(Array.isArray(payment.sourceUnits)?payment.sourceUnits:[])].filter(Boolean))];
 }
 
-export function constructionPaymentUnits(source){
+export function constructionPaymentUnits(source,links){
   return Object.entries(source?.rowsByProcess||{}).flatMap(([process,rows])=>{
-    const code=constructionPaymentProcess(process);
+    const code=constructionPaymentProcess(process,links);
     return code?rows.map(unit=>({
       key:constructionAssignmentKey(unit,process),unit,process,code,
     })):[];
