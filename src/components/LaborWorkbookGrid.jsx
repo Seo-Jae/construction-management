@@ -1131,12 +1131,20 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }
   }
   const selectionSummary=(!extras.active||extras.multiActive)&&selectionTarget&&!printing?summarizeSelection(visitSelection):null;
-  const laborAllocationIds=laborAllocationTarget&&editable&&headerAxis==='rows'?
-    (extras.headerAxis==='rows'?filtered.filter(row=>{
+  function selectedLaborRows(){
+    if(!laborAllocationTarget||!editable||editing||extras.editing)return [];
+    const axis=extras.active?extras.headerAxis:headerAxis;
+    if(axis==='columns'||axis==='all')return [];
+
+    const areas=extras.ranges??(extras.baseSelectionBounds?[extras.baseSelectionBounds]:null);
+    if(!areas)return !extras.active&&range.length?filtered.slice(range[0],range[1]+1):[];
+    const baseAreas=areas.filter(([, ,left,right])=>templateColumns.some(column=>column>=left&&column<=right));
+    return filtered.filter(row=>{
       const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
-      return extras.pickedHeader('rows',first)||extras.pickedHeader('rows',first+1);
-    }):range.length?filtered.slice(range[0],range[1]+1):[])
-      .filter(row=>row.workerId&&!row._placeholder&&!row._readonly).map(row=>row.id):[];
+      return baseAreas.some(([top,bottom])=>first<=bottom&&first+lineCount-1>=top);
+    });
+  }
+  const laborAllocationIds=selectedLaborRows().filter(row=>row.workerId&&!row._placeholder&&!row._readonly).map(row=>row.id);
   function analyzeSelection(){
     const values=[];
     visitSelection(value=>values.push(value));
@@ -1230,7 +1238,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary}/>
     {laborAllocationTarget&&!printing&&createPortal(<button type="button" aria-haspopup="dialog" disabled={!laborAllocationIds.length}
-      title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'행 번호를 눌러 인원을 선택하세요.'}
+      title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'근로자가 입력된 행 번호나 셀을 선택하세요.'}
       onClick={()=>onOpenLaborAllocation(laborAllocationIds)}>선택 인원 원가 지정{laborAllocationIds.length>0&&' ('+laborAllocationIds.length+'명)'}</button>,laborAllocationTarget)}
     {!teamManager&&<WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={jumpToAddress} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
