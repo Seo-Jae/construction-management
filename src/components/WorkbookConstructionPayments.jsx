@@ -90,22 +90,30 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
   const [draftContext,setDraftContext]=useState(null);
   const [drafts,setDrafts]=useState({});
   const [feedback,setFeedback]=useState(null);
-  const [expandedRow,setExpandedRow]=useState(null);
+  const [rowExpansion,setRowExpansion]=useState(null);
   useLayoutEffect(()=>{
     if(!resetRequest)return;
     setDrafts({});
     setDraftContext(null);
     setScopeChoice({mode:'month',request:null});
     setFeedback(null);
-    setExpandedRow(null);
+    setRowExpansion(null);
   },[resetRequest]);
   const inputs=Object.values(drafts);
   const hasChanges=inputs.length>0;
   const requestedMode=selectionRequest&&scopeChoice.request!==selectionRequest?'selection':scopeChoice.mode;
   const activeRange=hasChanges?draftContext:{mode:requestedMode,keys:availableSelection,process,request:selectionRequest};
   const selection=activeRange.mode==='selection'&&activeRange.keys.size?activeRange.keys:null;
+  const writeRequest=selection?[selectionRequest,activeRange.request].find(request=>
+    request?.expandDetails&&request!==scopeChoice.request&&request.keys.size===selection.size&&
+    [...selection].every(key=>request.keys.has(key)))??null:null;
+  const expandedIds=rowExpansion?.request===writeRequest?rowExpansion.ids:null;
+  const isExpanded=id=>expandedIds?.has(id)??Boolean(writeRequest);
   const switchQueued=hasChanges&&selectionRequest&&draftContext.request!==selectionRequest&&
     (!selection||draftContext.keys!==availableSelection);
+  useLayoutEffect(()=>{
+    if(hasChanges&&writeRequest&&draftContext.request!==writeRequest)setDraftContext({...draftContext,request:writeRequest});
+  },[hasChanges,writeRequest,draftContext]);
   const {lines,unassigned}=useMemo(()=>constructionPaymentScope(monthUnits,selection,{
     month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
   },printSelection),[monthUnits,selection,month,teams,assignments,assignmentMonths,payments,printSelection]);
@@ -122,7 +130,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     if(next===(selection?"selection":"month")||!confirmDiscard())return;
     setDrafts({});
     setFeedback(null);
-    setExpandedRow(null);
+    setRowExpansion(null);
     setScopeChoice({mode:next,request:selectionRequest});
     onInspectPayment(null);
   }
@@ -171,7 +179,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     try{
       onApply({month,monthUnits,selection,updates:inputs});
       setDrafts({});
-      setExpandedRow(null);
+      setRowExpansion({request:writeRequest,ids:new Set()});
       onInspectPayment(null);
       setFeedback({text:'문서에 반영했습니다.'});
     }catch(error){
@@ -196,9 +204,12 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
 
   const headingProcess=selection&&!printSelection?activeRange.process:process;
   function toggleRow(line){
-    const next=expandedRow===line.id?null:line.id;
-    setExpandedRow(next);
-    onInspectPayment(next?{keys:line.keys,processes:line.processes}:null);
+    const opening=!isExpanded(line.id);
+    const ids=new Set(writeRequest?lines.filter(item=>isExpanded(item.id)).map(item=>item.id):[]);
+    if(opening)ids.add(line.id);
+    else ids.delete(line.id);
+    setRowExpansion({request:writeRequest,ids});
+    onInspectPayment(opening?{keys:line.keys,processes:line.processes}:null);
   }
   function teamName(line){
     return <span className="lw-payment-team">
@@ -260,7 +271,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     return <ul className="lw-payment-list" aria-label="시공팀별 노무지급">
       {displayRows.map((row,index)=>{
         const {line,basis,totals}=row;
-        const expanded=expandedRow===line.id;
+        const expanded=isExpanded(line.id);
         const detailsId=content+'-team-'+index;
         const fields=expanded?paymentFields(row):null;
         return <li className="lw-payment-list-item" key={line.id}>

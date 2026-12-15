@@ -509,9 +509,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       picked.size?rows.filter(unit=>picked.has(unit.id)):batchCells.map(cell=>cell.unit);
     return new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
   },[selected,picked,rows,batchCells,actual]);
-  function openSelectedPayments(){
-    setPaymentRequest({month});
+  function openSelectedPayments(expandDetails=false){
+    setPaymentRequest({month,expandDetails,keys:paymentSelection});
     setPaymentCollapsed(false);
+    if(expandDetails)setPaymentFocus(null);
   }
   function readQuantityGrid(table){
     const bounds=quantityRange??selectedCells.reduce((range,cell)=>({
@@ -783,7 +784,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             </select></label>}
             {editable&&<button type="button" className="lw-map-detail-manage" aria-haspopup="dialog" onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
             {!selected.batch&&selectable&&assigned&&
-              <button type="button" onClick={openSelectedPayments}>이 세대 지급 작성</button>}
+              <button type="button" onClick={()=>openSelectedPayments(true)}>이 세대 지급 작성</button>}
           </div>}
         </div>
         {selected.batch&&<footer className="lw-map-batch-actions">
@@ -795,7 +796,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           <div className="lw-map-batch-buttons">
             {selectable&&<button type="button" className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>}
             {selectable&&[...paymentSelection].some(key=>assignments?.[key])&&
-              <button type="button" aria-label="선택 범위 지급 작성" onClick={openSelectedPayments}>지급 작성</button>}
+              <button type="button" aria-label="선택 범위 지급 작성" onClick={()=>openSelectedPayments(true)}>지급 작성</button>}
           </div>
         </footer>}
         </>:<div className="lw-map-detail-empty">
