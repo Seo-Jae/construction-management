@@ -109,11 +109,19 @@
 .lw-labor-ledger-link-description small {margin-top:2px;color:#536b86}
 .lw-labor-ledger-links input[type=text] {min-width:0;text-align:right}
 .lw-direct-labor-dialog .lw-labor-ledger-links > label {display:flex;align-items:center;gap:5px}
-.lw-labor-ledger-picker-controls {
-  display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;padding:5px 12px;background:#f2f6fa;border-bottom:1px solid #c1cfdf;
+.lw-labor-ledger-picker-filter {
+  display:inline-flex;align-items:center;gap:5px;min-height:25px;padding:0 7px;
+  box-sizing:border-box;border:1px solid #c8dfd1;border-radius:4px;
+  background:#fff;color:#1c432f;font-size:11px;cursor:pointer;
 }
-.lw-labor-ledger-picker-controls label {display:flex;align-items:center;gap:4px}
-.lw-labor-ledger-picker-controls .lw-footer-zoom {margin-left:auto}
+.lw-workspace .lw-labor-ledger-picker-filter input[type=checkbox] {
+  flex:none;width:13px;height:13px;min-height:0;margin:0;padding:0;accent-color:var(--lw-shell-green);
+}
+.lw-labor-ledger-picker .lw-sheet-footer {grid-template-columns:minmax(0,1fr) auto;column-gap:6px}
+.lw-labor-ledger-picker-status {
+  display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;
+  padding:2px 4px;color:#46544d;font-size:11px;
+}
 .lw-direct-labor-dialog[open],.lw-direct-labor-dialog form {display:flex;flex-direction:column}
 .lw-direct-labor-dialog form,.lw-direct-labor-fields,.lw-related-labor-list {flex:1;min-height:0;overflow:auto}
 .lw-direct-labor-dialog::backdrop {background:#172b4566}

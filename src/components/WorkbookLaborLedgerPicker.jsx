@@ -26,20 +26,29 @@ export default function WorkbookLaborLedgerPicker({popup,state,projectName,autho
 
   return <WorkbookViewProvider settings={state.sheetSettings}>
     <div className="lw-workspace lw-labor-ledger-picker">
-      <header className="sheet-title">
-        <div className="sheet-title-content"><strong>내역서 연결</strong><span>{projectName} · {state.month}</span></div>
-        <button type="button" onClick={onClose}>닫기</button>
-      </header>
-      <div className="lw-labor-ledger-picker-controls">
-        {relatedLabel&&<label><input type="checkbox" checked={filter} onChange={event=>setFilter(event.target.checked)}/>
-          관련 공종만 보기 ({relatedLabel})
-        </label>}
-        <span role="status">{count}개 품목</span>
-        <span>연결할 품목을 더블클릭하거나 선택 후 Enter를 누르세요.</span>
+      <section className="lw-main">
+        <header className={'sheet-title'+(relatedLabel?' lw-title-has-tools':'')}>
+          <div className="sheet-title-content"><strong>내역서 연결</strong><span>{projectName} · {state.month}</span></div>
+          {relatedLabel&&<div className="lw-sheet-tools">
+            <label className="lw-labor-ledger-picker-filter">
+              <input type="checkbox" checked={filter} onChange={event=>setFilter(event.target.checked)}/>
+              관련 공종만 보기 ({relatedLabel})
+            </label>
+          </div>}
+          <div className="sheet-title-actions lw-title-document-actions">
+            <button type="button" onClick={onClose}>닫기</button>
+          </div>
+        </header>
+        <LaborWorkbookGrid id="ledger" columns={view.columns} rows={rows} rowFilter={matches} onChooseRow={onChoose} editable={false}
+          formats={state.formats} zoom={zoom} onZoom={setZoom} popup={popup} month={state.month} projectName={projectName} author={author}/>
+      </section>
+      <footer className="lw-sheet-footer">
+        <div className="lw-labor-ledger-picker-status">
+          <span role="status">{count}개 품목</span>
+          <span>품목을 더블클릭하거나 선택 후 Enter를 누르세요.</span>
+        </div>
         <WorkbookZoom value={zoom} min={30} step={5} onChange={setZoom}/>
-      </div>
-      <LaborWorkbookGrid id="ledger" columns={view.columns} rows={rows} rowFilter={matches} onChooseRow={onChoose} editable={false}
-        formats={state.formats} zoom={zoom} onZoom={setZoom} popup={popup} month={state.month} projectName={projectName} author={author}/>
+      </footer>
     </div>
   </WorkbookViewProvider>;
 }
