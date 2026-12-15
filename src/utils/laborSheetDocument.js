@@ -2,7 +2,7 @@ import { COLUMNS, MAX_ROWS } from './laborStatementExcel.js';
 import { FORMAT_FIELDS } from './laborSheetFormatting.js';
 import { EXTRA_LIMIT } from './workbookExtras.js';
 import { cleanInsertedObject } from './laborWorkbookInsert.js';
-import { normalizeStandardRows, standardIssues } from '../config/laborStatementStandards.js';
+import { normalizeStandardRows, PROCESS_STANDARD_VERSION, standardIssues, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 export function restoreSheetSnapshot(snapshot) {
   if(snapshot?.schema!==1||!Array.isArray(snapshot.rows)||!snapshot.rows.length||snapshot.rows.length>MAX_ROWS)throw Error('저장 문서 형식을 확인해 주세요.');
   const rows=normalizeStandardRows(snapshot.rows.map(row=>{
@@ -23,7 +23,8 @@ export function restoreSheetSnapshot(snapshot) {
       }
     }
     return next;
-  }));
+  })).map(row=>snapshot.processStandardVersion===PROCESS_STANDARD_VERSION?
+    {...row,processStandardVersion:PROCESS_STANDARD_VERSION}:upgradeStatementProcessRow(row));
   if(rows.some(row=>standardIssues(row).length))throw Error('저장 문서에 기준표 밖의 값이 있습니다.');
   const extraCells={};
   for(const [key,entry] of Object.entries(snapshot.extraCells??{})){
@@ -42,5 +43,5 @@ export function restoreSheetSnapshot(snapshot) {
     }));
     extraCells[JSON.stringify(location)]={value:entry.value.slice(0,2000),format};
   }
-  return {schema:1,rows,extraCells,zoom:Number.isFinite(snapshot.zoom)?Math.max(50,Math.min(150,snapshot.zoom)):100};
+  return {schema:1,processStandardVersion:PROCESS_STANDARD_VERSION,rows,extraCells,zoom:Number.isFinite(snapshot.zoom)?Math.max(50,Math.min(150,snapshot.zoom)):100};
 }

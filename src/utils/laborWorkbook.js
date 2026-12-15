@@ -1,5 +1,5 @@
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
-import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
+import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 
 // The original XLSM's six business sheets, rewritten without executing VBA.
 // Historical payroll, people, teams and construction records are intentionally not seeded.
@@ -35,8 +35,37 @@ export const COST_LINES = [
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
 export function blankWorkbook(month = currentMonth()) {
-  return {schema:1,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
+  return {schema:1,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
+
+function isLaminatedSource(key){
+  try{
+    const parsed=JSON.parse(key);
+    return Array.isArray(parsed)&&['합지','합지석고'].includes(parsed[2]);
+  }catch{return false;}
+}
+
+export function upgradeWorkbookProcessStandard(state){
+  if(state.processStandardVersion===PROCESS_STANDARD_VERSION)return state;
+  const laminateTeams=new Set(Object.entries(state.constructionTeams??{}).filter(([key])=>isLaminatedSource(key)).map(([,team])=>team));
+  for(const payment of state.payments){
+    const keys=Array.isArray(payment.sourceUnits)?payment.sourceUnits:[];
+    if([payment.sourceUnit,...keys].some(isLaminatedSource))laminateTeams.add(payment.team);
+  }
+  const moveWallCode=code=>code==='P04'?'P05':code;
+  const movePaymentCode=row=>({...row,process:row.process==='P03'&&laminateTeams.has(row.team??row.id)?'P04':moveWallCode(row.process)});
+  function mergeWallFields(fields){
+    if(!fields||!Object.hasOwn(fields,'P04'))return fields;
+    const {P04:legacyWall,...rest}=fields;
+    return {...rest,P05:rest.P05===''?legacyWall:rest.P05??legacyWall};
+  }
+  return {...state,processStandardVersion:PROCESS_STANDARD_VERSION,basis:state.basis.map(upgradeStatementProcessRow),
+    teams:state.teams.map(movePaymentCode),payments:state.payments.map(movePaymentCode),
+    payroll:state.payroll.map(row=>({...row,process:moveWallCode(row.process)})),
+    units:state.units.map(unit=>({...unit,quantities:mergeWallFields(unit.quantities),status:mergeWallFields(unit.status),teams:mergeWallFields(unit.teams)})),
+  };
+}
+
 export function constructionTeamIdsInUse(state){
   const ids=new Set(Object.values(state.constructionTeams??{}));
   for(const unit of state.units)for(const id of Object.values(unit.teams??{}))ids.add(id);

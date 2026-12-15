@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover} from '../src/utils/laborWorkbook.js';
-import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess} from '../src/config/laborStatementStandards.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
+import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess,PROCESS_STANDARD_VERSION,upgradeStatementProcessRow} from '../src/config/laborStatementStandards.js';
+import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
 import {patchWorkbookCells,sheetCells,workbookMonths} from '../src/utils/laborWorkbookCells.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
@@ -102,19 +103,57 @@ test('one outside-expense row can record actual quantity and payment even withou
 });
 
 test('initial classification uses confirmed matches and known item families while preserving locations and overrides',()=>{
-  const known={item_name:'품목 X',specification:'규격 1',unit:'M2',location:'L04',composition:'복합',process_a:'P02',process_b:'P03'};
+  const known={item_name:'품목 X',specification:'규격 1',unit:'M2',location:'L04',composition:'복합',process_a:'P02',process_b:'P03',processStandardVersion:PROCESS_STANDARD_VERSION};
   const manual={item_name:'먹메김',composition:'단독',process:'P20',location:'L02'};
   const input=[{...known,location:'',composition:'',process_a:'',process_b:''},
     {item_name:'경량벽체칸막이',specification:'석고 12.5',location:'L01'},
     {item_name:'단열재 붙이기',location:'L03'},{item_name:'판재',specification:'가공'},manual];
   const result=classifyStatementRows(input,[known]);
   assert.deepEqual(result.map(row=>[row.composition,row.process,row.process_a,row.process_b,row.location]),[
-    ['복합','','P02','P03',''],['복합','','P04','P05','L01'],['단독','P02','','','L03'],
+    ['복합','','P02','P03',''],['단독','P05','','','L01'],['단독','P02','','','L03'],
     [undefined,undefined,undefined,undefined,undefined],['단독','P20',undefined,undefined,'L02'],
   ]);
   assert.equal(result[4],manual);
   const conflict=classifyStatementRows([input[0]],[known,{...known,composition:'단독',process:'P08',process_a:'',process_b:''}]);
   assert.equal(conflict[0],input[0]);
+});
+
+test('standalone insulation, gypsum, laminated gypsum and lightweight walls use distinct company codes',()=>{
+  const classified=classifyStatementRows([
+    {item_name:'단열재 붙이기',specification:'90T 경질우레탄'},
+    {item_name:'석고보드 붙이기',specification:'석고 12.5T'},
+    {item_name:'합지판 붙이기',specification:'GB9.5T · 경질우레탄'},
+    {item_name:'경량벽체칸막이',specification:'100T · 석고 12.5T'},
+  ]);
+  assert.deepEqual(classified.map(row=>[row.composition,row.process]),[
+    ['단독','P02'],['단독','P03'],['단독','P04'],['단독','P05'],
+  ]);
+  const work={item_name:'합지판 붙이기',specification:'GB9.5T · 경질우레탄'};
+  const previous={...work,composition:'단독',process:'P20',processStandardVersion:PROCESS_STANDARD_VERSION};
+  assert.equal(classifyStatementRows([work],[previous])[0].process,'P04');
+  assert.equal(classifyStatementRows([previous])[0],previous);
+  const newer={item_name:'별도 복합 작업',composition:'복합',process_a:'P04',process_b:'P05',processStandardVersion:PROCESS_STANDARD_VERSION};
+  assert.equal(upgradeStatementProcessRow(newer),newer);
+});
+
+test('legacy process standards upgrade without renaming ledger identities or losing payment links',()=>{
+  const old=['합지공사','경량벽체칸막이'].map((name,index)=>({...item,item_name:name,composition:'복합',process:'',
+    process_a:index?'P04':'P02',process_b:index?'P05':'P03'}));
+  const state=syncBasis(blankWorkbook('2025-07'),old,'old');
+  delete state.processStandardVersion;
+  const [laminate,wall]=state.basis;
+  state.ledger[laminate.id]={previous:3,previousAmount:60000,current:1};
+  const key=constructionAssignmentKey({building:'101',unit:'201'},'합지');
+  state.teams=[{id:'laminate',process:'P03'},{id:'gypsum',process:'P03'},{id:'wall',process:'P04'}];
+  state.constructionTeams={[key]:'laminate'};
+  state.payments=[{id:'pay',team:'laminate',process:'P03',sourceUnits:[key]}];
+  const upgraded=upgradeWorkbookProcessStandard(state);
+  assert.deepEqual(upgraded.basis.map(row=>[row.id,row.composition,row.process]),[[laminate.id,'단독','P04'],[wall.id,'단독','P05']]);
+  assert.equal(upgraded.ledger[laminate.id].previousAmount,60000);
+  assert.deepEqual(upgraded.teams.map(team=>team.process),['P04','P03','P05']);
+  assert.deepEqual(upgraded.payments[0].sourceUnits,[key]);
+  assert.equal(upgraded.payments[0].process,constructionPaymentProcess('합지'));
+  assert.equal(upgradeWorkbookProcessStandard(upgraded),upgraded);
 });
 
 test('changing composition keeps the first process and the picker caps composite choices at three',()=>{

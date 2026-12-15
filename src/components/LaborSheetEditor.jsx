@@ -29,7 +29,7 @@ import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOff
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import LaborStandardsPanel from './LaborStandardsPanel';
-import { STANDARD_FIELDS, classifyStatementRows, normalizeStandardRows, setProcessComposition, standardIssues, toggleCompositeProcess } from '../config/laborStatementStandards';
+import { STANDARD_FIELDS, classifyStatementRows, normalizeStandardRows, PROCESS_STANDARD_VERSION, setProcessComposition, standardIssues, toggleCompositeProcess } from '../config/laborStatementStandards';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement, statementAmountFormula } from '../utils/laborStatementExcel';
 import {prepareStatementImport,readStatementFile} from '../utils/laborStatementImport';
@@ -415,7 +415,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       if(!failed)setUploadProgress(null);
     }
   }
-  function snapshot(currentRows=rows){return {schema:1,rows:currentRows,zoom,extraCells:extraRef.current};}
+  function snapshot(currentRows=rows){return {schema:1,processStandardVersion:PROCESS_STANDARD_VERSION,rows:currentRows,zoom,extraCells:extraRef.current};}
   async function save({showProgress=true}={}){
     setBusy(true);setErrors([]);
     try{const currentRows=editing?pasteCells(rows,editing,[[storedFormula(editing.value)]]):rows;await onSave(snapshot(currentRows),{showProgress});if(editing){skipBlur.current=true;setRows(currentRows);setEditing(null);}setDirty(false);return true;}

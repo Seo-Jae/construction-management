@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import {COMPOSITE_PROCESS_GUIDE} from '../config/laborStatementStandards.js';
+import {PROCESS_ITEM_GUIDE} from '../config/laborStatementStandards.js';
 const escapeXml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
 // Update the guide and project name without regenerating the native Excel formatting.
 export async function prepareStatementTemplate(buffer,projectName) {
@@ -8,7 +8,7 @@ export async function prepareStatementTemplate(buffer,projectName) {
     ['xl/worksheets/sheet1.xml',[
       ['B2',projectName],
       ['B3','계약·실행내역 시트 5행부터 작성 → 내역서작성에서 업로드 → 자동 분류 검토 및 공사위치 지정 → 시스템 적용'],
-      ['B5','단독은 공종 1개, 복합은 서로 다른 공종 2~3개로 분류합니다. '+COMPOSITE_PROCESS_GUIDE],
+      ['B5',PROCESS_ITEM_GUIDE],
     ]],
     ['xl/worksheets/sheet3.xml',[['B1',projectName]]],
   ];

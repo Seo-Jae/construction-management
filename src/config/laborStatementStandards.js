@@ -6,14 +6,16 @@ export const LOCATION_STANDARDS = [
 ].map(([code,label])=>({code,label}));
 export const PROCESS_STANDARDS = [
   ['P01','먹매김'],['P02','단열재 붙이기'],['P03','석고 붙이기'],
-  ['P04','벽체_경량골조'],['P05','벽체_경량석고'],['P06','천정_석고'],
+  ['P04','합지석고'],['P05','경량벽체'],['P06','천정_석고'],
   ['P07','천정_텍스'],['P08','천정_SMC'],['P09','천정_AL TILE'],
   ['P10','천정_Louver'],['P11','몰딩'],['P12','걸레받이'],
   ['P13','아트월'],['P14','바닥'],['P15','금속'],['P16','그라스크로스'],
   ['P17','기타외주'],['P18','직영'],['P19','양중'],['P20','기타'],
 ].map(([code,label])=>({code,label}));
+export const PROCESS_STANDARD_VERSION=2;
 export const COMPOSITION_STANDARDS = [{code:'단독',label:'한 가지 공종'},{code:'복합',label:'서로 다른 공종 2~3개'}];
-export const COMPOSITE_PROCESS_GUIDE='복합공종의 실행예산과 집행액은 공종 조합별로 한 번 집계합니다.';
+export const PROCESS_ITEM_GUIDE='단열재 붙이기(P02), 석고 붙이기(P03), 합지석고(P04), 경량벽체(P05)는 각각 한 공종입니다.';
+export const COMPOSITE_PROCESS_GUIDE='독립 품목은 단독으로, 한 품목에 서로 다른 공종이 따로 포함될 때는 복합으로 분류합니다.';
 export const COMPOSITE_PROCESS_FIELDS=['process_a','process_b','process_c'];
 export const STANDARD_FIELDS = {
   location:{title:'공사위치',items:LOCATION_STANDARDS},
@@ -49,12 +51,11 @@ export function toggleCompositeProcess(row,code){
 
 const classificationText=value=>String(value??'').normalize('NFKC').toUpperCase().replace(/\s+/g,'');
 const knownProcessCodes=new Set(PROCESS_STANDARDS.map(item=>item.code));
+const isLaminatedGypsum=(item,spec)=>/^(?:합지(?:석고|공사|판|보드|$)|석고합지)/.test(item)||
+  /^단열재붙이기/.test(item)&&/(?=.*(?:단열(?!무|없음)|우레탄|EPS|PF보드))(?=.*(?:석고|GB\d))/.test(spec);
+const isLightweightWall=item=>/경량벽체|경량칸막이|경량골조|경량석고|건식벽체/.test(item);
 const familyRules=[
-  {name:/^(경량벽체칸막이|경량벽체설치|미확인점선건식벽체)/,spec:/^(?!.*(?:골조만|석고만))/,codes:['P04','P05']},
-  {name:/합지|단열재붙이기/,spec:/(?=.*(?:단열(?!무|없음)|우레탄|EPS|PF보드))(?=.*(?:석고|GB\d))/,codes:['P02','P03']},
   {name:/^먹[매메]김/,codes:['P01']},
-  {name:/^단열재붙이기/,codes:['P02']},
-  {name:/^석고(?:보드)?붙이기/,codes:['P03']},
   {name:/^경량천[정장]틀설치.*<INT>/,codes:['P07']},
   {name:/^경량천[정장]틀설치/,codes:['P06']},
   {name:/^SMC천[정장]/,codes:['P08']},
@@ -77,6 +78,23 @@ function withProcessCodes(row,codes){
     :{...setCompositeProcesses(row,codes),composition:'복합'};
 }
 
+export function upgradeStatementProcessRow(row){
+  if(row.processStandardVersion===PROCESS_STANDARD_VERSION)return row;
+  const next={...row,processStandardVersion:PROCESS_STANDARD_VERSION};
+  const oldCodes=codeLists(row);
+  if(!oldCodes.length)return next;
+  if(row.composition==='단독'&&['P02','P03'].includes(row.process)&&
+    isLaminatedGypsum(classificationText(row.item_name),classificationText(row.specification)))return withProcessCodes(next,['P04']);
+  const legacyComposite=row.composition==='복합'&&oldCodes.length>=2;
+  const laminated=legacyComposite&&oldCodes.includes('P02')&&oldCodes.includes('P03');
+  const codes=[...new Set(oldCodes.map(code=>laminated&&['P02','P03'].includes(code)?'P04':code==='P04'?'P05':code))];
+  if(!legacyComposite&&row.composition!=='단독'){
+    for(const key of ['process',...COMPOSITE_PROCESS_FIELDS])if(next[key]==='P04')next[key]='P05';
+    return next;
+  }
+  return withProcessCodes(next,codes);
+}
+
 export function classifyStatementRows(rows,referenceRows=[]){
   const exact=new Map(),byName=new Map();
   const keyOf=row=>JSON.stringify([row.item_name,row.specification,row.unit].map(classificationText));
@@ -84,7 +102,8 @@ export function classifyStatementRows(rows,referenceRows=[]){
     if(!index.has(key))index.set(key,codes);
     else if(index.get(key)?.join('|')!==codes.join('|'))index.set(key,null);
   }
-  for(const row of referenceRows){
+  for(const source of referenceRows){
+    const row=upgradeStatementProcessRow(source);
     const codes=codeLists(row);
     const complete=row.composition==='단독'?codes.length===1:row.composition==='복합'&&codes.length>=2;
     if(!row.item_name||!complete||codes.some(code=>!knownProcessCodes.has(code))
@@ -100,6 +119,10 @@ export function classifyStatementRows(rows,referenceRows=[]){
         (row.process||explicit.length>1)?withProcessCodes(row,explicit):row;
     }
     const key=keyOf(row),name=classificationText(row.item_name),spec=classificationText(row.specification);
+    if(isLaminatedGypsum(name,spec))return withProcessCodes(row,['P04']);
+    if(isLightweightWall(name))return withProcessCodes(row,['P05']);
+    if(/^단열재붙이기/.test(name))return withProcessCodes(row,['P02']);
+    if(/^석고(?:보드)?붙이기/.test(name))return withProcessCodes(row,['P03']);
     if(exact.has(key))return exact.get(key)?withProcessCodes(row,exact.get(key)):row;
     const family=familyRules.find(rule=>rule.name.test(name)&&(!rule.spec||rule.spec.test(spec)))?.codes;
     if(family?.length>1)return withProcessCodes(row,family);

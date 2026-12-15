@@ -1,5 +1,5 @@
 import { prepareStatementTemplate } from './laborStatementTemplate.js';
-import { STANDARD_FIELDS, canonicalStandard, standardIssues, LOCATION_STANDARDS, PROCESS_STANDARDS, COMPOSITE_PROCESS_GUIDE } from '../config/laborStatementStandards.js';
+import { STANDARD_FIELDS, canonicalStandard, standardIssues, LOCATION_STANDARDS, PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, PROCESS_ITEM_GUIDE, COMPOSITE_PROCESS_GUIDE, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 import ExcelJS from 'exceljs';
 
 export const SHEET = '계약·실행내역';
@@ -73,6 +73,7 @@ export async function createStatementWorkbook(projectName, rows = []) {
     ['작성 순서', '계약·실행내역 시트의 4행부터 작성 → 저장 → 업로드 → 검토 → 시스템 적용'],
     ['기준', 'C.계약,실행,집행 시트의 공사위치·공종·계약 및 실행 구조를 사용합니다.'],
     ['공종', '단독은 공종 1개, 복합은 서로 다른 공종 2~3개를 지정합니다. '+COMPOSITE_PROCESS_GUIDE],
+    ['내역 분류',PROCESS_ITEM_GUIDE],
     ['숫자', '수량·단가는 공란 또는 0 허용. 계약 없이 실행만 작성 가능. 소수점 4자리로 반올림. 수식은 값으로 붙여넣기.'],
     ['금액', '계약·실행 금액은 수량 × (재료비+노무비+경비), 원 단위 반올림. 업로드 시 재계산.'],
     ['주의', '1~3행과 시트명은 변경하지 마세요. 다른 현장 양식은 업로드할 수 없습니다.'],
@@ -84,9 +85,11 @@ export async function createStatementWorkbook(projectName, rows = []) {
   help.eachRow(row => { row.height = 32; row.alignment = { vertical: 'middle', wrapText: true }; });
   const standards = workbook.addWorksheet('당사 기준표');
   standards.addRow(['공사위치 코드', '공사위치', '', '공종코드', '공종명', '', '공종구성', '집계 기준']);
-  for (let i = 0; i < PROCESS_STANDARDS.length; i++) standards.addRow([LOCATION_STANDARDS[i]?.code || '', LOCATION_STANDARDS[i]?.label || '', '', PROCESS_STANDARDS[i].code, PROCESS_STANDARDS[i].label, '', ['단독','복합'][i] || '', ['품목을 해당 공종에 집계합니다.',COMPOSITE_PROCESS_GUIDE][i]||'']);
+  for (let i = 0; i < PROCESS_STANDARDS.length; i++) standards.addRow([LOCATION_STANDARDS[i]?.code || '', LOCATION_STANDARDS[i]?.label || '', '', PROCESS_STANDARDS[i].code, PROCESS_STANDARDS[i].label, '', ['단독','복합'][i] || '', [PROCESS_ITEM_GUIDE,COMPOSITE_PROCESS_GUIDE][i]||'']);
   [1,2,4,5,7].forEach(c => { standards.getColumn(c).width = c === 5 ? 26 : 20; });
   standards.getColumn(8).width=64;
+  standards.getColumn(8).alignment={vertical:'middle',wrapText:true};
+  for(const row of [2,3])standards.getRow(row).height=28;
   workbook.definedNames.add("'당사 기준표'!$A$2:$A$7", 'LaborLocations');
   workbook.definedNames.add("'당사 기준표'!$D$2:$D$21", 'LaborProcesses');
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', xSplit: 9, ySplit: 3 }] });
@@ -134,6 +137,7 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
   if (!sheet || ![MARKER,ITEMS_MARKER].includes(sheet.getCell('A1').value)) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
   if (sheet.getCell('B1').value !== projectName) throw new Error('현재 선택한 현장과 엑셀 양식의 현장이 다릅니다.');
   const itemsOnly=sheet.getCell('A1').value===ITEMS_MARKER;
+  const currentStandard=itemsOnly||workbook.getWorksheet('당사 기준표')?.getCell('E5').value==='합지석고';
   const oldHeaders=COLUMNS.every(([,label],i)=>sheet.getCell(3,i+1).value===label);
   const top=['공사위치','공종구성','공종','복합공정','복합공정','복합공정','품명','규격','단위','계약 수량','계약 단가','계약 단가','계약 단가','계약 금액','실행 수량','실행 단가','실행 단가','실행 단가','실행 금액','비고'];
   const bottom=['공사위치','공종구성','공종','A','B','C','품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액','비고'];
@@ -150,7 +154,7 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
     let outsideColumns=false;
     if(itemsOnly)excelRow.eachCell((cell,col)=>{if(col>13&&!blank(cell.value))outsideColumns=true;});
     if(!outsideColumns&&inputColumns.every(({col})=>blank(excelRow.getCell(col).value)))return;
-    const row = Object.fromEntries(COLUMNS.map(([key])=>[key,'']));
+    let row = Object.fromEntries(COLUMNS.map(([key])=>[key,'']));
     const start = errors.length;
     if(outsideColumns)errors.push(rowNumber+'행: 작성 양식의 품명~실행 금액 13개 열만 입력해 주세요.');
     for (const {key, col} of inputColumns) {
@@ -161,6 +165,7 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
     }
     for (const key of Object.keys(STANDARD_FIELDS)) row[key] = canonicalStandard(key, row[key]);
     errors.push(...standardIssues(row).map(issue => rowNumber + '행: ' + issue.message));
+    row=currentStandard?{...row,processStandardVersion:PROCESS_STANDARD_VERSION}:upgradeStatementProcessRow(row);
     for (const key of (forEditor?['item_name','unit']:['location','item_name','unit'])) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
     const composite = [row.process_a, row.process_b, row.process_c].filter(Boolean);
     if (!forEditor && row.composition === '단독') {

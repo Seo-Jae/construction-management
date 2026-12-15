@@ -1,4 +1,4 @@
-import { COMPOSITE_PROCESS_FIELDS, COMPOSITE_PROCESS_GUIDE, PROCESS_STANDARDS, STANDARD_FIELDS, standardIssues } from '../config/laborStatementStandards';
+import { COMPOSITE_PROCESS_FIELDS, COMPOSITE_PROCESS_GUIDE, PROCESS_ITEM_GUIDE, PROCESS_STANDARDS, STANDARD_FIELDS, standardIssues } from '../config/laborStatementStandards';
 
 export default function LaborStandardsPanel({ fieldKey, row, cellAddress, canManage, busy, onSelect, onClear, onToggleComposite, query, onQuery }) {
   const field=STANDARD_FIELDS[fieldKey];
@@ -15,7 +15,7 @@ export default function LaborStandardsPanel({ fieldKey, row, cellAddress, canMan
     {field ? <>
       {(!compositionField||compositePicker)&&<input className="standards-search" aria-label="기준 코드 또는 명칭 검색" placeholder="코드 또는 명칭 검색" value={query} onChange={event=>onQuery(event.target.value)} />}
       {!compositionField&&<div className="standards-count">{items.length}개 기준</div>}
-      {(compositionField||COMPOSITE_PROCESS_FIELDS.includes(fieldKey))&&<p className="standards-guide">{COMPOSITE_PROCESS_GUIDE}</p>}
+      {(compositionField||COMPOSITE_PROCESS_FIELDS.includes(fieldKey))&&<p className="standards-guide">{PROCESS_ITEM_GUIDE}</p>}
       {fieldDisabled&&<div className="standards-warning">{row.composition==='단독'?'단독 공종은 C열에서 선택하세요.':'복합공종은 D~F열에서 선택하세요.'}</div>}
       <div className={compositePicker?'standards-composition-options':'standards-list'}>{items.map(item=>{
         const duplicate=fieldKey.startsWith('process_')&&otherCodes.includes(item.code);
@@ -25,7 +25,7 @@ export default function LaborStandardsPanel({ fieldKey, row, cellAddress, canMan
         </button>;
       })}{!items.length&&<div className="standards-empty">일치하는 기준이 없습니다.</div>}</div>
       {compositePicker&&<>
-        <div className="standards-count">복합공종 {otherCodes.length}/3개 선택 · 2~3개 필요</div>
+        <div className="standards-count" title={COMPOSITE_PROCESS_GUIDE}>복합공종 {otherCodes.length}/3개 선택 · 2~3개 필요</div>
         <div className="standards-list" role="group" aria-label="복합공종 선택">
           {compositeItems.map(item=>{
             const selected=otherCodes.includes(item.code);

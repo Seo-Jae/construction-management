@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
+import { upgradeStatementProcessRow } from '../config/laborStatementStandards';
 import LaborWorkbookWorkspace from '../components/LaborWorkbookWorkspace';
 import sheetCss from '../components/laborSheetEditor.css?inline';
 import workbookCss from '../components/laborWorkbook.css?inline';
@@ -66,7 +67,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
       .then(({ data, error: loadError }) => {
         if (!mounted.current || request !== loadingVersion.current) return;
         if (loadError) {setError(errorText(loadError));setReady(false);const win=popupWindow.current;if(win&&!win.closed)win.close();}
-        else setSavedRows(data.items);
+        else setSavedRows(data.items.map(upgradeStatementProcessRow));
         setLoadingRows(false);
       });
   }, [selected, projectName]);
@@ -107,7 +108,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
   async function readVersion(id) {
     const {data,error:loadError}=await supabase.from('labor_statement_versions').select('items').eq('project_name',projectName).eq('id',id).single();
     if(loadError)throw loadError;
-    return data.items;
+    return data.items.map(upgradeStatementProcessRow);
   }
   const openSheet = async (requestedWindow) => {
     if (popup && !popup.window.closed) { popup.window.focus(); return; }

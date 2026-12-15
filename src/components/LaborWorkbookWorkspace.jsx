@@ -21,7 +21,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,sum,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,sum,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 
@@ -95,7 +95,7 @@ export default function LaborWorkbookWorkspace(props) {
   const expenseCategoriesNeedSave=useRef(false);
   function readDraftExpenses(snapshot){
     expenseCategoriesNeedSave.current=serializeExpenseCategories(snapshot)!==snapshot;
-    return restoreExpenseCategories(snapshot);
+    return upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot));
   }
   // Keep the previous teams available until the assignment is reflected or saved.
   const pendingConstructionAssignments=useRef(new Map());
@@ -338,7 +338,7 @@ export default function LaborWorkbookWorkspace(props) {
     editor.current?.close({pendingPayment:pendingPayment.current});
   }
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
-  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(restoreExpenseCategories(data.snapshot));setHistoryMonth(month);setSub('');}
+  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(upgradeWorkbookProcessStandard(restoreExpenseCategories(data.snapshot)));setHistoryMonth(month);setSub('');}
   function requireSavedDocument(transition){
     if(pendingPayment.current)throw Error('노무지급 입력을 문서에 반영하거나 Esc로 취소해 주세요.');
     if(dirtyRef.current||editor.current?.dirty||!persisted)throw Error(transition+' 전에 문서 저장을 눌러 주세요.');

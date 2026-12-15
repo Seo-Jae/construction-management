@@ -17,7 +17,7 @@ const key=(unit,process='단열')=>constructionAssignmentKey({building:'101',uni
 const selected=new Set([key('101'),key('102'),key('103')]);
 function setup(){
   const state=blankWorkbook('2026-02');
-  state.teams=[{id:'a',process:'P02',name:'단열팀'},{id:'b',process:'P03',name:'합지팀'}];
+  state.teams=[{id:'a',process:'P02',name:'단열팀'},{id:'b',process:'P04',name:'합지팀'}];
   state.constructionTeams={[key('101')]:'a',[key('102')]:'a',[key('101','합지')]:'b'};
   return state;
 }
