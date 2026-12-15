@@ -1037,6 +1037,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }:null;
     const paymentReview=c.key==='laborPaymentAmount'&&row._hasLaborPayments&&onOpenLaborPayments&&!printing&&!showFormulas;
     const compactLabel=costGroup;
+    const textWidth=physical[pi].width-14-(Number(style.indent)||0)*8;
+    const displaySize=style.wrap||style.shrink===false?size:fittedSize(label,textWidth-(paymentReview?18:0),size,font,popup);
     const laborAction=editable?LABOR_COST_ASSIGNMENT_LABEL:'노무 원가 확인';
     const currentCostMonth=id==='cost'&&c.key===month;
     const redNegative=c.numeric&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
@@ -1062,13 +1064,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         {!laborControl&&!paymentReview&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
           flexShrink:style.wrap||compactLabel?1:0,overflow:compactLabel?'hidden':undefined,textOverflow:compactLabel?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
-          fontSize:style.wrap||style.shrink===false?size:
-            fittedSize(label,physical[pi].width-14-(Number(style.indent)||0)*8,size,font,popup)}}>{label}</span>}
-        {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog"
+          fontSize:displaySize}}>{label}</span>}
+        {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog" style={{fontSize:displaySize}}
           aria-label={(row.code||'전체 공종')+' 금월 노무지급 상세 '+label}
           onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey)onOpenLaborPayments(row.code||'');}}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>
-          <span>{label}</span><span aria-hidden="true">▾</span>
+          <span>{label}</span><span aria-hidden="true">▼</span>
         </button>}
         {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
           title={label||laborAction} aria-label={sheetRow+'행 '+laborAction}>{label||'지정'}</button>}

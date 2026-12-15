@@ -10,7 +10,6 @@ import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTrav
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
 import {formatLaborPaymentAmount,monthlyLaborPaymentTargets} from '../utils/laborPaymentReview';
 import {getCellKey} from '../utils/buildingUnits';
-import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
@@ -155,7 +154,7 @@ function MapOutline({occupancy,row,start,end}) {
 export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
-  const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null),sidebar=useRef(null);
+  const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
   const page=useWorksheetPageSettings({sheet:'construction-map',popup,viewport,root:sheetRoot,
     storageKey:'labor-page:'+projectName+':construction-map',printing,fitContent:printContent});
   useEffect(()=>{
@@ -168,7 +167,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const detailPanelId=useId();
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
   const [paymentFocus,setPaymentFocus]=useState(null);
-  const [monthlyPanel,setMonthlyPanel]=useState(null);
   const [monthlyRosterMonth,setMonthlyRosterMonth]=useState(null);
   const showMonthlyRoster=!printing&&Boolean(month)&&monthlyRosterMonth===month;
   const [monthlyFilter,setMonthlyFilter]=useState(null);
@@ -333,12 +331,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     .map(unit=>unit.building)):null,[activePayment,rows,actual]);
   const displayedBuildings=monthlyTargets?monthlyBuildings:inspectedBuildings?.size?inspectedBuildings:chosenBuildings;
   const inspectedKeys=printing||monthlyTargets?null:activePayment?.keys;
-  function inspectMonthlyPayments(filter){
-    setMonthlyFilter({...filter,month});
-    setPaymentFocus(null);
+  function inspectMonthlyRoster(filter){
+    const alreadySelected=filter&&monthlyReview?.process===filter.process&&monthlyReview.teamKey===filter.teamKey;
+    setMonthlyFilter(filter&&!alreadySelected?{...filter,month}:null);
+    if(filter&&!alreadySelected)setPaymentFocus(null);
   }
-  function closeMonthlyPanel(){
-    setMonthlyPanel(null);
+  function leaveMonthlyRoster(){
+    setMonthlyRosterMonth(null);
     setMonthlyFilter(null);
   }
   function preserveMapSelection(){
@@ -563,7 +562,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
   },[selected,picked,rows,batchCells,actual]);
   function openSelectedPayments(expandDetails=false){
-    setMonthlyRosterMonth(null);
+    leaveMonthlyRoster();
     setPaymentRequest({month,expandDetails,keys:paymentSelection});
     setPaymentCollapsed(false);
     if(expandDetails)setPaymentFocus(null);
@@ -705,10 +704,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={displayedBuildings}
         disabled={Boolean(monthlyReview)||preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
-      {month&&<button type="button" className="lw-map-monthly-payment" aria-haspopup="dialog" aria-label="금월 노무지급 내역"
-        aria-expanded={monthlyPanel===month} onClick={()=>monthlyPanel===month?closeMonthlyPanel():setMonthlyPanel(month)}>
-        금월 노무지급 <strong>{formatLaborPaymentAmount(monthlyPaymentTotal)}</strong>
-      </button>}
+      {month&&<span className="lw-map-monthly-payment">금월 노무지급 <strong>{formatLaborPaymentAmount(monthlyPaymentTotal)}</strong></span>}
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
@@ -820,7 +816,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </>}
     </div>
     </div>
-    <aside ref={sidebar} className="lw-construction-sidebar" aria-label="시공현황 상세">
+    <aside className="lw-construction-sidebar" aria-label="시공현황 상세">
       <h2 className="lw-map-sidebar-title">시공 관리</h2>
       <section id={detailPanelId} className="lw-map-details" aria-label={selected?.batch?"선택 세대 시공 정보":"세대 시공 정보"}>
         <header>
@@ -880,15 +876,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} assignmentMonths={assignmentMonths} payments={payments}
       editable={editable&&paymentReady&&!busy&&!printing&&!monthlyReview} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
-      printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
+      printSelection={printPaymentKeys} onToggle={()=>{
+        if(!paymentCollapsed)setMonthlyFilter(null);
+        setPaymentCollapsed(!paymentCollapsed);
+      }}
       onOpenSheet={onOpenPaymentSheet} monthlyRoster={showMonthlyRoster?monthlyPayments:null}
-      onLeaveMonthlyRoster={()=>setMonthlyRosterMonth(null)} onApply={onApplyPayments} pendingDraft={pendingPayment}
+      onInspectMonthlyRoster={inspectMonthlyRoster} rosterInspection={monthlyReview}
+      onLeaveMonthlyRoster={leaveMonthlyRoster} onApply={onApplyPayments} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>
     </div>
     {month&&monthlyRosterTarget&&createPortal(<button type="button" aria-pressed={showMonthlyRoster}
       onClick={()=>{setMonthlyRosterMonth(month);setPaymentCollapsed(false);}}>금월 지급대상 보기</button>,monthlyRosterTarget)}
-    {month&&monthlyPanel===month&&!printing&&<WorkbookMonthlyPayments popup={popup} month={month} groups={monthlyPayments}
-      onClose={closeMonthlyPanel} onInspect={inspectMonthlyPayments} inspection={monthlyReview} dockTarget={sidebar}/>}
     {!monthlyReview&&selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>

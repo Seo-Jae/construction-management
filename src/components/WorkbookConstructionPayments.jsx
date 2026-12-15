@@ -84,24 +84,34 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-function MonthlyPaymentRoster({groups}){
+function MonthlyPaymentRoster({groups,onInspect,inspection}){
   if(!groups.length)return <p className="lw-payment-empty">해당 월에 반영된 노무지급 내역이 없습니다.</p>;
   return <div className="lw-monthly-roster">
-    {groups.map(group=><section key={group.code}>
-      <h3><span>{group.code} {group.label}</span><strong>{formatLaborPaymentAmount(group.total)}</strong></h3>
+    {groups.map(group=><details key={group.code} onToggle={event=>{
+      if(!event.currentTarget.open&&inspection?.process===group.code)onInspect(null);
+    }}>
+      <summary><span>{group.code} {group.label}</span><strong>{formatLaborPaymentAmount(group.total)}</strong></summary>
       <ul>
-        {group.phases.flatMap(phase=>phase.records.map(record=><li key={record.id}>
-          <div><strong>{record.name||'–'}</strong><small>{phase.label}</small></div>
-          <span>{record.households.length>0&&money(record.households.length)+'세대'}</span>
-          <strong>{formatLaborPaymentAmount(record.net)}</strong>
-        </li>))}
+        {group.phases.flatMap(phase=>phase.records.map(record=>{
+          const name=record.name||'–';
+          const row=<>
+            <span><strong>{name}</strong><small>{phase.label}</small></span>
+            <span>{record.households.length>0&&money(record.households.length)+'세대'}</span>
+            <strong>{formatLaborPaymentAmount(record.net)}</strong>
+          </>;
+          return <li key={record.id}>{record.households.length?
+            <button type="button" className="lw-monthly-roster-row" title="골구도에서 작업 구간 보기"
+              aria-pressed={inspection?.process===group.code&&inspection.teamKey===record.teamKey}
+              onClick={()=>onInspect({process:group.code,teamKey:record.teamKey,label:group.label+' · '+name})}>{row}</button>:
+            <div className="lw-monthly-roster-row">{row}</div>}</li>;
+        }))}
       </ul>
-    </section>)}
+    </details>)}
   </div>;
 }
 
 export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,assignmentMonths,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onLeaveMonthlyRoster,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onInspectMonthlyRoster,rosterInspection,onLeaveMonthlyRoster,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -353,7 +363,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
         </div>
       </div>
       <div className="lw-payment-table-scroll">
-        {monthlyRoster?<MonthlyPaymentRoster groups={monthlyRoster}/>:displayRows.length?(printSelection?paymentTable():paymentList()):
+        {monthlyRoster?<MonthlyPaymentRoster groups={monthlyRoster} onInspect={onInspectMonthlyRoster} inspection={rosterInspection}/>:displayRows.length?(printSelection?paymentTable():paymentList()):
           <p className="lw-payment-empty">{selection?'선택 범위에 지급 내역이 없습니다.':'해당 월의 노무지급 내역이 없습니다.'}
             {editable&&' 지급할 세대에 시공팀을 배정해 주세요.'}</p>}
       </div>
