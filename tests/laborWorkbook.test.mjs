@@ -62,12 +62,22 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   assert.equal(processRows(state)[0].spent,410000);
   assert.equal(processRows(state).find(row=>row.code==='계약 외').spent,1020000);
   assert.equal(processRows(state).reduce((total,row)=>total+row.spent,0),1430000);
-  const [outside,subtotal]=workbookView(state,'process').rows.slice(-2);
+  const processView=workbookView(state,'process');
+  const [outside,subtotal]=processView.rows.slice(-2);
   assert.equal(outside.code,'계약 외');
+  for(const key of ['contract','budget','difference']){
+    const column=processView.columns.find(column=>column.key===key);
+    assert.equal(formatCell(outside[key],column.defaultFormat,true),'−');
+  }
   assert.equal(subtotal.label,'소계');
   assert.equal(subtotal.spent,1430000);
   const processSheet=createLaborWorkbook(state,'검증 현장').getWorksheet('4.공종별집계표');
   const subtotalRow=processSheet.lastRow;
+  const outsideRow=processSheet.getRow(subtotalRow.number-1);
+  assert.equal(outsideRow.getCell('C').numFmt,'#,##0;[Red]-#,##0;"-"');
+  assert.equal(outsideRow.getCell('G').result,-1020000);
+  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:J${subtotalRow.number}`);
+  assert.equal(processSheet.conditionalFormattings[0].rules[0].operator,'lessThan');
   assert.equal(subtotalRow.getCell('E').result,1430000);
   assert.equal(subtotalRow.getCell('E').formula,`SUM(E5:E${subtotalRow.number-1})`);
   assert.equal(subtotalRow.getCell('E').font.size,9);

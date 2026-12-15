@@ -24,6 +24,7 @@ import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
+import { formatCell } from '../utils/laborSheetFormatting';
 
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
@@ -593,7 +594,7 @@ export default function LaborWorkbookWorkspace(props) {
               ['계약 대비 집행 차액',processSubtotal.actualDifference],
               ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount,'lw-cost-summary-current'],
             ].map(([label,value,tone])=><div key={label} className={tone}>
-              <dt>{label}</dt><dd>{value.toLocaleString('ko-KR',{maximumFractionDigits:0})}</dd>
+              <dt>{label}</dt><dd data-negative-amount={value<0||undefined}>{formatCell(value,{numberFormat:'comma'})}</dd>
             </div>)}
           </dl>
         </section>:null}/>}

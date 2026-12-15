@@ -236,6 +236,11 @@ export function createLaborWorkbook(state,project){
     };
     for(const [key,f] of Object.entries(metrics))formula('process',key,r,f,item[key]??'');
   }
+  const processLastRow=views.process.rows.length+4;
+  views.process.sheet.addConditionalFormatting({
+    ref:`${ref('process','contract',5)}:${ref('process','actualDifference',processLastRow)}`,
+    rules:[{type:'cellIs',operator:'lessThan',formulae:[0],style:{font:{color:{argb:'FFC62828'}}}}],
+  });
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';
   const cr=id=>views.cost.rows.findIndex(r=>r.id===id)+5;
   for(const [i,item] of views.cost.rows.entries())for(const month of ['initial','changed',...months]){const r=i+5,c=id=>ref('cost',month,cr(id));let f;

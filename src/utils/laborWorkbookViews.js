@@ -58,8 +58,10 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
       calc('remaining','실행잔액','실행예산 − 누계 집행액',{width:115}),
       calc('ratio','집행률','누계 집행액 ÷ 실행예산',{percent:true,width:70}),
       col('status','집행상태',{readonly:true,width:95,defaultFormat:{align:'right'}}),
-      calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액',{width:145,defaultFormat:costAmountFormat}),
-    ].map(column=>({...column,defaultFormat:{fontSize:9,...column.defaultFormat}}));
+      calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액',{width:145}),
+    ].map(column=>({...column,defaultFormat:{
+      fontSize:9,...(column.numeric&&!column.percent?costAmountFormat:null),...column.defaultFormat,
+    }}));
     const rows=processRows(state).map(row=>({...row,id:row.code}));
     const contract=sum(rows,'contract'),budget=sum(rows,'budget'),spent=sum(rows,'spent');
     const subtotal=totalRow({label:'소계',contract,budget,spent,difference:contract-budget,

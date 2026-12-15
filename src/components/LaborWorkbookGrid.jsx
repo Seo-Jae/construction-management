@@ -1019,7 +1019,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const lastSheetRow=sheetRow+(layout.pair?physicalEnd-physicalRow:0);
     const costGroup=c.key==='label'&&!printing&&row.id!==INDIRECT_COST_SECTION.total?costRowGroups?.controls.get(row.id):null;
     const currentCostMonth=id==='cost'&&c.key===month;
-    const redNegative=c.numeric&&style.numberFormat==='accounting'&&style.negativeStyle==='red-minus'&&
+    const redNegative=c.numeric&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
       Number(typeof value==='string'?value.replaceAll(',',''):value)<0&&!(showFormulas&&expression);
     return <td key={c.key} data-cost-current={currentCostMonth||undefined}
       data-cost-current-end={currentCostMonth&&ri===filtered.length-1||undefined} data-negative-amount={redNegative||undefined}
