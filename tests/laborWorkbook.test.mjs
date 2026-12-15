@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
 import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess,PROCESS_STANDARD_VERSION,upgradeStatementProcessRow} from '../src/config/laborStatementStandards.js';
 import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
 import {patchWorkbookCells,sheetCells,workbookMonths,removeUntouchedPayrollCarryover} from '../src/utils/laborWorkbookCells.js';
@@ -10,6 +10,17 @@ import {workbookView,WORKER_COLUMNS} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
 import {reviewWorkerImport,applyWorkerImport} from '../src/utils/laborWorkerImportReview.js';
 const item={location:'L01',composition:'단독',process:'P01',item_name:'테스트 공사',specification:'시험규격',unit:'M2',contract_quantity:10,contract_material:100,contract_labor:30000,contract_expense:100,execution_quantity:10,execution_material:0,execution_labor:20000,execution_expense:0};
+test('month-close quantity review uses the same contract-only quantities as validation',()=>{
+  const state=syncBasis(blankWorkbook('2025-08'),[{...item,item_name:'먹업세대',unit:'세대',execution_quantity:5}],'test');
+  const id=state.basis[0].id;
+  state.ledger[id]={previous:2,outsidePreviousQuantity:1,current:5};
+  const [row]=ledgerRows(state);
+  const review=monthCloseQuantityOverrun(row,new Map());
+  assert.deepEqual(review,{id,message:'먹업세대: 누계수량이 실행수량을 초과합니다.',specification:'시험규격',
+    unit:'세대',execution:5,previous:1,current:5,cumulative:6,excess:1});
+  assert.ok(validateWorkbook(state,{closing:true}).includes(review.message));
+  assert.equal(monthCloseQuantityOverrun(row,new Map([[id,{quantity:5,amount:100000}]])),null);
+});
 function example(){const s=syncBasis(blankWorkbook('2026-02'),[item],'v1');s.workers=[{id:'w1',name:'시험근로자',residentId:'000000-0000000',account:'001-000'}];s.payroll=[{id:'p1',workerId:'w1',process:'P01',rate:200000,days:[1]}];s.ledger[s.basis[0].id]={current:10};return s;}
 test('fresh workspace contains no source payroll, workers, construction or history',()=>{const s=blankWorkbook();for(const k of ['workers','payroll','expenses','adjustments','units','teams','payments','specialFloors'])assert.deepEqual(s[k],[]);});
 test('ledger uses execution labor and preserves previously recorded amounts',()=>{const s=example();s.ledger[s.basis[0].id]={previous:2,previousAmount:39000,current:3};const r=ledgerRows(s)[0];assert.equal(r.currentAmount,60000);assert.equal(r.cumulativeAmount,99000);assert.equal(r.remainingAmount,101000);assert.equal(r.rate,20000);assert.equal(s.basis[0].contract_labor,30000);});

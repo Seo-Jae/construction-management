@@ -27,10 +27,11 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,currentDirectLabor,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
+import { PAYROLL_FIRST_ROW } from '../utils/laborWorkbookLayout';
 
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
@@ -235,6 +236,7 @@ function LaborWorkbookView(props) {
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeResult,setCloseResult]=useState(null);
+  const [closeReviewCell,setCloseReviewCell]=useState(null);
   const workspaceRef=useRef(null);
   const focusAfterSheetChange=useRef(false);
   useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
@@ -741,7 +743,22 @@ function LaborWorkbookView(props) {
   }
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','payments'].includes(viewId);
   const closeIssues=closePreview&&state?validateWorkbook(state,{closing:true}):[];
-  const closeSummary=closePreview&&state?{...monthCloseAmounts(state),paymentAmount:splitTotals(state).total}:null;
+  const closeSummary=useMemo(()=>{
+    if(!closePreview||!state)return null;
+    const ledger=ledgerRows(state);
+    const amounts=monthCloseAmounts(state,ledger);
+    const payrollRows=new Map(state.payroll.map((row,index)=>[row.id,PAYROLL_FIRST_ROW+2*index]));
+    return {...amounts,paymentAmount:splitTotals(state).total,
+      overruns:ledger.map(row=>monthCloseQuantityOverrun(row,amounts.outsideEntries)).filter(Boolean),
+      directEntries:currentDirectLabor(state).map(entry=>({...entry,sheetRow:payrollRows.get(entry.payrollId)})),
+      executionOnly:ledger.filter(row=>row.currentAmount&&!amounts.outsideEntries.has(row.id)&&!n(row.contract_quantity)&&!n(row.contract_amount)),
+    };
+  },[closePreview,state]);
+  function openCloseReviewCell(sheet,rowId,key){
+    if(viewId!==sheet&&!go(sheet))return;
+    setClosePreview(false);
+    setCloseReviewCell({sheet,rowId,key});
+  }
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const processSummary=viewId==='process'&&displayed?monthCloseAmounts(displayed):null;
   const processSubtotal=processSummary?view.rows.at(-1):null;
@@ -806,6 +823,8 @@ function LaborWorkbookView(props) {
       </div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
+        reviewCell={closeReviewCell?.sheet===viewId?closeReviewCell:undefined}
+        onReviewCellHandled={()=>setCloseReviewCell(null)}
         expenseImport={viewId==='split'&&canManage&&!history&&monthConfigured?{
           onClick:()=>action(importPreviousExpenses),
           disabled:!editable||!previousExpenseMonth||previousExpensesImported,
@@ -874,7 +893,7 @@ function LaborWorkbookView(props) {
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
-      busy={busy} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
+      busy={busy} onReviewCell={openCloseReviewCell} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
   </div></WorkbookViewProvider>;

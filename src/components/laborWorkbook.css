@@ -743,16 +743,18 @@
 
 .lw-workspace{--lw-section-bg:#002060;--lw-section-fg:#fff}
 .lw-month-close {
-  width:min(500px,calc(100% - 32px));
-  max-height:calc(100vh - 32px);
-  padding:0;
-  overflow:auto;
+  width:min(760px,calc(100% - 32px));height:560px;
+  max-width:none;max-height:calc(100dvh - 32px);
+  box-sizing:border-box;padding:0;overflow:hidden;
   border:1px solid #cad8d0;
   border-top:4px solid #206846;
   border-radius:12px;
   background:#fff;
   color:#172b24;
 }
+.lw-month-close[open] {display:flex;flex-direction:column}
+.lw-month-close .lw-close-dialog-content {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.lw-month-close .lw-close-dialog-actions {flex:none}
 .lw-month-close h2 {margin:0 0 8px;font-size:19px;line-height:1.4}
 .lw-month-close p {margin:0;color:#46594f;font-size:13px;line-height:1.55}
 .lw-month-close-amounts {
@@ -785,6 +787,29 @@
   background:#fff2f0;
   color:#8b2823;
 }
+.lw-month-close-issue-row {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;line-height:1.55}
+.lw-month-close-issue-row span {min-width:0;overflow-wrap:anywhere}
+.lw-month-close-issue-row button,.lw-month-close-issue-details button {
+  flex:none;padding:4px 8px;border:1px solid #d3b8b3;border-radius:4px;background:#fff;color:#67322d;
+  font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;
+}
+.lw-month-close-issue-row button:disabled,.lw-month-close-issue-details button:disabled {opacity:.6;cursor:default}
+.lw-month-close-issue-details {margin-top:8px;padding:9px;border:1px solid #e3ccc7;border-radius:4px;background:#fff;color:#24352d;font-size:12px}
+.lw-month-close-issue-details h3 {margin:12px 0 5px;font-size:13px}
+.lw-month-close-reconciliation {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:4px 14px;margin:0 0 6px}
+.lw-month-close-reconciliation dd {margin:2px 0;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.lw-month-close-detail-table {width:100%;border-collapse:collapse}
+.lw-month-close-detail-table :is(th,td) {padding:4px 6px;border:1px solid #dce4de;text-align:left}
+.lw-month-close-detail-table :is(th,td):last-child {text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lw-month-close-detail-table th {background:#f2f6f3}
+.lw-month-close-execution {margin-top:8px}
+.lw-month-close-execution summary {cursor:pointer;font-weight:600}
+.lw-month-close-execution ul,.lw-month-close-quantities {margin:0;padding:0;list-style:none}
+.lw-month-close-execution li,.lw-month-close-quantities li {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #e3e9e3;
+}
+.lw-month-close-execution li strong {margin-left:auto;white-space:nowrap}
+.lw-month-close-execution li:last-child,.lw-month-close-quantities li:last-child {border-bottom:0}
 .lw-workspace .sheet-table thead tr:not(:first-child)>th:not(.row-number),
 .lw-workspace .lw-template .lw-header>th:not(.lw-row-number),
 .lw-workspace .lw-template .lw-section-row>td,

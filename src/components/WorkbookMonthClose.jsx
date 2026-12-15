@@ -1,4 +1,5 @@
-import {useId,useLayoutEffect,useRef} from 'react';
+import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {MONTH_CLOSE_PAYMENT_MISMATCH,laborCostProcesses,sum} from '../utils/laborWorkbook.js';
 
 const amount=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4})+'원';
 const monthLabel=month=>month.slice(0,4)+'년 '+Number(month.slice(5))+'월';
@@ -14,24 +15,94 @@ function CloseAmounts({summary}){
   </dl>;
 }
 
-export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClose,onCancel}){
-  const title=useId();
-  return <div className="sheet-dialog-backdrop">
-    <section className="sheet-dialog lw-close-preview lw-month-close" role="dialog" aria-modal="true" aria-labelledby={title}>
+function CloseIssue({issue,label,busy,children}){
+  const [expanded,setExpanded]=useState(false);
+  const details=useId();
+  return <div className="lw-close-dialog-error">
+    <div className="lw-month-close-issue-row">
+      <span>{issue}</span>
+      <button type="button" aria-expanded={expanded} aria-controls={details} disabled={busy}
+        onClick={()=>setExpanded(!expanded)}>{label}</button>
+    </div>
+    <div id={details} className="lw-month-close-issue-details" hidden={!expanded}>{expanded&&children}</div>
+  </div>;
+}
+
+function PaymentDifference({summary,busy,onReviewCell}){
+  const expected=summary.paymentAmount-summary.outsideAmount-summary.directLaborAmount;
+  const difference=summary.contractAmount-expected;
+  return <>
+    <dl className="lw-month-close-reconciliation">
+      <div><dt>내역서 기성에 맞출 금액</dt><dd>{amount(expected)}</dd></div>
+      <div><dt>{difference>0?'금회 기성 초과':'금회 기성 부족'}</dt><dd>{amount(Math.abs(difference))}</dd></div>
+    </dl>
+    <p>내역서 기성에 맞출 금액은 노임분할표 지급합계에서 계약 외 경비와 계약 외 노무비를 뺀 값입니다.</p>
+    {summary.directEntries.length>0&&<>
+      <h3>계약 외 노무비 · 명세서 {summary.directEntries.length}건</h3>
+      <table className="lw-month-close-detail-table">
+        <thead><tr><th scope="col">명세서</th><th scope="col">원가 공종</th><th scope="col">관련 공종</th><th scope="col">지급액</th></tr></thead>
+        <tbody>{summary.directEntries.map(entry=>{
+          const {cost,related}=laborCostProcesses(entry);
+          return <tr key={entry.payrollId}>
+            <td><button type="button" disabled={busy}
+              onClick={()=>onReviewCell('payroll',entry.payrollId,'laborAssignment')}>{entry.sheetRow}행 열기</button></td>
+            <td>{cost}</td><td>{related||'–'}</td><td>{amount(entry.amount)}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </>}
+    {summary.executionOnly.length>0&&<details className="lw-month-close-execution">
+      <summary>금회 기성에 포함된 실행 전용 품목 · {amount(sum(summary.executionOnly,'currentAmount'))}</summary>
+      <ul>{summary.executionOnly.map(row=><li key={row.id}>
+        <span>{row.item_name}</span><strong>{amount(row.currentAmount)}</strong>
+        <button type="button" disabled={busy} onClick={()=>onReviewCell('ledger',row.id,'current')}>내역서 열기</button>
+      </li>)}</ul>
+    </details>}
+  </>;
+}
+
+export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClose,onCancel,onReviewCell}){
+  const dialog=useRef(null),title=useId();
+  useLayoutEffect(()=>{
+    const element=dialog.current;
+    element.showModal();
+    return ()=>{if(element.open)element.close();};
+  },[]);
+  return <dialog ref={dialog} className="lw-close-dialog lw-month-close" aria-labelledby={title}
+    onCancel={event=>{event.preventDefault();if(!busy)onCancel();}}>
       <div className="lw-close-dialog-content">
         <h2 id={title}>{monthLabel(month)} 월마감</h2>
         <p>현재 월을 마감본으로 보관하고 계약 기성과 시공현황을 다음 달로 이월합니다.</p>
         <CloseAmounts summary={summary}/>
         {summary.outsideAmount>0&&<p>계약 외 경비의 수량과 금액도 다음 달로 이월합니다.</p>}
-        {issues.map(issue=><p className="lw-close-dialog-error" key={issue}>{issue}</p>)}
+        {issues.map(issue=>{
+          const rows=summary.overruns.filter(row=>row.message===issue);
+          if(rows.length)return <CloseIssue key={issue} issue={issue} label="수량 확인" busy={busy}>
+            <ul className="lw-month-close-quantities">
+              {rows.map(row=>{
+                const qty=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4})+(row.unit?' '+row.unit:'');
+                return <li key={row.id}>
+                  <div>{row.specification&&<strong>{row.specification}</strong>}
+                    <p>실행 {qty(row.execution)} · 누계 {qty(row.cumulative)} · 초과 {qty(row.excess)}</p>
+                    <p>전회 {qty(row.previous)} · 금회 {qty(row.current)}</p>
+                  </div>
+                  <button type="button" disabled={busy} onClick={()=>onReviewCell('ledger',row.id,'current')}>내역서 열기</button>
+                </li>;
+              })}
+            </ul>
+          </CloseIssue>;
+          if(issue===MONTH_CLOSE_PAYMENT_MISMATCH)return <CloseIssue key={issue} issue={issue} label="차이 확인" busy={busy}>
+            <PaymentDifference summary={summary} busy={busy} onReviewCell={onReviewCell}/>
+          </CloseIssue>;
+          return <p className="lw-close-dialog-error" key={issue}>{issue}</p>;
+        })}
         {error&&<p role="alert" className="lw-close-dialog-error">{error}</p>}
       </div>
       <div className="lw-close-dialog-actions">
-        <button type="button" disabled={busy} onClick={onCancel}>취소</button>
+        <button type="button" autoFocus disabled={busy} onClick={onCancel}>취소</button>
         <button type="button" className="lw-close-save" disabled={busy||issues.length>0} onClick={onClose}>{busy?'마감 처리 중…':'마감 및 다음 달 이월'}</button>
       </div>
-    </section>
-  </div>;
+  </dialog>;
 }
 
 export function WorkbookMonthCloseResult({month,nextMonth,summary,onDismiss}){

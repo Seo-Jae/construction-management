@@ -48,7 +48,7 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,sidePanel,onCellAction,onOpenDirectLabor,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,sidePanel,onCellAction,onOpenDirectLabor,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const [teamColor,setTeamColor]=useState(null);
   const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
@@ -830,6 +830,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }else selectPosition(position.row,column);
     return true;
   }
+  useLayoutEffect(()=>{
+    if(!reviewCell)return;
+    const index=sourceRowIndex.get(reviewCell.rowId);
+    const column=layout.allPhysicalColumns.find(group=>group.keys.includes(reviewCell.key));
+    if(index!=null&&column)jumpToAddress(worksheetCellAddress(layout,column,index,reviewCell.key));
+    onReviewCellHandled();
+  },[reviewCell]);
   useLayoutEffect(()=>{
     if(editing||!pendingEditMove.current)return;
     const target=pendingEditMove.current;

@@ -333,6 +333,18 @@ export function costRows(state, months, archiveCosts={}, postingOptions) {
       ...Object.fromEntries(months.map(m=>[m,monthMap[m][id]??''])),total,remaining:id===49?'':n(plans.changed[id])-total};
   });
 }
+export const MONTH_CLOSE_PAYMENT_MISMATCH='금회 기성·계약 외 경비·계약 외 노무비의 합계가 노임분할표 지급합계와 일치하지 않습니다.';
+
+export function monthCloseQuantityOverrun(row,outsideEntries){
+  const previous=row.previous-row.outsidePreviousQuantity;
+  const current=outsideEntries.has(row.id)?0:row.current;
+  const cumulative=previous+current;
+  const excess=cumulative-row.quantity;
+  if(excess<=0.00001)return null;
+  return {id:row.id,message:row.item_name+': 누계수량이 실행수량을 초과합니다.',
+    specification:row.specification,unit:row.unit,execution:row.quantity,previous,current,cumulative,excess};
+}
+
 export function validateWorkbook(state,{closing=false}={}) {
   const errors=[];const attempt=fn=>{try{fn();}catch(e){errors.push(e.message);}};
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(state.month||''))errors.push('작성월을 확인하세요.');
@@ -368,14 +380,14 @@ export function validateWorkbook(state,{closing=false}={}) {
     const {contractAmount,outsideAmount,directLaborAmount,outsideEntries}=monthCloseAmounts(state,ledger);
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.some(row=>n(row.amount))&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
-    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total)>0.000001)errors.push('금회 기성·계약 외 경비·계약 외 노무비의 합계가 노임분할표 지급합계와 일치하지 않습니다.');
+    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total)>0.000001)errors.push(MONTH_CLOSE_PAYMENT_MISMATCH);
     for(const row of ledger){
       if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
       if(row.outsidePreviousQuantity<0||row.outsidePreviousQuantity>row.previous+0.00001||
         row.outsidePreviousAmount<0||row.outsidePreviousAmount>row.previousAmount+0.000001)
         errors.push(row.item_name+': 계약 외 경비의 전회기성을 확인하세요.');
-      const contractQuantity=row.previous-row.outsidePreviousQuantity+(outsideEntries.has(row.id)?0:row.current);
-      if(contractQuantity-row.quantity>0.00001)errors.push(row.item_name+': 누계수량이 실행수량을 초과합니다.');
+      const overrun=monthCloseQuantityOverrun(row,outsideEntries);
+      if(overrun)errors.push(overrun.message);
     }
     costPosting(state);
   });
