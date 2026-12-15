@@ -100,6 +100,25 @@ test('documents from the two-column payroll layout keep entered amounts, assignm
  recalculateWorkbook(s);
  assert.equal(cellFormula(s,'expenses','e','amount'),expression);
 });
+test('payroll job references follow the assigned cost process and restore the original job on removal',()=>{
+ const s=example();
+ s.payroll[0].process='먹매김';
+ const job=()=>sheetCells(s,'payroll').addresses.get('B5');
+ patch(s,'payroll','p2','rate','=IF(B5="직영",200,100)');
+ assert.equal(s.payroll[1].rate,100);
+ s.payroll[0].directLabor={costProcess:'P18',relatedProcess:'P01',reason:'먹매김 직영'};
+ recalculateWorkbook(s);
+ assert.equal(job().display.process,'직영');
+ assert.equal(job().display._inputs.process,'직영');
+ assert.equal(job().column.canEdit(job().display),false);
+ assert.equal(s.payroll[1].rate,200);
+ assert.equal(s.payroll[0].process,'먹매김');
+ delete s.payroll[0].directLabor;
+ recalculateWorkbook(s);
+ assert.equal(job().display.process,'먹매김');
+ assert.equal(job().column.canEdit(job().display),true);
+ assert.equal(s.payroll[1].rate,100);
+});
 test('arithmetic formulas migrate to numeric business snapshot and a new month does not reuse old formulas',()=>{
  const s=example();s.payroll[0].rate='=5000000/26';recalculateWorkbook(s);assert.equal(typeof s.payroll[0].rate,'number');assert.equal(cellFormula(s,'payroll','p1','rate'),'=5000000/26');
  s.month='2025-08';s.payroll=[];recalculateWorkbook(s);assert.equal(s.cellFormulas.entries.length,0);

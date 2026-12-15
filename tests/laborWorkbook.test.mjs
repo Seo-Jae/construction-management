@@ -370,12 +370,17 @@ test('both labor classifications display in payroll and split exports without re
   const split=exported.getWorksheet('3.노임분할표');
   assert.deepEqual(payroll.getRow(4).values.slice(1,3),['노무 원가 지정','직종']);
   assert.equal(payroll.getCell('A5').value,'양중(단열재 붙이기)');
-  assert.equal(payroll.getCell('B5').value,'먹매김');
+  assert.equal(payroll.getCell('B5').value,'양중');
   assert.equal(payroll.getCell('A6').value,'직영');
+  assert.equal(payroll.getCell('B6').value,'직영');
   assert.equal(payroll.getCell('B7').value,'기존 직종');
   assert.equal(payroll.getCell('A7').text,'');
   assert.equal(split.getCell('A5').result,'양중(단열재 붙이기)');
   assert.equal(split.getCell('A6').result,'현장 정리');
+  const savedJobColumn=payroll.getRow(4).values.indexOf('원본 직종');
+  assert.equal(payroll.getColumn(savedJobColumn).hidden,true);
+  assert.equal(payroll.getCell(5,savedJobColumn).value,'먹매김');
+  assert.match(split.getCell('A6').formula,new RegExp(payroll.getColumn(savedJobColumn).letter+'6'));
   assert.equal(payroll.getCell('A2').fill.fgColor.argb,'FFE5E7EB');
   assert.equal(payroll.getCell('A2').border.bottom.style,'thin');
   const workers=await uploadWorkerSheet(exported);
@@ -396,7 +401,7 @@ test('both labor classifications display in payroll and split exports without re
   const twoColumns=new ExcelJS.Workbook().addWorksheet('2.일용노무비명세서');
   for(const [row,classification] of [[4,['원가','관련']],[5,['양중','단열재 붙이기']]]){
     const [job,name,...values]=payroll.getRow(row).values.slice(2);
-    twoColumns.getRow(row).values=[...classification,name,job,...values];
+    twoColumns.getRow(row).values=[...classification,name,row===5?'먹매김':job,...values];
   }
   assert.equal((await uploadWorkerSheet(twoColumns.workbook))[0].job,'먹매김');
 });

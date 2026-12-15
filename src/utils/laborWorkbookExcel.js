@@ -187,6 +187,12 @@ export function createLaborWorkbook(state,project){
   const months=[...new Set([...Object.keys(state.costs),state.month])].filter(month=>month>=startMonth).sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
   formatPayrollReport(views.payroll,state);
+  const payroll=views.payroll;
+  const originalJobColumn=payroll.columns.length+2;
+  if(payroll.rows.some(row=>row.originalProcess!==undefined)){
+    payroll.sheet.getColumn(originalJobColumn).hidden=true;
+    payroll.sheet.getCell(4,originalJobColumn).value=ORIGINAL_PAYROLL_JOB_HEADER;
+  }
   const ref=(id,key,row)=>`${letter(views[id].columns.findIndex(c=>c.key===key)+1)}${row}`;
   const formula=(id,key,row,expression,result)=>{views[id].sheet.getCell(ref(id,key,row)).value={formula:expression,result:result??0};};
   const cross=(id,key,row)=>`'${views[id].name}'!${ref(id,key,row)}`;
@@ -209,7 +215,8 @@ export function createLaborWorkbook(state,project){
     const fs={workDays:`SUM(${c('day0')}:${c('day'+(monthDays(state.month)-1))})`,gross:`${c('workDays')}*${c('rate')}`,income:`IF(${income}>${rateRef('minIncome')},${income},0)`,resident:`ROUNDDOWN(${c('income')}*${rateRef('resident')},-1)`,pension:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${c('gross')}*${rateRef('pension')},-1),0)`,health:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${c('gross')}*${rateRef('health')},-1),0)`,care:`ROUNDDOWN(${c('health')}*${rateRef('care')},-1)`,employment:`ROUNDDOWN(${c('gross')}*${rateRef('employment')},-1)`,deduction:`SUM(${c('income')}:${c('construction')})`,net:`${c('gross')}-${c('deduction')}`};
     for(const [key,f] of Object.entries(fs))if(!['income','resident','pension','health','care','employment'].includes(key)||raw[key]===''||raw[key]==null)formula('payroll',key,r,f,item[key]);
     for(const column of views.payroll.columns.filter(c=>c.numeric&&!c.readonly)){const value=column.key.startsWith('day')?raw.days?.[Number(column.key.slice(3))]:raw[column.key];if(typeof value==='string'&&value.startsWith('='))formula('payroll',column.key,r,value.slice(1),n(value));}
-    views.payroll.sheet.getCell(c('workerId')).value=item.name;
+    payroll.sheet.getCell(c('workerId')).value=item.name;
+    if(item.originalProcess!==undefined)payroll.sheet.getCell(r,originalJobColumn).value=item.originalProcess||' ';
     for(const key of ['laborAssignment','process','workerId','english','nationality','visa','residentId','phone','bank','holder','holderEnglish','account'])views.payroll.sheet.getCell(c(key)).alignment={vertical:'middle',horizontal:'center',shrinkToFit:true};
   }
   views.split.sheet.getColumn('process').width=23;
@@ -218,7 +225,9 @@ export function createLaborWorkbook(state,project){
     for(const key of ['name','english','phone','residentId','bank','holder','account']){
       formula('split',key,r,cross('payroll',key==='name'?'workerId':key,r),item[key]);
     }
-    const assignment=cross('payroll','laborAssignment',r),job=cross('payroll','process',r);
+    const assignment=cross('payroll','laborAssignment',r);
+    const job=payroll.rows[i]?.originalProcess===undefined
+      ?cross('payroll','process',r):`'${payroll.name}'!${letter(originalJobColumn)}${r}`;
     formula('split','process',r,`IF(ISNUMBER(FIND("(",${assignment})),${assignment},${job})`,item.process);
     formula('split','amount',r,cross('payroll','gross',r),item.amount);
     formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);

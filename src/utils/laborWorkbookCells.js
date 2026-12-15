@@ -208,6 +208,7 @@ export function recalculateWorkbook(state){
     const b=layout(sheet).addresses.get(address);
     // Empty/title/header cells and the lower half of a merged cell are blank.
     if(!b||b.display._placeholder)return null;
+    if(sheet==='payroll'&&b.key==='process'&&b.display.laborAssignment)return b.display.process;
     const c=canonicalCell(sheet,b.row,b.key),id=cellId(c.sheet,c.row,c.key),f=formulas.get(id);
     if(f)return resolveFormula(f);
     const input=rawCell(state,c.sheet,c.row,c.key);
