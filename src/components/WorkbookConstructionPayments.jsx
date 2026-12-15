@@ -83,7 +83,7 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,payments,
+export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,assignmentMonths,payments,
   editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
@@ -106,8 +106,9 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
   const selection=activeRange.mode==='selection'&&activeRange.keys.size?activeRange.keys:null;
   const switchQueued=hasChanges&&selectionRequest&&draftContext.request!==selectionRequest&&
     (!selection||draftContext.keys!==availableSelection);
-  const {lines,unassigned}=useMemo(()=>constructionPaymentScope(monthUnits,selection,teams,assignments,payments,printSelection),
-    [monthUnits,selection,teams,assignments,payments,printSelection]);
+  const {lines,unassigned}=useMemo(()=>constructionPaymentScope(monthUnits,selection,{
+    month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
+  },printSelection),[monthUnits,selection,month,teams,assignments,assignmentMonths,payments,printSelection]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
@@ -317,7 +318,8 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
       </div>
       <div className="lw-payment-table-scroll">
         {displayRows.length?(printSelection?paymentTable():paymentList()):
-          <p className="lw-payment-empty">지급할 세대에 시공팀을 배정하면 여기에 표시됩니다.</p>}
+          <p className="lw-payment-empty">{selection?'선택 범위에 지급 내역이 없습니다.':'해당 월의 노무지급 내역이 없습니다.'}
+            {editable&&' 지급할 세대에 시공팀을 배정해 주세요.'}</p>}
       </div>
       <footer>
         <div className="lw-payment-footer-notes">

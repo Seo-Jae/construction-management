@@ -143,7 +143,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -807,7 +807,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </aside>
     <WorkbookConstructionPayments key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
-      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} payments={payments}
+      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} assignmentMonths={assignmentMonths} payments={payments}
       editable={editable&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
       onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}

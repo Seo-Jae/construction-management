@@ -39,7 +39,16 @@ function paymentGroup(payment){
   return 'payment:'+payment.id;
 }
 
-export function constructionPaymentScope(monthUnits,selection,teams,assignments,payments,printSelection=null){
+export function setConstructionTeam(state,key,team,month){
+  if(team)(state.constructionTeams??={})[key]=team;
+  else if(state.constructionTeams)delete state.constructionTeams[key];
+  if(team&&month)(state.constructionAssignmentMonths??={})[key]=month;
+  else if(state.constructionAssignmentMonths)delete state.constructionAssignmentMonths[key];
+}
+
+export function constructionPaymentScope(monthUnits,selection,{
+  month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
+},printSelection=null){
   const unitsByKey=new Map(monthUnits.map(entry=>[entry.key,entry]));
   const teamsById=new Map(teams.filter(team=>team.name?.trim()).map(team=>[team.id,team]));
   const existingByKey=new Map();
@@ -49,8 +58,9 @@ export function constructionPaymentScope(monthUnits,selection,teams,assignments,
       if(!existingByKey.has(key))existingByKey.set(key,record);
     }
   }
+  const assignedThisMonth=key=>Boolean(month&&assignmentMonths?.[key]===month);
   const visible=monthUnits.filter(({key,unit})=>(!printSelection||printSelection.has(key))&&
-    (selection?selection.has(key):unit.status==='current'||assignments?.[key]||existingByKey.has(key)));
+    (selection?selection.has(key):unit.status==='current'||assignedThisMonth(key)||existingByKey.has(key)));
   const visibleKeys=new Set(visible.map(entry=>entry.key));
   const groups=new Map();
   let unassigned=0;
@@ -58,6 +68,7 @@ export function constructionPaymentScope(monthUnits,selection,teams,assignments,
     const saved=existingByKey.get(entry.key),payment=saved?.payment;
     const team=teamsById.get(payment?.team||assignments?.[entry.key]);
     if(!team||team.process!==entry.code){unassigned++;continue;}
+    if(!selection&&!saved&&!assignedThisMonth(entry.key))continue;
     const grouping=saved?.grouping??'team:'+team.id;
     if(!groups.has(grouping))groups.set(grouping,{team,payments:new Map(),entries:[]});
     const group=groups.get(grouping);
@@ -202,7 +213,7 @@ export function constructionPaymentTotals(line,draft){
 }
 
 export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates){
-  const {lines}=constructionPaymentScope(monthUnits,selection,state.teams,state.constructionTeams,state.payments);
+  const {lines}=constructionPaymentScope(monthUnits,selection,state);
   const byId=new Map(lines.map(line=>[line.id,line]));
   const patches=[],created=[];
   const used=new Set();

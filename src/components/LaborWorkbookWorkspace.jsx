@@ -21,7 +21,7 @@ import {useConstructionProcessPreferences} from './useConstructionProcessPrefere
 import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
-import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
+import {applyConstructionPaymentAmounts,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
@@ -491,24 +491,26 @@ export default function LaborWorkbookWorkspace(props) {
       setError('이미 지급 행이 있는 세대의 배정은 해당 지급 행을 먼저 정리해 주세요. 선택한 세대는 모두 기존 배정을 유지합니다.');
       return false;
     }
-    if([...keys].every(key=>(current.constructionTeams?.[key]||'')===team))return true;
+    const month=team?current.month:undefined;
+    const changedKeys=[...keys].filter(key=>(current.constructionTeams?.[key]||'')!==team||
+      current.constructionAssignmentMonths?.[key]!==month);
+    if(!changedKeys.length)return true;
     edit(next=>{
-      next.constructionTeams??={};
-      for(const key of keys){
-        if(team)next.constructionTeams[key]=team;
-        else delete next.constructionTeams[key];
-      }
+      for(const key of changedKeys)setConstructionTeam(next,key,team,month);
       return next;
     });
     if(stateRef.current===current)return false;
     const pending=pendingConstructionAssignments.current;
     const batchId=Symbol();
-    for(const key of keys){
+    for(const key of changedKeys){
       const assigned=current.constructionTeams?.[key]||'';
+      const assignedMonth=current.constructionAssignmentMonths?.[key];
       const earlier=pending.get(key);
-      const previous=earlier?.team===assigned?earlier.previous:assigned;
-      if(previous===team)pending.delete(key);
-      else pending.set(key,{previous,team,teamProcess,batchId,batch});
+      const continues=earlier?.team===assigned&&earlier.month===assignedMonth;
+      const previous=continues?earlier.previous:assigned;
+      const previousMonth=continues?earlier.previousMonth:assignedMonth;
+      if(previous===team&&previousMonth===month)pending.delete(key);
+      else pending.set(key,{previous,previousMonth,team,month,teamProcess,batchId,batch});
     }
     setToast(`${keys.size}세대 시공팀 ${team?'지정':'해제'} · 문서 저장으로 확정`);
     return true;
@@ -520,25 +522,26 @@ export default function LaborWorkbookWorkspace(props) {
     const current=stateRef.current;
     const paidKeys=new Set(current.payments.flatMap(constructionPaymentKeys));
     const teamProcesses=new Map(current.teams.map(team=>[team.id,team.process]));
-    const changes=cancellable.filter(([key,{team}])=>
-      !paidKeys.has(key)&&(current.constructionTeams?.[key]||'')===team);
+    const changes=cancellable.filter(([key,{team,month}])=>
+      !paidKeys.has(key)&&(current.constructionTeams?.[key]||'')===team&&current.constructionAssignmentMonths?.[key]===month);
     if(changes.length){
       edit(next=>{
-        next.constructionTeams??={};
-        for(const [key,{previous,teamProcess}] of changes){
-          if(teamProcesses.get(previous)===teamProcess)next.constructionTeams[key]=previous;
-          else delete next.constructionTeams[key];
+        for(const [key,{previous,previousMonth,teamProcess}] of changes){
+          const retained=teamProcesses.get(previous)===teamProcess?previous:'';
+          setConstructionTeam(next,key,retained,previousMonth);
         }
         return next;
       });
       if(stateRef.current===current)return false;
       const saved=lastSavedWorkbook.current;
       if(saved){
-        const {systemConstruction:_source,constructionTeams:teams={},...body}=stateRef.current;
-        const {systemConstruction:_savedSource,constructionTeams:savedTeams={},...savedBody}=saved;
-        const keys=Object.keys(teams);
-        if(keys.length===Object.keys(savedTeams).length&&keys.every(key=>teams[key]===savedTeams[key])&&
-          JSON.stringify(body)===JSON.stringify(savedBody))dirtySet(false);
+        const {systemConstruction:_source,constructionTeams:teams={},constructionAssignmentMonths:months={},...body}=stateRef.current;
+        const {systemConstruction:_savedSource,constructionTeams:savedTeams={},constructionAssignmentMonths:savedMonths={},...savedBody}=saved;
+        const sameAssignments=[[teams,savedTeams],[months,savedMonths]].every(([current,previous])=>{
+          const keys=Object.keys(current);
+          return keys.length===Object.keys(previous).length&&keys.every(key=>current[key]===previous[key]);
+        });
+        if(sameAssignments&&JSON.stringify(body)===JSON.stringify(savedBody))dirtySet(false);
       }
       setToast('문서에 반영하지 않은 시공팀 배정을 취소했습니다.');
     }
@@ -618,7 +621,7 @@ export default function LaborWorkbookWorkspace(props) {
 
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
         onOpenPaymentSheet={()=>openSubSheet('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
-        teams={displayed.teams} assignments={displayed.constructionTeams} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
+        teams={displayed.teams} assignments={displayed.constructionTeams} assignmentMonths={displayed.constructionAssignmentMonths} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
         onOpenBuildingSetup={props.canCreateBuildingSetup?()=>setBuildingSetupOpen(true):undefined}
         onAssign={assignConstructionTeams} onCancelAssignments={cancelConstructionAssignments}

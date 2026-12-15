@@ -4,7 +4,7 @@ import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWo
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
-import {applyConstructionPaymentAmounts,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
+import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
 
 const record=(unit,status,quantity)=>({building:'101',unit,status,quantity,measurementUnit:'M2'});
@@ -18,10 +18,12 @@ const selected=new Set([key('101'),key('102'),key('103')]);
 function setup(){
   const state=blankWorkbook('2026-02');
   state.teams=[{id:'a',process:'P02',name:'단열팀'},{id:'b',process:'P04',name:'합지팀'}];
-  state.constructionTeams={[key('101')]:'a',[key('102')]:'a',[key('101','합지')]:'b'};
+  setConstructionTeam(state,key('101'),'a',state.month);
+  setConstructionTeam(state,key('102'),'a',state.month);
+  setConstructionTeam(state,key('101','합지'),'b',state.month);
   return state;
 }
-const scope=(state,selection)=>constructionPaymentScope(units,selection,state.teams,state.constructionTeams,state.payments);
+const scope=(state,selection)=>constructionPaymentScope(units,selection,state);
 const update=(line,fields)=>({id:line.id,signature:line.signature,...fields});
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{
@@ -32,7 +34,7 @@ test('unassigned work from other months is counted only within an explicit selec
   const month=scope(state,null);
   assert.equal(month.unassigned,1);
   assert.equal(month.lines.length,2);
-  const printed=constructionPaymentScope(units,null,state.teams,state.constructionTeams,state.payments,selected);
+  const printed=constructionPaymentScope(units,null,state,selected);
   assert.equal(printed.unassigned,0);
   assert.deepEqual(printed.lines[0].keys,[key('101'),key('102')]);
 });
@@ -45,10 +47,10 @@ test('all assigned households can be paid in the document month regardless of co
   const keys=rows.map(unit=>constructionAssignmentKey(unit,'단열'));
   const selection=new Set(keys);
   const monthUnits=constructionPaymentUnits({rowsByProcess:{단열:rows}});
-  const paymentScope=range=>constructionPaymentScope(monthUnits,range,state.teams,state.constructionTeams,state.payments);
+  const paymentScope=range=>constructionPaymentScope(monthUnits,range,state);
   assert.equal(paymentScope(null).unassigned,10);
   assert.equal(paymentScope(selection).unassigned,16);
-  state.constructionTeams=Object.fromEntries(keys.map(key=>[key,'a']));
+  for(const key of keys)setConstructionTeam(state,key,'a',state.month);
   const [wholeTeam]=paymentScope(selection).lines;
   assert.deepEqual([wholeTeam.households,wholeTeam.amounts.get('M2'),wholeTeam.outsideCompletionMonth],[16,1600,6]);
 
@@ -69,6 +71,31 @@ test('all assigned households can be paid in the document month regardless of co
   assert.equal(grouped.outsideCompletionMonth,6);
   assert.throws(()=>applyConstructionPaymentAmounts(state,monthUnits,selection,[update(newPayment,{unit:'세대',rate:'55,000'})]),/다시 확인/);
   assert.equal(state.payments.length,2);
+});
+
+test('monthly payment lists exclude carried teams and retain only that month’s draft and saved payments',()=>{
+  const july=setup();
+  july.month='2025-07';
+  setConstructionTeam(july,key('101'),'a',july.month);
+  setConstructionTeam(july,key('103'),'a',july.month);
+  setConstructionTeam(july,key('102'),'a'); // Older snapshots had no assignment month.
+  const [julyDraft]=scope(july,new Set([key('101'),key('103')])).lines;
+  applyConstructionPaymentAmounts(july,units,new Set(julyDraft.keys),[update(julyDraft,{unit:'세대',rate:'50,000'})]);
+  assert.deepEqual(scope(july,null).lines.map(line=>[line.households,constructionPaymentTotals(line).gross]),[[2,100000]]);
+
+  const august={...structuredClone(july),month:'2025-08',payments:[]};
+  assert.deepEqual(scope(august,null),{lines:[],unassigned:1});
+  const [selected]=scope(august,new Set([key('103')])).lines;
+  assert.equal(selected.payment,undefined);
+  assert.equal(selected.households,1);
+
+  // An August assignment can be paid even if the construction status is previous.
+  setConstructionTeam(august,key('103'),'a',august.month);
+  const [augustDraft]=scope(august,null).lines;
+  assert.deepEqual(augustDraft.keys,[key('103')]);
+  applyConstructionPaymentAmounts(august,units,null,[update(augustDraft,{unit:'세대',rate:'60,000'})]);
+  assert.deepEqual(scope(august,null).lines.map(line=>[line.keys,constructionPaymentTotals(line).gross]),[[[key('103')],60000]]);
+  assert.equal(constructionPaymentTotals(scope(july,null).lines[0]).gross,100000);
 });
 
 test('new payment lines show a default quantity while keeping the payment unit editable',()=>{
@@ -94,7 +121,7 @@ test('new payment lines show a default quantity while keeping the payment unit e
 test('entering the exact payment total preserves won amounts and the original quantity after reopening',()=>{
   const state=setup(),one=new Set([key('101')]);
   const work=units.filter(item=>item.key===key('101')).map(item=>({...item,unit:{...item.unit,quantity:3591}}));
-  const getLine=()=>constructionPaymentScope(work,one,state.teams,state.constructionTeams,state.payments).lines[0];
+  const getLine=()=>constructionPaymentScope(work,one,state).lines[0];
   const line=getLine(),draft=update(line,{amount:'14,566,000'});
   assert.deepEqual([constructionPaymentBasis(line,draft).rate,constructionPaymentTotals(line,draft).gross],[4056,14566000]);
   applyConstructionPaymentAmounts(state,work,one,[draft]);
@@ -117,7 +144,7 @@ test('saved records at the same team, unit and rate share one row without combin
     {id:'two',sourceUnits:[work.at(-1).key],team:'a',process:'P02',name:'단열팀',unit:'㎡',quantity:78,rate:4000,amount:'',deduction:40,cut:1},
     {id:'different-rate',sourceUnits:[key('104')],team:'a',process:'P02',name:'단열팀',unit:'M2',quantity:17,rate:6000,amount:'',cut:1},
   ];
-  const scopeFor=selection=>constructionPaymentScope(work,selection,state.teams,state.constructionTeams,state.payments);
+  const scopeFor=selection=>constructionPaymentScope(work,selection,state);
   const group=scopeFor(null).lines.find(line=>line.members.length===2);
   assert.deepEqual(group.keys,[key('101'),work.at(-1).key]);
   assert.equal(scopeFor(null).lines.filter(line=>line.payment).length,2);
