@@ -7,7 +7,7 @@ import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMont
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookTeamManager from './WorkbookTeamManager';
-import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
+import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,upgradeProcessReportWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
@@ -489,7 +489,7 @@ function LaborWorkbookView(props) {
     editor.current?.close({pendingPayment:pendingPayment.current});
   }
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
-  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(upgradePayrollWorksheet(upgradeWorkbookProcessStandard(restoreExpenseCategories(data.snapshot))));setHistoryMonth(month);setSub('');}
+  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(upgradeProcessReportWorksheet(upgradePayrollWorksheet(upgradeWorkbookProcessStandard(restoreExpenseCategories(data.snapshot)))));setHistoryMonth(month);setSub('');}
   function requireSavedDocument(transition){
     if(anyPendingPayment())throw Error('노무지급 입력을 문서에 반영하거나 Esc로 취소해 주세요.');
     if(dirtyRef.current||contract.dirty||!persisted)throw Error(transition+' 전에 문서 저장을 눌러 주세요.');

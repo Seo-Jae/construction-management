@@ -1,4 +1,4 @@
-import { PAYROLL_LAYOUT_VERSION } from './laborWorkbookLayout.js';
+import { PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION } from './laborWorkbookLayout.js';
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 
@@ -36,7 +36,7 @@ export const COST_LINES = [
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
 export function blankWorkbook(month = currentMonth()) {
-  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
+  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processReportLayoutVersion:PROCESS_REPORT_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
 
 function isLaminatedSource(key){

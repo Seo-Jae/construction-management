@@ -146,7 +146,7 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   const outsideRow=processSheet.getRow(subtotalRow.number-1);
   assert.equal(outsideRow.getCell('C').numFmt,'#,##0;[Red]-#,##0;"-"');
   assert.equal(outsideRow.getCell('G').result,-1020000);
-  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:J${subtotalRow.number}`);
+  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:K${subtotalRow.number}`);
   assert.equal(processSheet.conditionalFormattings[0].rules[0].operator,'lessThan');
   assert.equal(subtotalRow.getCell('E').result,1430000);
   assert.equal(subtotalRow.getCell('E').formula,`SUM(E5:E${subtotalRow.number-1})`);

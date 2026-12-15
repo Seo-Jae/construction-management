@@ -1,6 +1,6 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse} from './laborWorkbook.js';
-import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
+import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
 
@@ -117,10 +117,39 @@ export function upgradePayrollWorksheet(state){
   return state;
 }
 
+export function upgradeProcessReportWorksheet(state){
+  if(state.processReportLayoutVersion===PROCESS_REPORT_LAYOUT_VERSION)return state;
+  const reportNames=new Set(['process','공종별집계표','4.공종별집계표']);
+  const insertedColumn=10;
+  const shift=(expression,context)=>remapFormulaColumns(expression,({sheet,column})=>
+    reportNames.has(sheet??context)&&column>=insertedColumn?{column:column+1}:null);
+  if(state.cellFormulas?.entries){
+    state.cellFormulas={...state.cellFormulas,entries:state.cellFormulas.entries.map(entry=>
+      ({...entry,expression:shift(entry.expression,entry.context??entry.sheet)}))};
+  }
+  if(state.extraCells){
+    state.extraCells=Object.fromEntries(Object.entries(state.extraCells).map(([sheet,cells])=>[
+      sheet,Object.fromEntries(Object.entries(cells??{}).map(([key,entry])=>{
+        let address=key;
+        if(sheet==='process'){
+          // Right-hand cells are relative to the form. Only cells below it have absolute columns.
+          const bottom=key.match(/^\["bottom",(\d+),(\d+)\]$/);
+          if(bottom&&Number(bottom[2])>=insertedColumn)address=JSON.stringify(['bottom',Number(bottom[1]),Number(bottom[2])+1]);
+        }
+        const value=shift(entry?.value,sheet);
+        return [address,value===entry?.value?entry:{...entry,value}];
+      })),
+    ]));
+  }
+  state.processReportLayoutVersion=PROCESS_REPORT_LAYOUT_VERSION;
+  return state;
+}
+
 // All formula results remain numeric in the business snapshot, so totals and the
 // server's month-close calculation use the same values. Expressions are separate.
 export function recalculateWorkbook(state){
   upgradePayrollWorksheet(state);
+  upgradeProcessReportWorksheet(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   // Migrate arithmetic formulas saved by the earlier payroll implementation.
   for(const row of state.payroll)for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction',...Array.from({length:31},(_,i)=>'day'+i)]){
@@ -181,6 +210,10 @@ export function recalculateWorkbook(state){
       return entries.filter(f=>(f.sheet==='payroll'&&(total||f.row===row))||(f.sheet==='split'&&(total||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&total));
     }
     if(sheet==='process'){
+      if(key==='laborPaymentAmount'){
+        const ids=new Set(state.payments.filter(item=>b.display._footer||item.process===b.display.code).map(item=>String(item.id)));
+        return entries.filter(f=>f.sheet==='payments'&&ids.has(f.row));
+      }
       const directIds=new Set(['spent','remaining','actualDifference','ratio'].includes(key)?state.payroll.filter(item=>
         item.directLabor&&(b.display._footer||item.directLabor.costProcess===b.display.code)).map(item=>String(item.id)):[]);
       return entries.filter(f=>['ledger','expenses'].includes(f.sheet)||(['payroll','split'].includes(f.sheet)&&directIds.has(f.row)));
@@ -225,6 +258,7 @@ export function recalculateWorkbook(state){
 
 export function patchWorkbookCells(state,sheet,changes){
   upgradePayrollWorksheet(state);
+  upgradeProcessReportWorksheet(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   const view=workbookView(state,sheet,workbookMonths(state));
   const createdRows=new Map(),numericKeys=new Set(view.columns.filter(c=>c.numeric).map(c=>c.key));

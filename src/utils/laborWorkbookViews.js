@@ -79,12 +79,20 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
       calc('ratio','집행률','누계 집행액 ÷ 실행예산',{percent:true,width:70}),
       col('status','집행상태',{readonly:true,width:95,defaultFormat:{align:'right'}}),
       calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액',{width:145}),
+      calc('laborPaymentAmount','금월 노무지급액','노무지급 작성의 공종별 지급액 합계',{width:130}),
     ].map(column=>({...column,defaultFormat:{
       fontSize:9,...(column.numeric&&!column.percent?costAmountFormat:null),...column.defaultFormat,
     }}));
-    const rows=processRows(state).map(row=>({...row,id:row.code}));
+    const paymentsByProcess=new Map();
+    for(const payment of state.payments){
+      try{
+        const amount=paymentResult(payment).net;
+        paymentsByProcess.set(payment.process,(paymentsByProcess.get(payment.process)||0)+amount);
+      }catch{/* A payment with invalid inputs is excluded until corrected. */}
+    }
+    const rows=processRows(state).map(row=>({...row,id:row.code,laborPaymentAmount:paymentsByProcess.get(row.code)??0}));
     const contract=sum(rows,'contract'),budget=sum(rows,'budget'),spent=sum(rows,'spent');
-    const subtotal=totalRow({label:'소계',contract,budget,spent,difference:contract-budget,
+    const subtotal=totalRow({label:'소계',contract,budget,spent,laborPaymentAmount:sum(rows,'laborPaymentAmount'),difference:contract-budget,
       remaining:budget-spent,actualDifference:contract-spent,ratio:budget?spent/budget:null});
     return {name:'4.공종별집계표',columns,rows:[...rows,subtotal]};
   }

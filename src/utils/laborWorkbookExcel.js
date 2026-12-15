@@ -1,4 +1,4 @@
-import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradePayrollWorksheet} from './laborWorkbookCells.js';
+import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradePayrollWorksheet,upgradeProcessReportWorksheet} from './laborWorkbookCells.js';
 import {translateExpression,splitReference} from './workbookExpression.js';
 import {dayTone,workbookLayout} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
@@ -181,7 +181,7 @@ function formatReportCell(cell,meta){
 }
 
 export function createLaborWorkbook(state,project){
-  state=upgradePayrollWorksheet({...state});
+  state=upgradeProcessReportWorksheet(upgradePayrollWorksheet({...state}));
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const startMonth=costStartMonth(state);
   const months=[...new Set([...Object.keys(state.costs),state.month])].filter(month=>month>=startMonth).sort(), views={};
@@ -263,6 +263,8 @@ export function createLaborWorkbook(state,project){
     const outsideFormula=[sum(views.ledger.rows,'outsidePreviousAmount'),...links].join('+');
     processSources.getRow(sourceRow++).values=['',outside.code,0,0,{formula:outsideFormula,result:outside.spent}];
   }
+  const lastPaymentRow=views.payments.rows.length+4;
+  const paymentRange=key=>`${cross('payments',key,5)}:${ref('payments',key,lastPaymentRow)}`;
   for(const [i,item] of views.process.rows.entries()){
     const r=i+5,c=key=>ref('process',key,r);
     const lastSource=sourceRow-1;
@@ -271,6 +273,9 @@ export function createLaborWorkbook(state,project){
         lastSource>=5?`SUMIF('연동기준'!$B$5:$B$${lastSource},${c('code')},'연동기준'!$${source}$5:$${source}$${lastSource})`:'0';
       formula('process',key,r,f,item[key]);
     }
+    const paymentFormula=item._footer?`SUM(${ref('process','laborPaymentAmount',5)}:${ref('process','laborPaymentAmount',r-1)})`:
+      lastPaymentRow>=5?`SUMIF(${paymentRange('process')},${c('code')},${paymentRange('net')})`:'0';
+    formula('process','laborPaymentAmount',r,paymentFormula,item.laborPaymentAmount);
     const metrics={
       difference:`${c('contract')}-${c('budget')}`,remaining:`${c('budget')}-${c('spent')}`,
       actualDifference:`${c('contract')}-${c('spent')}`,ratio:`IF(${c('budget')}=0,"",${c('spent')}/${c('budget')})`,
@@ -279,7 +284,7 @@ export function createLaborWorkbook(state,project){
   }
   const processLastRow=views.process.rows.length+4;
   views.process.sheet.addConditionalFormatting({
-    ref:`${ref('process','contract',5)}:${ref('process','actualDifference',processLastRow)}`,
+    ref:`${ref('process','contract',5)}:${ref('process','laborPaymentAmount',processLastRow)}`,
     rules:[{type:'cellIs',operator:'lessThan',formulae:[0],style:{font:{color:{argb:'FFC62828'}}}}],
   });
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';

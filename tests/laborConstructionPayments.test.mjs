@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
-import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
+import {patchWorkbookCells,upgradeProcessReportWorksheet} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
+import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 import {constructionAssignmentKey,constructionProcessGroups,withRequiredConstructionProcesses} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
@@ -97,25 +98,54 @@ test('the payment panel shows only teams and eligible units for the displayed si
   assert.equal(state.payments.length,1);
 });
 
-test('P04 posts the two site phases under one company code and filters their payments separately',()=>{
+test('P04 preserves both payments for the same household and totals them once in the process report',()=>{
   const state=blankWorkbook('2026-02');
   state.teams=[{id:'team',process:'P04',name:'합지팀'}];
-  const phases=['단열','합지'];
+  state.basis=[{id:'ledger-p04',composition:'단독',process:'P04',item_name:'합지',
+    contract_quantity:10,contract_labor:20000,execution_quantity:10,execution_labor:20000}];
+  state.ledger['ledger-p04']={current:2};
+  const phases=[['단열',52500],['합지',73500]];
   const work=constructionPaymentUnits({rowsByProcess:{단열:[record('101','current',22)],합지:[record('101','current',35)]}});
-  for(const phase of phases){
+  for(const [phase,amount] of phases){
     const sourceKey=key('101',phase);
     setConstructionTeam(state,sourceKey,'team',state.month);
     const [line]=constructionPaymentScope(work,null,state,null,phase).lines;
     assert.deepEqual(line.keys,[sourceKey]);
-    applyConstructionPaymentAmounts(state,work,null,[update(line,{unit:'세대',rate:'50000'})],phase);
+    applyConstructionPaymentAmounts(state,work,null,[update(line,{unit:'세대',amount:String(amount)})],phase);
   }
-  assert.deepEqual(state.payments.map(row=>[row.process,constructionPaymentKeys(row)]),
-    phases.map(phase=>['P04',[key('101',phase)]]));
-  for(const phase of phases){
+  assert.deepEqual(state.payments.map(row=>[row.process,constructionPaymentKeys(row),paymentResult(row).net]),
+    phases.map(([phase,amount])=>['P04',[key('101',phase)],amount]));
+  for(const [phase,amount] of phases){
     const [line]=constructionPaymentScope(work,null,state,null,phase).lines;
-    assert.equal(constructionPaymentTotals(line).gross,50000);
+    assert.equal(constructionPaymentTotals(line).net,amount);
     assert.deepEqual(line.processes,[phase]);
   }
+  const report=workbookView(state,'process');
+  const p04=report.rows.find(row=>row.code==='P04');
+  const total=report.rows.at(-1);
+  assert.equal(p04.laborPaymentAmount,126000);
+  assert.equal(total.laborPaymentAmount,126000);
+  assert.equal(p04.spent,40000);
+  assert.equal(report.rows.find(row=>row.code==='P02').laborPaymentAmount,0);
+
+  const exportSheet=createLaborWorkbook(state,'검증 현장').getWorksheet('4.공종별집계표');
+  const exportedP04=report.rows.indexOf(p04)+5;
+  assert.equal(exportSheet.getCell('K4').value,'금월 노무지급액');
+  assert.equal(exportSheet.getCell('K'+exportedP04).result,126000);
+  assert.match(exportSheet.getCell('K'+exportedP04).formula,/SUMIF\('00\.노무지급작성'!/);
+  assert.equal(exportSheet.lastRow.getCell('K').result,126000);
+});
+
+test('adding the payment column moves existing process-sheet cells and formula references together',()=>{
+  const state=blankWorkbook('2026-02');
+  delete state.processReportLayoutVersion;
+  state.cellFormulas={month:state.month,entries:[{sheet:'ledger',row:'test',key:'current',expression:"='공종별집계표'!K11"}]};
+  const right='["right","P04:0",0]',oldBottom='["bottom",1,10]',newBottom='["bottom",1,11]';
+  state.extraCells={process:{[right]:{value:20},[oldBottom]:{value:'=K11+5'}}};
+  upgradeProcessReportWorksheet(state);
+  upgradeProcessReportWorksheet(state);
+  assert.equal(state.cellFormulas.entries[0].expression,"='공종별집계표'!L11");
+  assert.deepEqual(state.extraCells.process,{[right]:{value:20},[newBottom]:{value:'=L11+5'}});
 });
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{
