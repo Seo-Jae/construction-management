@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
 import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess,PROCESS_STANDARD_VERSION,upgradeStatementProcessRow} from '../src/config/laborStatementStandards.js';
 import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
 import {patchWorkbookCells,sheetCells,workbookMonths} from '../src/utils/laborWorkbookCells.js';
@@ -14,6 +14,40 @@ test('fresh workspace contains no source payroll, workers, construction or histo
 test('ledger uses execution labor and preserves previously recorded amounts',()=>{const s=example();s.ledger[s.basis[0].id]={previous:2,previousAmount:39000,current:3};const r=ledgerRows(s)[0];assert.equal(r.currentAmount,60000);assert.equal(r.cumulativeAmount,99000);assert.equal(r.remainingAmount,101000);assert.equal(r.rate,20000);assert.equal(s.basis[0].contract_labor,30000);});
 test('original payroll tax rules, zero and manual overrides',()=>{const s=example();let r=payrollRows(s)[0];assert.equal(r.gross,200000);assert.equal(r.income,1350);assert.equal(r.resident,130);assert.equal(r.pension,0);assert.equal(r.employment,1600);s.payroll[0].income=0;assert.equal(payrollRows(s)[0].income,0);s.payroll[0].income='';assert.equal(payrollRows(s)[0].income,1350);s.payroll[0].rate=0;assert.equal(payrollRows(s)[0].gross,0);assert.ok(validateWorkbook(s,{closing:true}).some(x=>x.includes('일당')));});
 test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
+test('unlisted lifting labor posts once to P19 and retains a P02 reference across month close',()=>{
+  const state=example();
+  const assignment={costProcess:'P19',relatedProcess:'P02',reason:'당사 사유로 단열 양중 지원'};
+  state.payroll.push({id:'lifting',workerId:'w1',process:'단열 양중 지원',rate:100000,days:[1],directLabor:assignment});
+  state.split.lifting={lodging:10000};
+  const entries=directLaborRecords(state);
+  assert.deepEqual(entries,[{month:'2026-02',payrollId:'lifting',...assignment,amount:90000}]);
+  assert.equal(processRows(state).find(row=>row.code==='P19').spent,90000);
+  assert.equal(processRows(state).find(row=>row.code==='P02').spent,0);
+  assert.equal(monthCloseAmounts(state).directLaborAmount,90000);
+  assert.equal(workbookView(state,'process').rows.at(-1).spent,290000);
+  assert.equal(costPosting(state)[18],290000);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  const next=rollover(state);
+  assert.deepEqual(directLaborRecords(next),entries);
+  assert.equal(next.payroll[1].directLabor,undefined);
+  assert.equal(monthCloseAmounts(next).directLaborAmount,0);
+  assert.equal(processRows(next).find(row=>row.code==='P19').spent,90000);
+  assert.equal(next.costs['2026-02'][18],290000);
+  next.payroll[1]={...next.payroll[1],days:[1],directLabor:{costProcess:'P18',reason:'현장 공통 직영'}};
+  assert.deepEqual(validateWorkbook(next,{closing:true}),[]);
+  const later=rollover(next);
+  assert.equal(processRows(later).find(row=>row.code==='P19').spent,90000);
+  assert.equal(processRows(later).find(row=>row.code==='P18').spent,100000);
+  const report=createLaborWorkbook(state,'검증 현장');
+  assert.equal(report.getWorksheet('계약 외 노무비').getCell('C5').value,'P02');
+  assert.equal(report.getWorksheet('계약 외 노무비').getCell('E5').formula,"'3.노임분할표'!M6");
+  const liftedRow=processRows(state).findIndex(row=>row.code==='P19')+5;
+  assert.equal(report.getWorksheet('4.공종별집계표').getCell('E'+liftedRow).result,90000);
+  state.ledger[state.basis[0].id].current+=1;
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('지급합계와 일치하지 않습니다')));
+  state.payroll[1].directLabor={...assignment,reason:''};
+  assert.ok(validateWorkbook(state).includes('계약 외 노무비의 사유를 입력하세요.'));
+});
 test('composite items close and report execution once regardless of legacy allocations or code order',()=>{
   const composite={...item,composition:'복합',process:'',process_a:'P01',process_b:'P02'};
   const additional={...composite,item_name:'추가 복합공사',process_a:'P02',process_b:'P01',

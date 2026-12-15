@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,directLaborRecords,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
@@ -214,6 +214,20 @@ export function createLaborWorkbook(state,project){
     const cumulativeRef=cross('ledger','cumulativeAmount',i+5);
     const spentFormula=entry.excludedAmount?`${cumulativeRef}-${entry.excludedAmount}`:cumulativeRef;
     processSources.getRow(sourceRow++).values=[entry.id,entry.code,entry.contract,entry.budget,{formula:spentFormula,result:entry.spent}];
+  }
+  const directLabor=directLaborRecords(state);
+  if(directLabor.length){
+    const directSheet=sheetFor(workbook,'계약 외 노무비',[
+      {key:'month',label:'발생월'},{key:'costProcess',label:'원가 공종'},
+      {key:'relatedProcess',label:'관련 공종'},{key:'reason',label:'사유',width:320},{key:'amount',label:'지급액',numeric:true},
+    ],directLabor,project+' · 계약 외 노무비');
+    const splitRowById=new Map(views.split.rows.map((row,index)=>[row.id,index+5]));
+    for(const [index,entry] of directLabor.entries()){
+      const r=index+5;
+      const splitRow=entry.month===state.month?splitRowById.get(entry.payrollId):null;
+      if(splitRow)directSheet.getCell('E'+r).value={formula:cross('split','payout',splitRow),result:entry.amount};
+      processSources.getRow(sourceRow++).values=[entry.payrollId,entry.costProcess,0,0,{formula:`'계약 외 노무비'!E${r}`,result:entry.amount}];
+    }
   }
   const outside=views.process.rows.find(row=>row.code===OUTSIDE_EXPENSE_PROCESS.code);
   if(outside){

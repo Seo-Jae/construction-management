@@ -4,6 +4,7 @@ import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
+import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
@@ -21,7 +22,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,payrollSummary,splitTotals,monthCloseAmounts,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
@@ -45,6 +46,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [monthConfigured,setMonthConfigured]=useState(false);
   const [buildingSetupOpen,setBuildingSetupOpen]=useState(false);
   const [workerTarget,setWorkerTarget]=useState(null);
+  const [directLaborDialog,setDirectLaborDialog]=useState('');
   const [state,setState]=useState(null),[tab,setTab]=useState('contract'),[sub,setSub]=useState(''),[process,setProcess]=useState('P01');
   const [busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeResult,setCloseResult]=useState(null);
@@ -525,6 +527,8 @@ export default function LaborWorkbookWorkspace(props) {
   const processSubtotal=processSummary?view.rows.at(-1):null;
   const sheetTools=displayed&&({
     cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
+    payroll:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog('payroll')}>계약 외 노무비</button>,
+    process:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog('process')}>관련 공종 조회</button>,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
@@ -592,7 +596,7 @@ export default function LaborWorkbookWorkspace(props) {
               ['계약 노무비',processSubtotal.contract],['실행예산',processSubtotal.budget],
               ['누계 집행액',processSubtotal.spent],['실행잔액',processSubtotal.remaining],
               ['계약 대비 집행 차액',processSubtotal.actualDifference],
-              ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount,'lw-cost-summary-current'],
+              ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount+processSummary.directLaborAmount,'lw-cost-summary-current'],
             ].map(([label,value,tone])=><div key={label} className={tone}>
               <dt>{label}</dt><dd data-negative-amount={value<0||undefined}>{formatCell(value,{numberFormat:'comma'})}</dd>
             </div>)}
@@ -617,6 +621,21 @@ export default function LaborWorkbookWorkspace(props) {
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {error&&tab==='contract'&&!closePreview&&<div className="lw-floating-error" role="alert">{error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
+    {displayed&&directLaborDialog==='payroll'&&<WorkbookDirectLaborEditor rows={splitRows(displayed)} editable={editable}
+      onClose={()=>setDirectLaborDialog('')} onApply={(id,assignment)=>{
+        if(!editable)return;
+        edit(next=>{
+          const row=next.payroll.find(item=>item.id===id);
+          if(row){
+            if(assignment)row.directLabor=assignment;
+            else delete row.directLabor;
+          }
+          return next;
+        });
+        setDirectLaborDialog('');
+      }}/>}
+    {displayed&&directLaborDialog==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
+      onClose={()=>setDirectLaborDialog('')}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
       busy={busy} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}

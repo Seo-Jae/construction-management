@@ -156,6 +156,24 @@ export function splitTotals(state) {
   return {labor,expenses,adjustments,total:labor+expenses-adjustments,gross:sum(rows,'amount')};
 }
 const processLabels=new Map(PROCESS_STANDARDS.map(process=>[process.code,process.label]));
+export const DIRECT_LABOR_CODES=['P18','P19'];
+export function directLaborAssignmentIssue({costProcess,relatedProcess,reason}){
+  if(!DIRECT_LABOR_CODES.includes(costProcess))return '원가 공종으로 직영 또는 양중을 선택하세요.';
+  if(relatedProcess&&(!processLabels.has(relatedProcess)||relatedProcess===costProcess))return '관련 공종을 확인하세요.';
+  if(!String(reason??'').trim())return '계약 외 노무비의 사유를 입력하세요.';
+  return '';
+}
+export function currentDirectLabor(state){
+  if(!state.payroll.some(row=>row.directLabor))return [];
+  return splitRows(state).flatMap(({id,directLabor,payout})=>{
+    if(!directLabor||directLaborAssignmentIssue(directLabor)||!(payout>0))return [];
+    const {costProcess,relatedProcess,reason}=directLabor;
+    return [{month:state.month,payrollId:id,costProcess,relatedProcess:relatedProcess||'',reason:String(reason).trim(),amount:payout}];
+  });
+}
+export function directLaborRecords(state){
+  return [...(state.directLaborCarry??[]),...currentDirectLabor(state)];
+}
 export const OUTSIDE_EXPENSE_PROCESS={code:'계약 외',label:'계약 외 경비'};
 export function processExecutionEntries(state) {
   const ledger=ledgerRows(state),{outsideEntries}=monthCloseAmounts(state,ledger);
@@ -182,6 +200,7 @@ export function processRows(state) {
     group.contract+=entry.contract;group.budget+=entry.budget;group.spent+=entry.spent;
     outsideSpent+=entry.outsideSpent;
   }
+  for(const entry of directLaborRecords(state))groups.get(entry.costProcess).spent+=entry.amount;
   if(outsideSpent)groups.set(OUTSIDE_EXPENSE_PROCESS.code,{...OUTSIDE_EXPENSE_PROCESS,contract:0,budget:0,spent:outsideSpent});
   return [...groups.values()].map(row=>{
     const remaining=row.budget-row.spent;
@@ -264,6 +283,7 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
   return {
     contractAmount:sum(ledger.filter(row=>!outsideEntries.has(row.id)),'currentAmount'),
     outsideAmount:sum(outsideExpenses,'amount'),
+    directLaborAmount:sum(currentDirectLabor(state),'amount'),
     outsideExpenses,
     outsideEntries,
   };
@@ -316,6 +336,10 @@ export function validateWorkbook(state,{closing=false}={}) {
   for(const worker of state.workers){if(!worker.name?.trim())errors.push('근로자 성명을 입력하세요.');if(ids.has(worker.id))errors.push('근로자 ID가 중복되었습니다.');ids.add(worker.id);}
   for(const row of state.payroll)attempt(()=>{
     if(!people.has(row.workerId))throw Error('일용명세서의 근로자를 등록된 명단에서 선택하세요.');
+    if(row.directLabor){
+      const issue=directLaborAssignmentIssue(row.directLabor);
+      if(issue)throw Error(issue);
+    }
     for(let i=0;i<31;i++){if(n(row.days?.[i])<0)throw Error('공수는 0 이상이어야 합니다.');if(i>=monthDays(state.month)&&n(row.days?.[i]))throw Error('해당 월에 없는 날짜의 출역값이 있습니다.');}
     for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction'])if(n(row[key])<0)throw Error('일당과 공제액은 0 이상이어야 합니다.');
   });
@@ -332,10 +356,10 @@ export function validateWorkbook(state,{closing=false}={}) {
   const unitIds=new Set();for(const unit of state.units)attempt(()=>{if(!unit.building||!unit.unit)throw Error('물량DB에 동과 호를 입력하세요.');const key=unit.building+'|'+unit.unit;if(unitIds.has(key))throw Error('동·호가 중복되었습니다: '+key);unitIds.add(key);for(const code of processes){if(n(unit.quantities?.[code])<0)throw Error('세대 물량은 0 이상이어야 합니다.');if(![0,1,2].includes(n(unit.status?.[code])))throw Error('시공상태가 올바르지 않습니다.');const team=unit.teams?.[code];if(team&&!state.teams.some(t=>t.id===team&&t.process===code))throw Error('세대에 등록되지 않은 시공팀이 지정되었습니다.');}});
   if(closing)attempt(()=>{
     const ledger=ledgerRows(state),split=splitTotals(state);
-    const {contractAmount,outsideAmount,outsideEntries}=monthCloseAmounts(state,ledger);
+    const {contractAmount,outsideAmount,directLaborAmount,outsideEntries}=monthCloseAmounts(state,ledger);
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.length&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
-    if(Math.abs(contractAmount+outsideAmount-split.total)>0.000001)errors.push('금회 기성과 계약 외 경비의 합계가 노임분할표 지급합계와 일치하지 않습니다.');
+    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total)>0.000001)errors.push('금회 기성·계약 외 경비·계약 외 노무비의 합계가 노임분할표 지급합계와 일치하지 않습니다.');
     for(const row of ledger){
       if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
       if(row.outsidePreviousQuantity<0||row.outsidePreviousQuantity>row.previous+0.00001||
@@ -360,5 +384,5 @@ export function rollover(state) {
   }));
   const used=new Set(state.payroll.map(r=>r.workerId));
   const workers=state.workers.map(w=>used.has(w.id)?{...w,firstMonth:w.firstMonth||state.month,lastMonth:state.month,recordCount:n(w.recordCount)+1}:w);
-  return {...state,workers,month:nextMonth(state.month),ledger,extraCells:{},payroll:state.payroll.map(r=>({id:r.id,workerId:r.workerId,process:r.process,rate:r.rate,days:[]})),split:{},expenses:[],adjustments:[],payments:[],units:state.units.map(u=>({...u,status:Object.fromEntries(Object.entries(u.status||{}).map(([k,v])=>[k,v===2?1:v]))})),costs:{...state.costs,[state.month]:{...state.costs[state.month],...costPosting(state)}}};
+  return {...state,workers,month:nextMonth(state.month),ledger,extraCells:{},directLaborCarry:directLaborRecords(state),payroll:state.payroll.map(r=>({id:r.id,workerId:r.workerId,process:r.process,rate:r.rate,days:[]})),split:{},expenses:[],adjustments:[],payments:[],units:state.units.map(u=>({...u,status:Object.fromEntries(Object.entries(u.status||{}).map(([k,v])=>[k,v===2?1:v]))})),costs:{...state.costs,[state.month]:{...state.costs[state.month],...costPosting(state)}}};
 }

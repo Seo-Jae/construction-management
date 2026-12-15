@@ -83,6 +83,45 @@
 .lw-template-cost .lw-cost-current-heading{border-top:var(--lw-cost-month-border)!important}
 .lw-template-cost [data-cost-current-end]{border-bottom:var(--lw-cost-month-border)!important}
 .lw-template [data-negative-amount] .lw-text,.lw-cost-summary [data-negative-amount]{color:#c62828!important}
+.lw-direct-labor-dialog {
+  width:min(640px,calc(100vw - 32px));height:min(370px,calc(100vh - 32px));padding:0;
+  box-sizing:border-box;border:1px solid #bbc7d5;border-radius:8px;color:#243447;background:#fff;
+  font-size:12px;box-shadow:0 12px 44px #15243940;
+}
+.lw-direct-labor-dialog[open],.lw-direct-labor-dialog form {display:flex;flex-direction:column}
+.lw-direct-labor-dialog form,.lw-direct-labor-fields,.lw-related-labor-list {flex:1;min-height:0;overflow:auto}
+.lw-direct-labor-dialog::backdrop {background:#172b4566}
+.lw-direct-labor-dialog header,.lw-direct-labor-dialog footer {
+  display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;
+}
+.lw-direct-labor-dialog header {background:#243b59;color:#fff}
+.lw-direct-labor-dialog h2 {margin:0;font-size:13px}
+.lw-direct-labor-dialog footer {justify-content:flex-end;border-top:1px solid #d6e1ed;background:#f3f6fa}
+.lw-direct-labor-dialog button,.lw-direct-labor-dialog :is(select,textarea) {
+  box-sizing:border-box;min-height:28px;padding:4px 7px;border:1px solid #bccbdb;border-radius:4px;
+  color:#243447;background:#fff;font:inherit;
+}
+.lw-direct-labor-dialog button:disabled {opacity:.55}
+.lw-direct-labor-dialog .lw-direct-labor-primary {background:#243b59;color:#fff;border-color:#243b59}
+.lw-direct-labor-unassign {margin-right:auto}
+.lw-direct-labor-fields,.lw-related-labor-controls {display:grid;gap:10px;padding:12px}
+.lw-direct-labor-fields {align-content:start}
+.lw-direct-labor-dialog label {display:grid;gap:4px;min-width:0}
+.lw-direct-labor-dialog :is(select,textarea) {width:100%}
+.lw-direct-labor-dialog textarea {resize:vertical}
+.lw-direct-labor-process-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lw-direct-labor-dialog p {margin:0;line-height:1.5}
+.lw-direct-labor-error {color:#a42828}
+.lw-related-labor-controls {grid-template-columns:minmax(0,1fr) auto;flex:none;align-items:end;background:#f3f6fa}
+.lw-related-labor-controls > div {padding-block:6px}
+.lw-related-labor-list p {padding:12px}
+.lw-related-labor-list table {border-collapse:collapse;width:100%;text-align:left}
+.lw-related-labor-list thead {position:sticky;top:0;background:#e8eef5}
+.lw-related-labor-list :is(td,th) {padding:7px;border-bottom:1px solid #d6e1ed;overflow-wrap:anywhere}
+.lw-related-labor-list :is(td,th):last-child {text-align:right;white-space:nowrap}
+@media (max-width:520px) {
+  .lw-related-labor-controls {grid-template-columns:1fr;gap:3px}
+}
 @media screen{.lw-construction-paper{width:100%;min-width:1100px}.lw-buildings{width:max-content;flex-wrap:nowrap;align-items:flex-end}.lw-building{flex:none}}
 
 .lw-building tbody tr{height:43px}.lw-building .lw-piloti{position:relative;text-align:center;background:linear-gradient(to top right,transparent calc(50% - .5px),#b1bbc5 50%,transparent calc(50% + .5px)),linear-gradient(to bottom right,transparent calc(50% - .5px),#b1bbc5 50%,transparent calc(50% + .5px)),#f1f5f9;color:#667085}.lw-piloti span{position:relative;background:#f1f5f9;padding:2px 4px}

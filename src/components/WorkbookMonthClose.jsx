@@ -9,6 +9,7 @@ function CloseAmounts({summary}){
     <div><dt>계약 외 경비</dt><dd>{amount(summary.outsideAmount)}</dd>
       {summary.outsideExpenses.length>0&&<dd className="lw-month-close-breakdown">{summary.outsideExpenses.map(expense=>expense.category+' '+amount(expense.amount)).join(' · ')}</dd>}
     </div>
+    {summary.directLaborAmount>0&&<div><dt>계약 외 노무비</dt><dd>{amount(summary.directLaborAmount)}</dd></div>}
     <div><dt>노임분할표 지급합계</dt><dd>{amount(summary.paymentAmount)}</dd></div>
   </dl>;
 }
