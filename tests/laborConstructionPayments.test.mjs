@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,upgradeProcessReportWorksheet} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {monthlyLaborPaymentGroups,monthlyLaborPaymentTargets} from '../src/utils/laborPaymentReview.js';
+import {monthlyLaborPaymentGroups,monthlyLaborPaymentMap,monthlyLaborPaymentTargets} from '../src/utils/laborPaymentReview.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 import {constructionAssignmentKey,constructionProcessGroups,withRequiredConstructionProcesses} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
@@ -154,6 +154,35 @@ test('the monthly review lists reflected payments by stage while counting each p
   assert.deepEqual([...monthlyLaborPaymentTargets(groups,{process:'P04',teamKey:'name:합지팀'}).keys()],['101-101']);
   assert.equal(monthlyLaborPaymentTargets(groups,{process:'P04',teamKey:'name:별도 단열팀'}).size,0);
   assert.deepEqual(monthlyLaborPaymentGroups(),[]);
+});
+
+test('monthly map shows only paid buildings and uses the paid construction stages and teams',()=>{
+  const cell=(building,unit,quantity,status='current')=>({...record(unit,status,quantity),building});
+  const first=cell('101','101',22),second=cell('102','201',33),third=cell('103','301',44);
+  const overlap=cell('101','101',55,'previous'),neighbor=cell('101','102',66,'previous');
+  const unrelated=cell('104','401',99);
+  const payment=(id,team,phase,unit,process='P01')=>({
+    id,team,name:team,process,amount:20000,sourceUnit:constructionAssignmentKey(unit,phase),
+  });
+  const groups=monthlyLaborPaymentGroups([
+    payment('p1','팀A','바닥먹',first),payment('p2','팀B','허리먹',second),
+    payment('p3','팀A','허리먹',third),payment('p4','팀B','허리먹',overlap),
+    payment('p5','팀C','합지',unrelated,'P04'),
+  ]);
+  const source={바닥먹:[first],허리먹:[overlap,neighbor,second,third],합지:[unrelated]};
+  const whole=monthlyLaborPaymentMap(source,'합지',monthlyLaborPaymentTargets(groups,{process:'P01'}));
+  assert.deepEqual([...whole.buildings].sort(),['101','102','103']);
+  assert.equal(whole.matches.size,3);
+  assert.equal(whole.matches.get('102-201').unit.quantity,33);
+  assert.equal(whole.matches.get('102-201').entry.teamId,'팀B');
+  assert.equal(whole.matches.get('101-101').payments.length,2);
+  const team=monthlyLaborPaymentMap(source,'바닥먹',monthlyLaborPaymentTargets(groups,{process:'P01',teamKey:'team:팀B'}));
+  assert.deepEqual([...team.buildings].sort(),['101','102']);
+  assert.equal(team.matches.get('101-101').unit.quantity,55);
+  assert.equal(team.matches.get('101-101').unit.status,'previous');
+  assert.equal(team.phase,'허리먹');
+  assert.ok(team.shown.includes(neighbor));
+  assert.equal(team.matches.has('101-102'),false);
 });
 
 test('adding the payment column moves existing process-sheet cells and formula references together',()=>{

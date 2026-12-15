@@ -84,29 +84,47 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
+function MonthlyPaymentRosterGroup({group,onInspect,inspection}){
+  const [expanded,setExpanded]=useState(false);
+  const teamList=useId();
+  const label=group.code+' '+group.label;
+  const active=inspection?.process===group.code;
+  const hasLocations=group.phases.some(phase=>phase.records.some(record=>record.households.length));
+  return <section aria-label={label} className="lw-monthly-roster-group">
+    <div className="lw-monthly-roster-heading">
+      <button type="button" className="lw-monthly-roster-disclosure"
+        aria-label={label+' 팀 목록 '+(expanded?'접기':'펼치기')}
+        aria-expanded={expanded} aria-controls={teamList} onClick={()=>setExpanded(value=>!value)}>
+        <span aria-hidden="true">{expanded?'▼':'▶'}</span>
+      </button>
+      <button type="button" className="lw-monthly-roster-process" title="이 공종의 전체 지급대상 동 보기"
+        aria-pressed={Boolean(active&&!inspection.teamKey)} disabled={!hasLocations}
+        onClick={()=>onInspect({process:group.code,label:group.label})}>
+        <span>{label}</span><strong>{formatLaborPaymentAmount(group.total)}</strong>
+      </button>
+    </div>
+    <ul id={teamList} hidden={!expanded}>
+      {group.phases.flatMap(phase=>phase.records.map(record=>{
+        const name=record.name||'–';
+        const row=<>
+          <span><strong>{name}</strong><small>{phase.label}</small></span>
+          <span>{record.households.length>0&&money(record.households.length)+'세대'}</span>
+          <strong>{formatLaborPaymentAmount(record.net)}</strong>
+        </>;
+        return <li key={record.id}>{record.households.length?
+          <button type="button" className="lw-monthly-roster-row" title="골구도에서 작업 구간 보기"
+            aria-pressed={Boolean(active&&inspection.teamKey===record.teamKey)}
+            onClick={()=>onInspect({process:group.code,teamKey:record.teamKey,label:group.label+' · '+name})}>{row}</button>:
+          <div className="lw-monthly-roster-row">{row}</div>}</li>;
+      }))}
+    </ul>
+  </section>;
+}
+
 function MonthlyPaymentRoster({groups,onInspect,inspection}){
   if(!groups.length)return <p className="lw-payment-empty">해당 월에 반영된 노무지급 내역이 없습니다.</p>;
   return <div className="lw-monthly-roster">
-    {groups.map(group=><details key={group.code} onToggle={event=>{
-      if(!event.currentTarget.open&&inspection?.process===group.code)onInspect(null);
-    }}>
-      <summary><span>{group.code} {group.label}</span><strong>{formatLaborPaymentAmount(group.total)}</strong></summary>
-      <ul>
-        {group.phases.flatMap(phase=>phase.records.map(record=>{
-          const name=record.name||'–';
-          const row=<>
-            <span><strong>{name}</strong><small>{phase.label}</small></span>
-            <span>{record.households.length>0&&money(record.households.length)+'세대'}</span>
-            <strong>{formatLaborPaymentAmount(record.net)}</strong>
-          </>;
-          return <li key={record.id}>{record.households.length?
-            <button type="button" className="lw-monthly-roster-row" title="골구도에서 작업 구간 보기"
-              aria-pressed={inspection?.process===group.code&&inspection.teamKey===record.teamKey}
-              onClick={()=>onInspect({process:group.code,teamKey:record.teamKey,label:group.label+' · '+name})}>{row}</button>:
-            <div className="lw-monthly-roster-row">{row}</div>}</li>;
-        }))}
-      </ul>
-    </details>)}
+    {groups.map(group=><MonthlyPaymentRosterGroup key={group.code} group={group} onInspect={onInspect} inspection={inspection}/>)}
   </div>;
 }
 

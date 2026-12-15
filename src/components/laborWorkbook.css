@@ -517,16 +517,20 @@
 }
 .lw-payment-list-item + .lw-payment-list-item {border-top:1px solid #d6dfe9}
 .lw-monthly-roster {display:grid;gap:6px;padding:7px}
-.lw-monthly-roster details {border:1px solid #c8d4e2;border-radius:5px;background:#fff;overflow:hidden}
-.lw-monthly-roster summary {
-  display:flex;align-items:baseline;gap:6px;padding:6px 8px;cursor:pointer;list-style:none;
-  background:#e9f1fa;color:#243b59;font-weight:600;
+.lw-monthly-roster-group {border:1px solid #c8d4e2;border-radius:5px;background:#fff;overflow:hidden}
+.lw-monthly-roster-heading {display:grid;grid-template-columns:31px minmax(0,1fr);background:#e9f1fa;color:#243b59}
+.lw-construction-payments .lw-monthly-roster-heading button {
+  min-height:29px;border:0;border-radius:0;background:transparent;color:inherit;
 }
-.lw-monthly-roster summary::-webkit-details-marker {display:none}
-.lw-monthly-roster summary::before {content:"▸";color:#4e6b8c}
-.lw-monthly-roster details[open] > summary::before {content:"▾"}
-.lw-monthly-roster summary:focus-visible {outline:2px solid #345d89;outline-offset:-2px}
-.lw-monthly-roster summary strong {margin-left:auto}
+.lw-construction-payments .lw-monthly-roster-disclosure {
+  display:grid;place-items:center;padding:0;border-right:1px solid #d2dce7;font-size:12px;color:#4e6b8c;
+}
+.lw-construction-payments .lw-monthly-roster-process {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;
+  padding:4px 8px;font-weight:600;text-align:left;white-space:normal;
+}
+.lw-construction-payments .lw-monthly-roster-process[aria-pressed=true] {background:#dceafb}
+.lw-monthly-roster-heading button:focus-visible {outline:2px solid #345d89;outline-offset:-2px}
 .lw-monthly-roster ul {margin:0;padding:0;list-style:none}
 .lw-monthly-roster li {border-top:1px solid #d6dfe9}
 .lw-monthly-roster-row,.lw-construction-payments button.lw-monthly-roster-row {
@@ -537,7 +541,7 @@
 .lw-construction-payments button.lw-monthly-roster-row[aria-pressed=true] {background:#dceafb}
 .lw-construction-payments button.lw-monthly-roster-row:focus-visible {outline-offset:-2px}
 .lw-monthly-roster small {display:block;font-size:10px;color:#536477}
-.lw-monthly-roster-row > :is(span:nth-child(2),strong),.lw-monthly-roster summary strong {
+.lw-monthly-roster-row > :is(span:nth-child(2),strong),.lw-monthly-roster-process strong {
   white-space:nowrap;font-variant-numeric:tabular-nums;
 }
 .lw-construction-payments .lw-payment-list-toggle {
@@ -3469,9 +3473,6 @@
 .lw-map-payment-review {
   display:flex;justify-content:space-between;align-items:center;gap:8px;flex:none;
   padding:5px 10px;background:#eaf2fc;border-bottom:1px solid #c2d4e7;color:#224261;font-size:11px;
-}
-.lw-construction-grid [data-monthly-review] button[data-payment-match] {
-  background:#dfedfc!important;color:#193f66;box-shadow:inset 0 0 0 2px #4976a0;
 }
 .lw-construction-grid .lw-construction-unit button[data-payment-match] {box-shadow:inset 0 0 0 2px var(--lw-map-team-color,#217346);font-weight:700}
 

@@ -30,7 +30,7 @@ export function monthlyLaborPaymentGroups(payments=[]){
     const detail=group.phases.get(phase);
     const households=[...new Map(units.map(({building,unit})=>[JSON.stringify([building,unit]),{building,unit}])).values()];
     const teamKey=payment.team?'team:'+payment.team:'name:'+String(payment.name??'').trim();
-    detail.records.push({id:payment.id,name:payment.name,teamKey,households,net});
+    detail.records.push({id:payment.id,name:payment.name,teamKey,teamId:payment.team,households,coverage:units,net});
     detail.total+=net;
     group.total+=net;
   }
@@ -45,12 +45,42 @@ export function monthlyLaborPaymentTargets(groups,{process='',teamKey=''}={}){
     if(process&&group.code!==process)continue;
     for(const phase of group.phases)for(const record of phase.records){
       if(teamKey&&record.teamKey!==teamKey)continue;
-      for(const unit of record.households){
-        const key=getCellKey(unit.building,unit.unit);
-        if(!households.has(key))households.set(key,new Set());
-        households.get(key).add([group.label,record.name].filter(Boolean).join(' · '));
+      for(const {building,unit,phase:stage} of record.coverage){
+        const key=getCellKey(building,unit);
+        if(!households.has(key))households.set(key,new Map());
+        households.get(key).set(JSON.stringify([stage,record.teamKey]),{
+          phase:stage,name:record.name,teamId:record.teamId,
+        });
       }
     }
   }
-  return households;
+  return new Map(Array.from(households,([key,entries])=>[key,[...entries.values()]]));
+}
+
+export function monthlyLaborPaymentMap(rowsByProcess,activePhase,targets){
+  const activeRows=rowsByProcess?.[activePhase]??[];
+  const byPhase=new Map();
+  function indexPhase(phase){
+    if(!byPhase.has(phase)){
+      byPhase.set(phase,new Map((rowsByProcess?.[phase]??[]).map(unit=>[getCellKey(unit.building,unit.unit),unit])));
+    }
+    return byPhase.get(phase);
+  }
+  const matches=new Map();
+  const buildings=new Set();
+  let preferredPhase;
+  for(const [key,payments] of targets){
+    const mapped=payments.map(payment=>({payment,unit:indexPhase(payment.phase).get(key)})).filter(match=>match.unit);
+    const matched=mapped.find(({payment})=>payment.phase===activePhase)??mapped[0];
+    const entry=matched?.payment??payments[0];
+    const unit=matched?.unit??indexPhase(activePhase).get(key);
+    if(!unit)continue;
+    if(matched&&(preferredPhase===undefined||entry.phase===activePhase))preferredPhase=entry.phase;
+    matches.set(key,{entry,payments,unit:matched?unit:{...unit,quantity:null,measurementUnit:'',status:'pending',date:''}});
+    buildings.add(unit.building);
+  }
+  const contextRows=rowsByProcess?.[preferredPhase]??activeRows;
+  const shown=new Map(contextRows.filter(unit=>buildings.has(unit.building)).map(unit=>[getCellKey(unit.building,unit.unit),unit]));
+  for(const [key,{unit}] of matches)shown.set(key,unit);
+  return {shown:[...shown.values()],buildings,matches,phase:preferredPhase??activePhase};
 }

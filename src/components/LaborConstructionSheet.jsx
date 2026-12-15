@@ -8,7 +8,7 @@ import {workbookSignatureLabel} from '../utils/laborWorkbook';
 import {constructionPaymentUnits} from '../utils/laborConstructionPayments';
 import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
-import {formatLaborPaymentAmount,monthlyLaborPaymentTargets} from '../utils/laborPaymentReview';
+import {formatLaborPaymentAmount,monthlyLaborPaymentMap,monthlyLaborPaymentTargets} from '../utils/laborPaymentReview';
 import {getCellKey} from '../utils/buildingUnits';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -170,6 +170,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [monthlyRosterMonth,setMonthlyRosterMonth]=useState(null);
   const showMonthlyRoster=!printing&&Boolean(month)&&monthlyRosterMonth===month;
   const [monthlyFilter,setMonthlyFilter]=useState(null);
+  const monthlyReview=!printing&&monthlyFilter?.month===month?monthlyFilter:null;
   const monthlyPaymentTotal=monthlyPayments.reduce((total,group)=>total+group.total,0);
   const [paymentReset,setPaymentReset]=useState(0);
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
@@ -321,16 +322,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const stored=new Set(preferences.buildings);
     return new Set(buildings.filter(building=>stored.has(building)));
   },[buildings,preferences.buildings]);
-  const monthlyReview=!printing&&monthlyFilter?.month===month?monthlyFilter:null;
-  const monthlyTargets=useMemo(()=>monthlyReview?monthlyLaborPaymentTargets(monthlyPayments,monthlyReview):null,[monthlyPayments,monthlyReview]);
-  const monthlyMatches=useMemo(()=>monthlyTargets?rows.filter(unit=>monthlyTargets.has(getCellKey(unit.building,unit.unit))):[],[rows,monthlyTargets]);
-  const monthlyBuildings=useMemo(()=>new Set(monthlyMatches.map(unit=>unit.building)),[monthlyMatches]);
+  const monthlyMap=useMemo(()=>monthlyReview?monthlyLaborPaymentMap(data?.rowsByProcess,actual,
+    monthlyLaborPaymentTargets(monthlyPayments,monthlyReview)):null,[data,actual,monthlyPayments,monthlyReview]);
   const activePayment=paymentFocus?.month===month&&paymentFocus?.process===actual?paymentFocus:null;
   const inspectedBuildings=useMemo(()=>activePayment?new Set(rows
     .filter(unit=>activePayment.keys.has(constructionAssignmentKey(unit,actual)))
     .map(unit=>unit.building)):null,[activePayment,rows,actual]);
-  const displayedBuildings=monthlyTargets?monthlyBuildings:inspectedBuildings?.size?inspectedBuildings:chosenBuildings;
-  const inspectedKeys=printing||monthlyTargets?null:activePayment?.keys;
+  const displayedBuildings=monthlyMap?.buildings??(inspectedBuildings?.size?inspectedBuildings:chosenBuildings);
+  const inspectedKeys=printing||monthlyMap?null:activePayment?.keys;
   function inspectMonthlyRoster(filter){
     const alreadySelected=filter&&monthlyReview?.process===filter.process&&monthlyReview.teamKey===filter.teamKey;
     setMonthlyFilter(filter&&!alreadySelected?{...filter,month}:null);
@@ -374,7 +373,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     else preserveMapSelection();
     setPaymentFocus({month,process,keys});
   }
-  const shown=useMemo(()=>monthlyTargets||displayedBuildings.size?rows.filter(row=>displayedBuildings.has(row.building)):rows,[rows,displayedBuildings,monthlyTargets]);
+  const shown=useMemo(()=>monthlyMap?.shown??(displayedBuildings.size?rows.filter(row=>displayedBuildings.has(row.building)):rows),
+    [rows,displayedBuildings,monthlyMap]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -385,7 +385,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[shown,buildingConfigs]);
   useLayoutEffect(()=>{
     const view=viewport.current;
-    if(!view||!inspectedKeys&&!monthlyTargets)return;
+    if(!view||!inspectedKeys&&!monthlyMap)return;
     const bounds=view.getBoundingClientRect();
     const matches=Array.from(view.querySelectorAll('[data-payment-match]'),button=>button.getBoundingClientRect());
     if(!matches.length||matches.some(rect=>rect.right>bounds.left&&rect.left<bounds.left+view.clientWidth&&
@@ -395,7 +395,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       first.right-bounds.left+view.scrollLeft,view.clientWidth,0);
     view.scrollTop=worksheetPageScroll(view.scrollTop,0,first.top-bounds.top+view.scrollTop,
       first.bottom-bounds.top+view.scrollTop,view.clientHeight,0);
-  },[inspectedKeys,monthlyTargets,groups]);
+  },[inspectedKeys,monthlyMap,groups]);
   const printAvailable=!busy&&groups.length>0&&data?.month===month;
   useEffect(()=>{onPrintAvailable?.(printAvailable);},[onPrintAvailable,printAvailable]);
   const mapCells=useMemo(()=>groups.flatMap(group=>group.floors.flatMap(([floor,cells],row)=>
@@ -689,7 +689,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const firstFloorRow=10;
   const columnCount=Math.max(1,groups.reduce((count,group)=>count+group.max+2,0)-1);
   const period=month?month.replace('-','년 ')+'월':'미설정';
-  const metricRows=printing?shown:rows;
+  const overviewPhase=monthlyMap?.phase??actual;
+  const metricRows=printing?shown:data?.rowsByProcess?.[overviewPhase]??rows;
   const metrics=useMemo(()=>METRICS.map(([kind,label])=>{
     const chosen=metricRows.filter(row=>kind==='all'||(kind==='remaining'?mapState(row.status)==='pending':row.status===kind));
     const missing=chosen.filter(row=>row.quantity==null).length;
@@ -733,7 +734,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <div className="lw-construction-viewport">
       {printing&&<div className="lw-construction-print-title"><h1>공종별 시공현황</h1><p>{projectName}</p></div>}
       <header className="lw-construction-topbar">
-        <ConstructionOverview process={actual} period={period} metrics={month?metrics:metrics.slice(0,1)} signatureLabel={workbookSignatureLabel({author})}/>
+        <ConstructionOverview process={overviewPhase} period={period} metrics={month?metrics:metrics.slice(0,1)} signatureLabel={workbookSignatureLabel({author})}/>
         {constructionTools}
       </header>
       {needsBuildingSetup&&!printing&&<section className="lw-map-setup-empty" aria-label="골구도 초기 설정">
@@ -752,14 +753,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
         {month&&!monthlyReview&&<ConstructionLegend/>}
         {monthlyReview&&<div className="lw-map-payment-review">
-          <span role="status"><strong>{monthlyReview.label}</strong> · {householdLabel(monthlyMatches.length)}
-            {monthlyMatches.length===0&&' · 골구도에 연결된 지급대상이 없습니다.'}</span>
+          <span role="status"><strong>{monthlyReview.label}</strong> · {householdLabel(monthlyMap.matches.size)}
+            {monthlyMap.matches.size===0&&' · 골구도에 연결된 지급대상이 없습니다.'}</span>
         </div>}
       <div className="lw-construction-map-frame">
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
-        <table aria-label="공종별 시공현황 골구도" data-monthly-review={monthlyReview?true:undefined} tabIndex={-1} onCopy={monthlyReview?undefined:copyQuantityRange} onKeyDown={navigateMap}
+        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={monthlyReview?undefined:copyQuantityRange} onKeyDown={navigateMap}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
@@ -788,10 +789,14 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                     <td className={cells?'lw-construction-floor':'lw-map-empty'}>{cells&&<>{floor}F<MapOutline occupancy={group.occupancy} row={row} start={0} end={0}/></>}</td>
                     {cells?cells.map(cell=>{
                       const unit=cell.record;
-                      const assignmentKey=unit&&constructionAssignmentKey(unit,actual);
-                      const team=!monthlyTargets&&unit&&teamsById.get(assignments?.[assignmentKey]);
-                      const paidBy=unit&&monthlyTargets?.get(getCellKey(unit.building,unit.unit));
-                      const paymentMatch=Boolean(paidBy)||inspectedKeys?.has(assignmentKey);
+                      const paid=unit&&monthlyMap?.matches.get(getCellKey(unit.building,unit.unit));
+                      const phase=paid?.entry.phase??monthlyMap?.phase??actual;
+                      const assignmentKey=unit&&constructionAssignmentKey(unit,phase);
+                      const assignedTeam=unit&&teamsById.get(assignments?.[assignmentKey]);
+                      const team=paid?(teamsById.get(paid.entry.teamId)??
+                        (assignedTeam?.name===paid.entry.name?assignedTeam:{name:paid.entry.name})):assignedTeam;
+                      const paymentMatch=Boolean(paid)||inspectedKeys?.has(assignmentKey);
+                      const teamLabel=paid?paid.payments.map(({phase,name})=>[phase,name].filter(Boolean).join(' · ')).join(' / '):team?.name;
                       const address=excelColumn(group.start+cell.visualStart)+(index+firstFloorRow);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
                         {(unit||cell.type==='piloti')&&<MapOutline occupancy={group.occupancy} row={row} start={cell.visualStart} end={cell.visualEnd}/>}
@@ -799,18 +804,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
                           data-team-assigned={team?true:undefined} style={team?{'--lw-map-team-color':team.color||'#217346'}:undefined}
-                          data-payment-match={paymentMatch||undefined} data-payment-muted={(monthlyTargets||inspectedKeys)&&!paymentMatch?true:undefined}
+                          data-payment-match={paymentMatch||undefined} data-payment-muted={(monthlyMap||inspectedKeys)&&!paymentMatch?true:undefined}
                           disabled={Boolean(monthlyReview)}
                           data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
                           data-quantity-selected={picked.has(unit.id)||inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
                           aria-controls={detailPanelId} aria-expanded={!selected?.batch&&selected?.unit.id===unit.id}
                           aria-pressed={selected?.batch?picked.has(unit.id)||Boolean(inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)):undefined}
-                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={monthlyTargets?
-                            unit.unit+'호'+(paidBy?' · '+[...paidBy].join(' / '):''):
-                            `${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>
+                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)}
+                          title={`${address} · ${unit.unit}호${teamLabel?' · '+teamLabel:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>
                           <span className="lw-map-unit-value">
                             {team&&<i className="lw-team-mark" aria-hidden="true"/>}
-                            {monthlyTargets?unit.unit+'호':unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}
+                            {unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}
                           </span>
                         </button>:null}
                       </td>;
