@@ -28,34 +28,36 @@ test('cleared team rows release their addresses and referenced teams remain',()=
 });
 test('physical payroll addresses use two rows and merged lower halves stay blank',()=>{
  const s=example(),cells=sheetCells(s,'payroll');
- assert.equal(cells.addresses.get('AP5').row,'p1');assert.equal(cells.addresses.get('AP7').row,'p2');assert.equal(cells.addresses.has('AP6'),false);
- assert.equal(cells.addresses.get('AR5').key,'income');assert.equal(cells.addresses.get('AR6').key,'resident');
- patch(s,'payroll','p1','rate','=((5000000)+(7000*3*AO5))/AO5');assert.equal(s.payroll[0].rate,(5000000+7000*3*3)/3);
+ assert.equal(cells.addresses.get('A5').key,'laborAssignment');assert.equal(cells.addresses.get('B5').key,'process');
+ assert.equal(cells.addresses.get('I5').key,'day0');assert.equal(cells.addresses.has('A6'),false);
+ assert.equal(cells.addresses.get('AO5').row,'p1');assert.equal(cells.addresses.get('AO7').row,'p2');assert.equal(cells.addresses.has('AO6'),false);
+ assert.equal(cells.addresses.get('AQ5').key,'income');assert.equal(cells.addresses.get('AQ6').key,'resident');
+ patch(s,'payroll','p1','rate','=((5000000)+(7000*3*AN5))/AN5');assert.equal(s.payroll[0].rate,(5000000+7000*3*3)/3);
  patch(s,'payroll','p1','day0',2);assert.equal(s.payroll[0].rate,(5000000+7000*3*4)/4);
  assert.equal(payrollRows(s)[0].gross,5084000);
 });
 test('formulas recalculate chains, range sums, absolute references and second row deductions after reopening',()=>{
- const s=example();patch(s,'payroll','p2','rate','=$AP$5*2');patch(s,'payroll','p1','rate','=SUM(J5:AN5)*100');
- assert.equal(s.payroll[1].rate,600);patch(s,'payroll','p1','income','=100');patch(s,'payroll','p1','resident','=AR5/10');
+ const s=example();patch(s,'payroll','p2','rate','=$AO$5*2');patch(s,'payroll','p1','rate','=SUM(I5:AM5)*100');
+ assert.equal(s.payroll[1].rate,600);patch(s,'payroll','p1','income','=100');patch(s,'payroll','p1','resident','=AQ5/10');
  assert.equal(s.payroll[0].resident,10);const saved=recalculateWorkbook(JSON.parse(JSON.stringify(s)));
- assert.equal(cellFormula(saved,'payroll','p2','rate'),'=$AP$5*2');
- assert.equal(withCellFormulas(saved,'payroll',payrollRows(saved))[1]._formulas.rate,'=$AP$5*2');
+ assert.equal(cellFormula(saved,'payroll','p2','rate'),'=$AO$5*2');
+ assert.equal(withCellFormulas(saved,'payroll',payrollRows(saved))[1]._formulas.rate,'=$AO$5*2');
  patch(saved,'payroll','p1','day0',3);assert.equal(saved.payroll[1].rate,1000);
- assert.equal(shiftExpression('=$AP$5+AP7',2,0),'=$AP$5+AP9');
+ assert.equal(shiftExpression('=$AO$5+AO7',2,0),'=$AO$5+AO9');
 });
 test('other sheets retain expressions and cross-sheet dependencies',()=>{
  const s=example();s.expenses=[{id:'e',category:'지게차',amount:100}];
- patch(s,'expenses','e','amount',"='2.일용노무비명세서'!AP5*2");assert.equal(s.expenses[0].amount,200);
+ patch(s,'expenses','e','amount',"='2.일용노무비명세서'!AO5*2");assert.equal(s.expenses[0].amount,200);
  patch(s,'payroll','p1','rate',300);assert.equal(s.expenses[0].amount,600);
  const amountAddress=[...sheetCells(s,'split').addresses].find(([,b])=>b.row==='expenses:e'&&b.key==='amount')[0];
  patch(s,'split','expenses:e','meal','='+amountAddress+'/10');assert.equal(s.expenses[0].meal,60);
  patch(s,'payroll','p1','rate',400);assert.equal(s.expenses[0].meal,80);
 });
 test('reject direct and indirect cycles, including references to own computed gross',()=>{
- for(const formula of ['=AP5','=AQ5/3','=AP7']){const s=example();if(formula==='=AP7')patch(s,'payroll','p2','rate','=AP5');assert.throws(()=>patch(s,'payroll','p1','rate',formula),/CYCLE/);}
+ for(const formula of ['=AO5','=AP5/3','=AO7']){const s=example();if(formula==='=AO7')patch(s,'payroll','p2','rate','=AO5');assert.throws(()=>patch(s,'payroll','p1','rate',formula),/CYCLE/);}
  const s=example();assert.throws(()=>patch(s,'payroll','p1','rate','=1/0'),/DIV/);
 });
-test('old payroll formulas and extra cells retain their meaning after adding the two assignment columns',()=>{
+test('old payroll formulas and extra cells retain their meaning after adding the assignment column',()=>{
  const s=example();
  delete s.payrollLayoutVersion;
  s.expenses=[{id:'e',category:'지게차',amount:100}];
@@ -68,12 +70,35 @@ test('old payroll formulas and extra cells retain their meaning after adding the
  recalculateWorkbook(s);
  assert.equal(s.expenses[0].amount,107);
  assert.equal(s.payroll[1].rate,200);
- assert.equal(cellFormula(s,'payroll','p2','rate'),'=$AP$5*2');
- const upgradedRange="=SUM('2.일용노무비명세서'!$J5:AN5)+SUM('일용노무비명세서'!$J:$AN)+IF(\"AN5\"=\"AN5\",AN5+100,0)";
+ assert.equal(cellFormula(s,'payroll','p2','rate'),'=$AO$5*2');
+ const upgradedRange="=SUM('2.일용노무비명세서'!$I5:AM5)+SUM('일용노무비명세서'!$I:$AM)+IF(\"AN5\"=\"AN5\",AN5+100,0)";
  assert.equal(cellFormula(s,'expenses','e','amount'),upgradedRange);
- assert.deepEqual(s.extraCells.payroll,{'["bottom",0,9]':{value:'=SUM($J5:AN5)'},'["right","p1:0",0]':{value:'=$AP$5'}});
+ assert.deepEqual(s.extraCells.payroll,{'["bottom",0,8]':{value:'=SUM($I5:AM5)'},'["right","p1:0",0]':{value:'=$AO$5'}});
  recalculateWorkbook(s);
  assert.equal(cellFormula(s,'expenses','e','amount'),upgradedRange);
+});
+test('documents from the two-column payroll layout keep entered amounts, assignments and extra cells',()=>{
+ const s=example();
+ s.payrollLayoutVersion=2;
+ s.payroll[0].directLabor={costProcess:'P19',relatedProcess:'P02',reason:'단열 양중'};
+ s.expenses=[{id:'e',category:'지게차',amount:100}];
+ s.cellFormulas={month:s.month,entries:[
+  {sheet:'payroll',row:'p2',key:'rate',expression:'=$AP$5*2'},
+  {sheet:'expenses',row:'e',key:'amount',expression:"=IF('2.일용노무비명세서'!A5=\"양중\",100,0)+IF('2.일용노무비명세서'!B5=\"단열재 붙이기\",50,0)+SUM('2.일용노무비명세서'!J5:AN5)"},
+ ]};
+ s.extraCells={payroll:{'["bottom",0,0]':{value:'첫 값'},'["bottom",0,1]':{value:'둘째 값'},
+   '["bottom",0,9]':{value:'=SUM($J5:AN5)'},'["right","p1:0",0]':{value:'=$AP$5'}}};
+ recalculateWorkbook(s);
+ assert.equal(s.payrollLayoutVersion,3);
+ assert.equal(s.expenses[0].amount,153);
+ assert.equal(s.payroll[1].rate,200);
+ assert.equal(cellFormula(s,'payroll','p2','rate'),'=$AO$5*2');
+ assert.equal(s.payroll[0].directLabor.relatedProcess,'P02');
+ assert.deepEqual(s.extraCells.payroll,{'["bottom",0,0]':{value:'첫 값'},'["bottom",0,1]':{value:'둘째 값'},
+   '["bottom",0,9]':{value:'=SUM($I5:AM5)'},'["right","p1:0",0]':{value:'=$AO$5'}});
+ const expression=cellFormula(s,'expenses','e','amount');
+ recalculateWorkbook(s);
+ assert.equal(cellFormula(s,'expenses','e','amount'),expression);
 });
 test('arithmetic formulas migrate to numeric business snapshot and a new month does not reuse old formulas',()=>{
  const s=example();s.payroll[0].rate='=5000000/26';recalculateWorkbook(s);assert.equal(typeof s.payroll[0].rate,'number');assert.equal(cellFormula(s,'payroll','p1','rate'),'=5000000/26');
@@ -119,7 +144,7 @@ test('split placeholder paste creates one row and retains its formula context',(
 });
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 test('Excel report retains formulas translated from paired screen addresses',()=>{
- const s=example();patch(s,'payroll','p2','rate','=$AP$5*2');s.expenses=[{id:'e',category:'지게차',amount:100}];patch(s,'expenses','e','amount',"='2.일용노무비명세서'!AQ7");
+ const s=example();patch(s,'payroll','p2','rate','=$AO$5*2');s.expenses=[{id:'e',category:'지게차',amount:100}];patch(s,'expenses','e','amount',"='2.일용노무비명세서'!AP7");
  const file=createLaborWorkbook(s,'시험'),payroll=file.getWorksheet('2.일용노무비명세서'),expenses=file.getWorksheet('노임분할표_경비');
  const rateCol=payroll.getRow(4).values.indexOf('일당');const grossCol=payroll.getRow(4).values.indexOf('총 노임');
  assert.ok(payroll.getCell(6,rateCol).formula.includes('$'+payroll.getColumn(rateCol).letter+'$5'));
@@ -128,6 +153,6 @@ test('Excel report retains formulas translated from paired screen addresses',()=
 });
 test('200 workers recalculate using physical row numbers without changing identities',()=>{
  const s=example();s.payroll=Array.from({length:200},(_,i)=>({id:'p'+i,workerId:'w',rate:100,days:[1,1]}));
- const changes=s.payroll.map((r,i)=>({id:r.id,key:'rate',value:'=1000/AO'+(5+i*2)}));patchWorkbookCells(s,'payroll',changes);
+ const changes=s.payroll.map((r,i)=>({id:r.id,key:'rate',value:'=1000/AN'+(5+i*2)}));patchWorkbookCells(s,'payroll',changes);
  assert.equal(s.payroll.length,200);assert.ok(s.payroll.every(r=>r.rate===500));assert.equal(s.cellFormulas.entries.length,200);
 });

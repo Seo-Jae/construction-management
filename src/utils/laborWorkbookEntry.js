@@ -1,9 +1,10 @@
 import {payrollRows,splitRows,otherPayout,splitTotals,uid} from './laborWorkbook.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 
+export const MIN_PAYROLL_ROWS=200;
 export function payrollTemplateRows(state){
   const rows=payrollRows(state);
-  return [...rows,...Array.from({length:Math.max(1,200-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))];
+  return [...rows,...Array.from({length:Math.max(1,MIN_PAYROLL_ROWS-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))];
 }
 export function splitTemplateRows(state){
   const labor=splitRows(state).map(r=>({...r,process:PROCESS_STANDARDS.find(p=>p.code===r.process)?.label||r.process,_source:'split',_sourceId:r.id}));

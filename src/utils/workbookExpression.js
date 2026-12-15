@@ -188,7 +188,7 @@ export function completeFormula(value){
 }
 const formulaTokens=source=>source.match(/"(?:[^"]|"")*"|#(?:REF!|N\/A|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|SPILL!|CALC!)|[A-Z_][A-Z_0-9.]*(?=\s*\()|\s+|(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?:\$?[1-9]\d*|(?![A-Z0-9_.]))|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Z_]+|>=|<=|<>|[+\-*/^%(),:=<>&]/gi)||[];
 
-export function shiftReferencedColumns(source,offset,includesSheet){
+export function remapFormulaColumns(source,remap){
   if(typeof source!=='string'||!source.startsWith('='))return source;
   const expression=source.slice(1),tokens=formulaTokens(expression);
   if(tokens.join('')!==expression)return source;
@@ -200,11 +200,14 @@ export function shiftReferencedColumns(source,offset,includesSheet){
       original[indexes[position-1]]===':'?original[indexes[position-2]]:undefined;
     if(next==='('||(!cellPattern.test(token)&&!(other&&columnPattern.test(token))))continue;
     const sheet=splitReference(token).sheet??(other?splitReference(other).sheet:null);
-    if(!includesSheet(sheet))continue;
     const start=token.lastIndexOf('!')+1;
-    const [,absolute,column,row]=token.slice(start).match(/^(\$?)([A-Z]{1,3})(\$?\d*)$/i);
-    const shifted=[...column.toUpperCase()].reduce((n,letter)=>n*26+letter.charCodeAt(0)-64,0)-1+offset;
-    tokens[index]=shifted>=0&&shifted<MAX_COLUMNS?token.slice(0,start)+absolute+columnName(shifted)+row:'#REF!';
+    const [,absolute,letters,row]=token.slice(start).match(/^(\$?)([A-Z]{1,3})(\$?\d*)$/i);
+    const column=[...letters.toUpperCase()].reduce((n,letter)=>n*26+letter.charCodeAt(0)-64,0)-1;
+    const moved=remap({sheet,column,row:row?Number(row.replace('$','')):null,range:Boolean(other)});
+    if(!moved)continue;
+    const address=moved.column>=0&&moved.column<MAX_COLUMNS
+      ?token.slice(0,start)+absolute+columnName(moved.column)+row:'#REF!';
+    tokens[index]=moved.render?moved.render(address):address;
   }
   return '='+tokens.join('');
 }

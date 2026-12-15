@@ -1,6 +1,6 @@
 import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradePayrollWorksheet} from './laborWorkbookCells.js';
 import {translateExpression,splitReference} from './workbookExpression.js';
-import {dayTone,PAYROLL_ASSIGNMENT_COLUMNS,workbookLayout} from './laborWorkbookLayout.js';
+import {dayTone,workbookLayout} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
@@ -210,7 +210,7 @@ export function createLaborWorkbook(state,project){
     for(const [key,f] of Object.entries(fs))if(!['income','resident','pension','health','care','employment'].includes(key)||raw[key]===''||raw[key]==null)formula('payroll',key,r,f,item[key]);
     for(const column of views.payroll.columns.filter(c=>c.numeric&&!c.readonly)){const value=column.key.startsWith('day')?raw.days?.[Number(column.key.slice(3))]:raw[column.key];if(typeof value==='string'&&value.startsWith('='))formula('payroll',column.key,r,value.slice(1),n(value));}
     views.payroll.sheet.getCell(c('workerId')).value=item.name;
-    for(const key of ['costProcess','relatedProcess','process','workerId','english','nationality','visa','residentId','phone','bank','holder','holderEnglish','account'])views.payroll.sheet.getCell(c(key)).alignment={vertical:'middle',horizontal:'center',shrinkToFit:true};
+    for(const key of ['laborAssignment','process','workerId','english','nationality','visa','residentId','phone','bank','holder','holderEnglish','account'])views.payroll.sheet.getCell(c(key)).alignment={vertical:'middle',horizontal:'center',shrinkToFit:true};
   }
   views.split.sheet.getColumn('process').width=23;
   for(const [i,item] of views.split.rows.entries()){
@@ -218,8 +218,8 @@ export function createLaborWorkbook(state,project){
     for(const key of ['name','english','phone','residentId','bank','holder','account']){
       formula('split',key,r,cross('payroll',key==='name'?'workerId':key,r),item[key]);
     }
-    const cost=cross('payroll','costProcess',r),related=cross('payroll','relatedProcess',r),job=cross('payroll','process',r);
-    formula('split','process',r,`IF(AND(${cost}<>"",${related}<>""),${cost}&"("&${related}&")",${job})`,item.process);
+    const assignment=cross('payroll','laborAssignment',r),job=cross('payroll','process',r);
+    formula('split','process',r,`IF(ISNUMBER(FIND("(",${assignment})),${assignment},${job})`,item.process);
     formula('split','amount',r,cross('payroll','gross',r),item.amount);
     formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);
   }
@@ -474,9 +474,13 @@ function readPayrollStatements(workbook){
       rows.push(...readWorkerRows(sheet,pairedWorkerFields(offset),{paired:true,statement:true}));
       continue;
     }
-    const assignmentOffset=PAYROLL_ASSIGNMENT_COLUMNS.every(({label},i)=>sheet.getCell(4,i+1).text===label)?PAYROLL_ASSIGNMENT_COLUMNS.length:0;
-    const fields=payrollWorkerFields.map(field=>({...field,column:field.column+assignmentOffset}));
-    if(fields.every(({column,label})=>sheet.getCell(4,column).text===label)){
+    const fields=[1,2,0].map(offset=>{
+      const nameFirst=sheet.getCell(4,offset+1).text===payrollWorkerFields[1].label;
+      return payrollWorkerFields.map(field=>({
+        ...field,column:offset+(nameFirst&&field.column<=2?3-field.column:field.column),
+      }));
+    }).find(candidate=>candidate.every(({column,label})=>sheet.getCell(4,column).text===label));
+    if(fields){
       recognized=true;
       const originalJobColumn=sheet.getRow(4).values.indexOf(ORIGINAL_PAYROLL_JOB_HEADER);
       rows.push(...readWorkerRows(sheet,fields,{statement:true,originalJobColumn}));

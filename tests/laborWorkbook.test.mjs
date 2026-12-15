@@ -368,12 +368,12 @@ test('both labor classifications display in payroll and split exports without re
   const exported=createLaborWorkbook(state,'검증 현장');
   const payroll=exported.getWorksheet('2.일용노무비명세서');
   const split=exported.getWorksheet('3.노임분할표');
-  assert.deepEqual(payroll.getRow(4).values.slice(1,3),['원가','관련']);
-  assert.equal(payroll.getCell('A5').value,'양중');
-  assert.equal(payroll.getCell('B5').value,'단열재 붙이기');
-  assert.equal(payroll.getCell(payroll.getColumn('process').letter+'5').value,'먹매김');
+  assert.deepEqual(payroll.getRow(4).values.slice(1,3),['노무 원가 지정','직종']);
+  assert.equal(payroll.getCell('A5').value,'양중(단열재 붙이기)');
+  assert.equal(payroll.getCell('B5').value,'먹매김');
   assert.equal(payroll.getCell('A6').value,'직영');
-  assert.equal(payroll.getCell(payroll.getColumn('process').letter+'7').value,'기존 직종');
+  assert.equal(payroll.getCell('B7').value,'기존 직종');
+  assert.equal(payroll.getCell('A7').text,'');
   assert.equal(split.getCell('A5').result,'양중(단열재 붙이기)');
   assert.equal(split.getCell('A6').result,'현장 정리');
   assert.equal(payroll.getCell('A2').fill.fgColor.argb,'FFE5E7EB');
@@ -383,13 +383,22 @@ test('both labor classifications display in payroll and split exports without re
   assert.equal(state.payroll[0].process,'P01');
 
   const legacy=new ExcelJS.Workbook().addWorksheet('2.일용노무비명세서');
-  const originalJobColumn=payroll.columns.length-1;
-  legacy.getRow(4).values=payroll.getRow(4).values.slice(3);
-  legacy.getRow(5).values=payroll.getRow(5).values.slice(3);
+  for(const row of [4,5]){
+    const [job,name,...values]=payroll.getRow(row).values.slice(2);
+    legacy.getRow(row).values=[name,job,...values];
+  }
+  const originalJobColumn=legacy.getRow(4).cellCount+2;
   legacy.getCell(4,originalJobColumn).value='원본 직종';
   legacy.getCell(5,originalJobColumn).value='먹매김';
-  legacy.getCell(5,payroll.getColumn('process').number-2).value='원가 양중\n관련 단열재 붙이기';
+  legacy.getCell('B5').value='원가 양중\n관련 단열재 붙이기';
   assert.equal((await uploadWorkerSheet(legacy.workbook))[0].job,'먹매김');
+
+  const twoColumns=new ExcelJS.Workbook().addWorksheet('2.일용노무비명세서');
+  for(const [row,classification] of [[4,['원가','관련']],[5,['양중','단열재 붙이기']]]){
+    const [job,name,...values]=payroll.getRow(row).values.slice(2);
+    twoColumns.getRow(row).values=[...classification,name,job,...values];
+  }
+  assert.equal((await uploadWorkerSheet(twoColumns.workbook))[0].job,'먹매김');
 });
 test('worker registration downloads the payroll A:H layout and imports both rows of each worker',async()=>{
   const workbook=createLaborInput('workers');

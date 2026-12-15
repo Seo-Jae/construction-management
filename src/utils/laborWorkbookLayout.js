@@ -1,8 +1,9 @@
 // Screen geometry follows the supplied XLSM; bindings keep the saved document schema.
 export const excelColumn = index => { let s=''; for(let n=index+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s; };
 export const CLASSIFICATION_COLUMN_COUNT=6;
-export const PAYROLL_ASSIGNMENT_COLUMNS=[{key:'costProcess',label:'원가',width:108,readonly:true},{key:'relatedProcess',label:'관련',width:106,readonly:true}];
-export const PAYROLL_LAYOUT_VERSION=2;
+export const PAYROLL_ASSIGNMENT_COLUMN={key:'laborAssignment',label:'노무 원가 지정',width:148,readonly:true};
+export const PAYROLL_LAYOUT_VERSION=3;
+export const PAYROLL_FIRST_ROW=5;
 export function worksheetCellAddress(layout,column,row,key=column.keys[0]){
   const part=layout.pair?Math.max(0,column.keys.indexOf(key)):0;
   return excelColumn(column.index)+(layout.firstRow+row*(layout.pair?2:1)+part);
@@ -55,9 +56,9 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     headers=[[h('①공사구분'),h('②공종구성'),h('③공종구분'),h('④복합공종',3),h('품명',1,2),h('규격',1,2),h('단위',1,2),h('계약내역',3,1,'blue'),h('전회기성',2),h('금회기성',2,1,'yellow lw-current-heading'),h('누계기성',2,1,'green'),h('잔여기성',2)],
       [h('담당 작성'),h('담당 작성'),h('당사 기준표'),h('A'),h('B'),h('C'),h('수량'),h('단가'),h('금액'),h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),h('금액',1,1,'yellow lw-current-currentAmount'),h('수량',1,1,'green'),h('금액',1,1,'green'),h('수량'),h('금액')]];
   }else if(id==='payroll'){
-    title='일용노무비지급명세서';pair=true;rowHeight=32;firstRow=5;
-    physicalColumns=[...PAYROLL_ASSIGNMENT_COLUMNS.map(({key,width})=>physical(key,width)),physical('process',90),physical(['workerId','english'],140),physical(['nationality','visa'],80),physical(['residentId','phone'],145),physical('bank',95),physical(['holder','holderEnglish'],135),physical('account',160),...Array.from({length:31},(_,i)=>physical('day'+i,38)),physical('workDays',65),physical('rate',100),physical('gross',125),physical(['income','resident'],105),physical(['pension','health'],105),physical(['care','employment'],105),physical(['meal','construction'],100),physical('deduction',120),physical('net',125)];
-    headers=[[...PAYROLL_ASSIGNMENT_COLUMNS.map(({label})=>h(label,1,2)),h('직 종',1,2),h('성 명',1,2),h('내/외국인',1,2),h('주민등록번호'),h('인적사항',3),h(month.replace('-','년 ')+'월',31),h('합 계',1,2),h('노무비',2),h('소득세'),h('국민연금'),h('장기요양보험료'),h('식대공제'),h('공제액',1,2),h('수령액',1,2)],
+    title='일용노무비지급명세서';pair=true;rowHeight=32;firstRow=PAYROLL_FIRST_ROW;
+    physicalColumns=[physical(PAYROLL_ASSIGNMENT_COLUMN.key,PAYROLL_ASSIGNMENT_COLUMN.width),physical('process',90),physical(['workerId','english'],140),physical(['nationality','visa'],80),physical(['residentId','phone'],145),physical('bank',95),physical(['holder','holderEnglish'],135),physical('account',160),...Array.from({length:31},(_,i)=>physical('day'+i,38)),physical('workDays',65),physical('rate',100),physical('gross',125),physical(['income','resident'],105),physical(['pension','health'],105),physical(['care','employment'],105),physical(['meal','construction'],100),physical('deduction',120),physical('net',125)];
+    headers=[[h(PAYROLL_ASSIGNMENT_COLUMN.label,1,2),h('직 종',1,2),h('성 명',1,2),h('내/외국인',1,2),h('주민등록번호'),h('인적사항',3),h(month.replace('-','년 ')+'월',31),h('합 계',1,2),h('노무비',2),h('소득세'),h('국민연금'),h('장기요양보험료'),h('식대공제'),h('공제액',1,2),h('수령액',1,2)],
       [h('연락처'),h('은행명'),h('예금주'),h('계좌번호'),...Array.from({length:31},(_,i)=>h(String(i+1),1,1,['lw-payroll-day',dayTone(month,i+1)].filter(Boolean).join(' '))),h('단 가'),h('총 액'),h('주민세'),h('건강보험료'),h('고용보험료'),h('시공공제')]];
   }else if(['split','expenses','adjustments'].includes(id)){
     title=`( ${month.replace('-','. ')} )월 노임분할표`;firstRow=8;rowHeight=26;

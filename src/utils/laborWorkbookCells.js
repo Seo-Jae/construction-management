@@ -1,8 +1,8 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse} from './laborWorkbook.js';
-import {PAYROLL_ASSIGNMENT_COLUMNS,PAYROLL_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
-import {patchSplitTemplate} from './laborWorkbookEntry.js';
-import {evaluateExpression,shiftReferencedColumns,splitReference} from './workbookExpression.js';
+import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
+import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
+import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
 
 export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
 export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
@@ -80,9 +80,24 @@ export function sheetCells(state,sheet){
 
 export function upgradePayrollWorksheet(state){
   if(state.payrollLayoutVersion===PAYROLL_LAYOUT_VERSION)return state;
-  const offset=PAYROLL_ASSIGNMENT_COLUMNS.length;
+  const pairedColumns=state.payrollLayoutVersion===2;
+  const lastRow=PAYROLL_FIRST_ROW-1+2*Math.max(MIN_PAYROLL_ROWS,state.payroll.length+1);
   const payrollNames=new Set(['payroll','2.일용노무비명세서',LABOR_WORKBOOK_TABS.find(([id])=>id==='payroll')[1]]);
-  const shift=(expression,context)=>shiftReferencedColumns(expression,offset,sheet=>payrollNames.has(sheet??context));
+  const shift=(expression,context)=>remapFormulaColumns(expression,({sheet,column,row,range})=>{
+    if(!payrollNames.has(sheet??context))return null;
+    if(!pairedColumns)return {column:column+1};
+    if(row>lastRow)return null; // Keep the addresses of user-entered cells below the form.
+    if(!range&&row>=PAYROLL_FIRST_ROW&&column<2){
+      // The two previous classification cells are now displayed as one value.
+      const render=ref=>{
+        const open=`FIND("(",${ref})`;
+        return column===0?`IFERROR(LEFT(${ref},${open}-1),${ref}&"")`:
+          `IFERROR(MID(${ref},${open}+1,LEN(${ref})-${open}-1),"")`;
+      };
+      return {column:0,render};
+    }
+    return {column:Math.max(0,column-1)};
+  });
   if(state.cellFormulas?.entries){
     state.cellFormulas={...state.cellFormulas,entries:state.cellFormulas.entries.map(entry=>
       ({...entry,expression:shift(entry.expression,entry.context??entry.sheet)}))};
@@ -93,7 +108,7 @@ export function upgradePayrollWorksheet(state){
       try{parts=JSON.parse(key);}catch{return [key,entry];}
       if(!Array.isArray(parts))return [key,entry];
       const [side,row,column]=parts;
-      const address=side==='bottom'&&Number.isInteger(column)?JSON.stringify([side,row,column+offset]):key;
+      const address=!pairedColumns&&side==='bottom'&&Number.isInteger(column)?JSON.stringify([side,row,column+1]):key;
       return [address,typeof entry?.value==='string'&&entry.value.startsWith('=')?{...entry,value:shift(entry.value,'payroll')}:entry];
     }));
     state.extraCells={...state.extraCells,payroll};
