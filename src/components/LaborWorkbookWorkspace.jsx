@@ -231,6 +231,7 @@ function LaborWorkbookView(props) {
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
   const [paymentReview,setPaymentReview]=useState(null);
   const [constructionPrintAvailable,setConstructionPrintAvailable]=useState(false);
+  const [monthlyRosterTarget,setMonthlyRosterTarget]=useState(null);
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeResult,setCloseResult]=useState(null);
@@ -726,7 +727,10 @@ function LaborWorkbookView(props) {
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
     </>,
-    construction:<button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>,
+    construction:<>
+      <button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>
+      {constructionMap&&monthConfigured&&<span ref={setMonthlyRosterTarget}/>}
+    </>,
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onNewWindow={state&&!busy?openNewWindow:null} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>
@@ -761,7 +765,7 @@ function LaborWorkbookView(props) {
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
-        onOpenPaymentSheet={()=>openSubSheet('payments')} monthlyPayments={monthlyPayments} onPrintAvailable={setConstructionPrintAvailable} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
+        onOpenPaymentSheet={()=>openSubSheet('payments')} monthlyPayments={monthlyPayments} monthlyRosterTarget={monthlyRosterTarget} onPrintAvailable={setConstructionPrintAvailable} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} assignmentMonths={displayed.constructionAssignmentMonths} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} processLinks={processLinks} canConnectProcess={editable}
         onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}

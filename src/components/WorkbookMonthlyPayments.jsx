@@ -11,22 +11,72 @@ function householdLabel(households){
   return households.length>1?location+' 외 '+number.format(households.length-1)+'세대':location;
 }
 
-export default function WorkbookMonthlyPayments({popup,month,groups,process,onClose,onInspect,inspection}){
-  const dialog=useRef(null);
+export default function WorkbookMonthlyPayments({popup,month,groups,process,onClose,onInspect,inspection,dockTarget}){
+  const dialog=useRef(null),drag=useRef(null),moved=useRef(false);
+  const floating=Boolean(onInspect);
   const title=useId();
+
+  function placeDialog(left,top){
+    const modal=dialog.current;
+    const edge=8;
+    const {width,height}=modal.getBoundingClientRect();
+    const x=Math.max(edge,Math.min(left,popup.innerWidth-width-edge));
+    const y=Math.max(edge,Math.min(top,popup.innerHeight-height-edge));
+    modal.style.left=x+'px';
+    modal.style.top=y+'px';
+  }
+
   useLayoutEffect(()=>{
     const modal=dialog.current;
-    if(onInspect)modal.show();
-    else modal.showModal();
-    return ()=>{if(modal.open)modal.close();};
-  },[]);
+    function position(){
+      const {left,top,width}=modal.getBoundingClientRect();
+      const dock=dockTarget?.current?.getBoundingClientRect();
+      if(!moved.current&&dock)placeDialog(dock.left-width-8,dock.top);
+      else placeDialog(left,top);
+    }
+    if(floating){
+      modal.show();
+      position();
+      popup.addEventListener('resize',position);
+    }else modal.showModal();
+    return ()=>{
+      if(floating)popup.removeEventListener('resize',position);
+      if(modal.open)modal.close();
+    };
+  },[popup,floating,dockTarget]);
+
+  function startDrag(event){
+    if(event.button!==0||!event.isPrimary||event.target.closest('button'))return;
+    const {left,top}=dialog.current.getBoundingClientRect();
+    drag.current={id:event.pointerId,x:event.clientX-left,y:event.clientY-top};
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function moveDrag(event){
+    const pointer=drag.current;
+    if(pointer?.id!==event.pointerId)return;
+    moved.current=true;
+    placeDialog(event.clientX-pointer.x,event.clientY-pointer.y);
+  }
+  function stopDrag(event){
+    if(drag.current?.id===event.pointerId)drag.current=null;
+  }
+  function moveWithKeys(event){
+    if(event.target!==event.currentTarget)return;
+    const offset={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+    if(!offset)return;
+    event.preventDefault();
+    const {left,top}=dialog.current.getBoundingClientRect();
+    moved.current=true;
+    placeDialog(left+offset[0],top+offset[1]);
+  }
   const shown=process?groups.filter(group=>group.code===process):groups;
   const total=shown.reduce((sum,group)=>sum+group.total,0);
-  return createPortal(<dialog ref={dialog} className="lw-monthly-payment-dialog" data-map-review={onInspect?true:undefined}
-    aria-modal={onInspect?undefined:true} aria-labelledby={title}
-    onKeyDown={event=>{if(onInspect&&event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}}}
+  return createPortal(<dialog ref={dialog} className="lw-monthly-payment-dialog" data-map-review={floating||undefined}
+    aria-modal={floating?undefined:true} aria-labelledby={title}
+    onKeyDown={event=>{if(floating&&event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}}}
     onCancel={event=>{event.preventDefault();onClose();}}>
-    <header>
+    <header {...(floating?{tabIndex:0,title:'제목줄을 끌거나 방향키로 창을 이동하세요.',
+      onPointerDown:startDrag,onPointerMove:moveDrag,onLostPointerCapture:stopDrag,onKeyDown:moveWithKeys}:{})}>
       <div><h2 id={title}>금월 노무지급 내역</h2><p>{month.replace('-','년 ')}월</p></div>
       <button type="button" onClick={onClose} autoFocus>닫기</button>
     </header>

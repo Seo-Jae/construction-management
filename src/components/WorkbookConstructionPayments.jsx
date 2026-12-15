@@ -1,6 +1,7 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals,MAX_CONSTRUCTION_PAYMENT_UNIT_LENGTH}
   from '../utils/laborConstructionPayments.js';
+import {formatLaborPaymentAmount} from '../utils/laborPaymentReview.js';
 
 const money=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const quantity=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:6});
@@ -83,8 +84,24 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
   </div>;
 }
 
+function MonthlyPaymentRoster({groups}){
+  if(!groups.length)return <p className="lw-payment-empty">해당 월에 반영된 노무지급 내역이 없습니다.</p>;
+  return <div className="lw-monthly-roster">
+    {groups.map(group=><section key={group.code}>
+      <h3><span>{group.code} {group.label}</span><strong>{formatLaborPaymentAmount(group.total)}</strong></h3>
+      <ul>
+        {group.phases.flatMap(phase=>phase.records.map(record=><li key={record.id}>
+          <div><strong>{record.name||'–'}</strong><small>{phase.label}</small></div>
+          <span>{record.households.length>0&&money(record.households.length)+'세대'}</span>
+          <strong>{formatLaborPaymentAmount(record.net)}</strong>
+        </li>))}
+      </ul>
+    </section>)}
+  </div>;
+}
+
 export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,assignmentMonths,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,onToggleMonthlyTargets,monthlyTargetsActive,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onLeaveMonthlyRoster,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -128,7 +145,12 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     return !hasChanges||popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
   }
   function chooseScope(next){
-    if(next===(selection?"selection":"month")||!confirmDiscard())return;
+    if(next===(selection?"selection":"month")){
+      onLeaveMonthlyRoster();
+      return;
+    }
+    if(!confirmDiscard())return;
+    onLeaveMonthlyRoster();
     setDrafts({});
     setFeedback(null);
     setRowExpansion(null);
@@ -176,7 +198,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
   }
   function apply(event){
     event.preventDefault();
-    if(!hasChanges||!editable||firstError||stale)return;
+    if(monthlyRoster||!hasChanges||!editable||firstError||stale)return;
     try{
       onApply({month,monthUnits,selection,updates:inputs,process:scopeProcess});
       setDrafts({});
@@ -203,7 +225,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     firstError||(switchQueued?'입력 중인 지급 내역을 반영하면 선택 범위로 이동합니다.':
       feedback?feedback.text+(!feedback.error&&documentDirty?' 상단의 문서 저장으로 확정하세요.':''):'');
 
-  const headingProcess=selection&&!printSelection?activeRange.process:process;
+  const headingProcess=monthlyRoster?'전체 공정':selection&&!printSelection?activeRange.process:process;
   function toggleRow(line){
     const opening=!isExpanded(line.id);
     const ids=new Set(writeRequest?lines.filter(item=>isExpanded(item.id)).map(item=>item.id):[]);
@@ -307,7 +329,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     onKeyDown={event=>{
       if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||collapsed)return;
       event.preventDefault();event.stopPropagation();
-      if(onCancelDraft())return;
+      if(!monthlyRoster&&onCancelDraft())return;
       event.currentTarget.querySelector('.lw-payment-toggle')?.focus({preventScroll:true});
       onToggle();
     }}>
@@ -322,21 +344,22 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     <form id={content} hidden={collapsed} onSubmit={apply}>
       <div className="lw-payment-scope">
         <div role="group" aria-label="노무지급 작성 범위">
-          <button type="button" aria-pressed={Boolean(selection)} onClick={()=>chooseScope("selection")}
+          <button type="button" aria-pressed={!monthlyRoster&&Boolean(selection)} onClick={()=>chooseScope("selection")}
             disabled={!availableSelection.size&&!selection}>선택 범위</button>
-          <button type="button" aria-pressed={!selection} onClick={()=>chooseScope("month")}>해당 월 전체</button>
+          <button type="button" aria-pressed={!monthlyRoster&&!selection} onClick={()=>chooseScope("month")}>현재 공정 전체</button>
         </div>
         <div>
-          {onToggleMonthlyTargets&&<button type="button" aria-pressed={monthlyTargetsActive} onClick={onToggleMonthlyTargets}>금월 지급대상 보기</button>}
           <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
         </div>
       </div>
       <div className="lw-payment-table-scroll">
-        {displayRows.length?(printSelection?paymentTable():paymentList()):
+        {monthlyRoster?<MonthlyPaymentRoster groups={monthlyRoster}/>:displayRows.length?(printSelection?paymentTable():paymentList()):
           <p className="lw-payment-empty">{selection?'선택 범위에 지급 내역이 없습니다.':'해당 월의 노무지급 내역이 없습니다.'}
             {editable&&' 지급할 세대에 시공팀을 배정해 주세요.'}</p>}
       </div>
-      <footer>
+      {monthlyRoster?<footer><div className="lw-payment-totals"><span>지급액 합계
+        <strong>{formatLaborPaymentAmount(monthlyRoster.reduce((sum,group)=>sum+group.total,0))}</strong>
+      </span></div></footer>:<footer>
         <div className="lw-payment-footer-notes">
           {unassigned>0&&<p className="lw-payment-unassigned">시공팀 미배정 {money(unassigned)}건</p>}
           <div className="lw-payment-status" role={stale||feedback?.error?'alert':'status'}>
@@ -349,7 +372,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
           <span>지급액 합계 <strong>{firstError||stale?'입력 확인':money(net)+'원'}</strong></span>
           {editable&&<button type="submit" disabled={!hasChanges||!!firstError||stale}>문서에 반영</button>}
         </div>
-      </footer>
+      </footer>}
     </form>
   </section>;
 }

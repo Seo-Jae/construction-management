@@ -387,8 +387,8 @@
 }
 .lw-monthly-payment-dialog[open] {display:flex;flex-direction:column}
 .lw-monthly-payment-dialog[data-map-review] {
-  position:fixed;inset:88px 10px auto auto;margin:0;z-index:90;
-  width:min(366px,calc(100vw - 20px));max-height:calc(100dvh - 100px);
+  position:fixed;inset:8px auto auto 8px;margin:0;z-index:90;
+  width:min(354px,46vw);max-height:calc(100dvh - 16px);font-size:11px;line-height:1.35;
 }
 .lw-monthly-payment-dialog::backdrop {background:#142b4266}
 .lw-monthly-payment-dialog > header,.lw-monthly-payment-dialog > footer {
@@ -398,6 +398,14 @@
 .lw-monthly-payment-dialog h2,.lw-monthly-payment-dialog p {margin:0}
 .lw-monthly-payment-dialog h2 {font-size:15px}
 .lw-monthly-payment-dialog header p {font-size:11px;color:#dce7f5}
+.lw-monthly-payment-dialog[data-map-review] > header {
+  min-height:38px;padding:4px 8px;box-sizing:border-box;cursor:move;touch-action:none;user-select:none;
+}
+.lw-monthly-payment-dialog[data-map-review] > header:focus-visible {outline:2px solid #8ab3da;outline-offset:-3px}
+.lw-monthly-payment-dialog[data-map-review] h2 {font-size:13px}
+.lw-monthly-payment-dialog[data-map-review] header p {font-size:10px}
+.lw-monthly-payment-dialog[data-map-review] .lw-monthly-payment-phase table {font-size:inherit}
+.lw-monthly-payment-dialog[data-map-review] > footer {padding:7px 8px}
 .lw-monthly-payment-dialog button {font:inherit;border:1px solid #bccce0;border-radius:4px;background:white;color:#243b59;padding:3px 11px;cursor:pointer}
 .lw-monthly-payment-body {flex:1;padding:10px 12px;overflow:auto;min-height:0}
 .lw-monthly-payment-group {border:1px solid #c8d6e5;border-radius:4px;margin-bottom:5px}
@@ -426,6 +434,19 @@
   margin:7px;padding:0;list-style:none;border:1px solid #c8d4e2;border-radius:6px;background:#fff;
 }
 .lw-payment-list-item + .lw-payment-list-item {border-top:1px solid #d6dfe9}
+.lw-monthly-roster {display:grid;gap:6px;padding:7px}
+.lw-monthly-roster section {border:1px solid #c8d4e2;border-radius:5px;background:#fff;overflow:hidden}
+.lw-monthly-roster h3 {
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0;padding:5px 8px;background:#e9f1fa;color:#243b59;font-size:inherit;
+}
+.lw-monthly-roster ul {margin:0;padding:0;list-style:none}
+.lw-monthly-roster li {
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;
+  border-top:1px solid #d6dfe9;padding:5px 8px;
+}
+.lw-monthly-roster small {display:block;font-size:10px;color:#536477}
+.lw-monthly-roster li > :is(span,strong),.lw-monthly-roster h3 strong {white-space:nowrap;font-variant-numeric:tabular-nums}
 .lw-construction-payments .lw-payment-list-toggle {
   display:grid;grid-template-columns:minmax(0,1fr) auto auto 8px;align-items:center;gap:7px;
   width:100%;height:auto;min-height:34px;padding:5px 8px;border:0;border-radius:5px;
@@ -3328,7 +3349,6 @@
   display:flex;justify-content:space-between;align-items:center;gap:8px;flex:none;
   padding:5px 10px;background:#eaf2fc;border-bottom:1px solid #c2d4e7;color:#224261;font-size:11px;
 }
-.lw-map-payment-review button {font:inherit;white-space:nowrap}
 .lw-construction-grid [data-monthly-review] button[data-payment-match] {
   background:#dfedfc!important;color:#193f66;box-shadow:inset 0 0 0 2px #4976a0;
 }
