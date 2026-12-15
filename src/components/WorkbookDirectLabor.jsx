@@ -1,37 +1,27 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
-import {DIRECT_LABOR_CODES,LABOR_COST_ASSIGNMENT_LABEL,directLaborAssignmentIssue,currentDirectLabor,ledgerRows,n} from '../utils/laborWorkbook';
+import {DIRECT_LABOR_CODES,LABOR_COST_ASSIGNMENT_LABEL,directLaborAssignmentIssue,n} from '../utils/laborWorkbook';
 import {PROCESS_OPTIONS} from '../utils/laborWorkbookViews';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
+import {laborAllocationBalances} from '../utils/laborAllocation';
 
 const emptyAssignment={costProcess:'',relatedProcess:'',reason:''};
 const processName=code=>PROCESS_OPTIONS.find(option=>option.value===code)?.label??'—';
 const won=value=>formatSelectionNumber(value)+'원';
 
-function DirectLaborDialog({title,onClose,children,editor=false}){
+export function DirectLaborDialog({title,onClose,children,editor=false,className=''}){
   const dialog=useRef(null),heading=useId();
   useLayoutEffect(()=>{if(!dialog.current.open)dialog.current.showModal();},[]);
-  return <dialog className={'lw-direct-labor-dialog'+(editor?' lw-direct-labor-editor':'')} ref={dialog} aria-labelledby={heading}
+  return <dialog className={'lw-direct-labor-dialog'+(editor?' lw-direct-labor-editor':'')+(className?' '+className:'')} ref={dialog} aria-labelledby={heading}
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header><h2 id={heading}>{title}</h2><button type="button" onClick={onClose} aria-label="닫기">×</button></header>
     {children}
   </dialog>;
 }
 
-export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLedgerWindow,initialRowId,editable,owner,onApply,onClose}){
-  const [rowId,setRowId]=useState(initialRowId??rows[0]?.id??'');
-  const row=rows.find(item=>item.id===rowId);
-  const [draft,setDraft]=useState(row?.directLabor??emptyAssignment);
-  const [error,setError]=useState('');
+export function useLaborLedgerWindow(owner,openLedgerWindow){
   const [picker,setPicker]=useState(null);
-  const links=draft.ledgerLinks??[];
-  const ledger=new Map(ledgerRows(state).map(item=>[item.id,item]));
-  const otherLinked=new Map();
-  for(const entry of currentDirectLabor(state)){
-    if(entry.payrollId===rowId)continue;
-    for(const {itemId,amount} of entry.linkedItems)otherLinked.set(itemId,(otherLinked.get(itemId)??0)+amount);
-  }
   useEffect(()=>{
     if(!picker)return;
     const {popup}=picker;
@@ -43,8 +33,26 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
       if(!owner.closed)owner.focus();
     };
   },[picker,owner]);
+  function open(options){
+    if(picker&&!picker.popup.closed){picker.popup.focus();return true;}
+    const window=openLedgerWindow();
+    if(!window)return false;
+    setPicker({...window,...options});
+    return true;
+  }
+  return {picker,open,close:()=>setPicker(null)};
+}
+
+export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLedgerWindow,initialRowId,editable,owner,onApply,onClose}){
+  const [rowId,setRowId]=useState(initialRowId??rows[0]?.id??'');
+  const row=rows.find(item=>item.id===rowId);
+  const [draft,setDraft]=useState(row?.directLabor??emptyAssignment);
+  const [error,setError]=useState('');
+  const {picker,open,close}=useLaborLedgerWindow(owner,openLedgerWindow);
+  const links=draft.ledgerLinks??[];
+  const ledger=laborAllocationBalances(state);
   function selectRow(event){
-    setPicker(null);
+    close();
     const id=event.target.value;
     setRowId(id);
     setDraft(rows.find(item=>item.id===id)?.directLabor??emptyAssignment);
@@ -56,23 +64,19 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
     setError('');
   }
   function openLedgerPicker(index=null){
-    if(picker&&!picker.popup.closed){picker.popup.focus();return;}
-    const window=openLedgerWindow();
-    if(!window){setError('내역서 연결 창을 열 수 없습니다. 팝업 허용 설정을 확인해 주세요.');return;}
-    setError('');
-    setPicker({...window,index,relatedProcess:draft.relatedProcess});
+    setError(open({index,relatedProcess:draft.relatedProcess})?'':'내역서 연결 창을 열 수 없습니다. 팝업 허용 설정을 확인해 주세요.');
   }
   function chooseItem(item){
     if(links.some((link,index)=>link.itemId===item.id&&index!==picker.index)){
       setError('같은 품목이 이미 연결되어 있습니다.');
-      setPicker(null);
+      close();
       return;
     }
     const next=links.slice();
     if(picker.index==null)next.push({itemId:item.id,amount:''});
     else next[picker.index]={...next[picker.index],itemId:item.id};
     setDraft({...draft,posting:'linked',ledgerLinks:next});
-    setPicker(null);
+    close();
   }
   function removeLink(index){
     const next=links.filter((_,position)=>position!==index);
@@ -128,11 +132,10 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
             {links.map((link,index)=>{
               const item=ledger.get(link.itemId);
               const title=item?[item.item_name,item.specification,item.location].filter(Boolean).join(' · '):'연결 품목 확인 필요';
-              const available=item?Math.max(0,item.currentAmount-(otherLinked.get(link.itemId)??0)):0;
               return <div key={link.itemId}>
                 <div className="lw-labor-ledger-link-description">
                   <span title={title}>{title}</span>
-                  {item&&<small>{item._hasCurrentInput?'금회 기성 '+won(item.currentAmount)+' · 연결 가능 '+won(available):'연결됨 · 기성 미입력'}</small>}
+                  {item&&<small>금회 기성 {won(item.currentAmount)} · 전체 연결 {won(item.linked)} · 잔액 {won(item.available)}</small>}
                 </div>
                 <input type="text" inputMode="decimal" value={link.amount??''} disabled={!editable}
                   aria-label={title+' 연결 금액'} placeholder={links.length===1?'전액':'금액 입력'}
@@ -158,7 +161,7 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
     </form>
   </DirectLaborDialog>
   {picker&&createPortal(<WorkbookLaborLedgerPicker popup={picker.popup} state={state} projectName={projectName} author={author}
-    relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={()=>setPicker(null)}/>,picker.container)}
+    relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={close}/>,picker.container)}
   </>;
 }
 

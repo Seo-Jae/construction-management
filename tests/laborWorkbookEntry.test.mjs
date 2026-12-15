@@ -1,9 +1,53 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blankWorkbook,payrollRows,splitTotals,validateWorkbook} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,monthCloseAmounts,payrollRows,rollover,splitRows,splitTotals,syncBasis,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,insertPayrollWorkers,previousExpenseRows} from '../src/utils/laborWorkbookEntry.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
+import {laborAllocationBalances,laborAllocationDraft,laborAllocationPosting,laborAllocationTotals,fillLaborAllocationBalances} from '../src/utils/laborAllocation.js';
+
+test('batch labor allocation keeps one monthly balance and splits the final worker across items in order',()=>{
+ const state=syncBasis(blankWorkbook('2025-08'),[
+   {item_name:'먹매김 1',process:'P01',unit:'식',execution_quantity:1,execution_labor:5300000},
+   {item_name:'먹매김 2',process:'P01',unit:'식',execution_quantity:1,execution_labor:2500000},
+ ],'test');
+ const [first,second]=state.basis.map(row=>row.id);
+ state.ledger={[first]:{current:1},[second]:{current:1}};
+ const classification={costProcess:'P18',relatedProcess:'P01',reason:'시험 직영'};
+ state.workers=['A','B','C','D','E','F','G'].map(id=>({id,name:id}));
+ state.payroll=state.workers.map(({id})=>({id,workerId:id,days:[1],rate:id==='F'?3000000:1000000}));
+ for(const row of state.payroll.slice(0,5)){
+   row.directLabor={...classification,posting:'linked',ledgerLinks:[{itemId:first,amount:null}]};
+ }
+ state.payroll[6].directLabor={...classification,posting:'outside'};
+ const workers=splitRows(state),last=workers[5];
+ const drafts=fillLaborAllocationBalances(state,workers.slice(3),new Map(),[first,second]);
+ assert.equal(laborAllocationBalances(state).get(first).available,300000);
+ assert.deepEqual([...drafts.keys()],['F']);
+ assert.deepEqual([...drafts.get('F').amounts],[[first,300000],[second,2500000]]);
+ assert.equal(laborAllocationTotals(last,drafts.get('F')).unallocated,200000);
+ assert.equal(laborAllocationBalances(state,drafts).get(first).linked,5300000);
+ assert.equal(laborAllocationBalances(state,drafts).get(second).available,0);
+ assert.equal(laborAllocationDraft(workers[3]).amounts.get(first),1000000);
+ assert.deepEqual(laborAllocationPosting(last,{...drafts.get('F'),outside:true}),{
+   posting:'linked',ledgerLinks:[{itemId:first,amount:300000},{itemId:second,amount:2500000}],outsideRemainder:true,
+ });
+ state.ledger[second].current=1.08;
+ const full=fillLaborAllocationBalances(state,workers.slice(3),new Map(),[first,second]);
+ assert.ok(Math.abs(full.get('F').amounts.get(second)-2700000)<0.000001);
+ assert.ok(Math.abs(laborAllocationTotals(last,full.get('F')).unallocated)<0.000001);
+ assert.equal(last.directLabor,undefined);
+ assert.throws(()=>laborAllocationPosting(last,{amounts:new Map([[first,3100000]])}),/지급액을 초과/);
+ assert.equal(laborAllocationPosting(workers[0],laborAllocationDraft(workers[0])).ledgerLinks[0].amount,null);
+ state.payroll[5].directLabor={...classification,...laborAllocationPosting(last,full.get('F'))};
+ const close=monthCloseAmounts(state);
+ assert.equal(close.contractAmount,8000000);
+ assert.equal(close.directLaborAmount,1000000);
+ assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+ const next=rollover(state);
+ assert.deepEqual(next.directLaborCarry.find(row=>row.payrollId==='F').linkedItems,close.directEntries[5].linkedItems);
+ assert.equal(monthCloseAmounts(next).directEntries.length,0);
+});
 test('comma style preserves blanks, displays zero dash and groups positive/negative numbers',()=>{
  for(const [value,expected] of [[0,'-'],['0','-'],['',''],[1234567,'1,234,567'],[-1234.5,'-1,235'],[1.25,'1']])assert.equal(formatCell(value,{numberFormat:'comma'},true),expected);
  assert.equal(formatCell(-1234.5,{numberFormat:'comma',decimals:2},true),'-1,234.50');

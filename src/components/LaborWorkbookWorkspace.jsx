@@ -5,6 +5,7 @@ import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
+import WorkbookLaborAllocation from './WorkbookLaborAllocation';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
@@ -236,6 +237,7 @@ function LaborWorkbookView(props) {
   const [paymentReview,setPaymentReview]=useState(null);
   const [constructionPrintAvailable,setConstructionPrintAvailable]=useState(false);
   const [monthlyRosterTarget,setMonthlyRosterTarget]=useState(null);
+  const [laborAllocationTarget,setLaborAllocationTarget]=useState(null);
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeResult,setCloseResult]=useState(null);
@@ -763,9 +765,30 @@ function LaborWorkbookView(props) {
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const processSummary=viewId==='process'&&displayed?monthCloseAmounts(displayed):null;
   const processSubtotal=processSummary?view.rows.at(-1):null;
+  function applyLaborAllocation(changes){
+    if(!editable)throw Error('작성 중인 문서에서 배분해 주세요.');
+    edit(next=>{
+      const current=new Map(splitRows(next).map(row=>[row.id,row]));
+      const changesById=new Map(changes.map(change=>[change.id,change]));
+      for(const {id,expected,payout} of changes){
+        const row=current.get(id);
+        if(!row||Math.abs(row.payout-payout)>0.000001||JSON.stringify(row.directLabor)!==JSON.stringify(expected)){
+          throw Error('선택한 행의 지급액이나 원가 지정이 변경되었습니다. 배분 창을 다시 열어 주세요.');
+        }
+      }
+      for(const row of next.payroll){
+        const change=changesById.get(row.id);
+        if(change)row.directLabor=change.assignment;
+      }
+      return next;
+    },{propagate:true});
+    setDirectLaborDialog(null);
+    setToast(changes.length+'개 행의 노무비 배분을 반영했습니다.');
+  }
   const sheetTools=displayed&&({
     cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
     process:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'process'})}>관련 공종 조회</button>,
+    payroll:canManage&&!history?<div ref={setLaborAllocationTarget}/>:null,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
@@ -834,6 +857,8 @@ function LaborWorkbookView(props) {
         }:undefined}
         onOpenLaborPayments={viewId==='process'?openPaymentReview:undefined}
         onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'payroll',rowId}):undefined}
+        laborAllocationTarget={viewId==='payroll'?laborAllocationTarget:undefined}
+        onOpenLaborAllocation={ids=>setDirectLaborDialog({sheet:'allocation',ids})}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}
         onCellAction={editable&&viewId==='payroll'?(row,col)=>{
           if(col.key!=='workerId'||row._readonly)return false;
@@ -893,6 +918,10 @@ function LaborWorkbookView(props) {
         });
         setDirectLaborDialog(null);
       }}/>}
+    {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={displayed.month}
+      state={displayed} ids={directLaborDialog.ids} projectName={projectName} author={author} owner={popup} editable={editable}
+      openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
+      onApply={applyLaborAllocation} onClose={()=>setDirectLaborDialog(null)}/>}
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}

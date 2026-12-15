@@ -6,7 +6,7 @@ import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import {completeFormula,parseFormula,shiftExpression} from '../utils/workbookExpression';
-import {flushSync} from 'react-dom';
+import {createPortal,flushSync} from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
@@ -48,7 +48,7 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const [teamColor,setTeamColor]=useState(null);
   const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
@@ -1131,6 +1131,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }
   }
   const selectionSummary=(!extras.active||extras.multiActive)&&selectionTarget&&!printing?summarizeSelection(visitSelection):null;
+  const laborAllocationIds=laborAllocationTarget&&editable&&headerAxis==='rows'?
+    (extras.headerAxis==='rows'?filtered.filter(row=>{
+      const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
+      return extras.pickedHeader('rows',first)||extras.pickedHeader('rows',first+1);
+    }):range.length?filtered.slice(range[0],range[1]+1):[])
+      .filter(row=>row.workerId&&!row._placeholder&&!row._readonly).map(row=>row.id):[];
   function analyzeSelection(){
     const values=[];
     visitSelection(value=>values.push(value));
@@ -1223,6 +1229,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     </div>:<LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} pageLayout={pageLayout} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onSort={extras.active||id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:meta} disabled={extras.active?!extras.canEdit||extras.editing:!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={Boolean(extras.active||active)} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={extras.active?undefined:onAppendRow?appendRow:onAdd?addRow:undefined} onAutoSum={extras.active?extras.autoSum:col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={!extras.active&&onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clear} onFill={extras.active?extras.fillDown:fill} query={query} onSearch={value=>{setQuery(value);setActive(null);container.current.scrollTop=0;}} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>}
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary}/>
+    {laborAllocationTarget&&!printing&&createPortal(<button type="button" aria-haspopup="dialog" disabled={!laborAllocationIds.length}
+      title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'행 번호를 눌러 인원을 선택하세요.'}
+      onClick={()=>onOpenLaborAllocation(laborAllocationIds)}>선택 인원 원가 지정{laborAllocationIds.length>0&&' ('+laborAllocationIds.length+'명)'}</button>,laborAllocationTarget)}
     {!teamManager&&<WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={jumpToAddress} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
       value={editing?.value??(selected?rawValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'}
