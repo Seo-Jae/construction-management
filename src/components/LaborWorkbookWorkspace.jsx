@@ -27,11 +27,10 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,currentDirectLabor,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
-import { PAYROLL_FIRST_ROW } from '../utils/laborWorkbookLayout';
 
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
@@ -133,6 +132,21 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
     stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,expenseCategoriesNeedSave,payrollCarryoverNeedsSave,cleanDraftPayroll,readDraftExpenses};
 }
 
+function openWorkbookPopup(source,name,title){
+  const features='popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes';
+  const popup=window.open('',name,features)||(source!==window?source.open('',name,features):null);
+  if(!popup)return null;
+  popup.document.title=title;
+  for(const style of source.document.head.querySelectorAll('style,link[rel="stylesheet"]')){
+    popup.document.head.append(popup.document.importNode(style,true));
+  }
+  const container=popup.document.createElement('div');
+  container.id='sheet-root';
+  popup.document.body.replaceChildren(container);
+  popup.focus();
+  return {popup,container};
+}
+
 function workbookViewWindow(popup,container,id,initial){
   return {popup,container,id,initial,editor:{current:null},payment:{current:false},approved:{current:false}};
 }
@@ -161,21 +175,10 @@ export default function LaborWorkbookWorkspace(props){
 
   function openView(source,initial){
     const id=nextId.current;
-    const features='popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes';
-    const name='laborWorkbookView-'+id+'-'+Date.now();
-    // Prefer the ERP window as opener so closing a workbook view leaves other views open.
-    const win=window.open('',name,features)||(source.popup!==window?source.popup.open('',name,features):null);
-    if(!win)return false;
+    const view=openWorkbookPopup(source.popup,'laborWorkbookView-'+id+'-'+Date.now(),props.projectName+' · 내역서작성 ('+id+')');
+    if(!view)return false;
     nextId.current++;
-    win.document.title=props.projectName+' · 내역서작성 ('+id+')';
-    for(const style of source.popup.document.head.querySelectorAll('style,link[rel="stylesheet"]')){
-      win.document.head.append(win.document.importNode(style,true));
-    }
-    const container=win.document.createElement('div');
-    container.id='sheet-root';
-    win.document.body.replaceChildren(container);
-    updateViews([...liveViews.current,workbookViewWindow(win,container,id,initial)]);
-    win.focus();
+    updateViews([...liveViews.current,workbookViewWindow(view.popup,view.container,id,initial)]);
     return true;
   }
 
@@ -747,10 +750,8 @@ function LaborWorkbookView(props) {
     if(!closePreview||!state)return null;
     const ledger=ledgerRows(state);
     const amounts=monthCloseAmounts(state,ledger);
-    const payrollRows=new Map(state.payroll.map((row,index)=>[row.id,PAYROLL_FIRST_ROW+2*index]));
     return {...amounts,paymentAmount:splitTotals(state).total,
       overruns:ledger.map(row=>monthCloseQuantityOverrun(row,amounts.outsideEntries)).filter(Boolean),
-      directEntries:currentDirectLabor(state).map(entry=>({...entry,sheetRow:payrollRows.get(entry.payrollId)})),
       executionOnly:ledger.filter(row=>row.currentAmount&&!amounts.outsideEntries.has(row.id)&&!n(row.contract_quantity)&&!n(row.contract_amount)),
     };
   },[closePreview,state]);
@@ -877,7 +878,9 @@ function LaborWorkbookView(props) {
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} process={paymentReview.process} onClose={()=>setPaymentReview(null)}/>}
-    {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor rows={splitRows(displayed)} editable={editable}
+    {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={displayed.month}
+      rows={splitRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
+      openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
       initialRowId={directLaborDialog.rowId} onClose={()=>setDirectLaborDialog(null)} onApply={(id,assignment)=>{
         if(!editable)return;
         edit(next=>{

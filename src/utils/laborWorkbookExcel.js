@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,directLaborRecords,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
 import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
 
@@ -235,14 +235,16 @@ export function createLaborWorkbook(state,project){
   for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
   const processSources=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true}],[],project);
   processSources.state='hidden';
-  const entries=processExecutionEntries(state);
+  const ledger=ledgerRows(state),attribution=laborCostAttribution(state,ledger);
+  const entries=processExecutionEntries(state,ledger,attribution);
   let sourceRow=5;
   for(const [i,entry] of entries.entries()){
     const cumulativeRef=cross('ledger','cumulativeAmount',i+5);
-    const spentFormula=entry.excludedAmount?`${cumulativeRef}-${entry.excludedAmount}`:cumulativeRef;
+    const excluded=entry.excludedAmount+entry.attributedAmount;
+    const spentFormula=excluded?`${cumulativeRef}-${excluded}`:cumulativeRef;
     processSources.getRow(sourceRow++).values=[entry.id,entry.code,entry.contract,entry.budget,{formula:spentFormula,result:entry.spent}];
   }
-  const directLabor=directLaborRecords(state);
+  const directLabor=attribution.records;
   if(directLabor.length){
     const directSheet=sheetFor(workbook,'계약 외 노무비',[
       {key:'month',label:'발생월'},{key:'costProcess',label:'원가 공종'},
@@ -253,7 +255,8 @@ export function createLaborWorkbook(state,project){
       const r=index+5;
       const splitRow=entry.month===state.month?splitRowById.get(entry.payrollId):null;
       if(splitRow)directSheet.getCell('E'+r).value={formula:cross('split','payout',splitRow),result:entry.amount};
-      processSources.getRow(sourceRow++).values=[entry.payrollId,entry.costProcess,0,0,{formula:`'계약 외 노무비'!E${r}`,result:entry.amount}];
+      const source=entry.recognizedAmount===entry.amount?{formula:`'계약 외 노무비'!E${r}`,result:entry.amount}:entry.recognizedAmount;
+      processSources.getRow(sourceRow++).values=[entry.payrollId,entry.costProcess,0,0,source];
     }
   }
   const outside=views.process.rows.find(row=>row.code===OUTSIDE_EXPENSE_PROCESS.code);

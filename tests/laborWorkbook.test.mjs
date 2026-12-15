@@ -10,7 +10,7 @@ import {workbookView,WORKER_COLUMNS} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
 import {reviewWorkerImport,applyWorkerImport} from '../src/utils/laborWorkerImportReview.js';
 const item={location:'L01',composition:'단독',process:'P01',item_name:'테스트 공사',specification:'시험규격',unit:'M2',contract_quantity:10,contract_material:100,contract_labor:30000,contract_expense:100,execution_quantity:10,execution_material:0,execution_labor:20000,execution_expense:0};
-test('month-close quantity review uses the same contract-only quantities as validation',()=>{
+test('quantity overruns remain visible without becoming blocking month-close issues',()=>{
   const state=syncBasis(blankWorkbook('2025-08'),[{...item,item_name:'먹업세대',unit:'세대',execution_quantity:5}],'test');
   const id=state.basis[0].id;
   state.ledger[id]={previous:2,outsidePreviousQuantity:1,current:5};
@@ -18,7 +18,7 @@ test('month-close quantity review uses the same contract-only quantities as vali
   const review=monthCloseQuantityOverrun(row,new Map());
   assert.deepEqual(review,{id,message:'먹업세대: 누계수량이 실행수량을 초과합니다.',specification:'시험규격',
     unit:'세대',execution:5,previous:1,current:5,cumulative:6,excess:1});
-  assert.ok(validateWorkbook(state,{closing:true}).includes(review.message));
+  assert.ok(!validateWorkbook(state,{closing:true}).includes(review.message));
   assert.equal(monthCloseQuantityOverrun(row,new Map([[id,{quantity:5,amount:100000}]])),null);
 });
 function example(){const s=syncBasis(blankWorkbook('2026-02'),[item],'v1');s.workers=[{id:'w1',name:'시험근로자',residentId:'000000-0000000',account:'001-000'}];s.payroll=[{id:'p1',workerId:'w1',process:'P01',rate:200000,days:[1]}];s.ledger[s.basis[0].id]={current:10};return s;}
@@ -28,11 +28,12 @@ test('original payroll tax rules, zero and manual overrides',()=>{const s=exampl
 test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
 test('unlisted lifting labor posts once to P19 and retains a P02 reference across month close',()=>{
   const state=example();
-  const assignment={costProcess:'P19',relatedProcess:'P02',reason:'당사 사유로 단열 양중 지원'};
+  const assignment={costProcess:'P19',relatedProcess:'P02',reason:'당사 사유로 단열 양중 지원',posting:'outside'};
   state.payroll.push({id:'lifting',workerId:'w1',process:'단열 양중 지원',rate:100000,days:[1],directLabor:assignment});
   state.split.lifting={lodging:10000};
   const entries=directLaborRecords(state);
-  assert.deepEqual(entries,[{month:'2026-02',payrollId:'lifting',...assignment,amount:90000}]);
+  assert.deepEqual(entries,[{month:'2026-02',payrollId:'lifting',sheetRow:7,costProcess:'P19',relatedProcess:'P02',
+    reason:assignment.reason,amount:90000,outsideAmount:90000,linkedItems:[]}]);
   assert.equal(processRows(state).find(row=>row.code==='P19').spent,90000);
   assert.equal(processRows(state).find(row=>row.code==='P02').spent,0);
   assert.equal(monthCloseAmounts(state).directLaborAmount,90000);
@@ -46,7 +47,7 @@ test('unlisted lifting labor posts once to P19 and retains a P02 reference acros
   assert.equal(processRows(next).find(row=>row.code==='P19').spent,90000);
   assert.equal(next.costs['2026-02'][18],290000);
   next.payroll.push({id:'direct-next',workerId:'w1',process:'직영',rate:100000,days:[1],
-    directLabor:{costProcess:'P18',reason:'현장 공통 직영'}});
+    directLabor:{costProcess:'P18',reason:'현장 공통 직영',posting:'outside'}});
   assert.deepEqual(validateWorkbook(next,{closing:true}),[]);
   const later=rollover(next);
   assert.equal(processRows(later).find(row=>row.code==='P19').spent,90000);
@@ -61,6 +62,42 @@ test('unlisted lifting labor posts once to P19 and retains a P02 reference acros
   state.payroll[1].directLabor={...assignment,reason:''};
   assert.ok(validateWorkbook(state).includes('노무 원가 지정 사유를 입력하세요.'));
 });
+test('labor can link before a ledger entry and is attributed once after posting and rollover',()=>{
+  const state=example();
+  const itemId=state.basis[0].id;
+  state.basis[0].execution_quantity=5;
+  state.payroll[0].directLabor={costProcess:'P18',relatedProcess:'P01',reason:'시험',posting:'linked',ledgerLinks:[{itemId,amount:null}]};
+  delete state.ledger[itemId];
+  assert.deepEqual(validateWorkbook(state),[]);
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('연결 노무비가 금회 기성을 초과')));
+  state.ledger[itemId]={current:10};
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  assert.equal(monthCloseAmounts(state).directLaborAmount,0);
+  assert.equal(processRows(state).find(row=>row.code==='P01').spent,0);
+  assert.equal(processRows(state).find(row=>row.code==='P18').spent,200000);
+  assert.equal(createLaborWorkbook(state,'연결 검증').getWorksheet('연동기준').getCell('E5').result,0);
+  const next=rollover(state);
+  assert.equal(next.ledger[itemId].previous,10);
+  assert.equal(processRows(next).find(row=>row.code==='P18').spent,200000);
+  assert.equal(processRows(next).find(row=>row.code==='P01').spent,0);
+});
+
+test('closing validates explicit outside remainders and pays shared links exactly once',()=>{
+  const state=example(), itemId=state.basis[0].id;
+  state.payroll[0].rate=150000;
+  state.payroll[0].directLabor={costProcess:'P18',reason:'시험',posting:'linked',ledgerLinks:[{itemId,amount:120000}],outsideRemainder:true};
+  state.payroll.push({id:'second',workerId:'w1',rate:80000,days:[1],
+    directLabor:{costProcess:'P19',reason:'시험',posting:'linked',ledgerLinks:[{itemId,amount:null}]}});
+  assert.equal(monthCloseAmounts(state).directLaborAmount,30000);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  assert.equal(processRows(state).find(row=>row.code==='P18').spent,150000);
+  assert.equal(processRows(state).find(row=>row.code==='P19').spent,80000);
+  state.payroll[0].directLabor.outsideRemainder=false;
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('합계가 지급액과 일치')));
+  state.payroll[0].directLabor={costProcess:'P18',reason:'미확인'};
+  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('내역서 연결 또는 별도 집행')));
+});
+
 test('composite items close and report execution once regardless of legacy allocations or code order',()=>{
   const composite={...item,composition:'복합',process:'',process_a:'P01',process_b:'P02'};
   const additional={...composite,item_name:'추가 복합공사',process_a:'P02',process_b:'P01',
@@ -182,12 +219,12 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   assert.deepEqual(validateWorkbook(next,{closing:true}),[]);
   assert.equal(rollover(next).ledger[lodgingId].previous,1.1375);
   state.expenses[0].amount=610000;
-  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('누계수량')));
+  assert.ok(monthCloseQuantityOverrun(ledgerRows(state)[1],monthCloseAmounts(state).outsideEntries));
   state.expenses[0].amount=600000;
   state.basis[1].contract_quantity=1;
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
   state.basis[1].execution_quantity=0.5;
-  assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('누계수량')));
+  assert.ok(monthCloseQuantityOverrun(ledgerRows(state)[1],monthCloseAmounts(state).outsideEntries));
 });
 
 test('one outside-expense row can record actual quantity and payment even without an execution price',()=>{

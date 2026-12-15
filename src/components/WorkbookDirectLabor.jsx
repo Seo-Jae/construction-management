@@ -1,5 +1,7 @@
-import {useId,useLayoutEffect,useRef,useState} from 'react';
-import {DIRECT_LABOR_CODES,LABOR_COST_ASSIGNMENT_LABEL,directLaborAssignmentIssue} from '../utils/laborWorkbook';
+import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
+import {DIRECT_LABOR_CODES,LABOR_COST_ASSIGNMENT_LABEL,directLaborAssignmentIssue,currentDirectLabor,ledgerRows,n} from '../utils/laborWorkbook';
 import {PROCESS_OPTIONS} from '../utils/laborWorkbookViews';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
 
@@ -7,22 +9,42 @@ const emptyAssignment={costProcess:'',relatedProcess:'',reason:''};
 const processName=code=>PROCESS_OPTIONS.find(option=>option.value===code)?.label??'—';
 const won=value=>formatSelectionNumber(value)+'원';
 
-function DirectLaborDialog({title,onClose,children}){
+function DirectLaborDialog({title,onClose,children,editor=false}){
   const dialog=useRef(null),heading=useId();
   useLayoutEffect(()=>{if(!dialog.current.open)dialog.current.showModal();},[]);
-  return <dialog className="lw-direct-labor-dialog" ref={dialog} aria-labelledby={heading}
+  return <dialog className={'lw-direct-labor-dialog'+(editor?' lw-direct-labor-editor':'')} ref={dialog} aria-labelledby={heading}
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header><h2 id={heading}>{title}</h2><button type="button" onClick={onClose} aria-label="닫기">×</button></header>
     {children}
   </dialog>;
 }
 
-export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,onClose}){
+export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLedgerWindow,initialRowId,editable,owner,onApply,onClose}){
   const [rowId,setRowId]=useState(initialRowId??rows[0]?.id??'');
   const row=rows.find(item=>item.id===rowId);
   const [draft,setDraft]=useState(row?.directLabor??emptyAssignment);
   const [error,setError]=useState('');
+  const [picker,setPicker]=useState(null);
+  const links=draft.ledgerLinks??[];
+  const ledger=new Map(ledgerRows(state).map(item=>[item.id,item]));
+  const otherLinked=new Map();
+  for(const entry of currentDirectLabor(state)){
+    if(entry.payrollId===rowId)continue;
+    for(const {itemId,amount} of entry.linkedItems)otherLinked.set(itemId,(otherLinked.get(itemId)??0)+amount);
+  }
+  useEffect(()=>{
+    if(!picker)return;
+    const {popup}=picker;
+    const dismiss=()=>setPicker(null);
+    popup.addEventListener('pagehide',dismiss);
+    return ()=>{
+      popup.removeEventListener('pagehide',dismiss);
+      if(!popup.closed)popup.close();
+      if(!owner.closed)owner.focus();
+    };
+  },[picker,owner]);
   function selectRow(event){
+    setPicker(null);
     const id=event.target.value;
     setRowId(id);
     setDraft(rows.find(item=>item.id===id)?.directLabor??emptyAssignment);
@@ -33,13 +55,41 @@ export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,on
       ...(key==='costProcess'&&previous.relatedProcess===value?{relatedProcess:''}:{})}));
     setError('');
   }
+  function openLedgerPicker(index=null){
+    if(picker&&!picker.popup.closed){picker.popup.focus();return;}
+    const window=openLedgerWindow();
+    if(!window){setError('내역서 연결 창을 열 수 없습니다. 팝업 허용 설정을 확인해 주세요.');return;}
+    setError('');
+    setPicker({...window,index,relatedProcess:draft.relatedProcess});
+  }
+  function chooseItem(item){
+    if(links.some((link,index)=>link.itemId===item.id&&index!==picker.index)){
+      setError('같은 품목이 이미 연결되어 있습니다.');
+      setPicker(null);
+      return;
+    }
+    const next=links.slice();
+    if(picker.index==null)next.push({itemId:item.id,amount:''});
+    else next[picker.index]={...next[picker.index],itemId:item.id};
+    setDraft({...draft,posting:'linked',ledgerLinks:next});
+    setPicker(null);
+  }
+  function removeLink(index){
+    const next=links.filter((_,position)=>position!==index);
+    setDraft({...draft,posting:next.length?'linked':'',ledgerLinks:next,outsideRemainder:next.length?draft.outsideRemainder:false});
+  }
   function apply(event){
     event.preventDefault();
     const issue=directLaborAssignmentIssue(draft);
     if(issue){setError(issue);return;}
-    onApply(row.id,{...draft,reason:draft.reason.trim()});
+    const {ledgerLinks,outsideRemainder,...assignment}=draft;
+    const links=draft.posting==='linked'?ledgerLinks.map(link=>({
+      itemId:link.itemId,amount:link.amount==null||String(link.amount).trim()===''?null:n(link.amount),
+    })):null;
+    onApply(row.id,{...assignment,reason:draft.reason.trim(),...(links&&{ledgerLinks:links,outsideRemainder:Boolean(outsideRemainder)})});
   }
-  return <DirectLaborDialog title={LABOR_COST_ASSIGNMENT_LABEL} onClose={onClose}>
+  return <>
+  <DirectLaborDialog title={LABOR_COST_ASSIGNMENT_LABEL} onClose={onClose} editor>
     <form onSubmit={apply}>
       <div className="lw-direct-labor-fields">
         {rows.length>0?<><label>명세서 행
@@ -50,7 +100,7 @@ export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,on
           </select>
         </label>
         {row&&<>
-          <p>이 행의 노임분할표 지급액 <strong>{won(row.payout)}</strong>을 반영합니다. 여러 작업의 지급액이 섞여 있으면 명세서 행을 나눠 입력해 주세요.</p>
+          <p>이 행의 노임분할표 지급액 <strong>{won(row.payout)}</strong>을 반영합니다.</p>
           <div className="lw-direct-labor-process-fields">
             <label>원가 공종
               <select value={draft.costProcess} disabled={!editable} onChange={event=>change('costProcess',event.target.value)}>
@@ -65,6 +115,35 @@ export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,on
               </select>
             </label>
           </div>
+          <div className="lw-labor-ledger-posting">
+            <label>내역서 반영
+              <select value={draft.posting||''} disabled={!editable}
+                onChange={event=>{const posting=event.target.value;if(posting==='linked'&&!links.length)openLedgerPicker();else change('posting',posting);}}>
+                <option value="">미확인</option><option value="linked">기성에 포함</option><option value="outside">별도 집행</option>
+              </select>
+            </label>
+            {editable&&<button type="button" aria-haspopup="dialog" onClick={()=>openLedgerPicker()}>내역서 연결</button>}
+          </div>
+          {draft.posting==='linked'&&<div className="lw-labor-ledger-links">
+            {links.map((link,index)=>{
+              const item=ledger.get(link.itemId);
+              const title=item?[item.item_name,item.specification,item.location].filter(Boolean).join(' · '):'연결 품목 확인 필요';
+              const available=item?Math.max(0,item.currentAmount-(otherLinked.get(link.itemId)??0)):0;
+              return <div key={link.itemId}>
+                <div className="lw-labor-ledger-link-description">
+                  <span title={title}>{title}</span>
+                  {item&&<small>{item._hasCurrentInput?'금회 기성 '+won(item.currentAmount)+' · 연결 가능 '+won(available):'연결됨 · 기성 미입력'}</small>}
+                </div>
+                <input type="text" inputMode="decimal" value={link.amount??''} disabled={!editable}
+                  aria-label={title+' 연결 금액'} placeholder={links.length===1?'전액':'금액 입력'}
+                  onChange={event=>change('ledgerLinks',links.map((value,i)=>i===index?{...value,amount:event.target.value}:value))}/>
+                {editable&&<><button type="button" onClick={()=>openLedgerPicker(index)}>변경</button>
+                  <button type="button" onClick={()=>removeLink(index)}>제거</button></>}
+              </div>;
+            })}
+            <label><input type="checkbox" disabled={!editable} checked={Boolean(draft.outsideRemainder)}
+              onChange={event=>change('outsideRemainder',event.target.checked)}/> 연결 후 남은 지급액은 별도 집행</label>
+          </div>}
           <label>사유
             <textarea value={draft.reason} rows={3} disabled={!editable} onChange={event=>change('reason',event.target.value)}/>
           </label>
@@ -77,7 +156,10 @@ export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,on
         {editable&&<button className="lw-direct-labor-primary" disabled={!row} type="submit">명세서에 반영</button>}
       </footer>
     </form>
-  </DirectLaborDialog>;
+  </DirectLaborDialog>
+  {picker&&createPortal(<WorkbookLaborLedgerPicker popup={picker.popup} state={state} projectName={projectName} author={author}
+    relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={()=>setPicker(null)}/>,picker.container)}
+  </>;
 }
 
 export function WorkbookRelatedLabor({records,month,onClose}){

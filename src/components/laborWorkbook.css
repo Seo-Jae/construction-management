@@ -91,6 +91,8 @@
   font-family:inherit;font-size:11px;font-weight:600;line-height:1;
   max-width:100%;overflow:hidden;white-space:nowrap;cursor:pointer;
 }
+.lw-template .lw-direct-labor-badge > span {min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lw-template .lw-direct-labor-badge small {flex:none;margin-left:4px;padding-left:4px;border-left:1px solid #c5d3df;font-size:inherit;color:#4f647b}
 .lw-template button.lw-direct-labor-badge:hover:not(:disabled) {background:#dcebf9;border-color:#769dc7}
 .lw-template button.lw-direct-labor-badge:focus-visible {outline:2px solid #2871ae;outline-offset:-2px}
 @media print {.lw-direct-labor-badge {display:none!important}}
@@ -99,6 +101,19 @@
   box-sizing:border-box;border:1px solid #bbc7d5;border-radius:8px;color:#243447;background:#fff;
   font-size:12px;box-shadow:0 12px 44px #15243940;
 }
+.lw-direct-labor-dialog.lw-direct-labor-editor {width:min(680px,calc(100vw - 32px));height:min(530px,calc(100dvh - 32px))}
+.lw-labor-ledger-posting {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.lw-labor-ledger-links {display:grid;gap:6px}
+.lw-labor-ledger-links > div {display:grid;grid-template-columns:minmax(0,1fr) minmax(62px,100px) auto auto;align-items:center;gap:5px}
+.lw-labor-ledger-link-description > :is(span,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lw-labor-ledger-link-description small {margin-top:2px;color:#536b86}
+.lw-labor-ledger-links input[type=text] {min-width:0;text-align:right}
+.lw-direct-labor-dialog .lw-labor-ledger-links > label {display:flex;align-items:center;gap:5px}
+.lw-labor-ledger-picker-controls {
+  display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;padding:5px 12px;background:#f2f6fa;border-bottom:1px solid #c1cfdf;
+}
+.lw-labor-ledger-picker-controls label {display:flex;align-items:center;gap:4px}
+.lw-labor-ledger-picker-controls .lw-footer-zoom {margin-left:auto}
 .lw-direct-labor-dialog[open],.lw-direct-labor-dialog form {display:flex;flex-direction:column}
 .lw-direct-labor-dialog form,.lw-direct-labor-fields,.lw-related-labor-list {flex:1;min-height:0;overflow:auto}
 .lw-direct-labor-dialog::backdrop {background:#172b4566}
@@ -786,6 +801,7 @@
   background:#fff2f0;
   color:#8b2823;
 }
+.lw-month-close .lw-month-close-warning {background:#fff6e4;color:#714719}
 .lw-month-close-issue-row {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;line-height:1.55}
 .lw-month-close-issue-row span {min-width:0;overflow-wrap:anywhere}
 .lw-month-close-issue-row button,.lw-month-close-issue-details button {

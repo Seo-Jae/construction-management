@@ -15,10 +15,10 @@ function CloseAmounts({summary}){
   </dl>;
 }
 
-function CloseIssue({issue,label,busy,children}){
+function CloseIssue({issue,label,busy,children,warning=false}){
   const [expanded,setExpanded]=useState(false);
   const details=useId();
-  return <div className="lw-close-dialog-error">
+  return <div className={'lw-close-dialog-error'+(warning?' lw-month-close-warning':'')}>
     <div className="lw-month-close-issue-row">
       <span>{issue}</span>
       <button type="button" aria-expanded={expanded} aria-controls={details} disabled={busy}
@@ -38,15 +38,15 @@ function PaymentDifference({summary,busy,onReviewCell}){
     </dl>
     <p>내역서 기성에 맞출 금액은 노임분할표 지급합계에서 계약 외 경비와 계약 외 노무비를 뺀 값입니다.</p>
     {summary.directEntries.length>0&&<>
-      <h3>계약 외 노무비 · 명세서 {summary.directEntries.length}건</h3>
+      <h3>노무 원가 지정 · 명세서 {summary.directEntries.length}건</h3>
       <table className="lw-month-close-detail-table">
-        <thead><tr><th scope="col">명세서</th><th scope="col">원가 공종</th><th scope="col">관련 공종</th><th scope="col">지급액</th></tr></thead>
+        <thead><tr><th scope="col">명세서</th><th scope="col">원가 공종</th><th scope="col">관련 공종</th><th scope="col">지급액</th><th scope="col">별도 집행</th></tr></thead>
         <tbody>{summary.directEntries.map(entry=>{
           const {cost,related}=laborCostProcesses(entry);
           return <tr key={entry.payrollId}>
             <td><button type="button" disabled={busy}
               onClick={()=>onReviewCell('payroll',entry.payrollId,'laborAssignment')}>{entry.sheetRow}행 열기</button></td>
-            <td>{cost}</td><td>{related||'–'}</td><td>{amount(entry.amount)}</td>
+            <td>{cost}</td><td>{related||'–'}</td><td>{amount(entry.amount)}</td><td>{amount(entry.outsideAmount)}</td>
           </tr>;
         })}</tbody>
       </table>
@@ -75,9 +75,9 @@ export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClo
         <p>현재 월을 마감본으로 보관하고 계약 기성과 시공현황을 다음 달로 이월합니다.</p>
         <CloseAmounts summary={summary}/>
         {summary.outsideAmount>0&&<p>계약 외 경비의 수량과 금액도 다음 달로 이월합니다.</p>}
-        {issues.map(issue=>{
+        {[...new Set(summary.overruns.map(row=>row.message))].map(issue=>{
           const rows=summary.overruns.filter(row=>row.message===issue);
-          if(rows.length)return <CloseIssue key={issue} issue={issue} label="수량 확인" busy={busy}>
+          return <CloseIssue key={issue} issue={issue} label="수량 확인" busy={busy} warning>
             <ul className="lw-month-close-quantities">
               {rows.map(row=>{
                 const qty=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4})+(row.unit?' '+row.unit:'');
@@ -91,9 +91,17 @@ export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClo
               })}
             </ul>
           </CloseIssue>;
+        })}
+        {issues.map(issue=>{
           if(issue===MONTH_CLOSE_PAYMENT_MISMATCH)return <CloseIssue key={issue} issue={issue} label="차이 확인" busy={busy}>
             <PaymentDifference summary={summary} busy={busy} onReviewCell={onReviewCell}/>
           </CloseIssue>;
+          const sheetRow=Number(/^일용노무비명세서 (\d+)행/.exec(issue)?.[1]);
+          const entry=summary.directEntries.find(item=>item.sheetRow===sheetRow);
+          if(entry)return <div key={issue} className="lw-close-dialog-error lw-month-close-issue-row">
+            <span>{issue}</span><button type="button" disabled={busy}
+              onClick={()=>onReviewCell('payroll',entry.payrollId,'laborAssignment')}>명세서 열기</button>
+          </div>;
           return <p className="lw-close-dialog-error" key={issue}>{issue}</p>;
         })}
         {error&&<p role="alert" className="lw-close-dialog-error">{error}</p>}
