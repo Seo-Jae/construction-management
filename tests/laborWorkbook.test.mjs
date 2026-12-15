@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs';
 import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
 import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess,PROCESS_STANDARD_VERSION,upgradeStatementProcessRow} from '../src/config/laborStatementStandards.js';
 import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
-import {patchWorkbookCells,sheetCells,workbookMonths} from '../src/utils/laborWorkbookCells.js';
+import {patchWorkbookCells,sheetCells,workbookMonths,removeUntouchedPayrollCarryover} from '../src/utils/laborWorkbookCells.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
@@ -29,11 +29,12 @@ test('unlisted lifting labor posts once to P19 and retains a P02 reference acros
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
   const next=rollover(state);
   assert.deepEqual(directLaborRecords(next),entries);
-  assert.equal(next.payroll[1].directLabor,undefined);
+  assert.deepEqual(next.payroll,[]);
   assert.equal(monthCloseAmounts(next).directLaborAmount,0);
   assert.equal(processRows(next).find(row=>row.code==='P19').spent,90000);
   assert.equal(next.costs['2026-02'][18],290000);
-  next.payroll[1]={...next.payroll[1],days:[1],directLabor:{costProcess:'P18',reason:'현장 공통 직영'}};
+  next.payroll.push({id:'direct-next',workerId:'w1',process:'직영',rate:100000,days:[1],
+    directLabor:{costProcess:'P18',reason:'현장 공통 직영'}});
   assert.deepEqual(validateWorkbook(next,{closing:true}),[]);
   const later=rollover(next);
   assert.equal(processRows(later).find(row=>row.code==='P19').spent,90000);
@@ -77,7 +78,41 @@ test('composite items close and report execution once regardless of legacy alloc
   assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('일치하지 않습니다')));
 });
 test('pay calculation honors exclusive input and truncation unit',()=>{assert.deepEqual(paymentResult({quantity:3.333,rate:1000,cut:100,extra:10,deduction:5}).net,3305);assert.equal(paymentResult({amount:10000,rate:2000}).settled,5);assert.equal(paymentResult({amount:0}).net,0);assert.throws(()=>paymentResult({quantity:1,amount:100,rate:100}),/하나만/);assert.throws(()=>paymentResult({quantity:1,cut:7}),/절사단위/);});
-test('construction status and monthly rollover retain prior work',()=>{const s=example();s.units=[{id:'u1',building:'101',unit:'101',quantities:{P01:50},status:{P01:2},teams:{}}];assert.deepEqual(constructionSummary(s,'P01'),{total:50,previous:0,current:50,remaining:0});assert.deepEqual(validateWorkbook(s,{closing:true}),[]);const next=rollover(s);assert.equal(next.month,'2026-03');assert.equal(next.units[0].status.P01,1);assert.equal(next.ledger[s.basis[0].id].previous,10);assert.equal(next.payroll[0].days.length,0);assert.equal(s.units[0].status.P01,2);assert.equal(s.payroll[0].days[0],1);assert.equal(next.costs['2026-02'][18],200000);});
+test('month close starts new payroll with a blank roster and retains workers and construction history',()=>{
+  const state=example();
+  state.units=[{id:'u1',building:'101',unit:'101',quantities:{P01:50},status:{P01:2},teams:{}}];
+  assert.deepEqual(constructionSummary(state,'P01'),{total:50,previous:0,current:50,remaining:0});
+  const next=rollover(state);
+  assert.equal(next.month,'2026-03');
+  assert.deepEqual(next.payroll,[]);
+  assert.equal(next.workers[0].id,'w1');
+  assert.equal(next.workers[0].lastMonth,'2026-02');
+  assert.equal(next.units[0].status.P01,1);
+  assert.equal(next.ledger[state.basis[0].id].previous,10);
+  assert.equal(state.units[0].status.P01,2);
+  assert.equal(state.payroll[0].days[0],1);
+  assert.equal(next.costs['2026-02'][18],200000);
+});
+test('loading a legacy next-month roster removes untouched copies and keeps current-month input',()=>{
+  const prior=example();
+  const ids=['copied','attendance','rate-change','classification','note','split','formula'];
+  prior.payroll=ids.map(id=>({...prior.payroll[0],id}));
+  prior.formats={'payroll:copied:process':{fontSize:9}};
+  const current={...blankWorkbook('2026-03'),workers:prior.workers,formats:{...prior.formats,'payroll:note:process':{note:'이번 달 메모'}},
+    payroll:prior.payroll.map(row=>({...row,days:[]}))};
+  current.payroll[1].days=[0];
+  current.payroll[2].rate=210000;
+  current.payroll[3].directLabor={costProcess:'P19',relatedProcess:'P02',reason:'이번 달 작업'};
+  current.payroll.push({...current.payroll[0],id:'new'});
+  current.split.split={meal:0};
+  current.cellFormulas={month:current.month,entries:[{sheet:'payroll',row:'formula',key:'rate',expression:'=100000*2'}]};
+  const cleaned=removeUntouchedPayrollCarryover(current,prior);
+  assert.deepEqual(cleaned.payroll.map(row=>row.id),[...ids.slice(1),'new']);
+  assert.equal(cleaned.workers,prior.workers);
+  assert.deepEqual(prior.payroll[0].days,[1]);
+  assert.equal(current.payroll[0].id,'copied');
+  assert.equal(removeUntouchedPayrollCarryover(cleaned,prior),cleaned);
+});
 test('closing blocks mismatched totals and impossible dates; failed close leaves input intact',()=>{const s=example();s.ledger[s.basis[0].id].current=9;const original=JSON.stringify(s);assert.throws(()=>rollover(s),/일치/);assert.equal(JSON.stringify(s),original);s.payroll[0].days[30]=1;assert.ok(validateWorkbook(s).some(e=>e.includes('없는 날짜')));});
 test('cost rows reconcile monthly posting and carry prior costs once',()=>{const s=example();s.costs={'2026-01':{18:100,5:200},'2026-02':{5:300000}};const rows=costRows(s,['2026-01','2026-02']);assert.equal(rows.find(r=>r.id===18).total,200100);assert.equal(rows.find(r=>r.id===46)['2026-02'],200000);assert.equal(rows.find(r=>r.id===49).total,100100);assert.equal(costPosting(s)[18],200000);});
 

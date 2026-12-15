@@ -7,6 +7,25 @@ import {evaluateExpression,splitReference} from './workbookExpression.js';
 export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
 export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
 export function formulaEntries(state){return state.cellFormulas?.month===state.month?state.cellFormulas.entries||[]:[];}
+const carriedPayrollFields=new Set(['id','workerId','process','rate','days']);
+export function isPayrollCarryoverCandidate(row){
+  return !!row.id&&!!row.workerId&&Array.isArray(row.days)&&row.days.length===0&&
+    Object.keys(row).every(key=>carriedPayrollFields.has(key));
+}
+export function removeUntouchedPayrollCarryover(state,previous){
+  const archivedRows=new Map(previous.payroll.map(row=>[row.id,row]));
+  const annotatedRows=new Set(formulaEntries(state).filter(cell=>['payroll','split'].includes(cell.sheet)).map(cell=>String(cell.row)));
+  const changedFormats=Object.entries(state.formats??{}).filter(([key,value])=>
+    (key.startsWith('payroll:')||key.startsWith('split:'))&&JSON.stringify(value)!==JSON.stringify(previous.formats?.[key]));
+  const payroll=state.payroll.filter(row=>{
+    if(!isPayrollCarryoverCandidate(row))return true;
+    const archived=archivedRows.get(row.id);
+    if(!archived||row.workerId!==archived.workerId||(row.process??null)!==(archived.process??null)||(row.rate??null)!==(archived.rate??null))return true;
+    return Object.hasOwn(state.split??{},row.id)||annotatedRows.has(String(row.id))||changedFormats.some(([key])=>
+      key.startsWith('payroll:'+row.id+':')||key.startsWith('split:'+row.id+':'));
+  });
+  return payroll.length===state.payroll.length?state:{...state,payroll};
+}
 export function removeWorkbookRows(state,sheet,ids){
   if(!ids.size)return state;
   state[sheet]=state[sheet].filter(row=>!ids.has(String(row.id)));
