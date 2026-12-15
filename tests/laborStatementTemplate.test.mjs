@@ -7,7 +7,7 @@ import JSZip from 'jszip';
 import {prepareStatementTemplate} from '../src/utils/laborStatementTemplate.js';
 import {readStatementWorkbook,createStatementWorkbook,COLUMNS,ITEMS_MARKER} from '../src/utils/laborStatementExcel.js';
 import {restoreSheetSnapshot} from '../src/utils/laborSheetDocument.js';
-import {COMPOSITE_PROCESS_GUIDE,PROCESS_ITEM_GUIDE,PROCESS_STANDARD_VERSION} from '../src/config/laborStatementStandards.js';
+import {classifyStatementRows,COMPOSITE_PROCESS_GUIDE,PROCESS_ITEM_GUIDE,PROCESS_STANDARD_VERSION} from '../src/config/laborStatementStandards.js';
 const bytes=await fs.readFile(new URL('../src/assets/laborStatementTemplate.xlsx',import.meta.url));
 const original=await JSZip.loadAsync(bytes), project='테스트 & <현장>';
 const prepared=await prepareStatementTemplate(bytes,project),zip=await JSZip.loadAsync(prepared);
@@ -44,8 +44,17 @@ const calculated=evaluateSheet(imported.rows);assert.deepEqual(calculated.errors
 const completed=calculated.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));
 const reviewBook=await createStatementWorkbook(project,completed);const reviewed=await readStatementWorkbook(await reviewBook.xlsx.writeBuffer(),project);assert.deepEqual(reviewed.errors,[]);assert.equal(reviewed.rows[0].contract_quantity,0);assert.equal(reviewed.totals.contract,0);assert.equal(reviewed.totals.execution,200);
 assert.equal(reviewBook.getWorksheet('당사 기준표').getCell('H3').value,COMPOSITE_PROCESS_GUIDE);
-assert.equal(reviewBook.getWorksheet('당사 기준표').getCell('E5').value,'합지석고');
+assert.equal(reviewBook.getWorksheet('당사 기준표').getCell('E5').value,'합지(단열+석고)');
 assert.equal(reviewBook.getWorksheet('당사 기준표').getCell('E6').value,'경량벽체');
+for(const label of ['합지(단열+석고)','합지석고']){
+  const [classified]=classifyStatementRows([{item_name:label}]);
+  assert.equal(classified.process,'P04');
+  const book=await createStatementWorkbook(project,[{...completed[0],item_name:label,process:label}]);
+  book.getWorksheet('당사 기준표').getCell('E5').value=label;
+  const importedP04=await readStatementWorkbook(await book.xlsx.writeBuffer(),project);
+  assert.deepEqual(importedP04.errors,[]);
+  assert.equal(importedP04.rows[0].process,'P04');
+}
 const oldWall={...completed[0],item_name:'경량벽체칸막이',composition:'복합',process:'',process_a:'P04',process_b:'P05'};
 const priorBook=await createStatementWorkbook(project,[oldWall]);
 priorBook.getWorksheet('당사 기준표').getCell('E5').value='벽체_경량골조';

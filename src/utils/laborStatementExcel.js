@@ -137,7 +137,7 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
   if (!sheet || ![MARKER,ITEMS_MARKER].includes(sheet.getCell('A1').value)) throw new Error('시스템에서 배포한 계약·실행내역 양식을 사용해 주세요.');
   if (sheet.getCell('B1').value !== projectName) throw new Error('현재 선택한 현장과 엑셀 양식의 현장이 다릅니다.');
   const itemsOnly=sheet.getCell('A1').value===ITEMS_MARKER;
-  const currentStandard=itemsOnly||workbook.getWorksheet('당사 기준표')?.getCell('E5').value==='합지석고';
+  const currentStandard=itemsOnly||canonicalStandard('process',workbook.getWorksheet('당사 기준표')?.getCell('E5').value)==='P04';
   const oldHeaders=COLUMNS.every(([,label],i)=>sheet.getCell(3,i+1).value===label);
   const top=['공사위치','공종구성','공종','복합공정','복합공정','복합공정','품명','규격','단위','계약 수량','계약 단가','계약 단가','계약 단가','계약 금액','실행 수량','실행 단가','실행 단가','실행 단가','실행 금액','비고'];
   const bottom=['공사위치','공종구성','공종','A','B','C','품명','규격','단위','계약 수량','재료비','노무비','경비','계약 금액','실행 수량','재료비','노무비','경비','실행 금액','비고'];
