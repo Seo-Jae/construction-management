@@ -12,7 +12,7 @@ import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,upgradeProcessReportWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
-import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
+import {insertPayrollWorkers,previousExpenseRows} from '../utils/laborWorkbookEntry';
 import {reviewWorkerImport,applyWorkerImport} from '../utils/laborWorkerImportReview';
 import { useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor,{useLaborContractDraft} from './LaborSheetEditor';
@@ -253,6 +253,10 @@ function LaborWorkbookView(props) {
   const monthList=useMemo(()=>displayed?workbookMonths(displayed):[],[displayed]);
   const firstCostMonth=displayed&&costStartMonth(displayed,[...archives,...drafts].map(entry=>entry.month));
   const viewId=sub||tab;
+  const previousExpenseArchive=viewId==='split'&&state&&archives.find(entry=>nextMonth(entry.month)===state.month);
+  const previousExpenseDraft=viewId==='split'&&state&&!previousExpenseArchive&&drafts.find(entry=>nextMonth(entry.month)===state.month);
+  const previousExpenseMonth=(previousExpenseArchive||previousExpenseDraft)?.month;
+  const previousExpensesImported=Boolean(state&&state.previousExpensesImportedFor===state.month);
   const constructionMap=tab==='construction'&&!sub;
   const [contractZoomTarget,setContractZoomTarget]=useState(null);
   const [selectionTarget,setSelectionTarget]=useState(null);
@@ -539,6 +543,27 @@ function LaborWorkbookView(props) {
     setCloseResult({month:data.closed_month,nextMonth:data.snapshot.month,
       summary:data.close_summary??{...monthCloseAmounts(closing),paymentAmount:splitTotals(closing).total}});
   }
+  async function importPreviousExpenses(){
+    if(!previousExpenseMonth||previousExpensesImported)return;
+    const targetMonth=stateRef.current.month;
+    const table=previousExpenseArchive?'labor_workbook_months':'labor_workbook_drafts';
+    const {data,error:failure}=await supabase.from(table).select('expenses:snapshot->expenses')
+      .eq('project_name',projectName).eq('month',previousExpenseMonth).maybeSingle();
+    if(failure)throw failure;
+    const current=stateRef.current;
+    if(current.month!==targetMonth||current.previousExpensesImportedFor===targetMonth)return;
+    if(!data?.expenses?.length){
+      setToast('전월에 불러올 경비 내역이 없습니다.');
+      return;
+    }
+    const additions=previousExpenseRows(current.expenses,data.expenses);
+    if(!additions.length){
+      setToast('전월 경비에서 추가할 항목이 없습니다.');
+      return;
+    }
+    edit(next=>({...next,expenses:[...next.expenses,...additions],previousExpensesImportedFor:targetMonth}),{propagate:true});
+    setToast(`전월 경비 ${additions.length}건을 불러왔습니다. 이번 달 금액을 입력해 주세요.`);
+  }
   async function upload(event){
     const selected=event.target.files?.[0];
     event.target.value='';
@@ -781,6 +806,12 @@ function LaborWorkbookView(props) {
       </div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
+        expenseImport={viewId==='split'&&canManage&&!history&&monthConfigured?{
+          onClick:()=>action(importPreviousExpenses),
+          disabled:!editable||!previousExpenseMonth||previousExpensesImported,
+          title:previousExpensesImported?'전월 경비를 이미 불러왔습니다.':previousExpenseMonth?
+            previousExpenseMonth.replace('-','년 ')+'월 경비의 업체·송금 정보를 불러옵니다.':'전월에 저장된 문서가 없습니다.',
+        }:undefined}
         onOpenLaborPayments={viewId==='process'?openPaymentReview:undefined}
         onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'payroll',rowId}):undefined}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}

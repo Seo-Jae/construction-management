@@ -1,4 +1,4 @@
-import {payrollRows,splitRows,otherPayout,splitTotals,uid} from './laborWorkbook.js';
+import {payrollRows,splitRows,otherPayout,splitTotals,restoreExpenseCategories,uid} from './laborWorkbook.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 
 export const MIN_PAYROLL_ROWS=200;
@@ -18,6 +18,29 @@ export function splitTemplateRows(state){
   };
   return [section('__labor','[ 노 임 ]'),...labor,...padding,subtotal('__laborTotal','노임 소계',total.labor),section('__expenses','[ 경 비 ]'),...other('expenses',20),subtotal('__expenseTotal','경비 소계',total.expenses),subtotal('__combined','노임 + 경비 합계',total.labor+total.expenses),section('__adjustments','[ 공 제 분 ]'),...other('adjustments',10),subtotal('__adjustmentTotal','공제 소계',total.adjustments),subtotal('__payout','최종 지급합계',total.total)];
 }
+const expenseRecipientFields=['category','name','phone','english','residentId','bank','holder','account'];
+const expenseRecipientKey=row=>JSON.stringify(expenseRecipientFields.map(field=>String(row[field]??'').trim()));
+
+export function previousExpenseRows(current,previous){
+  const remaining=new Map();
+  for(const row of current){
+    const key=expenseRecipientKey(row);
+    remaining.set(key,(remaining.get(key)??0)+1);
+  }
+  const additions=[];
+  for(const row of restoreExpenseCategories({expenses:previous}).expenses){
+    if(!expenseRecipientFields.some(field=>String(row[field]??'').trim()))continue;
+    const key=expenseRecipientKey(row);
+    const matches=remaining.get(key)??0;
+    if(matches){
+      remaining.set(key,matches-1);
+      continue;
+    }
+    additions.push({id:uid(),...Object.fromEntries(expenseRecipientFields.filter(field=>row[field]!=null).map(field=>[field,row[field]]))});
+  }
+  return additions;
+}
+
 export function patchSplitTemplate(state,changes){
   // Resolve all display IDs before inserting rows: placeholder IDs must not shift mid-paste.
   const rows=new Map(splitTemplateRows(state).map(r=>[r.id,r])),created=new Map();

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankWorkbook,payrollRows,splitTotals,validateWorkbook} from '../src/utils/laborWorkbook.js';
-import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,insertPayrollWorkers} from '../src/utils/laborWorkbookEntry.js';
+import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,insertPayrollWorkers,previousExpenseRows} from '../src/utils/laborWorkbookEntry.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
 test('comma style preserves blanks, displays zero dash and groups positive/negative numbers',()=>{
  for(const [value,expected] of [[0,'-'],['0','-'],['',''],[1234567,'1,234,567'],[-1234.5,'-1,235'],[1.25,'1']])assert.equal(formatCell(value,{numberFormat:'comma'},true),expected);
@@ -22,6 +22,41 @@ test('multiple expense and deduction cells resolve to one stored row each and re
  const saved=JSON.parse(JSON.stringify(s));assert.equal(splitTemplateRows(saved).at(-1).payout,7000);
  patchSplitTemplate(s,[{id:'__payout',key:'payout',value:99}]);assert.equal(splitTotals(s).total,7000);
 });
+test('previous expenses copy recipients and remittance details without old money, preserving repeated entries and current edits',()=>{
+ const current={id:'current',category:'숙소 1',name:'현재 업체',amount:55000};
+ const previous=[
+  {id:'first',category:'숙소',categoryLabel:'숙소 1',name:'A업체',phone:'010-0000-0000',english:'COMPANY A',
+   residentId:'000-00-00000',bank:'은행 A',holder:'예금주 A',account:'000-000-000',amount:100000,lodging:15000,meal:2000,construction:1000,note:'전월 정산'},
+  {id:'second',category:'렌탈',name:'B업체',amount:20000},
+  {id:'third',category:'렌탈',name:'B업체',amount:30000},
+  {id:'empty'},
+ ];
+ const existing={id:'existing',category:'렌탈',name:'B업체',amount:40000};
+ const before=structuredClone(previous);
+ const additions=previousExpenseRows([current,existing],previous);
+ assert.equal(additions.length,2);
+ assert.deepEqual(Object.fromEntries(Object.entries(additions[0]).filter(([key])=>key!=='id')),
+  {category:'숙소 1',name:'A업체',phone:'010-0000-0000',english:'COMPANY A',residentId:'000-00-00000',bank:'은행 A',holder:'예금주 A',account:'000-000-000'});
+ assert.equal(additions[1].name,'B업체');
+ assert.notEqual(additions[0].id,previous[0].id);
+ assert.deepEqual(previous,before);
+ const month=blankWorkbook('2025-08');
+ month.expenses=[current,existing,...additions];
+ assert.equal(splitTotals(month).expenses,95000);
+ assert.deepEqual(previousExpenseRows(month.expenses,previous),[]);
+ patchSplitTemplate(month,[{id:'expenses:'+additions[0].id,key:'name',value:'이번 달 업체'},
+  {id:'expenses:'+additions[0].id,key:'account',value:'001-002'},{id:'expenses:'+additions[0].id,key:'amount',value:125000}]);
+ assert.equal(splitTotals(month).expenses,220000);
+ assert.equal(additions[0].account,'001-002');
+ assert.equal(previous[0].account,'000-000-000');
+});
+
+test('carried expense details alone do not count as monthly entries for closing',()=>{
+ const month=blankWorkbook('2025-08');
+ month.expenses=previousExpenseRows([],[{id:'previous',category:'숙소',name:'A업체',amount:100000}]);
+ assert.ok(validateWorkbook(month,{closing:true}).includes('이번 달 입력된 노임 또는 기성이 없습니다.'));
+});
+
 test('picker inserts repeated workers as independent rows and rejects unknown identities atomically',()=>{
  const s=blankWorkbook();s.workers=[{id:'w1',name:'시험1',phone:'010-0000-0000',account:'00123',job:'P01'},{id:'w2',name:'시험2'}];
  s.formats['payroll:__blank:payroll:0:rate']={numberFormat:'comma'};

@@ -367,7 +367,7 @@ export function validateWorkbook(state,{closing=false}={}) {
     const ledger=ledgerRows(state),split=splitTotals(state);
     const {contractAmount,outsideAmount,directLaborAmount,outsideEntries}=monthCloseAmounts(state,ledger);
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
-    if(!state.payroll.length&&!state.expenses.length&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
+    if(!state.payroll.length&&!state.expenses.some(row=>n(row.amount))&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
     if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total)>0.000001)errors.push('금회 기성·계약 외 경비·계약 외 노무비의 합계가 노임분할표 지급합계와 일치하지 않습니다.');
     for(const row of ledger){
       if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
