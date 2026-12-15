@@ -1,4 +1,4 @@
-import {useWorkbookRibbonTab} from './WorkbookViewState';
+import {useWorkbookNewWindow,useWorkbookRibbonTab} from './WorkbookViewState';
 import {Children,Fragment,isValidElement,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import WorkbookInsertIcon from './WorkbookInsertIcon';
@@ -68,6 +68,7 @@ function RibbonBody({tab,children}){
 export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,mergeTools,commands,tabTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null),[functionGroup,setFunctionGroup]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
+  const onNewWindow=useWorkbookNewWindow();
   const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
   const ribbon=useRef(null);
   const [paletteShortcut,setPaletteShortcut]=useState(null);
@@ -249,7 +250,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       {tab==='페이지 레이아웃'&&pageLayoutGroups({group,pageLayout,onDimensions,canSelect,onPrint})}
       {commandTabGroups({tab,group,commands:availableCommands,
         onFind:(onFind||onSearch)?()=>setSearch(value=>!value):null,onSort,onAutoSum:disabled?null:onAutoSum,onFormula,onDimensions,canSelect,
-        onNormalZoom,onFit,gridlines,onGridlines,formulaBar,onFormulaBar,freeze,onFreeze,pageLayout})}
+        onNormalZoom,onFit,gridlines,onGridlines,formulaBar,onFormulaBar,freeze,onFreeze,pageLayout,onNewWindow})}
     </RibbonBody>}
     {insertKind&&insertTools&&(insertKind!=='view'||insertTools.current)&&<WorkbookInsertDialog key={insertKind} kind={insertKind} tools={insertTools} functionGroup={functionGroup} onInserted={()=>setInsertKind('view')} onClose={()=>setInsertKind(null)}/>}
     {paletteShortcut&&!disabled&&!readonly&&<WorkbookColorMenu key={paletteShortcut.key} {...colorProperties(paletteShortcut.key)}

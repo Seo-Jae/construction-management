@@ -14,7 +14,7 @@ function Command({label,icon,action,pressed}){
 }
 
 export function commandTabGroups({tab,group,commands,onFind,onSort,onAutoSum,onFormula,onDimensions,onNormalZoom,onFit,canSelect,
-  gridlines,onGridlines,formulaBar,onFormulaBar,freeze,onFreeze,pageLayout}){
+  gridlines,onGridlines,formulaBar,onFormulaBar,freeze,onFreeze,pageLayout,onNewWindow}){
   const {formula={},data={},review={},view={}}=commands||{};
   const tools=(caption,items)=>group(caption,<div className="lw-tab-command-list">
     {items.map(([label,icon,action,pressed])=><Command key={label} label={label} icon={icon} action={action} pressed={pressed}/>)}
@@ -60,7 +60,10 @@ export function commandTabGroups({tab,group,commands,onFind,onSort,onAutoSum,onF
     {tools('확대/축소',[
       ['확대/축소','zoom',view.zoom],['100%','page',onNormalZoom],['화면 너비에 맞춤','fit',onFit],['선택 영역 확대/축소','fit',view.fitSelection],
     ])}
-    {onFreeze&&tools('창',[['틀 고정','freeze',onFreeze,freeze]])}
+    {(onNewWindow||onFreeze)&&tools('창',[
+      ...(onNewWindow?[['새 창','page',onNewWindow]]:[]),
+      ...(onFreeze?[['틀 고정','freeze',onFreeze,freeze]]:[]),
+    ])}
   </>;
   return null;
 }

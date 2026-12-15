@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {constructionAssignmentKey,constructionProcessGroups,withGypsumProcess} from '../src/utils/laborConstructionLayout.js';
+import {constructionAssignmentKey,constructionProcessGroups,withRequiredConstructionProcesses} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
 
@@ -55,20 +55,34 @@ test('P03 is available with unregistered quantities and retains existing site gy
   const gypsum='석고보드 붙이기';
   const insulation={...record('101','current',22),id:'101-101',floor:1,unitType:'84A',date:'2026-02-04'};
   const source={processes:['단열'],rowsByProcess:{단열:[insulation]}};
-  const view=withGypsumProcess(source);
+  const view=withRequiredConstructionProcesses(source);
   assert.deepEqual(source.processes,['단열']);
   const {groups}=constructionProcessGroups(view.processes);
-  assert.deepEqual(groups.map(group=>[group.code,group.details]),[['P02',['단열']],['P03',[gypsum]]]);
+  assert.deepEqual(groups.map(group=>[group.code,group.details]),[['P02',['단열']],['P03',[gypsum]],['P04',['합지']]]);
+  assert.equal(view.rowsByProcess.단열[0].quantity,22);
+  assert.equal(view.rowsByProcess.합지[0].quantity,null);
   const [projected]=view.rowsByProcess[gypsum];
   assert.deepEqual([projected.id,projected.floor,projected.unitType,projected.quantity,projected.status,projected.date],
     ['101-101',1,'84A',null,'pending','']);
   assert.equal(constructionPaymentUnits(view).find(unit=>unit.process===gypsum).code,'P03');
 
   const existing={processes:[gypsum],rowsByProcess:{[gypsum]:[insulation]}};
-  assert.equal(withGypsumProcess(existing),existing);
+  assert.equal(withRequiredConstructionProcesses(existing).rowsByProcess[gypsum],existing.rowsByProcess[gypsum]);
   const linked=new Map([['현장 석고 마감','P03']]);
   const linkedSource={processes:['현장 석고 마감'],rowsByProcess:{'현장 석고 마감':[insulation]}};
-  assert.equal(withGypsumProcess(linkedSource,linked),linkedSource);
+  assert.equal(withRequiredConstructionProcesses(linkedSource,linked).processes.includes(gypsum),false);
+});
+
+test('the payment panel shows only teams and eligible units for the displayed site process',()=>{
+  const state=setup();
+  const assigned=key('101','합지');
+  const [insulation]=constructionPaymentScope(units,new Set([key('101')]),state,null,'단열').lines;
+  applyConstructionPaymentAmounts(state,units,new Set([key('101')]),[update(insulation,{unit:'세대',rate:'50000'})],'단열');
+  const {lines,unassigned}=constructionPaymentScope(units,null,state,null,'합지');
+  assert.deepEqual(lines.map(line=>[line.team.id,line.keys]),[['b',[assigned]]]);
+  assert.equal(unassigned,0);
+  assert.throws(()=>applyConstructionPaymentAmounts(state,units,new Set([key('101')]),[update(insulation,{unit:'세대',rate:'60000'})],'합지'),/다시 확인/);
+  assert.equal(state.payments.length,1);
 });
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{

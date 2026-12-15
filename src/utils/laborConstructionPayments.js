@@ -48,7 +48,7 @@ export function setConstructionTeam(state,key,team,month){
 
 export function constructionPaymentScope(monthUnits,selection,{
   month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
-},printSelection=null){
+},printSelection=null,process=null){
   const unitsByKey=new Map(monthUnits.map(entry=>[entry.key,entry]));
   const teamsById=new Map(teams.filter(team=>team.name?.trim()).map(team=>[team.id,team]));
   const existingByKey=new Map();
@@ -59,7 +59,8 @@ export function constructionPaymentScope(monthUnits,selection,{
     }
   }
   const assignedThisMonth=key=>Boolean(month&&assignmentMonths?.[key]===month);
-  const visible=monthUnits.filter(({key,unit})=>(!printSelection||printSelection.has(key))&&
+  const visible=monthUnits.filter(({key,unit,process:siteProcess})=>(process==null||siteProcess===process)&&
+    (!printSelection||printSelection.has(key))&&
     (selection?selection.has(key):unit.status==='current'||assignedThisMonth(key)||existingByKey.has(key)));
   const visibleKeys=new Set(visible.map(entry=>entry.key));
   const groups=new Map();
@@ -212,8 +213,8 @@ export function constructionPaymentTotals(line,draft){
   return totalPayments(records);
 }
 
-export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates){
-  const {lines}=constructionPaymentScope(monthUnits,selection,state);
+export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates,process){
+  const {lines}=constructionPaymentScope(monthUnits,selection,state,null,process);
   const byId=new Map(lines.map(line=>[line.id,line]));
   const patches=[],created=[];
   const used=new Set();

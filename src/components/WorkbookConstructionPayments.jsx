@@ -114,9 +114,10 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
   useLayoutEffect(()=>{
     if(hasChanges&&writeRequest&&draftContext.request!==writeRequest)setDraftContext({...draftContext,request:writeRequest});
   },[hasChanges,writeRequest,draftContext]);
+  const scopeProcess=printSelection?process:activeRange.process;
   const {lines,unassigned}=useMemo(()=>constructionPaymentScope(monthUnits,selection,{
     month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
-  },printSelection),[monthUnits,selection,month,teams,assignments,assignmentMonths,payments,printSelection]);
+  },printSelection,scopeProcess),[monthUnits,selection,month,teams,assignments,assignmentMonths,payments,printSelection,scopeProcess]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
@@ -177,7 +178,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     event.preventDefault();
     if(!hasChanges||!editable||firstError||stale)return;
     try{
-      onApply({month,monthUnits,selection,updates:inputs});
+      onApply({month,monthUnits,selection,updates:inputs,process:scopeProcess});
       setDrafts({});
       setRowExpansion({request:writeRequest,ids:new Set()});
       onInspectPayment(null);

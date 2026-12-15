@@ -44,11 +44,34 @@ const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(completeFormula(value),false);
-export default function LaborSheetEditor({ popup, projectName, initialRows, initialSnapshot, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author }) {
-  const [rows,setRows]=useState(()=>initialSnapshot?.rows || (initialRows.length ? initialRows : Array.from({length:30},emptyRow)));
+export function useLaborContractDraft(initialRows,initialSnapshot){
+  const [rows,setRows]=useState(()=>initialSnapshot?.rows||(initialRows.length?initialRows:Array.from({length:30},emptyRow)));
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
-  const extraRef=useRef(extraCells),repeated=useRef(null);
-  const [zoom,setZoom]=useState(initialSnapshot?.zoom || 100);
+  const extraRef=useRef(extraCells);
+  const [dirty,setDirty]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const busyRef=useRef(false);
+  const [undo,setUndo]=useState([]);
+  const [redo,setRedo]=useState([]);
+  const savedZoom=useRef(initialSnapshot?.zoom||100);
+  function startOperation(){
+    if(busyRef.current)return false;
+    busyRef.current=true;setBusy(true);
+    return true;
+  }
+  function finishOperation(){busyRef.current=false;setBusy(false);}
+  return {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,busy,busyRef,startOperation,finishOperation,undo,setUndo,redo,setRedo,savedZoom};
+}
+
+export default function LaborSheetEditor({ popup, projectName, initialRows, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author, draft, workbookBusy, isOnlyView, isPrimaryView, initialZoom }) {
+  const {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,undo,setUndo,redo,setRedo,savedZoom}=draft;
+  const busy=workbookBusy||draft.busy;
+  const repeated=useRef(null);
+  const [zoom,setZoom]=useState(initialZoom??savedZoom.current);
+  function changeZoom(value){
+    setZoom(value);
+    if(isPrimaryView())savedZoom.current=value;
+  }
   const [classificationCollapsed,setClassificationCollapsed]=useWorksheetSetting('contract','classificationCollapsed',false);
   const [showPasteOptions,setShowPasteOptions]=useState(false),[printing,setPrinting]=useState(false);
   const guides=useWorksheetPrintGuides('contract');
@@ -95,12 +118,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   const [end,setEnd]=useState({r:0,c:0});
   const [editing,setEditing]=useState(null);
   const [pickerSearch,setPickerSearch]=useState('');
-  const [dirty,setDirty]=useState(false);
   const [errors,setErrors]=useState([]);
-  const [busy,setBusy]=useState(false);
   const [top,setTop]=useState(0),[viewportWidth,setViewportWidth]=useState(0);
-  const [undo,setUndo]=useState([]);
-  const [redo,setRedo]=useState([]);
   const viewport=useRef(null),sheetRoot=useRef(null);
   const dragging=useRef(false);
   const skipBlur=useRef(false);
@@ -242,17 +261,17 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());
   }
   useEffect(()=>{
-    const warn=event=>{if(dirty&&!approvedClose.current){event.preventDefault();event.returnValue='';}};
+    const warn=event=>{if(dirty&&isOnlyView()&&!approvedClose.current){event.preventDefault();event.returnValue='';}};
     const release=()=>{dragging.current=false;};
     popup.addEventListener('beforeunload',warn); popup.addEventListener('mouseup',release);
     return ()=>{popup.removeEventListener('beforeunload',warn);popup.removeEventListener('mouseup',release);};
-  },[popup,dirty]);
+  },[popup,dirty,isOnlyView]);
   useEffect(()=>{
     const element=viewport.current;
-    const wheel=event=>{if(event.ctrlKey){event.preventDefault();if(busy)return;setZoom(value=>Math.max(50,Math.min(150,value+(event.deltaY<0?10:-10))));setDirty(true);}};
+    const wheel=event=>{if(event.ctrlKey){event.preventDefault();if(busy)return;changeZoom(Math.max(50,Math.min(150,zoom+(event.deltaY<0?10:-10))));}};
     element.addEventListener('wheel',wheel,{passive:false});
     return ()=>element.removeEventListener('wheel',wheel);
-  },[busy]);
+  },[busy,zoom]);
   useLayoutEffect(()=>{
     const element=viewport.current;
     const observer=new popup.ResizeObserver(()=>setViewportWidth(element.clientWidth));
@@ -367,8 +386,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   }
 
   async function downloadTemplate(){
-    setBusy(true);setErrors([]);
-    try{await downloadStatement(projectName,[],popup.document);}catch(error){setErrors([error.message]);}finally{setBusy(false);}
+    if(!draft.startOperation())return;
+    setErrors([]);
+    try{await downloadStatement(projectName,[],popup.document);}catch(error){setErrors([error.message]);}finally{draft.finishOperation();}
   }
   function chooseUploadFile(){
     preparedImport.current?.worker.terminate();
@@ -378,10 +398,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
   async function upload(event){
     const file=event.target.files?.[0];event.target.value='';
     if(!file||!canManage||busy||uploading.current)return;
+    if(!draft.startOperation())return;
     uploading.current=true;
     const report=(percent,detail)=>setUploadProgress({percent,detail});
     flushSync(()=>{
-      setBusy(true);setErrors([]);setToast('');
+      setErrors([]);setToast('');
       report(5,'업로드할 엑셀을 확인하고 있습니다.');
     });
     let failed=false;
@@ -411,15 +432,17 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       preparedImport.current?.worker.terminate();
       preparedImport.current=null;
       uploading.current=false;
-      setBusy(false);
+      draft.finishOperation();
       if(!failed)setUploadProgress(null);
     }
   }
-  function snapshot(currentRows=rows){return {schema:1,processStandardVersion:PROCESS_STANDARD_VERSION,rows:currentRows,zoom,extraCells:extraRef.current};}
+  function snapshot(currentRows=rows){return {schema:1,processStandardVersion:PROCESS_STANDARD_VERSION,rows:currentRows,
+    zoom:savedZoom.current,extraCells:extraRef.current};}
   async function save({showProgress=true}={}){
-    setBusy(true);setErrors([]);
+    if(!draft.startOperation())return false;
+    setErrors([]);
     try{const currentRows=editing?pasteCells(rows,editing,[[storedFormula(editing.value)]]):rows;await onSave(snapshot(currentRows),{showProgress});if(editing){skipBlur.current=true;setRows(currentRows);setEditing(null);}setDirty(false);return true;}
-    catch(error){setErrors([error.message]);return false;}finally{setBusy(false);}
+    catch(error){setErrors([error.message]);return false;}finally{draft.finishOperation();}
   }
   function format(patch){
     if(extras.active)return extras.format(patch);
@@ -768,13 +791,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(event.key.length===1&&!ctrl&&!event.altKey){event.preventDefault();beginEdit(event.key);}
   }
   async function inspectVersion(version,download=false) {
-    setBusy(true);setErrors([]);
+    if(!draft.startOperation())return;
+    setErrors([]);
     try {
       const items=await onReadVersion(version.id);
       if(download)await downloadStatement(projectName,items,popup.document);
       else setHistoryView({version,items});
     } catch(error){setErrors([error.message]);}
-    finally{setBusy(false);}
+    finally{draft.finishOperation();}
   }
   const summary=useMemo(()=>{
     if(evaluated.errors.length)return null;
@@ -788,7 +812,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     return sums;
   },[evaluated]);
   async function accept() {
-    setBusy(true);setErrors([]);
+    if(!draft.startOperation())return;
+    setErrors([]);
     try {
       if(evaluated.errors.length){
         setErrors(evaluated.errors.slice(0,10).map(error=>error.replace(/^([A-T])(\d+):/,(_,column,row)=>column+rowNumber(Number(row)-1)+':')));
@@ -802,7 +827,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       const editor={...snapshot(),rows:nextRows};const applied=await onAccept({...result,editor});
       setRows(nextRows);setDirty(false);setToast('계약·실행내역 '+applied.revision+'차 버전을 적용했습니다.');
     } catch(error){setErrors([error.message]);}
-    finally{setBusy(false);}
+    finally{draft.finishOperation();}
   }
   function selectStandard(code) {
     const key=COLUMNS[end.c][0];
@@ -836,7 +861,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     if(dirty||additionalDirty||pendingPayment){setClosing({pendingPayment});return;}
     finishClose();
   }
-  useEffect(()=>{onController?.({save,close,dirty,busy,closing,uploading:uploading.current,openHistory:()=>setShowHistory(true)});});
+  useLayoutEffect(()=>{onController?.({save,close,dirty,busy:draft.busy,closing,zoom,openHistory:()=>setShowHistory(true)});});
   const closeDialog=useRef(null),closeTitleId=useId(),closeDescriptionId=useId();
   useLayoutEffect(()=>{
     if(closing&&!closeDialog.current.open)closeDialog.current.showModal();
@@ -964,7 +989,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
     const width=visibleColumns.filter(column=>column.c>=range.c0&&column.c<=range.c1).reduce((sum,column)=>sum+widths[column.c],rowGutter);
     const height=visibleRows.filter(r=>r>=range.r0&&r<=range.r1).reduce((sum,r)=>sum+(settings.rows[r]??defaultRowHeight),
       viewport.current.querySelector('thead').offsetHeight);
-    setZoom(fitWorksheetSelection(viewport.current,width,height,50));
+    changeZoom(fitWorksheetSelection(viewport.current,width,height,50));
   }
   function applyColumnFilter(values){
     const key=filterColumn;
@@ -1013,10 +1038,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
         <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
       </div>
     </header>
-    <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>setZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?extras.autoSum:autoSum} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
+    <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>changeZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?extras.autoSum:autoSum} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
       onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clearCells}
       onFill={extras.active?extras.fillDown:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
-      onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>setZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
+      onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>changeZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary} meta={insertionMeta}/>
@@ -1096,7 +1121,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       {errors.length>0&&<div className="sheet-error" role="alert">{errors[0]}</div>}
     </section></div>,viewport.current?.closest('.lw-workspace')||popup.document.body)}
     {zoomTarget&&createPortal(<WorkbookZoom value={zoom} min={50} step={10} disabled={busy}
-      onChange={value=>{setZoom(value);setDirty(true);}}/>,zoomTarget)}
+      onChange={changeZoom}/>,zoomTarget)}
     {cellMenu&&<WorksheetMenu popup={popup} menu={{...cellMenu,pasteModes:pasteSelection,label:'셀 메뉴',searchable:true,toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>,actions:cellMenuActions({
       copy:copySelection,cut:canInsert&&cutSelection,paste:canInsert&&(()=>pasteSelection()),clear:canInsert&&clearCells,
       edit:canInsert&&!isAmount(end.c)&&(()=>beginEdit()),format:canInsert&&(()=>setShowFormat(true)),
@@ -1107,7 +1132,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, init
       printArea:pageLayout.setArea,clearPrintArea:pageLayout.clearArea,print:pageLayout.openSetup,
     })}} onClose={()=>setCellMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
     {commandDialog&&<SelectionsDialog {...commandDialog} onClose={()=>setCommandDialog(null)}/>}
-    {zoomDialog&&<ZoomDialog current={zoom} min={50} onApply={value=>{setZoom(value);setDirty(true);}} onClose={()=>setZoomDialog(false)}/>}
+    {zoomDialog&&<ZoomDialog current={zoom} min={50} onApply={changeZoom} onClose={()=>setZoomDialog(false)}/>}
     {filterColumn&&<WorksheetValueFilter key={filterColumn} label={COLUMNS.find(([key])=>key===filterColumn)[1]}
       values={filterValues} checked={columnFilters[filterColumn]} onApply={applyColumnFilter} onClose={()=>setFilterColumn(null)}/>}
     {analysisValues&&<QuickAnalysis values={analysisValues} onClose={()=>setAnalysisValues(null)}/>}

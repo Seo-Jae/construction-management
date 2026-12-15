@@ -1,6 +1,6 @@
 import {createPortal,flushSync} from 'react-dom';
 import {useWorksheetPageSettings} from './WorkbookPageLayout';
-import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey, constructionProcessGroups, withGypsumProcess} from '../utils/laborConstructionLayout';
+import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey, constructionProcessGroups, withRequiredConstructionProcesses} from '../utils/laborConstructionLayout';
 import ConstructionProcessPicker from './ConstructionProcessPicker';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
@@ -173,7 +173,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const [rawSource,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[selected,setSelected]=useState(null);
   const loadedData=useRef(rawSource);
   const {links,status:linkStatus,connect,retry:retryLinks}=processLinks;
-  const data=useMemo(()=>withGypsumProcess(rawSource,links),[rawSource,links]);
+  const data=useMemo(()=>withRequiredConstructionProcesses(rawSource,links),[rawSource,links]);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
   const {preferences,change:setPreferences,retry:retryPreferences,status:preferenceStatus}=processPreferences;
@@ -263,15 +263,21 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentProcess=constructionPaymentProcess(actual,links);
   const processGroups=useMemo(()=>constructionProcessGroups(ordered,links),[ordered,links]);
   useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
+  function resetProcessSelection(){
+    if(pendingPayment.current&&!popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?'))return false;
+    resetBatch();
+    setPaymentRequest(null);
+    setPaymentReset(value=>value+1);
+    return true;
+  }
   function toggleProcess(name){
-    if(name===lastVisibleProcess)return;
+    if(name===lastVisibleProcess||name===actual&&!resetProcessSelection())return;
     setPreferences(current=>{
       const previous=withVisibleProcess(ordered,current.hidden,current.activeProcess);
       const hidden=previous.includes(name)?previous.filter(item=>item!==name):[...previous,name];
       const activeProcess=actual&&!hidden.includes(actual)?actual:ordered.find(item=>!hidden.includes(item));
       return activeProcess?{...current,hidden,activeProcess}:current;
     });
-    if(actual===name)resetBatch();
   }
   function moveProcess(name,neighbor){
     const index=ordered.indexOf(name),next=ordered.indexOf(neighbor);
@@ -281,11 +287,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPreferences(current=>({...current,order}));
   }
   function showProcess(name){
+    if(name!==actual&&!resetProcessSelection())return false;
     setPreferences(current=>({...current,activeProcess:name,
       hidden:withVisibleProcess(ordered,current.hidden,current.activeProcess).filter(item=>item!==name)}));
     setOrderTarget(name);
     setMenuOpen(false);
-    resetBatch();
+    return true;
   }
   const teamOptions=teams.filter(team=>team.process===paymentProcess&&team.name?.trim());
   const teamsById=useMemo(()=>new Map(teams.map(team=>[team.id,team])),[teams]);

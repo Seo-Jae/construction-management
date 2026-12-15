@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { flushSync } from 'react-dom';
 import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
 import { upgradeStatementProcessRow } from '../config/laborStatementStandards';
 import LaborWorkbookWorkspace from '../components/LaborWorkbookWorkspace';
@@ -26,6 +26,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
   const [popup, setPopup] = useState(null);
   const [loadingRows, setLoadingRows] = useState(false);
   const popupWindow = useRef(null);
+  const focusWorkbook = useRef(null);
   const draftRevision = useRef(0);
   const mounted = useRef(true);
   const loadingVersion = useRef(0);
@@ -77,17 +78,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
     if (popupWindow.current === win) popupWindow.current = null;
     flushSync(() => setPopup(current => current?.window === win ? null : current));
   }
-  const sheetWindow = popup?.window;
-  useEffect(() => {
-    if (!sheetWindow) return;
-    const detach = () => detachSheet(sheetWindow);
-    sheetWindow.addEventListener('pagehide', detach);
-    const timer = setInterval(() => { if (sheetWindow.closed) detach(); }, 500);
-    return () => {
-      clearInterval(timer);
-      if (!sheetWindow.closed) sheetWindow.removeEventListener('pagehide', detach);
-    };
-  }, [sheetWindow]);
+
 
   async function apply(result) {
     if (!canManage || !ready || result.errors.length || busy) throw Error('현재 내역을 적용할 수 없습니다.');
@@ -111,7 +102,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
     return data.items.map(upgradeStatementProcessRow);
   }
   const openSheet = async (requestedWindow) => {
-    if (popup && !popup.window.closed) { popup.window.focus(); return; }
+    if(popup){focusWorkbook.current?.();return;}
     if(opening.current)return;
     const win = requestedWindow&&!requestedWindow.closed?requestedWindow:window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
     if (!win) { setError('팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
@@ -148,14 +139,7 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
     draftRevision.current=data.revision;
 
   };
-  const closeSheet = () => {
-    if (!sheetWindow) return;
-    const desktopClose = sheetWindow.closed ? null : sheetWindow.desktopWorkbookClose;
-    detachSheet(sheetWindow);
-    if (sheetWindow.closed) return;
-    if (desktopClose) desktopClose.finish();
-    else sheetWindow.close();
-  };
+  const closeSheet = () => {if(popup)detachSheet(popup.window);};
   useEffect(()=>{
     if(!ready||loadingRows)return;
     const token=launchRequest||'initial';
@@ -171,8 +155,8 @@ export default function LaborStatementSettings({ projectName, canManage, launchR
       <Typography sx={{fontSize:12,color:'#64748b'}}>{busy?'내역서를 불러오는 중입니다.':popup?'계약·실행내역 작성 창이 열려 있습니다.':'계약·실행내역 작성 창을 열어 작업하세요.'}</Typography>
       <Button variant="contained" disabled={!ready||loadingRows||busy} onClick={()=>openSheet() }>{popup?'작성 창으로 이동':'내역서작성 ↗'}</Button>
     </Box>
-    {popup&&createPortal(<LaborWorkbookWorkspace currentUserId={currentUserId} currentUserName={currentUserName} buildingConfigs={buildingConfigs} popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
+    {popup&&<LaborWorkbookWorkspace container={popup.container} focusRef={focusWorkbook} currentUserId={currentUserId} currentUserName={currentUserName} buildingConfigs={buildingConfigs} popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage}
       versions={versions} onReadVersion={readVersion} onAccept={apply} onClose={closeSheet}
-      canCreateBuildingSetup={canCreateBuildingSetup} onBuildingSetupSaved={onBuildingSetupSaved}/>,popup.container)}
+      canCreateBuildingSetup={canCreateBuildingSetup} onBuildingSetupSaved={onBuildingSetupSaved}/>}
   </Box>;
 }

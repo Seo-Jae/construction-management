@@ -36,15 +36,19 @@ export function constructionPaymentProcess(process,links){
   return /^(?:석고보드|석고)붙이기$/.test(String(process??'').replace(/\s+/g,''))?'P03':'';
 }
 
-export function withGypsumProcess(source,links){
+export function withRequiredConstructionProcesses(source,links){
   if(!source)return source;
   const {processes=[],rowsByProcess={}}=source;
-  if(processes.some(name=>constructionPaymentProcess(name,links)==='P03'))return source;
-  const name=constructionPaymentProcess(gypsumBoardProcess,links)==='P03'
+  const codes=new Set(processes.map(name=>constructionPaymentProcess(name,links)));
+  const gypsum=constructionPaymentProcess(gypsumBoardProcess,links)==='P03'
     ?gypsumBoardProcess:PROCESS_STANDARDS.find(item=>item.code==='P03').label;
+  const missing=[['P02','단열'],['P03',gypsum],['P04','합지']]
+    .filter(([code])=>!codes.has(code)).map(([,name])=>name);
+  if(!missing.length)return source;
   const siteUnits=Object.values(rowsByProcess).find(rows=>rows.length)??[];
   const rows=siteUnits.map(unit=>({...unit,quantity:null,measurementUnit:'',missing:'연결된 세대별 물량 없음',status:'pending',date:''}));
-  return {...source,processes:[...processes,name],rowsByProcess:{...rowsByProcess,[name]:rows}};
+  return {...source,processes:[...processes,...missing],
+    rowsByProcess:{...rowsByProcess,...Object.fromEntries(missing.map(name=>[name,rows]))}};
 }
 
 export function constructionProcessGroups(processes,links){
