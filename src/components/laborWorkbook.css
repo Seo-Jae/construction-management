@@ -180,26 +180,24 @@
 }
 .lw-construction-body:has(> .lw-construction-payments[data-collapsed=true]) {grid-template-rows:minmax(0,1fr) auto}
 .lw-construction-main {grid-area:1 / 1 / -1 / 2}
-.lw-construction-main,.lw-construction-viewport {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.lw-construction-main,.lw-construction-viewport,.lw-construction-map-frame {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .lw-construction-viewport {
   position:relative;margin:4px 5px;border:1px solid #b7c5d7;border-radius:4px;
   background:#fff;
 }
-.lw-construction-viewport > .lw-construction-scroll {border-radius:0 0 3px 3px}
+.lw-construction-map-frame {position:relative;isolation:isolate;padding:4px}
+.lw-construction-map-frame > .lw-construction-scroll {border-radius:0 0 3px 3px}
 .lw-monthly-roster-outline {
-  position:sticky;top:0;left:0;width:0;height:0;z-index:8;pointer-events:none;
-}
-.lw-monthly-roster-outline::before {
   --dash-color:#1678d2;
   --dash-x:repeating-linear-gradient(90deg,var(--dash-color) 0 6px,transparent 6px 10px);
   --dash-y:repeating-linear-gradient(180deg,var(--dash-color) 0 6px,transparent 6px 10px);
-  content:"";position:absolute;top:0;left:0;width:100cqw;height:100cqh;border-radius:3px;
+  position:absolute;inset:1px;border-radius:3px;z-index:8;pointer-events:none;
   background:var(--dash-x) 0 0,var(--dash-y) 100% 0,var(--dash-x) 100% 100%,var(--dash-y) 0 100%;
   background-size:calc(100% + 10px) 2px,2px calc(100% + 10px);
   background-repeat:no-repeat;
 }
 @media screen and (prefers-reduced-motion:no-preference) {
-  .lw-monthly-roster-outline::before {animation:lw-monthly-roster-dashes .65s linear infinite}
+  .lw-monthly-roster-outline {animation:lw-monthly-roster-dashes .65s linear infinite}
 }
 @keyframes lw-monthly-roster-dashes {
   to {background-position:100% 0,100% 100%,0 100%,0 0}
@@ -297,9 +295,10 @@
   .lw-main:has(> .lw-construction-sheet) .lw-sheet-tools {justify-content:flex-start}
 }
 @media print {
-  .lw-construction-body,.lw-construction-main,.lw-construction-viewport {display:block;overflow:visible}
+  .lw-construction-body,.lw-construction-main,.lw-construction-viewport,.lw-construction-map-frame {display:block;overflow:visible}
   .lw-construction-viewport {margin:0;border:0;border-radius:0}
-  .lw-construction-sidebar,.lw-map-column-strip {display:none!important}
+  .lw-construction-map-frame {padding:0}
+  .lw-construction-sidebar,.lw-map-column-strip,.lw-monthly-roster-outline {display:none!important}
 }
 
 .lw-construction-payments {
@@ -3230,12 +3229,9 @@
 .lw-workspace .lw-main > .sheet-title .lw-sheet-tools button[aria-pressed=true] {
   background:#e1f0e6;
   border-color:#a0cbb1;
-  font-weight:700;
 }
-.lw-workspace .lw-main > .sheet-title .lw-sheet-tools button.lw-monthly-roster-toggle {
-  display:inline-grid;place-items:center;font-weight:600;
-}
-.lw-monthly-roster-toggle > span {grid-area:1 / 1}
+.lw-sheet-tools .lw-monthly-roster-toggle {display:inline-grid;place-items:center;text-align:center}
+.lw-sheet-tools .lw-monthly-roster-toggle > span {grid-area:1 / 1;margin:0;color:inherit;font:inherit}
 .lw-monthly-roster-toggle > span[aria-hidden=true] {visibility:hidden}
 @media (max-width:1280px) {
   .lw-workspace .lw-main > .lw-title-has-tools {grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
@@ -3405,9 +3401,10 @@
   display:block;width:var(--lw-print-content-width,700px);padding-bottom:1px;overflow:visible;background:white;
 }
 .lw-construction-sheet[data-printing] .lw-construction-main {display:block}
-.lw-construction-sheet[data-printing] :is(.lw-construction-viewport,.lw-construction-scroll) {
+.lw-construction-sheet[data-printing] :is(.lw-construction-viewport,.lw-construction-map-frame,.lw-construction-scroll) {
   display:block;height:auto;max-height:none;overflow:visible;margin:0;border:0;border-radius:0;
 }
+.lw-construction-sheet[data-printing] .lw-construction-map-frame {padding:0}
 .lw-construction-sheet[data-printing] .lw-construction-scroll {container-type:normal}
 .lw-construction-sheet[data-printing] .lw-construction-grid {min-width:0;zoom:1!important}
 .lw-construction-sheet[data-printing] .lw-construction-grid col.lw-map-gutter {width:0}

@@ -755,9 +755,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           <span role="status"><strong>{monthlyReview.label}</strong> · {householdLabel(monthlyMatches.length)}
             {monthlyMatches.length===0&&' · 골구도에 연결된 지급대상이 없습니다.'}</span>
         </div>}
+      <div className="lw-construction-map-frame">
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
-      {showMonthlyRoster&&<div className="lw-monthly-roster-outline" aria-hidden="true"/>}
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
         <table aria-label="공종별 시공현황 골구도" data-monthly-review={monthlyReview?true:undefined} tabIndex={-1} onCopy={monthlyReview?undefined:copyQuantityRange} onKeyDown={navigateMap}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
@@ -823,6 +823,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           </tbody>
         </table>
       </div>
+      </div>
+      {showMonthlyRoster&&<div className="lw-monthly-roster-outline" aria-hidden="true"/>}
       </div>
       </>}
     </div>

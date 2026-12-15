@@ -771,7 +771,7 @@ function LaborWorkbookView(props) {
     </>,
     construction:<>
       <button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>
-      {constructionMap&&monthConfigured&&<span ref={setMonthlyRosterTarget}/>}
+      {constructionMap&&monthConfigured&&<div ref={setMonthlyRosterTarget}/>}
     </>,
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onNewWindow={state&&!busy?openNewWindow:null} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
