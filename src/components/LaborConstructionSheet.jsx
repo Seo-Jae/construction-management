@@ -8,7 +8,9 @@ import {workbookSignatureLabel} from '../utils/laborWorkbook';
 import {constructionPaymentUnits} from '../utils/laborConstructionPayments';
 import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
-import {formatLaborPaymentAmount} from '../utils/laborPaymentReview';
+import {formatLaborPaymentAmount,monthlyLaborPaymentTargets} from '../utils/laborPaymentReview';
+import {getCellKey} from '../utils/buildingUnits';
+import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
@@ -150,7 +152,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenMonthlyPayments,monthlyPaymentTotal=0,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,monthlyPayments=EMPTY_ROWS,onPrintAvailable,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -166,6 +168,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const detailPanelId=useId();
   const [paymentRequest,setPaymentRequest]=useState(null),[paymentCollapsed,setPaymentCollapsed]=useState(false);
   const [paymentFocus,setPaymentFocus]=useState(null);
+  const [monthlyPanel,setMonthlyPanel]=useState(null);
+  const [monthlyFilter,setMonthlyFilter]=useState(null);
+  const monthlyPaymentTotal=monthlyPayments.reduce((total,group)=>total+group.total,0);
   const [paymentReset,setPaymentReset]=useState(0);
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
@@ -176,6 +181,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const data=useMemo(()=>withRequiredConstructionProcesses(rawSource,links),[rawSource,links]);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
+  const processMenu=useRef(null);
+  useEffect(()=>{
+    if(!menuOpen)return;
+    function outside(event){if(!processMenu.current?.contains(event.target))setMenuOpen(false);}
+    popup.document.addEventListener('pointerdown',outside,true);
+    return ()=>popup.document.removeEventListener('pointerdown',outside,true);
+  },[menuOpen,popup]);
   const {preferences,change:setPreferences,retry:retryPreferences,status:preferenceStatus}=processPreferences;
   const preferencesLoading=preferenceStatus==='loading';
   const [orderTarget,setOrderTarget]=useState('');
@@ -185,6 +197,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     resetBatch();
   }
   function clickMapBackground(event){
+    if(monthlyReview)return;
     if(suppressUnitClick.current&&event.detail){
       suppressUnitClick.current=false;
       return;
@@ -193,6 +206,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     cancelMapEdits();
   }
   function cancelMapEdits(includeSingle=false){
+    if(monthlyReview){setMonthlyFilter(null);return true;}
     const cancelled=editable&&onCancelAssignments({includeSingle});
     if(!cancelled&&!selected&&!quantityRange&&!paymentSelectionRequest&&!pendingPayment.current&&!paymentFocus)return false;
     clearMapSelection();
@@ -242,6 +256,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const dismissMapEdits=useEffectEvent(event=>{
     if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
       event.target?.closest?.('dialog[open],.lw-construction-payments,.lw-construction-topbar'))return;
+    if(monthlyReview){setMonthlyFilter(null);event.preventDefault();return;}
     if(cancelMapEdits(true))event.preventDefault();
   });
   useEffect(()=>{
@@ -288,6 +303,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function showProcess(name){
     if(name!==actual&&!resetProcessSelection())return false;
+    setMonthlyFilter(null);
     setPreferences(current=>({...current,activeProcess:name,
       hidden:withVisibleProcess(ordered,current.hidden,current.activeProcess).filter(item=>item!==name)}));
     setOrderTarget(name);
@@ -305,12 +321,24 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const stored=new Set(preferences.buildings);
     return new Set(buildings.filter(building=>stored.has(building)));
   },[buildings,preferences.buildings]);
+  const monthlyReview=!printing&&monthlyFilter?.month===month?monthlyFilter:null;
+  const monthlyTargets=useMemo(()=>monthlyReview?monthlyLaborPaymentTargets(monthlyPayments,monthlyReview):null,[monthlyPayments,monthlyReview]);
+  const monthlyMatches=useMemo(()=>monthlyTargets?rows.filter(unit=>monthlyTargets.has(getCellKey(unit.building,unit.unit))):[],[rows,monthlyTargets]);
+  const monthlyBuildings=useMemo(()=>new Set(monthlyMatches.map(unit=>unit.building)),[monthlyMatches]);
   const activePayment=paymentFocus?.month===month&&paymentFocus?.process===actual?paymentFocus:null;
   const inspectedBuildings=useMemo(()=>activePayment?new Set(rows
     .filter(unit=>activePayment.keys.has(constructionAssignmentKey(unit,actual)))
     .map(unit=>unit.building)):null,[activePayment,rows,actual]);
-  const displayedBuildings=inspectedBuildings?.size?inspectedBuildings:chosenBuildings;
-  const inspectedKeys=printing?null:activePayment?.keys;
+  const displayedBuildings=monthlyTargets?monthlyBuildings:inspectedBuildings?.size?inspectedBuildings:chosenBuildings;
+  const inspectedKeys=printing||monthlyTargets?null:activePayment?.keys;
+  function inspectMonthlyPayments(filter){
+    setMonthlyFilter({...filter,month});
+    setPaymentFocus(null);
+  }
+  function toggleMonthlyTargets(){
+    if(monthlyReview&&!monthlyReview.process)setMonthlyFilter(null);
+    else inspectMonthlyPayments({label:'금월 지급대상'});
+  }
   function preserveMapSelection(){
     anchor.current=null;
     if(!quantityRange)return;
@@ -318,6 +346,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setQuantityRange(null);
   }
   function inspectPayment(line){
+    if(line)setMonthlyFilter(null);
     if(!line){
       if(activePayment)preserveMapSelection();
       setPaymentFocus(null);
@@ -334,7 +363,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     else preserveMapSelection();
     setPaymentFocus({month,process,keys});
   }
-  const shown=useMemo(()=>displayedBuildings.size?rows.filter(row=>displayedBuildings.has(row.building)):rows,[rows,displayedBuildings]);
+  const shown=useMemo(()=>monthlyTargets||displayedBuildings.size?rows.filter(row=>displayedBuildings.has(row.building)):rows,[rows,displayedBuildings,monthlyTargets]);
   const groups=useMemo(()=>{
     let start=0;
     return constructionGroups(shown,buildingConfigs).map(group=>{
@@ -345,7 +374,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   },[shown,buildingConfigs]);
   useLayoutEffect(()=>{
     const view=viewport.current;
-    if(!view||!inspectedKeys)return;
+    if(!view||!inspectedKeys&&!monthlyTargets)return;
     const bounds=view.getBoundingClientRect();
     const matches=Array.from(view.querySelectorAll('[data-payment-match]'),button=>button.getBoundingClientRect());
     if(!matches.length||matches.some(rect=>rect.right>bounds.left&&rect.left<bounds.left+view.clientWidth&&
@@ -355,14 +384,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       first.right-bounds.left+view.scrollLeft,view.clientWidth,0);
     view.scrollTop=worksheetPageScroll(view.scrollTop,0,first.top-bounds.top+view.scrollTop,
       first.bottom-bounds.top+view.scrollTop,view.clientHeight,0);
-  },[inspectedKeys,groups]);
+  },[inspectedKeys,monthlyTargets,groups]);
+  const printAvailable=!busy&&groups.length>0&&data?.month===month;
+  useEffect(()=>{onPrintAvailable?.(printAvailable);},[onPrintAvailable,printAvailable]);
   const mapCells=useMemo(()=>groups.flatMap(group=>group.floors.flatMap(([floor,cells],row)=>
     cells.filter(cell=>cell.record).map(cell=>({
       unit:cell.record,floor,left:group.start+cell.visualStart,right:group.start+cell.visualEnd,
       edges:mapOutlineEdges(group.occupancy,row,cell.visualStart,cell.visualEnd),
     }))
   )),[groups]);
-  const selectable=editable&&paymentReady&&!busy&&!error&&Boolean(paymentProcess);
+  const selectable=editable&&paymentReady&&!busy&&!error&&!monthlyReview&&Boolean(paymentProcess);
   function unitPoint(target){
     const point=target?.closest('[data-map-point]')?.dataset.mapPoint;
     if(!point)return null;
@@ -412,7 +443,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       horizontal?view.clientWidth:view.clientHeight,horizontal?metrics.left:metrics.top);
   }
   function navigateMap(event){
-    if(!mapCells.length||printing)return;
+    if(!mapCells.length||printing||monthlyReview)return;
     const traversal=worksheetTraversalKey(event);
     if(traversal&&batchCells.length>1){
       const ordered=Array.from(batchCells).sort((a,b)=>traversal.across
@@ -453,7 +484,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     }
   }
   function startQuantityRange(event){
-    if(event.button!==0||event.pointerType==='touch'||event.shiftKey)return;
+    if(monthlyReview||event.button!==0||event.pointerType==='touch'||event.shiftKey)return;
     const origin=unitPoint(event.target);
     if(!origin)return;
     const combined=event.ctrlKey||event.metaKey;
@@ -653,7 +684,13 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     return {kind,label,count:chosen.length,quantity:chosen.reduce((total,row)=>total+(row.quantity??0),0),missing};
   }),[metricRows]);
   const constructionTools=<div className="lw-map-tools" role="group" aria-label="시공현황 작업">
-      <div className="lw-process-menu" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
+      <div ref={processMenu} className="lw-process-menu" onKeyDown={event=>{
+        if(event.key!=='Escape'||!menuOpen)return;
+        event.preventDefault();
+        event.stopPropagation();
+        setMenuOpen(false);
+        processMenu.current?.querySelector('button')?.focus();
+      }}>
         <button type="button" aria-label={actual?"공정선택 · "+actual:"공정선택"} aria-expanded={menuOpen}
           disabled={preferencesLoading||preferenceStatus==='loadError'||!ordered.length}
           onClick={()=>setMenuOpen(value=>!value)}>공정 선택 ▾</button>
@@ -663,11 +700,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           onConnect={connect} canConnect={canConnectProcess&&paymentReady}/>}
       </div>
       <ConstructionBuildingPicker popup={popup} buildings={buildings} chosen={displayedBuildings}
-        disabled={preferencesLoading||preferenceStatus==='loadError'}
+        disabled={Boolean(monthlyReview)||preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
-      <button type="button" disabled={busy||!groups.length||data?.month!==month} onClick={()=>popup.print()}>인쇄</button>
-      {month&&onOpenMonthlyPayments&&<button type="button" className="lw-map-monthly-payment" aria-haspopup="dialog" aria-label="금월 노무지급 내역"
-        onClick={onOpenMonthlyPayments}>금월 노무지급 <strong>{formatLaborPaymentAmount(monthlyPaymentTotal)}</strong></button>}
+      {month&&<button type="button" className="lw-map-monthly-payment" aria-haspopup="dialog" aria-label="금월 노무지급 내역"
+        aria-expanded={monthlyPanel===month} onClick={()=>setMonthlyPanel(current=>current===month?null:month)}>
+        금월 노무지급 <strong>{formatLaborPaymentAmount(monthlyPaymentTotal)}</strong>
+      </button>}
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
@@ -703,11 +741,16 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {!needsBuildingSetup&&data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
-        {month&&<ConstructionLegend/>}
+        {month&&!monthlyReview&&<ConstructionLegend/>}
+        {monthlyReview&&<div className="lw-map-payment-review">
+          <span role="status"><strong>{monthlyReview.label}</strong> · {householdLabel(monthlyMatches.length)}
+            {monthlyMatches.length===0&&' · 골구도에 연결된 지급대상이 없습니다.'}</span>
+          <button type="button" onClick={()=>setMonthlyFilter(null)}>지급대상 보기 해제</button>
+        </div>}
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>
-        <table aria-label="공종별 시공현황 골구도" tabIndex={-1} onCopy={copyQuantityRange} onKeyDown={navigateMap}
+        <table aria-label="공종별 시공현황 골구도" data-monthly-review={monthlyReview?true:undefined} tabIndex={-1} onCopy={monthlyReview?undefined:copyQuantityRange} onKeyDown={navigateMap}
           onPointerDown={startQuantityRange} onPointerMove={moveQuantityRange}
           onPointerUp={endQuantityRange} onPointerCancel={cancelQuantityRange} onLostPointerCapture={cancelQuantityRange}
           onClickCapture={event=>{if(suppressUnitClick.current&&event.detail){event.preventDefault();event.stopPropagation();suppressUnitClick.current=false;}}}>
@@ -737,8 +780,9 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                     {cells?cells.map(cell=>{
                       const unit=cell.record;
                       const assignmentKey=unit&&constructionAssignmentKey(unit,actual);
-                      const team=unit&&teamsById.get(assignments?.[assignmentKey]);
-                      const paymentMatch=inspectedKeys?.has(assignmentKey);
+                      const team=!monthlyTargets&&unit&&teamsById.get(assignments?.[assignmentKey]);
+                      const paidBy=unit&&monthlyTargets?.get(getCellKey(unit.building,unit.unit));
+                      const paymentMatch=Boolean(paidBy)||inspectedKeys?.has(assignmentKey);
                       const address=excelColumn(group.start+cell.visualStart)+(index+firstFloorRow);
                       return <td key={cell.visualStart} colSpan={cell.span} className={cell.type==='piloti'?'lw-piloti':unit?'lw-construction-unit':'lw-map-empty'}>
                         {(unit||cell.type==='piloti')&&<MapOutline occupancy={group.occupancy} row={row} start={cell.visualStart} end={cell.visualEnd}/>}
@@ -746,15 +790,18 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                           <path d="M0 0L100 100M0 100L100 0" vectorEffect="non-scaling-stroke"/>
                         </svg>:unit?<button className={'lw-state-'+mapState(unit.status)+(picked.has(unit.id)?' lw-unit-picked':'')}
                           data-team-assigned={team?true:undefined} style={team?{'--lw-map-team-color':team.color||'#217346'}:undefined}
-                          data-payment-match={paymentMatch||undefined} data-payment-muted={inspectedKeys&&!paymentMatch?true:undefined}
+                          data-payment-match={paymentMatch||undefined} data-payment-muted={(monthlyTargets||inspectedKeys)&&!paymentMatch?true:undefined}
+                          disabled={Boolean(monthlyReview)}
                           data-map-point={[floor,group.start+cell.visualStart,group.start+cell.visualEnd].join(':')}
                           data-quantity-selected={picked.has(unit.id)||inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)||undefined}
                           aria-controls={detailPanelId} aria-expanded={!selected?.batch&&selected?.unit.id===unit.id}
                           aria-pressed={selected?.batch?picked.has(unit.id)||Boolean(inQuantityRange(quantityRange,floor,group.start+cell.visualStart,group.start+cell.visualEnd)):undefined}
-                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={`${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>
+                          onClick={event=>selectUnit(event,unit,floor,group.start+cell.visualStart,group.start+cell.visualEnd)} title={monthlyTargets?
+                            unit.unit+'호'+(paidBy?' · '+[...paidBy].join(' / '):''):
+                            `${address} · ${unit.unit}호${team?' · '+team.name:''} · ${LABELS[mapState(unit.status)]} · ${unit.date||'완료일 없음'}`}>
                           <span className="lw-map-unit-value">
                             {team&&<i className="lw-team-mark" aria-hidden="true"/>}
-                            {unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}
+                            {monthlyTargets?unit.unit+'호':unit.quantity==null?'물량 미등록':amount(unit.quantity)+' '+unit.measurementUnit}
                           </span>
                         </button>:null}
                       </td>;
@@ -830,12 +877,15 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     <WorkbookConstructionPayments key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
       monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} assignmentMonths={assignmentMonths} payments={payments}
-      editable={editable&&paymentReady&&!busy&&!printing} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
+      editable={editable&&paymentReady&&!busy&&!printing&&!monthlyReview} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>setPaymentCollapsed(value=>!value)}
-      onOpenSheet={onOpenPaymentSheet} onApply={onApplyPayments} pendingDraft={pendingPayment}
+      onOpenSheet={onOpenPaymentSheet} onToggleMonthlyTargets={month?toggleMonthlyTargets:undefined}
+      monthlyTargetsActive={Boolean(monthlyReview&&!monthlyReview.process)} onApply={onApplyPayments} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>
     </div>
-    {selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
+    {month&&monthlyPanel===month&&!printing&&<WorkbookMonthlyPayments popup={popup} month={month} groups={monthlyPayments}
+      onClose={()=>setMonthlyPanel(null)} onInspect={inspectMonthlyPayments} inspection={monthlyReview}/>}
+    {!monthlyReview&&selectionTarget&&quantitySummary?.count>0&&createPortal(<div className="lw-selection-summary">
       <div className="lw-map-summary-values" role="status" aria-label="선택 세대 물량 요약">
         <span>선택 <b>{quantitySummary.count.toLocaleString()}세대</b></span>
         {[...quantitySummary.units].map(([unit,{quantity,count}])=><span key={unit}>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,upgradeProcessReportWorksheet} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {monthlyLaborPaymentGroups} from '../src/utils/laborPaymentReview.js';
+import {monthlyLaborPaymentGroups,monthlyLaborPaymentTargets} from '../src/utils/laborPaymentReview.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 import {constructionAssignmentKey,constructionProcessGroups,withRequiredConstructionProcesses} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
@@ -149,6 +149,10 @@ test('the monthly review lists reflected payments by stage while counting each p
     ['P02',18500,[[standaloneInsulation,1]]],['P04',131000,[['단열 · 합지',1]]],
   ]);
   assert.equal(groups[1].phases[0].records[0].households.length,1);
+  assert.deepEqual([...monthlyLaborPaymentTargets(groups).keys()],['101-102','101-101']);
+  assert.deepEqual([...monthlyLaborPaymentTargets(groups,{process:'P04'}).keys()],['101-101']);
+  assert.deepEqual([...monthlyLaborPaymentTargets(groups,{process:'P04',teamKey:'name:합지팀'}).keys()],['101-101']);
+  assert.equal(monthlyLaborPaymentTargets(groups,{process:'P04',teamKey:'name:별도 단열팀'}).size,0);
   assert.deepEqual(monthlyLaborPaymentGroups(),[]);
 });
 

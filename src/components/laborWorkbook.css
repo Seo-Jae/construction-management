@@ -229,7 +229,7 @@
   box-sizing:border-box;display:inline-flex;align-items:center;min-height:24px;height:24px;min-width:0;padding:2px 6px;
   border:1px solid #bdcbdc;border-radius:4px;background:#fff;color:#20354e;font:inherit;white-space:nowrap;
 }
-.lw-workspace .lw-map-tools .lw-map-monthly-payment {gap:7px;min-height:30px;background:#e5eef8;border-color:#9fb7cf}
+.lw-workspace .lw-map-tools .lw-map-monthly-payment {gap:5px}
 .lw-map-monthly-payment strong {font-variant-numeric:tabular-nums}
 .lw-workspace .lw-map-tools option {color:#20354e}
 .lw-map-tools .lw-process-menu {position:static}
@@ -277,7 +277,6 @@
   .lw-main:has(> .lw-construction-sheet) .sheet-title-content > * {flex:none}
   .lw-main:has(> .lw-construction-sheet) .sheet-title-content .sheet-title-actions {flex-wrap:nowrap}
   .lw-main:has(> .lw-construction-sheet) .lw-sheet-tools {justify-content:flex-start}
-  .lw-map-tools .lw-process-options {max-height:32dvh}
 }
 @media print {
   .lw-construction-body,.lw-construction-main,.lw-construction-viewport {display:block;overflow:visible}
@@ -382,11 +381,15 @@
 .lw-workspace .lw-payment-cell-review:is(:hover,:focus-visible) {background:#e5eef8}
 .lw-payment-cell-review span:last-child {color:#476889}
 .lw-monthly-payment-dialog {
-  width:min(570px,calc(100vw - 32px));max-height:min(650px,calc(100dvh - 32px));padding:0;
+  width:min(570px,calc(100vw - 32px));height:560px;max-height:calc(100dvh - 32px);padding:0;
   box-sizing:border-box;border:1px solid #bbc9d9;border-radius:6px;background:#fff;color:#233952;
   font:13px/1.5 '맑은 고딕',Arial,sans-serif;box-shadow:0 16px 38px #0f253644;
 }
 .lw-monthly-payment-dialog[open] {display:flex;flex-direction:column}
+.lw-monthly-payment-dialog[data-map-review] {
+  position:fixed;inset:88px 10px auto auto;margin:0;z-index:90;
+  width:min(366px,calc(100vw - 20px));max-height:calc(100dvh - 100px);
+}
 .lw-monthly-payment-dialog::backdrop {background:#142b4266}
 .lw-monthly-payment-dialog > header,.lw-monthly-payment-dialog > footer {
   display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;flex:none;
@@ -396,7 +399,7 @@
 .lw-monthly-payment-dialog h2 {font-size:15px}
 .lw-monthly-payment-dialog header p {font-size:11px;color:#dce7f5}
 .lw-monthly-payment-dialog button {font:inherit;border:1px solid #bccce0;border-radius:4px;background:white;color:#243b59;padding:3px 11px;cursor:pointer}
-.lw-monthly-payment-body {padding:10px 12px;overflow:auto;min-height:0}
+.lw-monthly-payment-body {flex:1;padding:10px 12px;overflow:auto;min-height:0}
 .lw-monthly-payment-group {border:1px solid #c8d6e5;border-radius:4px;margin-bottom:5px}
 .lw-monthly-payment-dialog summary {display:flex;align-items:center;gap:7px;padding:6px 8px;cursor:pointer}
 .lw-monthly-payment-dialog summary::before {content:"▸";color:#4e6b8c}
@@ -406,7 +409,10 @@
 .lw-monthly-payment-phase {margin:3px 8px}
 .lw-monthly-payment-phase + .lw-monthly-payment-phase {border-top:1px solid #e0e8f0}
 .lw-monthly-payment-phase table {width:100%;border-collapse:collapse;margin-bottom:6px;font-size:12px}
-.lw-monthly-payment-phase :is(th,td) {padding:4px 8px;text-align:left;border-bottom:1px solid #e1e7ef}
+.lw-monthly-payment-phase :is(th,td) {padding:4px 7px;text-align:left;border:1px solid #cbd8e6;overflow-wrap:anywhere}
+.lw-monthly-payment-phase th {background:#edf3f8}
+.lw-monthly-payment-dialog summary[data-inspecting],.lw-monthly-payment-dialog .lw-monthly-payment-team[aria-pressed=true] {background:#dceafb}
+.lw-monthly-payment-dialog .lw-monthly-payment-team {padding:2px 4px;text-align:left;overflow-wrap:anywhere}
 .lw-monthly-payment-phase :is(th,td):last-child {text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .lw-monthly-payment-dialog > footer {background:#f1f5f9;border-top:1px solid #c9d5e1;font-weight:600}
 .lw-payment-totals button,.lw-map-batch-actions .lw-batch-apply:not(:disabled) {background:#2d4d73;border-color:#2d4d73;color:#fff;font-weight:700}
@@ -649,10 +655,14 @@
 @keyframes lw-map-team-stripes {to {background-position:12px 0}}
 
 .lw-process-menu{position:relative}
-.lw-process-popover{position:absolute;top:100%;left:0;z-index:15;width:300px;max-width:90vw;background:white;border:1px solid #bac9c0;border-radius:5px;box-shadow:0 5px 14px #0002;padding:6px}
+.lw-process-popover{
+  position:absolute;top:100%;left:0;z-index:15;display:flex;flex-direction:column;
+  width:300px;max-width:90vw;height:370px;max-height:50dvh;
+  background:white;border:1px solid #bac9c0;border-radius:5px;box-shadow:0 5px 14px #0002;padding:6px;
+}
 .lw-process-popover header,.lw-process-detail{display:flex;align-items:center;gap:6px;padding:3px}
 .lw-process-popover header{border-bottom:1px solid #ddd}
-.lw-process-options{display:grid;gap:4px;padding-top:4px;max-height:45vh;overflow:auto}
+.lw-process-options{display:grid;align-content:start;flex:1;min-height:0;gap:4px;padding-top:4px;overflow:auto}
 .lw-workspace .lw-map-tools .lw-process-group-toggle{
   width:100%;justify-content:space-between;background:#edf3fa;border-color:#d2dae5;font-weight:600;
 }
@@ -3314,6 +3324,14 @@
 .lw-construction-grid .lw-construction-unit button[data-payment-muted] {background:#e8ebef!important;color:#637084!important;box-shadow:none}
 .lw-construction-grid button[data-payment-muted] .lw-team-mark {background:#9ba5b2}
 .lw-construction-grid button[data-payment-muted]::before {display:none}
+.lw-map-payment-review {
+  display:flex;justify-content:space-between;align-items:center;gap:8px;flex:none;
+  padding:5px 10px;background:#eaf2fc;border-bottom:1px solid #c2d4e7;color:#224261;font-size:11px;
+}
+.lw-map-payment-review button {font:inherit;white-space:nowrap}
+.lw-construction-grid [data-monthly-review] button[data-payment-match] {
+  background:#dfedfc!important;color:#193f66;box-shadow:inset 0 0 0 2px #4976a0;
+}
 .lw-construction-grid .lw-construction-unit button[data-payment-match] {box-shadow:inset 0 0 0 2px var(--lw-map-team-color,#217346);font-weight:700}
 
 .lw-construction-sheet[data-printing] .lw-construction-body {

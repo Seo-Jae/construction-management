@@ -230,6 +230,7 @@ function LaborWorkbookView(props) {
   const [workerImport,setWorkerImport]=useState(null);
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
   const [paymentReview,setPaymentReview]=useState(null);
+  const [constructionPrintAvailable,setConstructionPrintAvailable]=useState(false);
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeResult,setCloseResult]=useState(null);
@@ -240,7 +241,6 @@ function LaborWorkbookView(props) {
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
   const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
-  const monthlyPaymentTotal=monthlyPayments.reduce((sum,group)=>sum+group.total,0);
   function openPaymentReview(process=''){setPaymentReview({month:displayed.month,process});}
   const loginName=currentUserName?.trim();
   const hasSignatureChange=snapshot=>Boolean(loginName&&snapshot.author!==loginName);
@@ -747,6 +747,7 @@ function LaborWorkbookView(props) {
         </div>
         {sheetTools&&<div className="lw-sheet-tools" role="group" aria-label="시트 작업">{sheetTools}</div>}
         <div className="sheet-title-actions lw-title-document-actions">
+          {constructionMap&&<button type="button" disabled={busy||!constructionPrintAvailable} onClick={()=>popup.print()}>인쇄</button>}
           <button disabled={!editable} onClick={()=>action(saveAll)}>문서 저장</button>
           <button disabled={busy} onClick={()=>action(async()=>{
             if(!monthConfigured)throw Error('상단에서 시작월을 먼저 선택해 주세요.');
@@ -760,7 +761,7 @@ function LaborWorkbookView(props) {
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
-        onOpenPaymentSheet={()=>openSubSheet('payments')} onOpenMonthlyPayments={()=>openPaymentReview()} monthlyPaymentTotal={monthlyPaymentTotal} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
+        onOpenPaymentSheet={()=>openSubSheet('payments')} monthlyPayments={monthlyPayments} onPrintAvailable={setConstructionPrintAvailable} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} assignmentMonths={displayed.constructionAssignmentMonths} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} processLinks={processLinks} canConnectProcess={editable}
         onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}

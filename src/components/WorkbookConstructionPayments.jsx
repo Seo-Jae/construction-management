@@ -84,7 +84,7 @@ function PaymentUnitInput({label,unit,options,onChange,popup}){
 }
 
 export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,assignmentMonths,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,onToggleMonthlyTargets,monthlyTargetsActive,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -326,7 +326,10 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
             disabled={!availableSelection.size&&!selection}>선택 범위</button>
           <button type="button" aria-pressed={!selection} onClick={()=>chooseScope("month")}>해당 월 전체</button>
         </div>
-        <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
+        <div>
+          {onToggleMonthlyTargets&&<button type="button" aria-pressed={monthlyTargetsActive} onClick={onToggleMonthlyTargets}>금월 지급대상 보기</button>}
+          <button type="button" onClick={()=>{if(confirmDiscard())onOpenSheet();}}>지급 내역 시트</button>
+        </div>
       </div>
       <div className="lw-payment-table-scroll">
         {displayRows.length?(printSelection?paymentTable():paymentList()):
