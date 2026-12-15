@@ -368,17 +368,28 @@ test('both labor classifications display in payroll and split exports without re
   const exported=createLaborWorkbook(state,'검증 현장');
   const payroll=exported.getWorksheet('2.일용노무비명세서');
   const split=exported.getWorksheet('3.노임분할표');
-  const roleDisplay='원가 양중\n관련 단열재 붙이기';
-  assert.equal(payroll.getCell('B5').value,roleDisplay);
-  assert.equal(payroll.getCell('B6').value,'현장 정리');
-  assert.equal(payroll.getCell('B7').value,'기존 직종');
-  assert.equal(split.getCell('A5').result,roleDisplay);
+  assert.deepEqual(payroll.getRow(4).values.slice(1,3),['원가','관련']);
+  assert.equal(payroll.getCell('A5').value,'양중');
+  assert.equal(payroll.getCell('B5').value,'단열재 붙이기');
+  assert.equal(payroll.getCell(payroll.getColumn('process').letter+'5').value,'먹매김');
+  assert.equal(payroll.getCell('A6').value,'직영');
+  assert.equal(payroll.getCell(payroll.getColumn('process').letter+'7').value,'기존 직종');
+  assert.equal(split.getCell('A5').result,'양중(단열재 붙이기)');
   assert.equal(split.getCell('A6').result,'현장 정리');
-  const jobColumn=payroll.getRow(4).values.indexOf('원본 직종');
-  assert.equal(payroll.getColumn(jobColumn).hidden,true);
+  assert.equal(payroll.getCell('A2').fill.fgColor.argb,'FFE5E7EB');
+  assert.equal(payroll.getCell('A2').border.bottom.style,'thin');
   const workers=await uploadWorkerSheet(exported);
   assert.deepEqual(workers.map(row=>row.job),['먹매김','현장 정리','기존 직종']);
   assert.equal(state.payroll[0].process,'P01');
+
+  const legacy=new ExcelJS.Workbook().addWorksheet('2.일용노무비명세서');
+  const originalJobColumn=payroll.columns.length-1;
+  legacy.getRow(4).values=payroll.getRow(4).values.slice(3);
+  legacy.getRow(5).values=payroll.getRow(5).values.slice(3);
+  legacy.getCell(4,originalJobColumn).value='원본 직종';
+  legacy.getCell(5,originalJobColumn).value='먹매김';
+  legacy.getCell(5,payroll.getColumn('process').number-2).value='원가 양중\n관련 단열재 붙이기';
+  assert.equal((await uploadWorkerSheet(legacy.workbook))[0].job,'먹매김');
 });
 test('worker registration downloads the payroll A:H layout and imports both rows of each worker',async()=>{
   const workbook=createLaborInput('workers');
@@ -514,7 +525,7 @@ test('directly imports the payroll sheet from a full ERP export without importin
   state.workers.push({id:'database-only',name:'DB에만 등록된 근로자'});
   const exported=createLaborWorkbook(state,'시험현장');
   const sheet=exported.getWorksheet('2.일용노무비명세서');
-  sheet.getCell('L5').value={formula:'1/0',result:{error:'#DIV/0!'}};
+  sheet.getCell(5,sheet.getColumn('day0').number).value={formula:'1/0',result:{error:'#DIV/0!'}};
   const [{id,...worker}]=await uploadWorkerSheet(exported);
   assert.ok(id);
   assert.deepEqual(worker,{name:'시험근로자',job:'먹매김',english:'TEST WORKER',residentId:'000000-0000000',

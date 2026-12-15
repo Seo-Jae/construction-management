@@ -7,7 +7,7 @@ import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMont
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookTeamManager from './WorkbookTeamManager';
-import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
+import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
@@ -24,7 +24,7 @@ import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,constructionPaymentKeys} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,monthCloseAmounts,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
@@ -356,7 +356,7 @@ export default function LaborWorkbookWorkspace(props) {
     editor.current?.close({pendingPayment:pendingPayment.current});
   }
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
-  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(upgradeWorkbookProcessStandard(restoreExpenseCategories(data.snapshot)));setHistoryMonth(month);setSub('');}
+  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(upgradePayrollWorksheet(upgradeWorkbookProcessStandard(restoreExpenseCategories(data.snapshot))));setHistoryMonth(month);setSub('');}
   function requireSavedDocument(transition){
     if(pendingPayment.current)throw Error('노무지급 입력을 문서에 반영하거나 Esc로 취소해 주세요.');
     if(dirtyRef.current||editor.current?.dirty||!persisted)throw Error(transition+' 전에 문서 저장을 눌러 주세요.');
@@ -579,7 +579,6 @@ export default function LaborWorkbookWorkspace(props) {
   const processSubtotal=processSummary?view.rows.at(-1):null;
   const sheetTools=displayed&&({
     cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
-    payroll:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'payroll'})}>{LABOR_COST_ASSIGNMENT_LABEL}</button>,
     process:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'process'})}>관련 공종 조회</button>,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>

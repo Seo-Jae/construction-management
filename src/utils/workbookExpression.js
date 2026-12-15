@@ -186,9 +186,32 @@ export function completeFormula(value){
   }
   return depth<=64?value+')'.repeat(depth):value;
 }
+const formulaTokens=source=>source.match(/"(?:[^"]|"")*"|#(?:REF!|N\/A|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|SPILL!|CALC!)|[A-Z_][A-Z_0-9.]*(?=\s*\()|\s+|(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?:\$?[1-9]\d*|(?![A-Z0-9_.]))|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Z_]+|>=|<=|<>|[+\-*/^%(),:=<>&]/gi)||[];
+
+export function shiftReferencedColumns(source,offset,includesSheet){
+  if(typeof source!=='string'||!source.startsWith('='))return source;
+  const expression=source.slice(1),tokens=formulaTokens(expression);
+  if(tokens.join('')!==expression)return source;
+  const indexes=tokens.flatMap((token,i)=>/^\s+$/.test(token)?[]:[i]);
+  const original=[...tokens];
+  for(const [position,index] of indexes.entries()){
+    const token=original[index],next=original[indexes[position+1]];
+    const other=next===':'?original[indexes[position+2]]:
+      original[indexes[position-1]]===':'?original[indexes[position-2]]:undefined;
+    if(next==='('||(!cellPattern.test(token)&&!(other&&columnPattern.test(token))))continue;
+    const sheet=splitReference(token).sheet??(other?splitReference(other).sheet:null);
+    if(!includesSheet(sheet))continue;
+    const start=token.lastIndexOf('!')+1;
+    const [,absolute,column,row]=token.slice(start).match(/^(\$?)([A-Z]{1,3})(\$?\d*)$/i);
+    const shifted=[...column.toUpperCase()].reduce((n,letter)=>n*26+letter.charCodeAt(0)-64,0)-1+offset;
+    tokens[index]=shifted>=0&&shifted<MAX_COLUMNS?token.slice(0,start)+absolute+columnName(shifted)+row:'#REF!';
+  }
+  return '='+tokens.join('');
+}
+
 export function parseFormula(source) {
   if(source.length>1000)throw Error('#LIMIT!');
-  const tokens=source.slice(1).match(/"(?:[^"]|"")*"|#(?:REF!|N\/A|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|SPILL!|CALC!)|[A-Z_][A-Z_0-9.]*(?=\s*\()|\s+|(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?:\$?[1-9]\d*|(?![A-Z0-9_.]))|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Z_]+|>=|<=|<>|[+\-*/^%(),:=<>&]/gi)||[];
+  const tokens=formulaTokens(source.slice(1));
   if(tokens.join('')!==source.slice(1))throw Error('#FORMULA!');
   const ts=tokens.filter(t=>!/^\s+$/.test(t));let pos=0,depth=0;
   const take=t=>ts[pos]===t?(pos++,true):false;

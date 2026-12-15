@@ -1,3 +1,4 @@
+import { PAYROLL_LAYOUT_VERSION } from './laborWorkbookLayout.js';
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 
@@ -35,7 +36,7 @@ export const COST_LINES = [
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
 export function blankWorkbook(month = currentMonth()) {
-  return {schema:1,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
+  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
 
 function isLaminatedSource(key){
@@ -160,6 +161,10 @@ export const DIRECT_LABOR_CODES=['P18','P19'];
 export const LABOR_COST_ASSIGNMENT_LABEL='노무 원가 지정';
 export function laborCostProcesses(assignment){
   return {cost:processLabels.get(assignment?.costProcess),related:processLabels.get(assignment?.relatedProcess)};
+}
+export function combinedLaborProcess(assignment){
+  const {cost,related}=laborCostProcesses(assignment);
+  return cost&&related?cost+'('+related+')':'';
 }
 export function directLaborAssignmentIssue({costProcess,relatedProcess,reason}){
   if(!DIRECT_LABOR_CODES.includes(costProcess))return '원가 공종으로 직영 또는 양중을 선택하세요.';

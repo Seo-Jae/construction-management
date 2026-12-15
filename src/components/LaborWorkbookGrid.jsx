@@ -10,7 +10,7 @@ import {flushSync} from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
-import { n, workbookSignatureLabel,laborCostProcesses,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
+import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
 import {CLASSIFICATION_COLUMN_COUNT,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
@@ -1014,7 +1014,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}
       onClick={()=>setCostGroupExpanded(section,!expanded)}>{label}</button>;
   }
-  function renderCell(row,c,ri,pi){const style={...(id==='payroll'&&pi<7?{align:'center'}:{}),...cellFormat(row,c)},isActive=!extras.active&&active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const physicalRow=ri*2+physical[pi].keys.indexOf(c.key);
+  function renderCell(row,c,ri,pi){const style={...(id==='payroll'&&!c.numeric?{align:'center'}:{}),...cellFormat(row,c)},isActive=!extras.active&&active?.id===row.id&&active?.key===c.key,isEditing=editing?.source!=='bar'&&editing?.id===row.id&&editing?.key===c.key,ci=columnIndex.get(c.key);const physicalRow=ri*2+physical[pi].keys.indexOf(c.key);
     const physicalEnd=physicalRow+(physical[pi].keys.length===1?1:0);
     const isSelected=paired?physicalEnd>=paired[0]&&physicalRow<=paired[1]&&pi>=paired[2]&&pi<=paired[3]
       :range.length&&ri>=range[0]&&ri<=range[1]&&ci>=range[2]&&ci<=range[3];
@@ -1029,22 +1029,18 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const noteVisible=!printing&&Boolean(style.note)&&notes.isVisible(noteAddress,style.noteVisible);
     const lastSheetRow=sheetRow+(layout.pair?physicalEnd-physicalRow:0);
     const costGroup=c.key==='label'&&!printing&&row.id!==INDIRECT_COST_SECTION.total?costRowGroups?.controls.get(row.id):null;
-    const payrollJob=id==='payroll'&&c.key==='process';
-    const {cost,related}=c.key==='process'&&(payrollJob||id==='split')?laborCostProcesses(row.directLabor):{};
-    const hasBothProcesses=cost&&related;
-    const directLaborLabel=!printing&&payrollJob?cost:null;
-    const laborControl=onOpenDirectLabor&&payrollJob&&!printing&&!row._placeholder&&(editable||cost)?{
+    const laborControl=onOpenDirectLabor&&id==='payroll'&&c.key==='costProcess'&&!printing&&!row._placeholder&&(editable||row.costProcess)?{
       type:'button', 'aria-haspopup':'dialog',
       onMouseDown:event=>event.stopPropagation(),onDoubleClick:event=>event.stopPropagation(),
       onKeyDown:event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();},
       onClick:event=>{event.stopPropagation();onOpenDirectLabor(row.id);},
     }:null;
-    const ProcessLine=laborControl?'button':'span';
-    const compactLabel=costGroup||directLaborLabel;
+    const compactLabel=costGroup||laborControl;
+    const laborAction=editable?LABOR_COST_ASSIGNMENT_LABEL:'노무 원가 확인';
     const currentCostMonth=id==='cost'&&c.key===month;
     const redNegative=c.numeric&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
       Number(typeof value==='string'?value.replaceAll(',',''):value)<0&&!(showFormulas&&expression);
-    return <td key={c.key} data-cost-current={currentCostMonth||undefined} data-labor-process-pair={hasBothProcesses?true:undefined}
+    return <td key={c.key} data-cost-current={currentCostMonth||undefined}
       data-cost-current-end={currentCostMonth&&ri===filtered.length-1||undefined} data-negative-amount={redNegative||undefined}
       data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[extras.rangeClass(noteAddress,lastSheetRow),c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')} style={{...cellStyle(style,row[c.key]),...(teamColorCell?{backgroundColor:row.color||'#fff'}:{}),...(id==='ledger'&&row._hasCurrentInput&&!style.fill?{backgroundColor:'#fff0f0'}:{}),'--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}} title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>startEdit(row,c)}>
       {noteVisible&&notes.pinned(noteAddress,style.note)}
@@ -1061,27 +1057,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
-      {!teamColorCell&&!isEditing&&(hasBothProcesses
-        ?<div className="lw-cell lw-dual-labor-cell">
-          {[['원가',cost],['관련',related]].map(([type,name])=><ProcessLine key={type} className="lw-dual-labor-line"
-            title={type+' 공종 '+name} {...laborControl}
-            aria-label={laborControl?`${sheetRow}행 ${type} 공종 ${name} ${LABOR_COST_ASSIGNMENT_LABEL}`:undefined}>
-            <span>{type}</span><span>{name}</span>
-          </ProcessLine>)}
-        </div>
-        :<div className={directLaborLabel?'lw-cell lw-cell-with-labor-badge':'lw-cell'} style={cellContentStyle(style)}>
+      {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')} style={cellContentStyle(style)}>
         <span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
           flexShrink:style.wrap||compactLabel?1:0,overflow:compactLabel?'hidden':undefined,textOverflow:compactLabel?'ellipsis':undefined,
-          wordBreak:directLaborLabel?'keep-all':'break-word',overflowWrap:directLaborLabel?'anywhere':undefined,
-          whiteSpace:style.wrap||directLaborLabel||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
-          fontSize:directLaborLabel?Math.min(size,12):style.wrap||style.shrink===false?size:
+          wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
+          fontSize:style.wrap||style.shrink===false?size:
             fittedSize(label,physical[pi].width-14-(Number(style.indent)||0)*8,size,font,popup)}}>{label}</span>
-        {directLaborLabel&&<ProcessLine className="lw-direct-labor-badge" {...laborControl}
-          aria-label={laborControl?`${sheetRow}행 ${directLaborLabel} ${LABOR_COST_ASSIGNMENT_LABEL}`:undefined}>{directLaborLabel}</ProcessLine>}
-        {laborControl&&!directLaborLabel&&<button className="lw-direct-labor-badge lw-direct-labor-trigger" {...laborControl}
-          title={LABOR_COST_ASSIGNMENT_LABEL} aria-label={sheetRow+'행 '+LABOR_COST_ASSIGNMENT_LABEL}>지정</button>}
+        {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
+          title={laborAction} aria-label={sheetRow+'행 '+laborAction}>{editable?'지정':'보기'}</button>}
         {costGroup&&costGroupToggle(costGroup)}
-      </div>)}
+      </div>}
 
     </td>;
   }
@@ -1318,13 +1303,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       <table className={'lw-table lw-template lw-template-'+id+(freeze?' lw-grid-frozen':'')+(showRowOutline?' lw-template-row-outline':'')} style={{width:totalWidth+extras.width,'--lw-row-height':layout.rowHeight+'px','--lw-header-height':layout.headers.length*28+'px','--lw-title-width':Math.max(0,Math.min(totalWidth-titleGutter,viewportWidth/scale-titleGutter))+'px',...(showRowOutline&&{'--lw-row-outline-width':rowOutlineWidth+'px','--lw-row-outline-scale':rowOutlineScale})}}><colgroup>{!teamManager&&<col style={{width:gutter}}/>}{physical.map(p=><col key={p.index} style={{width:p.width}} data-print-column-break={columnBreaks.has(p.keys[0])||undefined}/>)}{extras.columns}</colgroup>
         <thead>
           {attendanceColumns.length>0&&<tr className="lw-payroll-attendance" aria-label="출역 인원" style={{height:PAYROLL_ATTENDANCE_HEIGHT}}>
-            <td className="lw-payroll-attendance-gap" colSpan={1+physical.indexOf(attendanceColumns[0])}/>
-            {attendanceColumns.map(({keys:[key],index})=>{
-              const total=key==='workDays',day=Number(key.slice(3));
+            <td className="lw-payroll-attendance-gap" aria-hidden="true"/>
+            {physical.map(({keys:[key],index})=>{
+              const total=key==='workDays';
+              if(!total&&!/^day\d+$/.test(key))return <td key={key} className="lw-payroll-attendance-gap" aria-hidden="true"/>;
+              const day=Number(key.slice(3));
               const count=(total?payrollTotals.totalAttendance:payrollTotals.attendance[day])??0;
               return <td key={key} data-attendance-column={excelColumn(index)} data-attendance-total={total||undefined}
                 aria-label={total?'출역 인원 합계 '+count+'명':(day+1)+'일 출역 인원 '+count+'명'}>{count?count.toLocaleString('ko-KR'):'-'}</td>;
             })}
+            {extras.headerCells}
           </tr>}
           {!teamManager&&<tr className="lw-letters"><th className="lw-grid-corner">
             {indirectGroup&&<WorkbookOutlineLevels label="간접비 6~16행" collapsed={!indirectExpanded} onChange={setIndirectCollapsed}

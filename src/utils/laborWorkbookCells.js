@@ -1,8 +1,8 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse} from './laborWorkbook.js';
-import {workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
+import {PAYROLL_ASSIGNMENT_COLUMNS,PAYROLL_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {patchSplitTemplate} from './laborWorkbookEntry.js';
-import {evaluateExpression,splitReference} from './workbookExpression.js';
+import {evaluateExpression,shiftReferencedColumns,splitReference} from './workbookExpression.js';
 
 export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
 export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
@@ -78,9 +78,34 @@ export function sheetCells(state,sheet){
   return {view,layout,addresses,bindings,lastRow};
 }
 
+export function upgradePayrollWorksheet(state){
+  if(state.payrollLayoutVersion===PAYROLL_LAYOUT_VERSION)return state;
+  const offset=PAYROLL_ASSIGNMENT_COLUMNS.length;
+  const payrollNames=new Set(['payroll','2.일용노무비명세서',LABOR_WORKBOOK_TABS.find(([id])=>id==='payroll')[1]]);
+  const shift=(expression,context)=>shiftReferencedColumns(expression,offset,sheet=>payrollNames.has(sheet??context));
+  if(state.cellFormulas?.entries){
+    state.cellFormulas={...state.cellFormulas,entries:state.cellFormulas.entries.map(entry=>
+      ({...entry,expression:shift(entry.expression,entry.context??entry.sheet)}))};
+  }
+  if(state.extraCells?.payroll){
+    const payroll=Object.fromEntries(Object.entries(state.extraCells.payroll).map(([key,entry])=>{
+      let parts;
+      try{parts=JSON.parse(key);}catch{return [key,entry];}
+      if(!Array.isArray(parts))return [key,entry];
+      const [side,row,column]=parts;
+      const address=side==='bottom'&&Number.isInteger(column)?JSON.stringify([side,row,column+offset]):key;
+      return [address,typeof entry?.value==='string'&&entry.value.startsWith('=')?{...entry,value:shift(entry.value,'payroll')}:entry];
+    }));
+    state.extraCells={...state.extraCells,payroll};
+  }
+  state.payrollLayoutVersion=PAYROLL_LAYOUT_VERSION;
+  return state;
+}
+
 // All formula results remain numeric in the business snapshot, so totals and the
 // server's month-close calculation use the same values. Expressions are separate.
 export function recalculateWorkbook(state){
+  upgradePayrollWorksheet(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   // Migrate arithmetic formulas saved by the earlier payroll implementation.
   for(const row of state.payroll)for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction',...Array.from({length:31},(_,i)=>'day'+i)]){
@@ -183,6 +208,7 @@ export function recalculateWorkbook(state){
 }
 
 export function patchWorkbookCells(state,sheet,changes){
+  upgradePayrollWorksheet(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   const view=workbookView(state,sheet,workbookMonths(state));
   const createdRows=new Map(),numericKeys=new Set(view.columns.filter(c=>c.numeric).map(c=>c.key));
