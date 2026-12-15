@@ -9,6 +9,14 @@ import {laborAllocationDraft,laborAllocationTotals,laborAllocationBalances,fillL
 
 const money=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:4});
 const won=value=>money.format(value)+'원';
+
+function formatAllocationInput(value){
+  const text=String(value??'').replaceAll(',','');
+  const number=/^([+-]?)(\d+)(\.\d*)?$/.exec(text);
+  if(!number)return String(value??'');
+  const [,sign,whole,fraction='']=number;
+  return sign+whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+fraction;
+}
 const reasonOrCode=(row,key)=>row.directLabor?.[key]??'';
 
 export default function WorkbookLaborAllocation({state,ids,owner,projectName,author,editable,openLedgerWindow,onApply,onClose}){
@@ -25,6 +33,10 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
   const [error,setError]=useState('');
   const {picker,open,close}=useLaborLedgerWindow(owner,openLedgerWindow);
   const balances=useMemo(()=>laborAllocationBalances(state,drafts),[state,drafts]);
+  const workerTotals=workers.map(row=>({...row,...laborAllocationTotals(row,drafts.get(row.id)??laborAllocationDraft(row))}));
+  const subtotal=workerTotals.reduce((total,row)=>({
+    payout:total.payout+row.payout,linked:total.linked+row.linked,unallocated:total.unallocated+row.unallocated,
+  }),{payout:0,linked:0,unallocated:0});
   const active=workers.find(row=>row.id===activeId)??workers[0];
   const draft=active&&(drafts.get(active.id)??laborAllocationDraft(active));
   const activeTotals=active&&laborAllocationTotals(active,draft);
@@ -53,6 +65,23 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
       return next;
     });
     setError('');
+  }
+  function changeAmount(event,itemId){
+    const input=event.currentTarget;
+    const raw=input.value;
+    const formatted=formatAllocationInput(raw);
+    updateActive(current=>({...current,amounts:new Map(current.amounts).set(itemId,formatted)}));
+    if(raw===formatted||input.selectionStart==null)return;
+    const before=raw.slice(0,input.selectionStart).replaceAll(',','').length;
+    owner.requestAnimationFrame(()=>{
+      if(input.ownerDocument.activeElement!==input||input.value!==formatted)return;
+      let caret=0,count=0;
+      while(caret<formatted.length&&count<before){
+        if(formatted[caret]!==',')count++;
+        caret++;
+      }
+      input.setSelectionRange(caret,caret);
+    });
   }
   function addItem(){
     setError(open({relatedProcess:sharedValue('relatedProcess')??''})?'':'내역서 연결 창을 열 수 없습니다. 팝업 허용 설정을 확인해 주세요.');
@@ -127,15 +156,18 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
             <div className="lw-labor-allocation-scroll">
               <table aria-label="인원별 배분">
                 <thead><tr><th scope="col">명세서 행</th><th scope="col">지급액</th><th scope="col">연결액</th><th scope="col">미배분액</th></tr></thead>
-                <tbody>{workers.map(row=>{
-                  const totals=laborAllocationTotals(row,drafts.get(row.id)??laborAllocationDraft(row));
-                  return <tr key={row.id} data-active={active?.id===row.id||undefined}>
-                    <th scope="row"><button type="button" aria-pressed={active?.id===row.id}
-                      onClick={()=>{setActiveId(row.id);setError('');}}>{row.name} <small>{row.sheetRow}행</small></button></th>
-                    <td>{won(row.payout)}</td><td>{won(totals.linked)}</td>
-                    <td data-unallocated={Math.abs(totals.unallocated)>0.000001||undefined}>{won(totals.unallocated)}</td>
-                  </tr>;
-                })}</tbody>
+                <tbody>{workerTotals.map(row=><tr key={row.id} data-active={active?.id===row.id||undefined}>
+                  <th scope="row"><button type="button" className="lw-labor-allocation-person" aria-pressed={active?.id===row.id}
+                    onClick={()=>{setActiveId(row.id);setError('');}}>
+                    <span>{row.name}</span><small>{row.sheetRow}행</small>
+                  </button></th>
+                  <td>{won(row.payout)}</td><td>{won(row.linked)}</td>
+                  <td data-unallocated={Math.abs(row.unallocated)>0.000001||undefined}>{won(row.unallocated)}</td>
+                </tr>)}</tbody>
+                <tfoot><tr>
+                  <th scope="row">소계</th><td>{won(subtotal.payout)}</td><td>{won(subtotal.linked)}</td>
+                  <td data-unallocated={Math.abs(subtotal.unallocated)>0.000001||undefined}>{won(subtotal.unallocated)}</td>
+                </tr></tfoot>
               </table>
             </div>
           </section>
@@ -169,11 +201,9 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
                     <td data-unallocated={item?.available<0||undefined}>{item?won(item.available):'–'}</td>
                     <td><input type="text" inputMode="decimal" autoComplete="off" placeholder="0"
                       aria-label={(active?.name??'선택 인원')+' '+itemName+' 배분액'}
-                      disabled={!editable||!active} value={draft?.amounts.get(id)??''}
+                      disabled={!editable||!active} value={formatAllocationInput(draft?.amounts.get(id))}
                       onKeyDown={event=>{if(event.key==='Enter'&&!event.nativeEvent.isComposing)event.preventDefault();}}
-                      onChange={event=>{const value=event.target.value;updateActive(current=>({
-                        ...current,amounts:new Map(current.amounts).set(id,value),
-                      }));}}/></td>
+                      onChange={event=>changeAmount(event,id)}/></td>
                   </tr>;
                 })}</tbody>
               </table>:<p className="lw-labor-allocation-empty">배분할 내역서 품목을 추가해 주세요.</p>}

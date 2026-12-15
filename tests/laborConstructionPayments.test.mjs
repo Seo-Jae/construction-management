@@ -99,7 +99,7 @@ test('the payment panel shows only teams and eligible units for the displayed si
   assert.equal(state.payments.length,1);
 });
 
-test('P04 preserves both payments for the same household and totals them once in the process report',()=>{
+test('P04 preserves both same-household payments in the detail and reports the ledger amount once',()=>{
   const state=blankWorkbook('2026-02');
   state.teams=[{id:'team',process:'P04',name:'합지팀'}];
   state.basis=[{id:'ledger-p04',composition:'단독',process:'P04',item_name:'합지',
@@ -124,17 +124,20 @@ test('P04 preserves both payments for the same household and totals them once in
   const report=workbookView(state,'process');
   const p04=report.rows.find(row=>row.code==='P04');
   const total=report.rows.at(-1);
-  assert.equal(p04.laborPaymentAmount,126000);
-  assert.equal(total.laborPaymentAmount,126000);
+  const [details]=monthlyLaborPaymentGroups(state.payments);
+  assert.equal(details.total,126000);
+  assert.equal(p04._hasLaborPayments,true);
+  assert.equal(p04.laborPaymentAmount,40000);
+  assert.equal(total.laborPaymentAmount,40000);
   assert.equal(p04.spent,40000);
   assert.equal(report.rows.find(row=>row.code==='P02').laborPaymentAmount,0);
 
   const exportSheet=createLaborWorkbook(state,'검증 현장').getWorksheet('4.공종별집계표');
   const exportedP04=report.rows.indexOf(p04)+5;
   assert.equal(exportSheet.getCell('K4').value,'금월 노무지급액');
-  assert.equal(exportSheet.getCell('K'+exportedP04).result,126000);
-  assert.match(exportSheet.getCell('K'+exportedP04).formula,/SUMIF\('00\.노무지급작성'!/);
-  assert.equal(exportSheet.lastRow.getCell('K').result,126000);
+  assert.equal(exportSheet.getCell('K'+exportedP04).result,40000);
+  assert.match(exportSheet.getCell('K'+exportedP04).formula,/SUMIF\('연동기준'!/);
+  assert.equal(exportSheet.lastRow.getCell('K').result,40000);
 });
 
 test('the monthly review lists reflected payments by stage while counting each payment only once',()=>{

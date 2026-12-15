@@ -62,7 +62,7 @@ test('unlisted lifting labor posts once to P19 and retains a P02 reference acros
   state.payroll[1].directLabor={...assignment,reason:''};
   assert.ok(validateWorkbook(state).includes('노무 원가 지정 사유를 입력하세요.'));
 });
-test('labor can link before a ledger entry and is attributed once after posting and rollover',()=>{
+test('labor can link before ledger entry and stays under the ledger trade after posting and rollover',()=>{
   const state=example();
   const itemId=state.basis[0].id;
   state.basis[0].execution_quantity=5;
@@ -73,13 +73,14 @@ test('labor can link before a ledger entry and is attributed once after posting 
   state.ledger[itemId]={current:10};
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
   assert.equal(monthCloseAmounts(state).directLaborAmount,0);
-  assert.equal(processRows(state).find(row=>row.code==='P01').spent,0);
-  assert.equal(processRows(state).find(row=>row.code==='P18').spent,200000);
-  assert.equal(createLaborWorkbook(state,'연결 검증').getWorksheet('연동기준').getCell('E5').result,0);
+  assert.equal(processRows(state).find(row=>row.code==='P01').spent,200000);
+  assert.equal(processRows(state).find(row=>row.code==='P18').spent,0);
+  assert.equal(createLaborWorkbook(state,'연결 검증').getWorksheet('연동기준').getCell('E5').result,200000);
   const next=rollover(state);
   assert.equal(next.ledger[itemId].previous,10);
-  assert.equal(processRows(next).find(row=>row.code==='P18').spent,200000);
-  assert.equal(processRows(next).find(row=>row.code==='P01').spent,0);
+  assert.equal(processRows(next).find(row=>row.code==='P18').spent,0);
+  assert.equal(processRows(next).find(row=>row.code==='P01').spent,200000);
+  assert.equal(workbookView(next,'process').rows.at(-1).laborPaymentAmount,0);
 });
 
 test('closing validates explicit outside remainders and pays shared links exactly once',()=>{
@@ -90,12 +91,57 @@ test('closing validates explicit outside remainders and pays shared links exactl
     directLabor:{costProcess:'P19',reason:'시험',posting:'linked',ledgerLinks:[{itemId,amount:null}]}});
   assert.equal(monthCloseAmounts(state).directLaborAmount,30000);
   assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
-  assert.equal(processRows(state).find(row=>row.code==='P18').spent,150000);
-  assert.equal(processRows(state).find(row=>row.code==='P19').spent,80000);
+  assert.equal(processRows(state).find(row=>row.code==='P01').spent,200000);
+  assert.equal(processRows(state).find(row=>row.code==='P18').spent,30000);
+  assert.equal(processRows(state).find(row=>row.code==='P19').spent,0);
   state.payroll[0].directLabor.outsideRemainder=false;
   assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('합계가 지급액과 일치')));
   state.payroll[0].directLabor={costProcess:'P18',reason:'미확인'};
   assert.ok(validateWorkbook(state,{closing:true}).some(issue=>issue.includes('내역서 연결 또는 별도 집행')));
+});
+
+test('monthly trade totals use ledger trades, separate remaining costs, and never add construction detail twice',()=>{
+  const state=syncBasis(blankWorkbook('2025-08'),[
+    {...item,item_name:'먹매김',process:'P01'},
+    {...item,item_name:'실행 기타',process:'P20',contract_quantity:0},
+    {...item,item_name:'숙소',process:'P20',contract_quantity:0,execution_quantity:0},
+  ],'test');
+  const [marking,other,lodging]=state.basis.map(row=>row.id);
+  state.ledger={[marking]:{previous:5,current:10},[other]:{current:4}};
+  state.workers=[{id:'w1',name:'검증 근로자'}];
+  state.payroll=[
+    {id:'p1',workerId:'w1',rate:210000,days:[1],directLabor:{
+      costProcess:'P18',relatedProcess:'P01',reason:'품목별 배분',posting:'linked',outsideRemainder:true,
+      ledgerLinks:[{itemId:marking,amount:130000},{itemId:other,amount:60000}],
+    }},
+    {id:'p2',workerId:'w1',rate:90000,days:[1]},
+  ];
+  state.expenses=[{id:'exp',category:'숙소',amount:50000}];
+  state.payments=[{id:'construction-payment',name:'먹매김팀',process:'P01',amount:70000}];
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  const summary=monthCloseAmounts(state);
+  const archived=structuredClone(state);
+  archived.monthClose={directLaborEntries:summary.directEntries,directLaborAmount:summary.directLaborAmount};
+  archived.ledger[lodging]={current:2.5,outsideCurrentAmount:50000};
+  for(const document of [state,archived]){
+    const view=workbookView(document,'process');
+    const byCode=new Map(view.rows.map(row=>[row.code,row]));
+    assert.deepEqual(['P01','P20','P18','계약 외'].map(code=>byCode.get(code).laborPaymentAmount),[200000,80000,20000,50000]);
+    assert.equal(byCode.get('P01').spent,300000);
+    assert.equal(byCode.get('P20').spent,80000);
+    assert.equal(byCode.get('P01').currentDetails[0].linkedAmount,130000);
+    assert.equal(byCode.get('P20').currentDetails[0].linkedAmount,60000);
+    assert.equal(view.rows.at(-1).laborPaymentAmount,splitTotals(state).total);
+    assert.equal(view.rows.at(-1).spent,450000);
+    const sheet=createLaborWorkbook(document,'검증 현장').getWorksheet('4.공종별집계표');
+    const markingRow=view.rows.indexOf(byCode.get('P01'))+5;
+    assert.equal(sheet.getCell('K'+markingRow).result,200000);
+    assert.match(sheet.getCell('K'+markingRow).formula,/'연동기준'!\$F\$5:/);
+    assert.equal(sheet.lastRow.getCell('K').result,350000);
+  }
+  const next=rollover(state);
+  assert.equal(workbookView(next,'process').rows.at(-1).laborPaymentAmount,0);
+  assert.equal(workbookView(next,'process').rows.at(-1).spent,450000);
 });
 
 test('composite items close and report execution once regardless of legacy allocations or code order',()=>{
@@ -111,9 +157,12 @@ test('composite items close and report execution once regardless of legacy alloc
   assert.equal(rows[0].spent,0);
   assert.equal(rows[1].spent,0);
   const groups=rows.filter(row=>row.code.includes('+'));
-  assert.deepEqual(groups,[{code:'P01+P02',label:'먹매김 + 단열재 붙이기',
-    contract:500000,budget:300000,spent:250000,difference:200000,remaining:50000,
-    actualDifference:250000,ratio:5/6,status:'집행중'}]);
+  assert.equal(groups.length,1);
+  const [{currentDetails,...group}]=groups;
+  assert.equal(currentDetails.length,2);
+  assert.deepEqual(group,{code:'P01+P02',label:'먹매김 + 단열재 붙이기',
+    contract:500000,budget:300000,spent:250000,currentAmount:250000,difference:200000,remaining:50000,
+    actualDifference:250000,ratio:5/6,status:'집행중'});
   const exported=createLaborWorkbook(state,'검증 현장');
   const report=exported.getWorksheet('4.공종별집계표');
   const groupRow=rows.indexOf(groups[0])+5;

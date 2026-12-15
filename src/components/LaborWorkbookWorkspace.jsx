@@ -763,8 +763,7 @@ function LaborWorkbookView(props) {
     setCloseReviewCell({sheet,rowId,key});
   }
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
-  const processSummary=viewId==='process'&&displayed?monthCloseAmounts(displayed):null;
-  const processSubtotal=processSummary?view.rows.at(-1):null;
+  const processSubtotal=viewId==='process'?view?.rows.at(-1):null;
   function applyLaborAllocation(changes){
     if(!editable)throw Error('작성 중인 문서에서 배분해 주세요.');
     edit(next=>{
@@ -874,7 +873,7 @@ function LaborWorkbookView(props) {
               ['계약 노무비',processSubtotal.contract],['실행예산',processSubtotal.budget],
               ['누계 집행액',processSubtotal.spent],['실행잔액',processSubtotal.remaining],
               ['계약 대비 집행 차액',processSubtotal.actualDifference],
-              ['금월 집행액',processSummary.contractAmount+processSummary.outsideAmount+processSummary.directLaborAmount,'lw-cost-summary-current'],
+              ['금월 집행액',processSubtotal.laborPaymentAmount,'lw-cost-summary-current'],
             ].map(([label,value,tone])=><div key={label} className={tone}>
               <dt>{label}</dt><dd data-negative-amount={value<0||undefined}>{formatCell(value,{numberFormat:'comma'})}</dd>
             </div>)}
@@ -902,7 +901,7 @@ function LaborWorkbookView(props) {
     {(loadError||error&&tab==='contract'&&!closePreview)&&<div className="lw-floating-error" role="alert">{loadError||error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
-      groups={monthlyPayments} process={paymentReview.process} onClose={()=>setPaymentReview(null)}/>}
+      groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} onClose={()=>setPaymentReview(null)}/>}
     {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={displayed.month}
       rows={splitRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}

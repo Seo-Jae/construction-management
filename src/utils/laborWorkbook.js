@@ -228,28 +228,13 @@ export function directLaborRecords(state){
 }
 export const OUTSIDE_EXPENSE_PROCESS={code:'계약 외',label:'계약 외 경비'};
 export function laborCostAttribution(state,ledger=ledgerRows(state),summary=monthCloseAmounts(state,ledger)){
-  const previous=new Map(),current=new Map(),allocated=new Map();
-  for(const row of ledger){
-    previous.set(row.id,Math.max(0,row.previousAmount-row.outsidePreviousAmount));
-    current.set(row.id,summary.outsideEntries.has(row.id)?0:Math.max(0,row.currentAmount-row.outsideCurrentAmount));
-  }
-  const records=[...(state.directLaborCarry??[]),...(state.monthClose?.directLaborEntries??summary.directEntries)].map(entry=>{
-    if(!entry.linkedItems)return {...entry,recognizedAmount:entry.amount};
-    const available=entry.month===state.month?current:previous;
-    let recognizedAmount=entry.outsideAmount;
-    for(const {itemId,amount} of entry.linkedItems){
-      const remaining=available.get(itemId)??0;
-      const portion=Math.max(0,Math.min(remaining,amount));
-      available.set(itemId,remaining-portion);
-      allocated.set(itemId,(allocated.get(itemId)??0)+portion);
-      recognizedAmount+=portion;
-    }
-    return {...entry,recognizedAmount};
-  });
-  return {records,allocated,outsideEntries:summary.outsideEntries};
+  // Linked payouts are already included in the destination ledger items.
+  const records=[...(state.directLaborCarry??[]),...(state.monthClose?.directLaborEntries??summary.directEntries)].map(entry=>({
+    ...entry,recognizedAmount:n(entry.outsideAmount??(entry.linkedItems?0:entry.amount)),
+  }));
+  return {records,outsideEntries:summary.outsideEntries};
 }
 export function processExecutionEntries(state,ledger=ledgerRows(state),attribution=laborCostAttribution(state,ledger)) {
-  const {outsideEntries,allocated}=attribution;
   return ledger.map(row=>{
     const composite=row.composition==='복합';
     const assigned=composite?[row.process_a,row.process_b,row.process_c].filter(Boolean):[row.process];
@@ -257,27 +242,53 @@ export function processExecutionEntries(state,ledger=ledgerRows(state),attributi
     const classified=codes.length>=(composite?2:1)&&codes.every(code=>processLabels.has(code));
     const code=classified?codes.join('+'):'미분류';
     const label=classified?codes.map(code=>processLabels.get(code)).join(' + '):'공종 미분류';
-    const outside=outsideEntries.get(row.id);
-    const outsideCurrent=outside?row.currentAmount:row.outsideCurrentAmount;
-    const attributedAmount=allocated.get(row.id)||0;
-    const excludedAmount=row.outsidePreviousAmount+outsideCurrent;
-    return {id:row.id,code,label,contract:n(row.contract_quantity)*n(row.contract_labor),
-      budget:row.quantity*row.rate,spent:row.cumulativeAmount-excludedAmount-attributedAmount,excludedAmount,attributedAmount,
-      outsideSpent:row.outsidePreviousAmount+(outside?.amount??row.outsideCurrentAmount)};
+    const outside=attribution.outsideEntries.get(row.id);
+    const currentExcluded=outside?row.currentAmount:row.outsideCurrentAmount;
+    const excludedAmount=row.outsidePreviousAmount+currentExcluded;
+    return {id:row.id,code,label,itemName:row.item_name,location:row.location,specification:row.specification,
+      contract:n(row.contract_quantity)*n(row.contract_labor),budget:row.quantity*row.rate,
+      spent:row.cumulativeAmount-excludedAmount,currentAmount:row.currentAmount-currentExcluded,excludedAmount,currentExcluded,
+      outsideSpent:row.outsidePreviousAmount+(outside?.amount??row.outsideCurrentAmount),
+      outsideCurrentAmount:outside?.amount??row.outsideCurrentAmount};
   });
 }
 export function processRows(state) {
-  const groups=new Map(PROCESS_STANDARDS.map(({code,label})=>[code,{code,label,contract:0,budget:0,spent:0}]));
-  let outsideSpent=0;
+  const emptyGroup=(code,label)=>({code,label,contract:0,budget:0,spent:0,currentAmount:0,currentDetails:[]});
+  const groups=new Map(PROCESS_STANDARDS.map(({code,label})=>[code,emptyGroup(code,label)]));
+  const outside=emptyGroup(OUTSIDE_EXPENSE_PROCESS.code,OUTSIDE_EXPENSE_PROCESS.label);
   const ledger=ledgerRows(state),attribution=laborCostAttribution(state,ledger);
-  for(const entry of processExecutionEntries(state,ledger,attribution)){
-    if(!groups.has(entry.code))groups.set(entry.code,{code:entry.code,label:entry.label,contract:0,budget:0,spent:0});
-    const group=groups.get(entry.code);
-    group.contract+=entry.contract;group.budget+=entry.budget;group.spent+=entry.spent;
-    outsideSpent+=entry.outsideSpent;
+  const linkedByItem=new Map();
+  for(const entry of attribution.records){
+    if(entry.month!==state.month)continue;
+    for(const {itemId,amount} of entry.linkedItems??[]){
+      linkedByItem.set(itemId,(linkedByItem.get(itemId)??0)+n(amount));
+    }
   }
-  for(const entry of attribution.records)groups.get(entry.costProcess).spent+=entry.recognizedAmount;
-  if(outsideSpent)groups.set(OUTSIDE_EXPENSE_PROCESS.code,{...OUTSIDE_EXPENSE_PROCESS,contract:0,budget:0,spent:outsideSpent});
+  for(const entry of processExecutionEntries(state,ledger,attribution)){
+    if(!groups.has(entry.code))groups.set(entry.code,emptyGroup(entry.code,entry.label));
+    const group=groups.get(entry.code);
+    group.contract+=entry.contract;
+    group.budget+=entry.budget;
+    group.spent+=entry.spent;
+    group.currentAmount+=entry.currentAmount;
+    outside.spent+=entry.outsideSpent;
+    outside.currentAmount+=entry.outsideCurrentAmount;
+    const description=[entry.location,entry.specification].filter(Boolean).join(' · ');
+    if(entry.currentAmount)group.currentDetails.push({id:entry.id,label:entry.itemName,description,
+      amount:entry.currentAmount,linkedAmount:linkedByItem.get(entry.id)??0});
+    if(entry.outsideCurrentAmount)outside.currentDetails.push({id:entry.id,label:entry.itemName,description,amount:entry.outsideCurrentAmount});
+  }
+  const workersById=new Map(state.workers.map(worker=>[worker.id,worker.name]));
+  const namesByPayroll=new Map(state.payroll.map(row=>[row.id,workersById.get(row.workerId)]));
+  for(const entry of attribution.records){
+    const group=groups.get(entry.costProcess);
+    group.spent+=entry.recognizedAmount;
+    if(!entry.recognizedAmount||entry.month!==state.month)continue;
+    group.currentAmount+=entry.recognizedAmount;
+    group.currentDetails.push({id:entry.payrollId,label:namesByPayroll.get(entry.payrollId)||group.label,
+      description:entry.reason,amount:entry.recognizedAmount});
+  }
+  if(outside.spent||outside.currentAmount)groups.set(outside.code,outside);
   return [...groups.values()].map(row=>{
     const remaining=row.budget-row.spent;
     const status=row.code===OUTSIDE_EXPENSE_PROCESS.code?'계약 외 경비':!row.budget?(row.spent?'예산 외 집행':'미배정'):
