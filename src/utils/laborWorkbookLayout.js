@@ -3,7 +3,7 @@ export const excelColumn = index => { let s=''; for(let n=index+1;n>0;n=Math.flo
 export const CLASSIFICATION_COLUMN_COUNT=6;
 export const PAYROLL_ASSIGNMENT_COLUMN={key:'laborAssignment',label:'노무 원가 지정',width:148,readonly:true};
 export const PAYROLL_LAYOUT_VERSION=3;
-export const PROCESS_REPORT_LAYOUT_VERSION=1;
+export const PROCESS_REPORT_LAYOUT_VERSION=2;
 export const PAYROLL_FIRST_ROW=5;
 export function worksheetCellAddress(layout,column,row,key=column.keys[0]){
   const part=layout.pair?Math.max(0,column.keys.indexOf(key)):0;
@@ -69,7 +69,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   }else if(id==='process'){
     title='공종별 노무비 집계표';firstRow=8;rowHeight=26;
     physicalColumns=columns.map(c=>physical(c.key,c.width));
-    headers=[[h('공종코드',1,2),h('공종명',1,2),h('노무비 현황',3),h('예산 대비 현황',5),h('금월 노무지급액',1,2)],
+    headers=[[h('공종코드',1,2),h('공종명',1,2),h('노무비 현황',3),h('예산 대비 현황',5),h('내역서 기준 집행액',1,2),h('시공팀 지급작성액',1,2)],
       [h('계약금액'),h('실행예산'),h('누계 집행액'),h('계약·실행 차액'),h('실행잔액'),h('집행률'),h('집행상태'),h('계약 대비 집행 차액')]];
   }else if(id==='cost'){
     title='매 입 · 매 출 투 입 현 황';firstRow=5;rowHeight=26;

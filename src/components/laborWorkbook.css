@@ -514,7 +514,17 @@
 .lw-monthly-payment-phase th {background:#edf3f8}
 .lw-monthly-payment-phase td small {display:block;font-size:11px;color:#536477}
 .lw-monthly-payment-phase :is(th,td):last-child {text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.lw-monthly-payment-dialog > footer {background:#f1f5f9;border-top:1px solid #c9d5e1;font-weight:600}
+.lw-monthly-payment-related > summary {background:#f1f5f9}
+.lw-monthly-payment-related + .lw-monthly-payment-related {margin-top:3px}
+.lw-monthly-payment-dialog > footer {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  background:#f1f5f9;border-top:1px solid #c9d5e1;font-weight:600;
+}
+.lw-monthly-payment-dialog > footer div {
+  display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 6px;padding:4px 6px;
+}
+.lw-monthly-payment-dialog > footer div + div {border-left:1px solid #c9d5e1}
+.lw-monthly-payment-dialog > footer strong {white-space:nowrap}
 .lw-payment-totals button,.lw-map-batch-actions .lw-batch-apply:not(:disabled) {background:#2d4d73;border-color:#2d4d73;color:#fff;font-weight:700}
 .lw-payment-totals button:hover:not(:disabled),.lw-map-batch-actions .lw-batch-apply:hover:not(:disabled) {background:#203b60}
 

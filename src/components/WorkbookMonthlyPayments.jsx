@@ -1,5 +1,6 @@
 import {useId,useLayoutEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
+import {PROCESS_STANDARDS} from '../config/laborStatementStandards';
 import {formatLaborPaymentAmount as money} from '../utils/laborPaymentReview';
 
 const number=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0});
@@ -11,6 +12,18 @@ function householdLabel(households){
   return households.length>1?location+' 외 '+number.format(households.length-1)+'세대':location;
 }
 
+const processNames=new Map(PROCESS_STANDARDS.map(({code,label})=>[code,label]));
+
+function LinkedLaborTable({records,label,showTrade=false}){
+  return <table aria-label={label}>
+    <thead><tr><th scope="col">연결 품목</th><th scope="col">사유</th><th scope="col">연결액</th></tr></thead>
+    <tbody>{records.map(({item,trade,link})=><tr key={item.id+':'+link.payrollId}>
+      <td>{item.label}{(item.description||showTrade)&&<small>{[showTrade&&trade,item.description].filter(Boolean).join(' · ')}</small>}</td>
+      <td>{link.reason||'–'}</td><td>{money(link.amount)}</td>
+    </tr>)}</tbody>
+  </table>;
+}
+
 export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[],process,onClose}){
   const dialog=useRef(null);
   const title=useId();
@@ -20,8 +33,20 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
     return ()=>{if(modal.open)modal.close();};
   },[]);
   const constructionByCode=new Map(groups.map(group=>[group.code,group]));
-  const shown=reportRows.filter(row=>!row._footer&&row._hasLaborPayments&&(!process||row.code===process));
-  const total=shown.reduce((sum,row)=>sum+row.laborPaymentAmount,0);
+  const rows=reportRows.filter(row=>!row._footer);
+  const shown=rows.filter(row=>(row._hasLaborPayments||row._hasConstructionPayments)&&(!process||row.code===process));
+  const ledgerTotal=shown.reduce((sum,row)=>sum+row.laborPaymentAmount,0);
+  const constructionTotal=shown.reduce((sum,row)=>sum+row.constructionPaymentAmount,0);
+  const linksByRelated=new Map();
+  for(const row of rows){
+    for(const item of row.currentDetails){
+      for(const link of item.links??[]){
+        const code=link.relatedProcess||'';
+        if(!linksByRelated.has(code))linksByRelated.set(code,[]);
+        linksByRelated.get(code).push({item,trade:row.code+' '+row.label,code:row.code,link});
+      }
+    }
+  }
   return createPortal(<dialog ref={dialog} className="lw-monthly-payment-dialog" aria-modal="true" aria-labelledby={title}
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header>
@@ -31,6 +56,11 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
     <div className="lw-monthly-payment-body">
       {shown.length?shown.map(row=>{
         const construction=constructionByCode.get(row.code);
+        const p20Groups=row.code==='P20'?[...linksByRelated].flatMap(([related,records])=>{
+          const matches=records.filter(record=>record.code===row.code);
+          return matches.length?[[related,matches]]:[];
+        }).sort(([a],[b])=>(a||'Z').localeCompare(b||'Z')):[];
+        const otherTradeLinks=(linksByRelated.get(row.code)??[]).filter(record=>record.code!==row.code);
         return <details key={row.code} className="lw-monthly-payment-group" open={Boolean(process)}>
           <summary>
             <span>{row.code===row.label?row.label:row.code+' '+row.label}</span>
@@ -46,6 +76,24 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
               </tr>)}</tbody>
             </table>
           </div>}
+          {p20Groups.length>0&&<section className="lw-monthly-payment-phase">
+            <h3>명세서 연결 · 관련 공종별</h3>
+            {p20Groups.map(([code,records])=>{
+              const label=code?code+' '+(processNames.get(code)??''):'관련 공종 미지정';
+              const subtotal=records.reduce((sum,{link})=>sum+link.amount,0);
+              return <details key={code} className="lw-monthly-payment-related">
+                <summary><span>{label}</span><strong>{money(subtotal)}</strong></summary>
+                <LinkedLaborTable records={records} label={label+' 연결 품목'}/>
+              </details>;
+            })}
+          </section>}
+          {otherTradeLinks.length>0&&<details className="lw-monthly-payment-phase lw-monthly-payment-related">
+            <summary>
+              <span>관련 공종으로 연결된 품목</span>
+              <strong>{money(otherTradeLinks.reduce((sum,{link})=>sum+link.amount,0))}</strong>
+            </summary>
+            <LinkedLaborTable records={otherTradeLinks} label="관련 공종으로 연결된 품목" showTrade/>
+          </details>}
           {construction&&<section className="lw-monthly-payment-phase">
             <h3><span>시공팀 지급작성</span><strong>{money(construction.total)}</strong></h3>
             {construction.phases.map(phase=><details key={phase.id} className="lw-monthly-payment-phase">
@@ -61,6 +109,9 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
         </details>;
       }):<p>해당 월에 반영된 노무지급 내역이 없습니다.</p>}
     </div>
-    <footer><span>금월 집행액 합계</span><strong>{money(total)}</strong></footer>
+    <footer>
+      <div><span>내역서 기준 집행액</span><strong>{money(ledgerTotal)}</strong></div>
+      <div><span>시공팀 지급작성액</span><strong>{money(constructionTotal)}</strong></div>
+    </footer>
   </dialog>,popup.document.body);
 }

@@ -127,6 +127,9 @@ test('P04 preserves both same-household payments in the detail and reports the l
   const [details]=monthlyLaborPaymentGroups(state.payments);
   assert.equal(details.total,126000);
   assert.equal(p04._hasLaborPayments,true);
+  assert.equal(p04._hasConstructionPayments,true);
+  assert.equal(p04.constructionPaymentAmount,126000);
+  assert.equal(total.constructionPaymentAmount,126000);
   assert.equal(p04.laborPaymentAmount,40000);
   assert.equal(total.laborPaymentAmount,40000);
   assert.equal(p04.spent,40000);
@@ -134,10 +137,14 @@ test('P04 preserves both same-household payments in the detail and reports the l
 
   const exportSheet=createLaborWorkbook(state,'검증 현장').getWorksheet('4.공종별집계표');
   const exportedP04=report.rows.indexOf(p04)+5;
-  assert.equal(exportSheet.getCell('K4').value,'금월 노무지급액');
+  assert.equal(exportSheet.getCell('K4').value,'내역서 기준 집행액');
+  assert.equal(exportSheet.getCell('L4').value,'시공팀 지급작성액');
   assert.equal(exportSheet.getCell('K'+exportedP04).result,40000);
   assert.match(exportSheet.getCell('K'+exportedP04).formula,/SUMIF\('연동기준'!/);
   assert.equal(exportSheet.lastRow.getCell('K').result,40000);
+  assert.match(exportSheet.getCell('L'+exportedP04).formula,/SUMIF\('00\.노무지급작성'!/);
+  assert.equal(exportSheet.getCell('L'+exportedP04).result,126000);
+  assert.equal(exportSheet.lastRow.getCell('L').result,126000);
 });
 
 test('the monthly review lists reflected payments by stage while counting each payment only once',()=>{
@@ -188,16 +195,22 @@ test('monthly map shows only paid buildings and uses the paid construction stage
   assert.equal(team.matches.has('101-102'),false);
 });
 
-test('adding the payment column moves existing process-sheet cells and formula references together',()=>{
-  const state=blankWorkbook('2026-02');
-  delete state.processReportLayoutVersion;
-  state.cellFormulas={month:state.month,entries:[{sheet:'ledger',row:'test',key:'current',expression:"='공종별집계표'!K11"}]};
-  const right='["right","P04:0",0]',oldBottom='["bottom",1,10]',newBottom='["bottom",1,11]';
-  state.extraCells={process:{[right]:{value:20},[oldBottom]:{value:'=K11+5'}}};
-  upgradeProcessReportWorksheet(state);
-  upgradeProcessReportWorksheet(state);
-  assert.equal(state.cellFormulas.entries[0].expression,"='공종별집계표'!L11");
-  assert.deepEqual(state.extraCells.process,{[right]:{value:20},[newBottom]:{value:'=L11+5'}});
+test('adding the report columns preserves original formulas and extra cells in both previous layouts',()=>{
+  const right='["right","P04:0",0]',newBottom='["bottom",1,12]';
+  for(const [version,oldColumn,oldIndex] of [[undefined,'K',10],[1,'L',11]]){
+    const state=blankWorkbook('2026-02');
+    state.processReportLayoutVersion=version;
+    state.cellFormulas={month:state.month,entries:[
+      {sheet:'ledger',row:'test',key:'current',expression:"='공종별집계표'!"+oldColumn+'11'},
+      {sheet:'ledger',row:'safe',key:'current',expression:"='공종별집계표'!"+(version===1?'K':'J')+'11'},
+    ]};
+    state.extraCells={process:{[right]:{value:20},[JSON.stringify(['bottom',1,oldIndex])]:{value:'='+oldColumn+'11+5'}}};
+    upgradeProcessReportWorksheet(state);
+    upgradeProcessReportWorksheet(state);
+    assert.equal(state.cellFormulas.entries[0].expression,"='공종별집계표'!M11");
+    assert.equal(state.cellFormulas.entries[1].expression,"='공종별집계표'!"+(version===1?'K':'J')+'11');
+    assert.deepEqual(state.extraCells.process,{[right]:{value:20},[newBottom]:{value:'=M11+5'}});
+  }
 });
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{

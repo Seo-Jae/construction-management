@@ -272,6 +272,8 @@ export function createLaborWorkbook(state,project){
     processSources.getRow(sourceRow++).values=['',outside.code,0,0,
       {formula:outsideFormula,result:outside.spent},{formula:currentFormula,result:outside.laborPaymentAmount}];
   }
+  const lastPaymentRow=views.payments.rows.length+4;
+  const paymentRange=key=>`${cross('payments',key,5)}:${ref('payments',key,lastPaymentRow)}`;
   for(const [i,item] of views.process.rows.entries()){
     const r=i+5,c=key=>ref('process',key,r);
     const lastSource=sourceRow-1;
@@ -280,6 +282,9 @@ export function createLaborWorkbook(state,project){
         lastSource>=5?`SUMIF('연동기준'!$B$5:$B$${lastSource},${c('code')},'연동기준'!$${source}$5:$${source}$${lastSource})`:'0';
       formula('process',key,r,f,item[key]);
     }
+    const constructionFormula=item._footer?`SUM(${ref('process','constructionPaymentAmount',5)}:${ref('process','constructionPaymentAmount',r-1)})`:
+      lastPaymentRow>=5?`SUMIF(${paymentRange('process')},${c('code')},${paymentRange('net')})`:'0';
+    formula('process','constructionPaymentAmount',r,constructionFormula,item.constructionPaymentAmount);
     const metrics={
       difference:`${c('contract')}-${c('budget')}`,remaining:`${c('budget')}-${c('spent')}`,
       actualDifference:`${c('contract')}-${c('spent')}`,ratio:`IF(${c('budget')}=0,"",${c('spent')}/${c('budget')})`,
@@ -288,7 +293,7 @@ export function createLaborWorkbook(state,project){
   }
   const processLastRow=views.process.rows.length+4;
   views.process.sheet.addConditionalFormatting({
-    ref:`${ref('process','contract',5)}:${ref('process','laborPaymentAmount',processLastRow)}`,
+    ref:`${ref('process','contract',5)}:${ref('process','constructionPaymentAmount',processLastRow)}`,
     rules:[{type:'cellIs',operator:'lessThan',formulae:[0],style:{font:{color:{argb:'FFC62828'}}}}],
   });
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';

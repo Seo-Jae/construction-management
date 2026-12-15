@@ -1043,7 +1043,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onKeyDown:event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();},
       onClick:event=>{event.stopPropagation();onOpenDirectLabor(row.id);},
     }:null;
-    const paymentReview=c.key==='laborPaymentAmount'&&row._hasLaborPayments&&onOpenLaborPayments&&!printing&&!showFormulas;
+    const paymentReview=(c.key==='laborPaymentAmount'&&row._hasLaborPayments||
+      c.key==='constructionPaymentAmount'&&row._hasConstructionPayments)&&onOpenLaborPayments&&!printing&&!showFormulas;
     const compactLabel=costGroup;
     const textWidth=physical[pi].width-14-(Number(style.indent)||0)*8;
     const displaySize=style.wrap||style.shrink===false?size:fittedSize(label,textWidth-(paymentReview?18:0),size,font,popup);
@@ -1075,7 +1076,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
           fontSize:displaySize}}>{label}</span>}
         {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog" style={{fontSize:displaySize}}
-          aria-label={(row.code||'전체 공종')+' 금월 노무지급 상세 '+label}
+          aria-label={(row.code||'전체 공종')+' '+c.label+' 상세 '+label}
           onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey)onOpenLaborPayments(row.code||'');}}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>
           <span>{label}</span><span aria-hidden="true">▼</span>

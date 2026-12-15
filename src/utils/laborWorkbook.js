@@ -261,7 +261,9 @@ export function processRows(state) {
   for(const entry of attribution.records){
     if(entry.month!==state.month)continue;
     for(const {itemId,amount} of entry.linkedItems??[]){
-      linkedByItem.set(itemId,(linkedByItem.get(itemId)??0)+n(amount));
+      if(!n(amount))continue;
+      if(!linkedByItem.has(itemId))linkedByItem.set(itemId,[]);
+      linkedByItem.get(itemId).push({payrollId:entry.payrollId,relatedProcess:entry.relatedProcess,reason:entry.reason,amount:n(amount)});
     }
   }
   for(const entry of processExecutionEntries(state,ledger,attribution)){
@@ -274,8 +276,11 @@ export function processRows(state) {
     outside.spent+=entry.outsideSpent;
     outside.currentAmount+=entry.outsideCurrentAmount;
     const description=[entry.location,entry.specification].filter(Boolean).join(' · ');
-    if(entry.currentAmount)group.currentDetails.push({id:entry.id,label:entry.itemName,description,
-      amount:entry.currentAmount,linkedAmount:linkedByItem.get(entry.id)??0});
+    if(entry.currentAmount){
+      const links=linkedByItem.get(entry.id)??[];
+      group.currentDetails.push({id:entry.id,label:entry.itemName,description,amount:entry.currentAmount,
+        linkedAmount:sum(links,'amount'),links});
+    }
     if(entry.outsideCurrentAmount)outside.currentDetails.push({id:entry.id,label:entry.itemName,description,amount:entry.outsideCurrentAmount});
   }
   const workersById=new Map(state.workers.map(worker=>[worker.id,worker.name]));

@@ -131,6 +131,8 @@ test('monthly trade totals use ledger trades, separate remaining costs, and neve
     assert.equal(byCode.get('P20').spent,80000);
     assert.equal(byCode.get('P01').currentDetails[0].linkedAmount,130000);
     assert.equal(byCode.get('P20').currentDetails[0].linkedAmount,60000);
+    assert.deepEqual(byCode.get('P20').currentDetails[0].links,[{payrollId:'p1',relatedProcess:'P01',reason:'품목별 배분',amount:60000}]);
+    assert.equal(view.rows.at(-1).constructionPaymentAmount,70000);
     assert.equal(view.rows.at(-1).laborPaymentAmount,splitTotals(state).total);
     assert.equal(view.rows.at(-1).spent,450000);
     const sheet=createLaborWorkbook(document,'검증 현장').getWorksheet('4.공종별집계표');
@@ -138,6 +140,7 @@ test('monthly trade totals use ledger trades, separate remaining costs, and neve
     assert.equal(sheet.getCell('K'+markingRow).result,200000);
     assert.match(sheet.getCell('K'+markingRow).formula,/'연동기준'!\$F\$5:/);
     assert.equal(sheet.lastRow.getCell('K').result,350000);
+    assert.equal(sheet.lastRow.getCell('L').result,70000);
   }
   const next=rollover(state);
   assert.equal(workbookView(next,'process').rows.at(-1).laborPaymentAmount,0);
@@ -243,7 +246,7 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   const outsideRow=processSheet.getRow(subtotalRow.number-1);
   assert.equal(outsideRow.getCell('C').numFmt,'#,##0;[Red]-#,##0;"-"');
   assert.equal(outsideRow.getCell('G').result,-1020000);
-  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:K${subtotalRow.number}`);
+  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:L${subtotalRow.number}`);
   assert.equal(processSheet.conditionalFormattings[0].rules[0].operator,'lessThan');
   assert.equal(subtotalRow.getCell('E').result,1430000);
   assert.equal(subtotalRow.getCell('E').formula,`SUM(E5:E${subtotalRow.number-1})`);

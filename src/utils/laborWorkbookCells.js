@@ -118,11 +118,13 @@ export function upgradePayrollWorksheet(state){
 }
 
 export function upgradeProcessReportWorksheet(state){
-  if(state.processReportLayoutVersion===PROCESS_REPORT_LAYOUT_VERSION)return state;
+  if(state.processReportLayoutVersion>=PROCESS_REPORT_LAYOUT_VERSION)return state;
   const reportNames=new Set(['process','공종별집계표','4.공종별집계표']);
-  const insertedColumn=10;
+  const previousLayout=state.processReportLayoutVersion??0;
+  const insertedColumn=10+previousLayout;
+  const shiftBy=PROCESS_REPORT_LAYOUT_VERSION-previousLayout;
   const shift=(expression,context)=>remapFormulaColumns(expression,({sheet,column})=>
-    reportNames.has(sheet??context)&&column>=insertedColumn?{column:column+1}:null);
+    reportNames.has(sheet??context)&&column>=insertedColumn?{column:column+shiftBy}:null);
   if(state.cellFormulas?.entries){
     state.cellFormulas={...state.cellFormulas,entries:state.cellFormulas.entries.map(entry=>
       ({...entry,expression:shift(entry.expression,entry.context??entry.sheet)}))};
@@ -134,7 +136,7 @@ export function upgradeProcessReportWorksheet(state){
         if(sheet==='process'){
           // Right-hand cells are relative to the form. Only cells below it have absolute columns.
           const bottom=key.match(/^\["bottom",(\d+),(\d+)\]$/);
-          if(bottom&&Number(bottom[2])>=insertedColumn)address=JSON.stringify(['bottom',Number(bottom[1]),Number(bottom[2])+1]);
+          if(bottom&&Number(bottom[2])>=insertedColumn)address=JSON.stringify(['bottom',Number(bottom[1]),Number(bottom[2])+shiftBy]);
         }
         const value=shift(entry?.value,sheet);
         return [address,value===entry?.value?entry:{...entry,value}];
@@ -210,11 +212,11 @@ export function recalculateWorkbook(state){
       return entries.filter(f=>(f.sheet==='payroll'&&(total||f.row===row))||(f.sheet==='split'&&(total||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&total));
     }
     if(sheet==='process'){
-      if(key==='laborPaymentAmount'){
+      if(key==='constructionPaymentAmount'){
         const ids=new Set(state.payments.filter(item=>b.display._footer||item.process===b.display.code).map(item=>String(item.id)));
         return entries.filter(f=>f.sheet==='payments'&&ids.has(f.row));
       }
-      const directIds=new Set(['spent','remaining','actualDifference','ratio'].includes(key)?state.payroll.filter(item=>
+      const directIds=new Set(['spent','remaining','actualDifference','ratio','laborPaymentAmount'].includes(key)?state.payroll.filter(item=>
         item.directLabor&&(b.display._footer||item.directLabor.costProcess===b.display.code)).map(item=>String(item.id)):[]);
       return entries.filter(f=>['ledger','expenses'].includes(f.sheet)||(['payroll','split'].includes(f.sheet)&&directIds.has(f.row)));
     }
