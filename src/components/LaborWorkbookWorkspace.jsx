@@ -5,11 +5,13 @@ import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
+import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
-import {insertPayrollWorkers,mergeImportedWorkers} from '../utils/laborWorkbookEntry';
+import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
+import {reviewWorkerImport,applyWorkerImport} from '../utils/laborWorkerImportReview';
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
@@ -46,6 +48,7 @@ export default function LaborWorkbookWorkspace(props) {
   const [monthConfigured,setMonthConfigured]=useState(false);
   const [buildingSetupOpen,setBuildingSetupOpen]=useState(false);
   const [workerTarget,setWorkerTarget]=useState(null);
+  const [workerImport,setWorkerImport]=useState(null);
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
   const [state,setState]=useState(null),[tab,setTab]=useState('contract'),[sub,setSub]=useState(''),[process,setProcess]=useState('P01');
   const [busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
@@ -402,16 +405,34 @@ export default function LaborWorkbookWorkspace(props) {
     if(!selected)return;
     await action(async()=>{
       const imported=await readLaborInput(selected,viewId);
+      if(viewId==='workers'){
+        const workers=stateRef.current.workers;
+        setWorkerImport({workers,imported,review:reviewWorkerImport(workers,imported),version:0});
+        return;
+      }
       edit(next=>{
-        if(viewId==='workers')next.workers=mergeImportedWorkers(next.workers,imported);
-        else{
-          if(next.units.some(unit=>Object.values(unit.status||{}).some(value=>n(value)!==0)))
-            throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');
-          next.units=imported;
-        }
+        if(next.units.some(unit=>Object.values(unit.status||{}).some(value=>n(value)!==0)))
+          throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');
+        next.units=imported;
         return next;
       });
     });
+  }
+  function applyWorkerImportReview(selected){
+    if(!editable||!workerImport)return;
+    const workers=stateRef.current.workers;
+    if(workers!==workerImport.workers){
+      setWorkerImport({...workerImport,workers,review:reviewWorkerImport(workers,workerImport.imported),error:'',
+        version:workerImport.version+1});
+      return;
+    }
+    try{
+      edit(next=>{
+        next.workers=applyWorkerImport(next.workers,workerImport.review,selected);
+        return next;
+      },{propagate:true});
+      setWorkerImport(null);
+    }catch(error){setWorkerImport({...workerImport,error:error.message});}
   }
   function focusCurrentSheet(){
     const workspace=workspaceRef.current;
@@ -650,6 +671,8 @@ export default function LaborWorkbookWorkspace(props) {
       <input ref={file} hidden type="file" accept={viewId==='workers'?'.xlsx,.xlsm':'.xlsx'} onChange={upload}/>
     </section>}
     {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>setSaveProgress(null)}/>}
+    {workerImport&&<WorkbookWorkerImportReview key={workerImport.version} review={workerImport.review} refreshed={workerImport.version>0} error={workerImport.error}
+      onApply={applyWorkerImportReview} onClose={()=>setWorkerImport(null)}/>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {error&&tab==='contract'&&!closePreview&&<div className="lw-floating-error" role="alert">{error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}

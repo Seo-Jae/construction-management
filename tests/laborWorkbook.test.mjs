@@ -8,7 +8,7 @@ import {patchWorkbookCells,sheetCells,workbookMonths,removeUntouchedPayrollCarry
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView,WORKER_COLUMNS} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
-import {mergeImportedWorkers} from '../src/utils/laborWorkbookEntry.js';
+import {reviewWorkerImport,applyWorkerImport} from '../src/utils/laborWorkerImportReview.js';
 const item={location:'L01',composition:'단독',process:'P01',item_name:'테스트 공사',specification:'시험규격',unit:'M2',contract_quantity:10,contract_material:100,contract_labor:30000,contract_expense:100,execution_quantity:10,execution_material:0,execution_labor:20000,execution_expense:0};
 function example(){const s=syncBasis(blankWorkbook('2026-02'),[item],'v1');s.workers=[{id:'w1',name:'시험근로자',residentId:'000000-0000000',account:'001-000'}];s.payroll=[{id:'p1',workerId:'w1',process:'P01',rate:200000,days:[1]}];s.ledger[s.basis[0].id]={current:10};return s;}
 test('fresh workspace contains no source payroll, workers, construction or history',()=>{const s=blankWorkbook();for(const k of ['workers','payroll','expenses','adjustments','units','teams','payments','specialFloors'])assert.deepEqual(s[k],[]);});
@@ -385,8 +385,9 @@ test('worker registration downloads the payroll A:H layout and imports both rows
   assert.deepEqual(first,{job:'직영',name:'시험근로자',english:'TEST WORKER',nationality:'외국인',visa:'F-5',
     residentId:'001231-5123456',phone:'010.0000.0001',bank:'시험은행',holder:'시험예금주',holderEnglish:'TEST HOLDER',account:'001-000'});
   assert.equal(rows[1].account,'000-042');
-  const workers=mergeImportedWorkers([{id:'registered',residentId:'0012315123456',note:'기존 메모'}],
-    [...rows,{...rows[0],id:'same-worker-other-trade',job:'양중'}]);
+  const existing=[{id:'registered',residentId:'0012315123456',note:'기존 메모'}];
+  const review=reviewWorkerImport(existing,[...rows,{...rows[0],id:'same-worker-other-trade',job:'양중'}]);
+  const workers=applyWorkerImport(existing,review,new Map([['registered',{job:'양중'}]]));
   assert.equal(workers.length,2);
   assert.equal(workers[0].id,'registered');
   assert.equal(workers[0].note,'기존 메모');
@@ -436,18 +437,54 @@ test('imports only worker details from all visible paired statements in an exist
   hidden.getRow(5).values=['양중','숨김 근로자','내국인','000000-1123457'];
   const imported=await uploadWorkerSheet(workbook);
   assert.equal(imported.length,3);
-  const workers=mergeImportedWorkers([{id:'existing',residentId:'001231 5123456',address:'기존 주소'}],imported);
+  const existing=[{id:'existing',residentId:'001231 5123456',address:'기존 주소'}];
+  const review=reviewWorkerImport(existing,imported);
+  const selected=new Map([['existing',{job:'양중',english:'TEST WORKER',phone:'010-0000-0012',account:'000-012'}]]);
+  const workers=applyWorkerImport(existing,review,selected);
   assert.equal(workers.length,2);
   assert.equal(workers[0].id,'existing');
   assert.equal(workers[0].job,'양중');
   assert.equal(workers[0].english,'TEST WORKER');
-  assert.equal(workers[0].residentId,'001231-5123456');
+  assert.equal(workers[0].residentId,'001231 5123456');
   assert.equal(workers[0].phone,'010-0000-0012');
   assert.equal(workers[0].account,'000-012');
   assert.equal(workers[0].address,'기존 주소');
   assert.equal(workers[1].name,'신규 근로자');
   assert.equal(workers.some(worker=>Object.hasOwn(worker,'days')||Object.hasOwn(worker,'rate')),false);
-  assert.equal(mergeImportedWorkers(workers,imported).length,2);
+  assert.equal(reviewWorkerImport(workers,imported).registrations.length,0);
+});
+test('worker upload preview counts each action and applies only chosen fields across duplicate rows',()=>{
+  const old={id:'old',name:'기존 근로자',residentId:'000000-4123456',phone:'010-0000-1001',account:'000-001',bank:'기존 은행'};
+  const same={id:'same',name:'변경 없는 근로자',residentId:'000000-4123457',phone:'010.0000.1002'};
+  const ambiguous={id:'ambiguous-a',name:'기등록 중복',residentId:'000000-4123458'};
+  const existing=[old,same,ambiguous,{...ambiguous,id:'ambiguous-b'}];
+  const imported=[
+    {id:'x1',name:old.name,residentId:'００００００－４１２３４５６',phone:'010-0000-1002',account:'000-002',bank:'엑셀 은행'},
+    {id:'x2',name:old.name,residentId:'000000 4123456',phone:'010-0000-1003',account:'000-003'},
+    {id:'x3',name:same.name,residentId:'0000004123457',phone:'010-0000-1002'},
+    {id:'new',name:'신규 근로자',residentId:'000000-4123459',account:'000-004'},
+    {id:'x4',name:'신규 근로자',residentId:'0000004123459',account:'000-005'},
+    {id:'x5',name:ambiguous.name,residentId:ambiguous.residentId,phone:'010-0000-1004'},
+  ];
+  const review=reviewWorkerImport(existing,imported);
+  assert.equal(review.registrations.length,1);
+  assert.equal(review.updates,1);
+  assert.equal(review.duplicates,4);
+  assert.deepEqual([review.repeated,review.unchanged,review.ambiguous],[2,1,1]);
+  const oldReview=review.comparisons.find(entry=>entry.id==='old');
+  assert.deepEqual(oldReview.fields.find(field=>field.key==='phone').candidates,['010-0000-1002','010-0000-1003']);
+  assert.deepEqual(review.comparisons.find(entry=>entry.id==='new').fields[0].candidates,['000-004','000-005']);
+  assert.equal(applyWorkerImport(existing,review,new Map())[0],old);
+  assert.equal(applyWorkerImport(existing,review,new Map()).at(-1).account,undefined);
+  const workers=applyWorkerImport(existing,review,new Map([
+    ['old',{phone:'010-0000-1003',account:'000-000',residentId:'000000-4123450'}],
+    ['new',{account:'000-005'}],
+  ]));
+  assert.deepEqual(workers[0],{...old,phone:'010-0000-1003'});
+  assert.equal(workers[1],same);
+  assert.equal(workers[2],ambiguous);
+  assert.equal(workers.at(-1).account,'000-005');
+  assert.equal(old.phone,'010-0000-1001');
 });
 test('directly imports the payroll sheet from a full ERP export without importing other sheets',async()=>{
   const state=example();

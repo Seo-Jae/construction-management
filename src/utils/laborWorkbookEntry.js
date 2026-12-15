@@ -1,6 +1,5 @@
 import {payrollRows,splitRows,otherPayout,splitTotals,uid} from './laborWorkbook.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
-import {formatWorkerRegistrationField} from './laborWorkerRegistration.js';
 
 export function payrollTemplateRows(state){
   const rows=payrollRows(state);
@@ -39,27 +38,6 @@ export function insertPayrollWorkers(state,workerIds,targetId){
   for(const id of ids){if(!people.has(id))throw Error('등록된 근로자를 선택하세요.');}
   ids.forEach((id,i)=>{const worker=people.get(id);const process=PROCESS_STANDARDS.find(p=>p.code===worker.job||p.label===worker.job)?.label||worker.job||'';if(i===0&&target){target.workerId=id;if(!target.process)target.process=process;}else {const row={id:uid(),workerId:id,process,rate:'',days:[]};state.payroll.push(row);if(i===0&&targetId?.startsWith('__blank:'))for(const sheet of ['payroll','split'])moveFormats(state,sheet,targetId,row.id);}});
   return state;
-}
-
-export function mergeImportedWorkers(workers,imported){
-  const residentKey=worker=>{
-    const digits=String(worker.residentId??'').normalize('NFKC').replace(/[-.\s\u2010-\u2015\u2212]/g,'');
-    return /^\d{13}$/.test(digits)?digits:'';
-  };
-  const byId=new Map(workers.map(worker=>[worker.id,worker]));
-  const idByResident=new Map();
-  for(const worker of workers){
-    const key=residentKey(worker);
-    if(key&&!idByResident.has(key))idByResident.set(key,worker.id);
-  }
-  for(const worker of imported){
-    const key=residentKey(worker);
-    const id=idByResident.get(key)??worker.id;
-    const residentId=key?formatWorkerRegistrationField('residentId',key):worker.residentId;
-    byId.set(id,{...byId.get(id),...worker,id,...(residentId!==undefined?{residentId}:{})});
-    if(key)idByResident.set(key,id);
-  }
-  return [...byId.values()];
 }
 
 function moveFormats(state,sheet,from,to){const prefix=sheet+':'+from+':';for(const key of Object.keys(state.formats||{}))if(key.startsWith(prefix)){state.formats[sheet+':'+to+':'+key.slice(prefix.length)]=state.formats[key];delete state.formats[key];}}
