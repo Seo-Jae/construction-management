@@ -6,6 +6,8 @@ import WorkbookSaveProgress from './WorkbookSaveProgress';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
+import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
+import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,upgradeProcessReportWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
@@ -227,6 +229,7 @@ function LaborWorkbookView(props) {
   const [workerTarget,setWorkerTarget]=useState(null);
   const [workerImport,setWorkerImport]=useState(null);
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
+  const [paymentReview,setPaymentReview]=useState(null);
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeResult,setCloseResult]=useState(null);
@@ -236,6 +239,9 @@ function LaborWorkbookView(props) {
   useEffect(()=>{const warn=e=>{if((isOnlyView()&&dirtyRef.current||pendingPayment.current)&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup,getViews]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
+  const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
+  const monthlyPaymentTotal=monthlyPayments.reduce((sum,group)=>sum+group.total,0);
+  function openPaymentReview(process=''){setPaymentReview({month:displayed.month,process});}
   const loginName=currentUserName?.trim();
   const hasSignatureChange=snapshot=>Boolean(loginName&&snapshot.author!==loginName);
   const author=history?history.author:loginName||state?.author||'';
@@ -754,7 +760,7 @@ function LaborWorkbookView(props) {
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
-        onOpenPaymentSheet={()=>openSubSheet('payments')} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
+        onOpenPaymentSheet={()=>openSubSheet('payments')} onOpenMonthlyPayments={()=>openPaymentReview()} monthlyPaymentTotal={monthlyPaymentTotal} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} assignmentMonths={displayed.constructionAssignmentMonths} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} processLinks={processLinks} canConnectProcess={editable}
         onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
@@ -770,6 +776,7 @@ function LaborWorkbookView(props) {
       </div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
+        onOpenLaborPayments={viewId==='process'?openPaymentReview:undefined}
         onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'payroll',rowId}):undefined}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}
         onCellAction={editable&&viewId==='payroll'?(row,col)=>{
@@ -813,6 +820,8 @@ function LaborWorkbookView(props) {
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {(loadError||error&&tab==='contract'&&!closePreview)&&<div className="lw-floating-error" role="alert">{loadError||error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
+    {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
+      groups={monthlyPayments} process={paymentReview.process} onClose={()=>setPaymentReview(null)}/>}
     {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor rows={splitRows(displayed)} editable={editable}
       initialRowId={directLaborDialog.rowId} onClose={()=>setDirectLaborDialog(null)} onApply={(id,assignment)=>{
         if(!editable)return;

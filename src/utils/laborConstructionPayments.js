@@ -1,4 +1,4 @@
-import {constructionAssignmentKey,constructionPaymentProcess} from './laborConstructionLayout.js';
+import {constructionAssignmentKey,constructionPaymentKeys,constructionPaymentProcess} from './laborConstructionLayout.js';
 import {n,paymentResult,uid} from './laborWorkbook.js';
 import {patchWorkbookCells} from './laborWorkbookCells.js';
 
@@ -6,9 +6,7 @@ const normalizedUnit=value=>String(value??'').trim().toLowerCase()
   .replaceAll('㎡','m2').replaceAll('²','2').replaceAll('^','');
 const entered=value=>value!==''&&value!=null;
 
-export function constructionPaymentKeys(payment){
-  return [...new Set([payment.sourceUnit,...(Array.isArray(payment.sourceUnits)?payment.sourceUnits:[])].filter(Boolean))];
-}
+export {constructionPaymentKeys};
 
 export function constructionPaymentUnits(source,links){
   return Object.entries(source?.rowsByProcess||{}).flatMap(([process,rows])=>{

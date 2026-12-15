@@ -1,6 +1,7 @@
 import {payrollTemplateRows,splitTemplateRows} from './laborWorkbookEntry.js';
 import { PAYROLL_ASSIGNMENT_COLUMN } from './laborWorkbookLayout.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
+import {monthlyLaborPaymentGroups} from './laborPaymentReview.js';
 import { workerDetails,ledgerRows,payrollRows,splitRows,laborCostProcesses,combinedLaborProcess,processRows,costRows,costStartMonth,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
 export const LABOR_WORKBOOK_TABS=[
   ['contract','계약·실행내역'],
@@ -83,16 +84,12 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
     ].map(column=>({...column,defaultFormat:{
       fontSize:9,...(column.numeric&&!column.percent?costAmountFormat:null),...column.defaultFormat,
     }}));
-    const paymentsByProcess=new Map();
-    for(const payment of state.payments){
-      try{
-        const amount=paymentResult(payment).net;
-        paymentsByProcess.set(payment.process,(paymentsByProcess.get(payment.process)||0)+amount);
-      }catch{/* A payment with invalid inputs is excluded until corrected. */}
-    }
-    const rows=processRows(state).map(row=>({...row,id:row.code,laborPaymentAmount:paymentsByProcess.get(row.code)??0}));
+    const paymentsByProcess=new Map(monthlyLaborPaymentGroups(state.payments).map(group=>[group.code,group.total]));
+    const rows=processRows(state).map(row=>({...row,id:row.code,laborPaymentAmount:paymentsByProcess.get(row.code)??0,
+      _hasLaborPayments:paymentsByProcess.has(row.code)}));
     const contract=sum(rows,'contract'),budget=sum(rows,'budget'),spent=sum(rows,'spent');
-    const subtotal=totalRow({label:'소계',contract,budget,spent,laborPaymentAmount:sum(rows,'laborPaymentAmount'),difference:contract-budget,
+    const subtotal=totalRow({label:'소계',contract,budget,spent,laborPaymentAmount:sum(rows,'laborPaymentAmount'),
+      _hasLaborPayments:paymentsByProcess.size>0,difference:contract-budget,
       remaining:budget-spent,actualDifference:contract-spent,ratio:budget?spent/budget:null});
     return {name:'4.공종별집계표',columns,rows:[...rows,subtotal]};
   }

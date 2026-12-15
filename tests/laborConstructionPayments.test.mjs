@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,upgradeProcessReportWorksheet} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
+import {monthlyLaborPaymentGroups} from '../src/utils/laborPaymentReview.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 import {constructionAssignmentKey,constructionProcessGroups,withRequiredConstructionProcesses} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
@@ -134,6 +135,21 @@ test('P04 preserves both payments for the same household and totals them once in
   assert.equal(exportSheet.getCell('K'+exportedP04).result,126000);
   assert.match(exportSheet.getCell('K'+exportedP04).formula,/SUMIF\('00\.노무지급작성'!/);
   assert.equal(exportSheet.lastRow.getCell('K').result,126000);
+});
+
+test('the monthly review lists reflected payments by stage while counting each payment only once',()=>{
+  const payments=[
+    {id:'shared',process:'P04',name:'합지팀',amount:126000,extra:10000,deduction:5000,
+      sourceUnits:[key('101','단열'),key('101','합지')]},
+    {id:'other',process:'P02',name:'별도 단열팀',amount:18500,sourceUnit:key('102')},
+    {id:'unpriced',process:'P04',name:'미입력 행',amount:'',quantity:''},
+  ];
+  const groups=monthlyLaborPaymentGroups(payments);
+  assert.deepEqual(groups.map(({code,total,phases})=>[code,total,phases.map(phase=>[phase.label,phase.records.length])]),[
+    ['P02',18500,[[standaloneInsulation,1]]],['P04',131000,[['단열 · 합지',1]]],
+  ]);
+  assert.equal(groups[1].phases[0].records[0].households.length,1);
+  assert.deepEqual(monthlyLaborPaymentGroups(),[]);
 });
 
 test('adding the payment column moves existing process-sheet cells and formula references together',()=>{

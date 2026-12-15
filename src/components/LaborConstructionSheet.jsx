@@ -8,6 +8,7 @@ import {workbookSignatureLabel} from '../utils/laborWorkbook';
 import {constructionPaymentUnits} from '../utils/laborConstructionPayments';
 import {worksheetPageKey,worksheetPageViewport,worksheetPageScroll,worksheetTraversalKey} from '../utils/workbookNavigation';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
+import {formatLaborPaymentAmount} from '../utils/laborPaymentReview';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
@@ -26,9 +27,9 @@ function withVisibleProcess(ordered,hidden,preferred){
   return hidden.filter(name=>name!==retained);
 }
 
-function ConstructionLegend({className,caption=false}){
-  return <div className={className}>
-    {caption&&<strong>범례</strong>}
+function ConstructionLegend(){
+  return <div className="lw-map-legend" role="group" aria-label="시공상태 범례">
+    <strong>범례</strong>
     {MAP_STATES.map(id=><span key={id}><i className={'lw-state-'+id} aria-hidden="true"/>{LABELS[id]}</span>)}
   </div>;
 }
@@ -51,7 +52,6 @@ function ConstructionOverview({process,period,metrics,signatureLabel}){
           </dd>
         </div>)}
       </dl>
-      {metrics.length>1&&<ConstructionLegend className="lw-map-overview-legend" caption/>}
     </>}
   </section>;
 }
@@ -150,7 +150,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,onOpenMonthlyPayments,monthlyPaymentTotal=0,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -666,6 +666,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         disabled={preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
       <button type="button" disabled={busy||!groups.length||data?.month!==month} onClick={()=>popup.print()}>인쇄</button>
+      {month&&onOpenMonthlyPayments&&<button type="button" className="lw-map-monthly-payment" aria-haspopup="dialog" aria-label="금월 노무지급 내역"
+        onClick={onOpenMonthlyPayments}>금월 노무지급 <strong>{formatLaborPaymentAmount(monthlyPaymentTotal)}</strong></button>}
       {busy&&<span className="lw-map-load-status" role="status">
         {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
       </span>}
@@ -701,6 +703,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {!needsBuildingSetup&&data&&actual&&<>
         {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
+        {month&&<ConstructionLegend/>}
       <div ref={viewport} className="lw-construction-scroll"
         onPointerDownCapture={()=>{suppressUnitClick.current=false;}} onClick={clickMapBackground}>
       <div className="lw-construction-grid" style={{zoom:zoom/100,'--lw-grid-scale':zoom/100,'--lw-map-content-rows':maxFloor+(groups.length?1:0)}}>

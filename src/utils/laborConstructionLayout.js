@@ -60,3 +60,7 @@ export function constructionProcessGroups(processes,links){
   return {groups:groups.filter(group=>group.details.length),unlinked};
 }
 export const constructionAssignmentKey = (unit, process) => JSON.stringify([unit.building, unit.unit, process]);
+
+export function constructionPaymentKeys(payment){
+  return [...new Set([payment.sourceUnit,...(Array.isArray(payment.sourceUnits)?payment.sourceUnits:[])].filter(Boolean))];
+}

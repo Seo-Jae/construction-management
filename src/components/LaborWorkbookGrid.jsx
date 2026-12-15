@@ -48,7 +48,7 @@ function fittedSize(text,width,size,font,popup){
   if(measured==null){const canvas=popup.document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return size;ctx.font=`${size}px ${font}`;measured=ctx.measureText(String(text)).width;if(widths.size>12000)widths.clear();widths.set(key,measured);}
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,sidePanel,onCellAction,onOpenDirectLabor,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,sidePanel,onCellAction,onOpenDirectLabor,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const [teamColor,setTeamColor]=useState(null);
   const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false),[query,setQuery]=useState(''),[active,setActive]=useState(null),[anchor,setAnchor]=useState(null),[editing,setEditing]=useState(null),[error,setError]=useState(''),[freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true),[scrollTop,setScrollTop]=useState(0),[height,setHeight]=useState(600),[printing,setPrinting]=useState(false);
@@ -1035,6 +1035,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onKeyDown:event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();},
       onClick:event=>{event.stopPropagation();onOpenDirectLabor(row.id);},
     }:null;
+    const paymentReview=c.key==='laborPaymentAmount'&&row._hasLaborPayments&&onOpenLaborPayments&&!printing&&!showFormulas;
     const compactLabel=costGroup;
     const laborAction=editable?LABOR_COST_ASSIGNMENT_LABEL:'노무 원가 확인';
     const currentCostMonth=id==='cost'&&c.key===month;
@@ -1058,11 +1059,17 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
       {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')} style={cellContentStyle(style)}>
-        {!laborControl&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
+        {!laborControl&&!paymentReview&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
           flexShrink:style.wrap||compactLabel?1:0,overflow:compactLabel?'hidden':undefined,textOverflow:compactLabel?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
           fontSize:style.wrap||style.shrink===false?size:
             fittedSize(label,physical[pi].width-14-(Number(style.indent)||0)*8,size,font,popup)}}>{label}</span>}
+        {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog"
+          aria-label={(row.code||'전체 공종')+' 금월 노무지급 상세 '+label}
+          onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey)onOpenLaborPayments(row.code||'');}}
+          onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>
+          <span>{label}</span><span aria-hidden="true">▾</span>
+        </button>}
         {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
           title={label||laborAction} aria-label={sheetRow+'행 '+laborAction}>{label||'지정'}</button>}
         {costGroup&&costGroupToggle(costGroup)}
