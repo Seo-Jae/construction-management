@@ -6,7 +6,8 @@ import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,directLaborRecords,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
-import {additionalCellStyle,BORDER_SIDES} from './workbookCellFormat.js';
+import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
+import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
 function sheetFor(workbook,name,columns,rows,title){
@@ -342,17 +343,108 @@ export function createLaborWorkbook(state,project){
   return workbook;
 }
 export const downloadLaborWorkbook=(state,project,document)=>download(createLaborWorkbook(state,project),`${project}_${state.month}_노임문서.xlsx`,document);
-export function createLaborInput(kind){const workbook=new ExcelJS.Workbook();const columns=kind==='workers'?WORKER_COLUMNS:workbookView({units:[]},'units').columns;const sheet=sheetFor(workbook,kind==='workers'?'근로자':'물량',columns,Array.from({length:100},()=>({})),kind==='workers'?'근로자 등록 양식':'동·호별 공종 물량 입력 양식');sheet.getCell('A2').value=kind==='workers'?'주민번호·계좌번호는 텍스트로 입력하세요.':'공종별 물량을 입력하세요. 시공상태·팀·이력은 업로드하지 않습니다.';return workbook;}
+function createWorkerRegistrationSheet(workbook){
+  const sheet=workbook.addWorksheet('근로자',{views:[{state:'frozen',ySplit:4}]});
+  sheet.columns=WORKER_STATEMENT_COLUMNS.map(({width})=>({width}));
+  sheet.mergeCells('A1:H1');
+  sheet.mergeCells('A2:H2');
+  sheet.getCell('A1').value='근로자 등록 양식';
+  sheet.getCell('A1').font={name:'맑은 고딕',size:14,bold:true};
+  sheet.getRow(1).height=25;
+  sheet.getCell('A2').value='순서까지 복사한 범위는 A5에, 직종부터 복사한 범위는 B5에 붙여넣으세요.';
+  sheet.getCell('A2').font={name:'맑은 고딕',size:10,color:{argb:'FF475569'}};
+  sheet.getRow(2).height=20;
+  sheet.mergeCells('F3:H3');
+  sheet.getCell('F3').value='인적사항';
+
+  const font={name:'맑은 고딕',size:10};
+  const alignment={horizontal:'center',vertical:'middle',shrinkToFit:true};
+  const line={style:'thin',color:{argb:'FF555555'}};
+  const dotted={style:'dotted',color:{argb:'FF777777'}};
+  const border={top:line,bottom:line,left:line,right:line};
+  const jobFill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFBD7B8'}};
+  for(const [index,column] of WORKER_STATEMENT_COLUMNS.entries()){
+    const number=index+1;
+    if(column.top)sheet.getCell(3,number).value=column.top;
+    if(column.bottom)sheet.getCell(4,number).value=column.bottom;
+    else sheet.mergeCells(3,number,4,number);
+    for(const row of [3,4])sheet.getCell(row,number).style={font,alignment,border};
+  }
+  for(let index=0;index<100;index++){
+    const top=5+2*index;
+    sheet.getRow(top).height=19;
+    sheet.getRow(top+1).height=19;
+    for(const [offset,column] of WORKER_STATEMENT_COLUMNS.entries()){
+      const number=offset+1;
+      if(!column.lowerKey)sheet.mergeCells(top,number,top+1,number);
+      const upper=sheet.getCell(top,number),lower=sheet.getCell(top+1,number);
+      const style={font,alignment,numFmt:column.key==='sequence'?'0':'@',...(column.key==='job'?{fill:jobFill}:{})};
+      upper.style={...style,border:column.lowerKey?{...border,bottom:dotted}:border};
+      lower.style={...style,border:column.lowerKey?{...border,top:dotted}:border};
+      if(column.key==='sequence')upper.value=index+1;
+    }
+  }
+}
+export function createLaborInput(kind){
+  const workbook=new ExcelJS.Workbook();
+  if(kind==='workers')createWorkerRegistrationSheet(workbook);
+  else{
+    const columns=workbookView({units:[]},'units').columns;
+    const sheet=sheetFor(workbook,'물량',columns,Array.from({length:100},()=>({})),'동·호별 공종 물량 입력 양식');
+    sheet.getCell('A2').value='공종별 물량을 입력하세요. 시공상태·팀·이력은 업로드하지 않습니다.';
+  }
+  return workbook;
+}
 export const downloadLaborInput=(kind,document)=>download(createLaborInput(kind),kind==='workers'?'근로자_등록양식.xlsx':'골구도_물량양식.xlsx',document);
+function inputCellValue(cell){
+  const value=cell.formula?cell.result:cell.value;
+  if(cell.formula&&value===undefined)throw Error(cell.row+'행 수식에 계산 결과가 없습니다. 엑셀에서 저장한 뒤 업로드하세요.');
+  if(value&&typeof value==='object'){
+    if(value.richText)return cell.text;
+    throw Error(cell.row+'행에는 텍스트 또는 숫자만 입력하세요.');
+  }
+  return value;
+}
+function readWorkerRegistrationSheet(sheet,offset){
+  const rows=[];
+  const textAt=(r,c,key)=>{
+    const cell=sheet.getCell(r,c);
+    if(cell.isMerged&&cell.master!==cell)return '';
+    const value=inputCellValue(cell);
+    if(Number.isSafeInteger(value)&&['residentId','account','phone'].includes(key)){
+      const mask=cell.numFmt?.replace(/["\\]/g,'');
+      if(/^0+(?:-0+)*$/.test(mask??''))return customMaskFormat(value,mask);
+    }
+    return String(value??'').trim();
+  };
+  for(let top=5;top<=sheet.rowCount;top+=2){
+    const row={};
+    for(const [index,column] of WORKER_STATEMENT_COLUMNS.entries()){
+      if(column.key==='sequence')continue;
+      const c=index+1+offset;
+      row[column.key]=textAt(top,c,column.key);
+      if(column.lowerKey)row[column.lowerKey]=textAt(top+1,c,column.lowerKey);
+    }
+    if(!Object.values(row).some(Boolean)||['소계','합계','총계','계'].includes(row.name.replace(/\s+/g,'')))continue;
+    if(!row.name)throw Error(top+'행에 성명이 없습니다.');
+    rows.push({id:uid(),...row});
+  }
+  return rows;
+}
 export async function readLaborInput(file,kind){
   if(!['workers','units'].includes(kind))throw Error('이 화면에서는 업로드할 수 없습니다.');
   if(file.size>15*1024*1024)throw Error('15MB 이하의 파일을 업로드하세요.');
   const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(await file.arrayBuffer()));
-  const sheet=workbook.getWorksheet(kind==='workers'?'근로자':'물량');if(!sheet)throw Error('시스템에서 내려받은 '+(kind==='workers'?'근로자':'물량')+' 양식을 사용하세요.');
+  const sheet=workbook.getWorksheet(kind==='workers'?'근로자':'물량')??(kind==='workers'?workbook.worksheets.find(item=>workerStatementOffset(item)!==null):null);
+  if(!sheet)throw Error(kind==='workers'?'근로자 등록 양식 또는 일용노무비명세서를 업로드하세요.':'시스템에서 내려받은 물량 양식을 사용하세요.');
+  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
+  if(kind==='workers'){
+    const offset=workerStatementOffset(sheet);
+    if(offset!==null)return readWorkerRegistrationSheet(sheet,offset);
+  }
   const columns=kind==='workers'?WORKER_COLUMNS:workbookView({units:[]},'units').columns;
   columns.forEach((c,i)=>{if(sheet.getCell(4,i+1).text!==c.label)throw Error('양식의 열 이름이나 순서를 변경하지 마세요: '+c.label);});
-  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
-  const rows=[];for(let r=5;r<=sheet.rowCount;r++){const row={id:uid()};let any=false;columns.forEach((c,i)=>{const cell=sheet.getCell(r,i+1);let value=cell.value;if(cell.formula){if(cell.result===undefined)throw Error(r+'행: 수식 계산 결과가 없습니다. 엑셀에서 저장한 뒤 업로드하세요.');value=cell.result;}if(value&&typeof value==='object')throw Error(r+'행: 텍스트 또는 숫자만 입력하세요.');if(value!=null&&value!=='')any=true;row[c.key]=c.numeric&&value!=null&&value!==''?n(value):value==null?'':String(value);});if(!any)continue;
+  const rows=[];for(let r=5;r<=sheet.rowCount;r++){const row={id:uid()};let any=false;columns.forEach((c,i)=>{const value=inputCellValue(sheet.getCell(r,i+1));if(value!=null&&value!=='')any=true;row[c.key]=c.numeric&&value!=null&&value!==''?n(value):value==null?'':String(value);});if(!any)continue;
     if(kind==='workers'&&!row.name.trim())throw Error(r+'행: 성명이 없습니다.');
     if(kind==='units'){if(!row.building||!row.unit)throw Error(r+'행: 동과 호를 입력하세요.');row.quantities=Object.fromEntries(PROCESS_STANDARDS.map(p=>[p.code,row[p.code]]));row.status={};row.teams={};PROCESS_STANDARDS.forEach(p=>delete row[p.code]);}
     rows.push(row);

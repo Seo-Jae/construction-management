@@ -19,35 +19,37 @@ const getCellText = (sheet, row, column) => {
 const normalizeHeader = (value) =>
   normalizeText(value)
     .replace(/\s+/g, '')
+    .replace(/[·ㆍ]/g, '/')
     .toLowerCase();
 
+export const WORKER_STATEMENT_COLUMNS=[
+  {key:'sequence',top:'순서',width:6},
+  {key:'job',top:'직 종',width:9},
+  {key:'name',lowerKey:'english',top:'성 명',width:18},
+  {key:'nationality',lowerKey:'visa',top:'내/외국인',width:12},
+  {key:'residentId',lowerKey:'phone',top:'주민등록번호',bottom:'연락처',width:16},
+  {key:'bank',bottom:'은행명',width:12},
+  {key:'holder',lowerKey:'holderEnglish',bottom:'예금주',width:17},
+  {key:'account',bottom:'계좌번호',width:19},
+];
+
+function matchesWorkerStatement(sheet,offset){
+  return WORKER_STATEMENT_COLUMNS.every(({top,bottom},index)=>{
+    const column=index+1+offset;
+    if(column<1)return true;
+    return (!top||normalizeHeader(getCellText(sheet,3,column)).includes(normalizeHeader(top)))&&
+      (!bottom||normalizeHeader(getCellText(sheet,4,column)).includes(normalizeHeader(bottom)));
+  });
+}
+
+export function workerStatementOffset(sheet){
+  if(matchesWorkerStatement(sheet,0))return 0;
+  if(matchesWorkerStatement(sheet,-1))return -1;
+  return null;
+}
+
 const validateTemplate = (sheet) => {
-  const expected = [
-    [3, 1, '순서'],
-    [3, 2, '직종'],
-    [3, 3, '성명'],
-    [3, 4, '내/외국인'],
-    [3, 5, '주민등록번호'],
-    [4, 5, '연락처'],
-    [4, 6, '은행명'],
-    [4, 7, '예금주'],
-    [4, 8, '계좌번호'],
-  ];
-
-  const failed = expected.filter(
-    ([row, column, label]) =>
-      !normalizeHeader(
-        getCellText(
-          sheet,
-          row,
-          column,
-        ),
-      ).includes(
-        normalizeHeader(label),
-      ),
-  );
-
-  if (failed.length > 0) {
+  if (!matchesWorkerStatement(sheet,0)) {
     throw new Error(
       '욱림건설 노무비명세서 A:H 양식을 확인할 수 없습니다. ' +
         '3~4행의 순서·직종·성명·내/외국인·주민등록번호·연락처·은행명·예금주·계좌번호 형식을 확인해주세요.',

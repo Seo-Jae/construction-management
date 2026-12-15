@@ -6,8 +6,9 @@ import {classifyStatementRows,setProcessComposition,standardIssues,toggleComposi
 import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
 import {patchWorkbookCells,sheetCells,workbookMonths,removeUntouchedPayrollCarryover} from '../src/utils/laborWorkbookCells.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
-import {workbookView} from '../src/utils/laborWorkbookViews.js';
+import {workbookView,WORKER_COLUMNS} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
+import {mergeImportedWorkers} from '../src/utils/laborWorkbookEntry.js';
 const item={location:'L01',composition:'단독',process:'P01',item_name:'테스트 공사',specification:'시험규격',unit:'M2',contract_quantity:10,contract_material:100,contract_labor:30000,contract_expense:100,execution_quantity:10,execution_material:0,execution_labor:20000,execution_expense:0};
 function example(){const s=syncBasis(blankWorkbook('2026-02'),[item],'v1');s.workers=[{id:'w1',name:'시험근로자',residentId:'000000-0000000',account:'001-000'}];s.payroll=[{id:'p1',workerId:'w1',process:'P01',rate:200000,days:[1]}];s.ledger[s.basis[0].id]={current:10};return s;}
 test('fresh workspace contains no source payroll, workers, construction or history',()=>{const s=blankWorkbook();for(const k of ['workers','payroll','expenses','adjustments','units','teams','payments','specialFloors'])assert.deepEqual(s[k],[]);});
@@ -353,4 +354,63 @@ test('reports display the author and preserve formulas using current or previous
 test('sync never drops entered progress when a source item identity changes',()=>{const s=example();assert.throws(()=>syncBasis(s,[{...item,item_name:'다른 품목'}],'v2'),/기성 입력/);const s2=syncBasis(s,[{...item,execution_labor:25000}],'v2');assert.equal(s2.ledger[s.basis[0].id].current,10);assert.equal(s2.basisVersion,'v2');});
 test('all sheets open for a fresh empty month',()=>{const s=blankWorkbook();for(const id of ['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments','construction:P01'])assert.ok(workbookView(s,id).columns.length);});
 test('Excel report round trip preserves formulas, totals, numeric and text values',async()=>{const s=example();const workbook=createLaborWorkbook(s,'시험현장');const bytes=await workbook.xlsx.writeBuffer();const read=new ExcelJS.Workbook();await read.xlsx.load(bytes);assert.equal(read.getWorksheet('1.내역서').getCell('P5').result,200000);assert.ok(read.getWorksheet('1.내역서').getCell('P5').formula);assert.equal(read.getWorksheet('3.노임분할표').getCell('I5').result,200000);assert.equal(read.getWorksheet('00.근로자DB').getCell('I5').value,'001-000');assert.equal(read.getWorksheet('5.매입매출투입현황').getCell('E18').result,200000);assert.ok(read.worksheets.every(w=>!/^([A-D]\.|골구도_Setup)/.test(w.name)));});
-test('input uploads require exact headers and preserve leading zeros',async()=>{const w=createLaborInput('workers');w.getWorksheet('근로자').getCell('A5').value='시험근로자';w.getWorksheet('근로자').getCell('I5').value='001-000';let buffer=await w.xlsx.writeBuffer();const rows=await readLaborInput({size:buffer.length,arrayBuffer:async()=>buffer},'workers');assert.equal(rows[0].account,'001-000');w.getWorksheet('근로자').getCell('A4').value='다른 양식';buffer=await w.xlsx.writeBuffer();await assert.rejects(()=>readLaborInput({size:buffer.length,arrayBuffer:async()=>buffer},'workers'),/열 이름/);});
+async function uploadWorkerSheet(workbook){
+  const bytes=await workbook.xlsx.writeBuffer();
+  return readLaborInput({size:bytes.length,arrayBuffer:async()=>bytes},'workers');
+}
+test('worker registration downloads the payroll A:H layout and imports both rows of each worker',async()=>{
+  const workbook=createLaborInput('workers');
+  const sheet=workbook.getWorksheet('근로자');
+  assert.equal(sheet.getCell('B3').value,'직 종');
+  assert.equal(sheet.getCell('F3').value,'인적사항');
+  assert.equal(sheet.getCell('H3').master.address,'F3');
+  assert.equal(sheet.getCell('E4').value,'연락처');
+  for(const column of ['A','B','F','H'])assert.equal(sheet.getCell(column+'6').master.address,column+'5');
+  assert.equal(sheet.getCell('C6').isMerged,false);
+  assert.equal(sheet.getCell('E5').numFmt,'@');
+  assert.equal(sheet.getCell('H5').numFmt,'@');
+  assert.deepEqual(await uploadWorkerSheet(workbook),[]);
+  sheet.getRow(5).values=[1,'직영','시험근로자','외국인','001231-5123456','시험은행','시험예금주','001-000'];
+  sheet.getCell('C6').value='TEST WORKER';
+  sheet.getCell('D6').value='F-5';
+  sheet.getCell('E6').value='010.0000.0001';
+  sheet.getCell('G6').value='TEST HOLDER';
+  sheet.getCell('C9').value='추가 시험근로자';
+  sheet.getCell('H9').value=42;
+  sheet.getCell('H9').numFmt='000"-"000';
+  const rows=await uploadWorkerSheet(workbook);
+  assert.equal(rows.length,2);
+  const {id,...first}=rows[0];
+  assert.ok(id);
+  assert.deepEqual(first,{job:'직영',name:'시험근로자',english:'TEST WORKER',nationality:'외국인',visa:'F-5',
+    residentId:'001231-5123456',phone:'010.0000.0001',bank:'시험은행',holder:'시험예금주',holderEnglish:'TEST HOLDER',account:'001-000'});
+  assert.equal(rows[1].account,'000-042');
+  const workers=mergeImportedWorkers([{id:'registered',residentId:'0012315123456',note:'기존 메모'}],
+    [...rows,{...rows[0],id:'same-worker-other-trade',job:'양중'}]);
+  assert.equal(workers.length,2);
+  assert.equal(workers[0].id,'registered');
+  assert.equal(workers[0].note,'기존 메모');
+  assert.equal(workers[0].job,'양중');
+});
+test('worker upload accepts a paired statement without sequence and the previous flat registration file',async()=>{
+  const paired=new ExcelJS.Workbook(),statement=paired.addWorksheet('7월 일용노무비');
+  statement.getRow(3).values=['직 종','성 명','내·외국인','주민등록번호','인적사항'];
+  statement.getRow(4).values=[null,null,null,'연락처','은행명','예금주','계좌번호'];
+  statement.getRow(5).values=['양중','시험근로자','내국인','001231-1123456','시험은행','시험예금주','000-001'];
+  statement.mergeCells('B5:B6');
+  statement.mergeCells('B7:G8');
+  statement.getCell('B7').value='소 계';
+  const rows=await uploadWorkerSheet(paired);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].job,'양중');
+  assert.equal(rows[0].english,'');
+  assert.equal(rows[0].account,'000-001');
+
+  const flat=new ExcelJS.Workbook(),sheet=flat.addWorksheet('근로자');
+  sheet.getRow(4).values=WORKER_COLUMNS.map(column=>column.label);
+  sheet.getCell('A5').value='이전 양식 근로자';
+  sheet.getCell('I5').value='001-000';
+  assert.equal((await uploadWorkerSheet(flat))[0].account,'001-000');
+  sheet.getCell('A4').value='다른 양식';
+  await assert.rejects(()=>uploadWorkerSheet(flat),/열 이름/);
+});

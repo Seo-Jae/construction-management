@@ -9,7 +9,7 @@ import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
-import {insertPayrollWorkers} from '../utils/laborWorkbookEntry';
+import {insertPayrollWorkers,mergeImportedWorkers} from '../utils/laborWorkbookEntry';
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
@@ -396,7 +396,23 @@ export default function LaborWorkbookWorkspace(props) {
     setCloseResult({month:data.closed_month,nextMonth:data.snapshot.month,
       summary:data.close_summary??{...monthCloseAmounts(closing),paymentAmount:splitTotals(closing).total}});
   }
-  async function upload(e){const selected=e.target.files?.[0];e.target.value='';if(!selected)return;await action(async()=>{const imported=await readLaborInput(selected,viewId);edit(next=>{if(viewId==='units'&&next.units.some(u=>Object.values(u.status||{}).some(v=>n(v)!==0)))throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');if(viewId==='workers'){const byId=new Map(next.workers.map(r=>[r.id,r]));for(const row of imported){const existing=next.workers.find(w=>w.residentId&&w.residentId===row.residentId);if(existing){row.id=existing.id;byId.set(row.id,{...existing,...row});}else byId.set(row.id,row);}next.workers=[...byId.values()];}else next.units=imported;return next;});});}
+  async function upload(event){
+    const selected=event.target.files?.[0];
+    event.target.value='';
+    if(!selected)return;
+    await action(async()=>{
+      const imported=await readLaborInput(selected,viewId);
+      edit(next=>{
+        if(viewId==='workers')next.workers=mergeImportedWorkers(next.workers,imported);
+        else{
+          if(next.units.some(unit=>Object.values(unit.status||{}).some(value=>n(value)!==0)))
+            throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');
+          next.units=imported;
+        }
+        return next;
+      });
+    });
+  }
   function focusCurrentSheet(){
     const workspace=workspaceRef.current;
     const selector=tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
