@@ -1,6 +1,6 @@
 import {createPortal,flushSync} from 'react-dom';
 import {useWorksheetPageSettings} from './WorkbookPageLayout';
-import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey, constructionProcessGroups} from '../utils/laborConstructionLayout';
+import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey, constructionProcessGroups, withGypsumProcess} from '../utils/laborConstructionLayout';
 import ConstructionProcessPicker from './ConstructionProcessPicker';
 import {excelColumn} from '../utils/laborWorkbookLayout';
 import {downloadConstructionRange} from '../utils/laborWorkbookExcel';
@@ -19,6 +19,12 @@ const amount=value=>Number(value).toLocaleString('ko',{maximumFractionDigits:3})
 const quantityLabel=metric=>metric.missing?'물량 확인 필요':amount(metric.quantity);
 const householdLabel=count=>count.toLocaleString('ko-KR')+'세대';
 const mapPointKey=({floor,left,right})=>[floor,left,right].join(':');
+
+function withVisibleProcess(ordered,hidden,preferred){
+  if(!ordered.length||ordered.some(name=>!hidden.includes(name)))return hidden;
+  const retained=ordered.includes(preferred)?preferred:ordered[0];
+  return hidden.filter(name=>name!==retained);
+}
 
 function ConstructionLegend({className,caption=false}){
   return <div className={className}>
@@ -164,8 +170,10 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentSelectionRequest=paymentRequest?.month===month?paymentRequest:null;
   const [savingRange,setSavingRange]=useState(false),[rangeError,setRangeError]=useState('');
   const quantityDrag=useRef(null),suppressUnitClick=useRef(false);
-  const [data,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[selected,setSelected]=useState(null);
-  const loadedData=useRef(data);
+  const [rawSource,setData]=useState(source||null),[error,setError]=useState(''),[busy,setBusy]=useState(!history&&!sourceReady),[refresh,setRefresh]=useState(0),[selected,setSelected]=useState(null);
+  const loadedData=useRef(rawSource);
+  const {links,status:linkStatus,connect,retry:retryLinks}=processLinks;
+  const data=useMemo(()=>withGypsumProcess(rawSource,links),[rawSource,links]);
   const [picked,setPicked]=useState(new Set()),[batchTeam,setBatchTeam]=useState('');
   const [menuOpen,setMenuOpen]=useState(false);
   const {preferences,change:setPreferences,retry:retryPreferences,status:preferenceStatus}=processPreferences;
@@ -246,21 +254,22 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     const saved=Array.isArray(preferences.order)?preferences.order.filter(name=>available.includes(name)):[];
     return [...new Set([...saved,...available])];
   },[data,preferences.order]);
-  const hidden=Array.isArray(preferences.hidden)?preferences.hidden:EMPTY_ROWS;
-  const visibleProcesses=useMemo(()=>ordered.filter(name=>!hidden.includes(name)),[ordered,hidden]);
   const preferredProcess=preferences.activeProcess;
+  const hidden=useMemo(()=>withVisibleProcess(ordered,preferences.hidden,preferredProcess),[ordered,preferences.hidden,preferredProcess]);
+  const visibleProcesses=ordered.filter(name=>!hidden.includes(name));
+  const lastVisibleProcess=visibleProcesses.length===1?visibleProcesses[0]:null;
   const actual=preferencesLoading?'':visibleProcesses.includes(preferredProcess)?preferredProcess:visibleProcesses[0]||'';
-  const {links,status:linkStatus,connect,retry:retryLinks}=processLinks;
   const paymentReady=linkStatus==='ready';
   const paymentProcess=constructionPaymentProcess(actual,links);
   const processGroups=useMemo(()=>constructionProcessGroups(ordered,links),[ordered,links]);
   useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
   function toggleProcess(name){
+    if(name===lastVisibleProcess)return;
     setPreferences(current=>{
-      const previous=Array.isArray(current.hidden)?current.hidden:EMPTY_ROWS;
+      const previous=withVisibleProcess(ordered,current.hidden,current.activeProcess);
       const hidden=previous.includes(name)?previous.filter(item=>item!==name):[...previous,name];
-      const activeProcess=actual&&!hidden.includes(actual)?actual:ordered.find(item=>!hidden.includes(item))||'';
-      return {...current,hidden,activeProcess};
+      const activeProcess=actual&&!hidden.includes(actual)?actual:ordered.find(item=>!hidden.includes(item));
+      return activeProcess?{...current,hidden,activeProcess}:current;
     });
     if(actual===name)resetBatch();
   }
@@ -273,7 +282,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function showProcess(name){
     setPreferences(current=>({...current,activeProcess:name,
-      hidden:Array.isArray(current.hidden)?current.hidden.filter(item=>item!==name):EMPTY_ROWS}));
+      hidden:withVisibleProcess(ordered,current.hidden,current.activeProcess).filter(item=>item!==name)}));
     setOrderTarget(name);
     setMenuOpen(false);
     resetBatch();
@@ -642,7 +651,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
           disabled={preferencesLoading||preferenceStatus==='loadError'||!ordered.length}
           onClick={()=>setMenuOpen(value=>!value)}>공정 선택 ▾</button>
         {menuOpen&&<ConstructionProcessPicker {...processGroups} actual={actual} activeCode={paymentProcess}
-          hidden={hidden} orderTarget={orderTarget} onSelectOrder={setOrderTarget} onMove={moveProcess}
+          hidden={hidden} lastVisibleProcess={lastVisibleProcess} orderTarget={orderTarget} onSelectOrder={setOrderTarget} onMove={moveProcess}
           onToggle={name=>{setOrderTarget(name);toggleProcess(name);}} onView={showProcess}
           onConnect={connect} canConnect={canConnectProcess&&paymentReady}/>}
       </div>
@@ -662,7 +671,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       {preferenceStatus==='saveError'?'시공현황 보기 설정을 계정에 저장하지 못했습니다.':'계정의 시공현황 보기 설정을 불러오지 못했습니다.'}
       <button type="button" onClick={retryPreferences}>보기 설정 다시 시도</button>
     </div>}
-    {!needsBuildingSetup&&data&&!actual&&!preferencesLoading&&<div className="lw-empty">{ordered.length?'공정선택에서 표시할 공정을 체크해 주세요.':'표시할 공정이 없습니다.'}</div>}
+    {!needsBuildingSetup&&data&&!ordered.length&&!preferencesLoading&&<div className="lw-empty">표시할 공정이 없습니다.</div>}
     <div ref={printContent} className="lw-construction-body">
     <div className="lw-construction-main">
     <div className="lw-construction-viewport">

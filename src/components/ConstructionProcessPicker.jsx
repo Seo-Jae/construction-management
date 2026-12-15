@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards';
 
-export default function ConstructionProcessPicker({groups,unlinked,actual,activeCode,hidden,orderTarget,onSelectOrder,onMove,onToggle,onView,onConnect,canConnect}){
+export default function ConstructionProcessPicker({groups,unlinked,actual,activeCode,hidden,lastVisibleProcess,orderTarget,onSelectOrder,onMove,onToggle,onView,onConnect,canConnect}){
   const [openGroup,setOpenGroup]=useState(null);
   const open=openGroup??(activeCode||'unlinked');
   const [target,setTarget]=useState('');
@@ -14,7 +14,8 @@ export default function ConstructionProcessPicker({groups,unlinked,actual,active
   function renderProcess(name){
     return <div key={name} className={orderTarget===name?'lw-process-order-target':''}>
       <div className="lw-process-detail">
-        <input aria-label={name+' 표시'} type="checkbox" checked={!hidden.includes(name)} onChange={()=>onToggle(name)}/>
+        <input aria-label={name+' 표시'} type="checkbox" checked={!hidden.includes(name)} disabled={name===lastVisibleProcess}
+          title={name===lastVisibleProcess?'공정은 최소 1개를 표시해야 합니다.':undefined} onChange={()=>onToggle(name)}/>
         <button type="button" className="lw-process-name" aria-pressed={orderTarget===name} aria-current={actual===name||undefined}
           title="더블클릭하여 공정 보기" onClick={()=>onSelectOrder(name)} onDoubleClick={()=>onView(name)}>{name}</button>
         <button type="button" aria-label={name+' 골구도 보기'} onClick={()=>onView(name)}>보기</button>

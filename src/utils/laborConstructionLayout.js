@@ -26,12 +26,25 @@ const PAYMENT_PROCESSES = {
 };
 
 const paymentCodes=new Set(PROCESS_STANDARDS.map(item=>item.code));
+const gypsumBoardProcess='석고보드 붙이기';
 
 export function constructionPaymentProcess(process,links){
   const standard=Object.hasOwn(PAYMENT_PROCESSES,process)?PAYMENT_PROCESSES[process]:canonicalStandard('process',process);
   if(paymentCodes.has(standard))return standard;
   const linked=links?.get(process);
-  return paymentCodes.has(linked)?linked:'';
+  if(paymentCodes.has(linked))return linked;
+  return /^(?:석고보드|석고)붙이기$/.test(String(process??'').replace(/\s+/g,''))?'P03':'';
+}
+
+export function withGypsumProcess(source,links){
+  if(!source)return source;
+  const {processes=[],rowsByProcess={}}=source;
+  if(processes.some(name=>constructionPaymentProcess(name,links)==='P03'))return source;
+  const name=constructionPaymentProcess(gypsumBoardProcess,links)==='P03'
+    ?gypsumBoardProcess:PROCESS_STANDARDS.find(item=>item.code==='P03').label;
+  const siteUnits=Object.values(rowsByProcess).find(rows=>rows.length)??[];
+  const rows=siteUnits.map(unit=>({...unit,quantity:null,measurementUnit:'',missing:'연결된 세대별 물량 없음',status:'pending',date:''}));
+  return {...source,processes:[...processes,name],rowsByProcess:{...rowsByProcess,[name]:rows}};
 }
 
 export function constructionProcessGroups(processes,links){

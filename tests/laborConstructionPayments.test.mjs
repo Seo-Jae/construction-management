@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,paymentResult,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
-import {constructionAssignmentKey,constructionProcessGroups} from '../src/utils/laborConstructionLayout.js';
+import {constructionAssignmentKey,constructionProcessGroups,withGypsumProcess} from '../src/utils/laborConstructionLayout.js';
 import {applyConstructionPaymentAmounts,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
 
@@ -49,6 +49,26 @@ test('company process groups retain site steps and pay a newly linked step again
   applyConstructionPaymentAmounts(state,monthUnits,selection,[update(line,{unit:'세대',rate:'50,000'})]);
   assert.deepEqual(state.payments.map(row=>[row.process,constructionPaymentKeys(row),paymentResult(row).gross]),
     [['P11',[siteKey],50000]]);
+});
+
+test('P03 is available with unregistered quantities and retains existing site gypsum data',()=>{
+  const gypsum='석고보드 붙이기';
+  const insulation={...record('101','current',22),id:'101-101',floor:1,unitType:'84A',date:'2026-02-04'};
+  const source={processes:['단열'],rowsByProcess:{단열:[insulation]}};
+  const view=withGypsumProcess(source);
+  assert.deepEqual(source.processes,['단열']);
+  const {groups}=constructionProcessGroups(view.processes);
+  assert.deepEqual(groups.map(group=>[group.code,group.details]),[['P02',['단열']],['P03',[gypsum]]]);
+  const [projected]=view.rowsByProcess[gypsum];
+  assert.deepEqual([projected.id,projected.floor,projected.unitType,projected.quantity,projected.status,projected.date],
+    ['101-101',1,'84A',null,'pending','']);
+  assert.equal(constructionPaymentUnits(view).find(unit=>unit.process===gypsum).code,'P03');
+
+  const existing={processes:[gypsum],rowsByProcess:{[gypsum]:[insulation]}};
+  assert.equal(withGypsumProcess(existing),existing);
+  const linked=new Map([['현장 석고 마감','P03']]);
+  const linkedSource={processes:['현장 석고 마감'],rowsByProcess:{'현장 석고 마감':[insulation]}};
+  assert.equal(withGypsumProcess(linkedSource,linked),linkedSource);
 });
 
 test('unassigned work from other months is counted only within an explicit selection',()=>{
