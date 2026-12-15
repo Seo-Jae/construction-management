@@ -17,11 +17,11 @@ function DirectLaborDialog({title,onClose,children}){
   </dialog>;
 }
 
-export function WorkbookDirectLaborEditor({rows,editable,onApply,onClose}){
-  const [rowId,setRowId]=useState(rows[0]?.id??'');
-  const [draft,setDraft]=useState(rows[0]?.directLabor??emptyAssignment);
-  const [error,setError]=useState('');
+export function WorkbookDirectLaborEditor({rows,initialRowId,editable,onApply,onClose}){
+  const [rowId,setRowId]=useState(initialRowId??rows[0]?.id??'');
   const row=rows.find(item=>item.id===rowId);
+  const [draft,setDraft]=useState(row?.directLabor??emptyAssignment);
+  const [error,setError]=useState('');
   function selectRow(event){
     const id=event.target.value;
     setRowId(id);
