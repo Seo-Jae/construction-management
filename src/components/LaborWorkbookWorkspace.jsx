@@ -5,6 +5,7 @@ import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookWarning from './WorkbookWarning';
+import WorkbookToast,{WorkbookToastRegion} from './WorkbookToast';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
@@ -13,7 +14,7 @@ import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
 import {isWorkbookConnectionError,submitWorkbookMonthClose} from '../utils/laborWorkbookMonthClose';
 import WorkbookTeamManager from './WorkbookTeamManager';
-import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,upgradeProcessReportWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
+import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradeWorkbookWorksheetLayouts,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers,previousExpenseRows} from '../utils/laborWorkbookEntry';
@@ -124,6 +125,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
       next.processStandardVersion!==snapshot.processStandardVersion||
       next.payrollLayoutVersion!==snapshot.payrollLayoutVersion||
       next.processReportLayoutVersion!==snapshot.processReportLayoutVersion||
+      next.ledgerLayoutVersion!==snapshot.ledgerLayoutVersion||
       next.teams.length!==snapshot.teams.length||
       recalculatedFields.some((key,index)=>inputs[index]!==comparableDraftValue(serialized[key]));
     return next;
@@ -596,7 +598,7 @@ function LaborWorkbookView(props) {
       .eq('project_name',projectName).eq('month',month).single();
     if(failure)throw failure;
     const snapshot=await restoreWorkbookConstruction(data.snapshot);
-    setHistory(upgradeProcessReportWorksheet(upgradePayrollWorksheet(upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot)))));
+    setHistory(upgradeWorkbookWorksheetLayouts(upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot))));
     setHistoryMonth(month);
     setSub('');
   }
@@ -1000,13 +1002,14 @@ function LaborWorkbookView(props) {
     </>,
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onNewWindow={state&&!busy?openNewWindow:null} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
+    <WorkbookToastRegion>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>
       <WorkbookSheetTabs definitions={LABOR_WORKBOOK_TABS} popup={popup} projectName={projectName} active={tab}
         ready={Boolean(state)} onChange={go}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>
-    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} isOnlyView={isOnlyView} isPrimaryView={isPrimaryView} initialZoom={initial?.contractZoom}
+    <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} active={tab==='contract'} isOnlyView={isOnlyView} isPrimaryView={isPrimaryView} initialZoom={initial?.contractZoom}
       draft={contract} workbookBusy={workbookBusy} author={author} selectionTarget={tab==='contract'?selectionTarget:null} monthControls={monthControls} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
       <header className={'sheet-title'+(sheetTools?' lw-title-has-tools':'')}>
@@ -1029,7 +1032,10 @@ function LaborWorkbookView(props) {
           <button disabled={busy} onClick={requestClose}>닫기</button>
         </div>
       </header>
-      {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
+      {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<WorkbookToast key={'basis:'+viewId+':'+versions[0].id} tone="warning"
+        action={<button type="button" disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button>}>
+        시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다.
+      </WorkbookToast>}
 
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
         onOpenQuantitySheet={()=>go('quantity')} onOpenPaymentSheet={()=>openSubSheet('payments')} monthlyPayments={monthlyPayments} monthlyRosterTarget={monthlyRosterTarget} onPrintAvailable={setConstructionPrintAvailable} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
@@ -1042,12 +1048,15 @@ function LaborWorkbookView(props) {
         onApplyPayments={applyConstructionPayments} onCancelPayments={cancelConstructionPayments} popup={popup} zoom={sheetZoom}/>}
       {buildingSetupOpen&&<WorkbookBuildingSetup projectName={projectName} buildingConfigs={buildingConfigs}
         onClose={()=>setBuildingSetupOpen(false)} onSaved={props.onBuildingSetupSaved} onBeforeSave={validateBuildingChanges}/>}
-      {view?.unclassifiedExpenses>0&&<div className="lw-notice" role="status">
-        <span>지급액이 있는 경비 {view.unclassifiedExpenses}건의 분류를 확인해 주세요. 해당 금액은 집계에서 빠져 있습니다. 노임분할표의 [경비] A열에서 확인할 수 있습니다.</span>
-        <button type="button" disabled={busy} onClick={()=>go('split')}>노임분할표 열기</button>
-      </div>}
-      {viewId==='quantity'&&!quantitySource&&<div className="lw-notice" role="status">{history?'이 마감본에 저장된 세대 물량이 없습니다.':'세대 물량을 불러오지 못했거나 불러오는 중입니다.'}{!history&&<button type="button" disabled={busy} onClick={()=>action(()=>loadConstruction(true))}>다시 불러오기</button>}</div>}
-      {viewId==='quantity'&&quantitySource&&!quantitySheet?.rows.length&&<div className="lw-notice" role="status">골구도에 등록된 세대가 없습니다.</div>}
+      {view?.unclassifiedExpenses>0&&<WorkbookToast key={'expenses:'+view.unclassifiedExpenses} tone="warning"
+        action={<button type="button" disabled={busy} onClick={()=>go('split')}>노임분할표 열기</button>}>
+        미분류 경비 {view.unclassifiedExpenses}건이 집계에서 빠져 있습니다. 노임분할표의 [경비] A열을 확인해 주세요.
+      </WorkbookToast>}
+      {viewId==='quantity'&&!quantitySource&&<WorkbookToast key={'quantity:'+historyMonth}
+        action={!history&&<button type="button" disabled={busy} onClick={()=>action(()=>loadConstruction(true))}>다시 불러오기</button>}>
+        {history?'이 마감본에 저장된 세대 물량이 없습니다.':'세대 물량을 불러오지 못했거나 불러오는 중입니다.'}
+      </WorkbookToast>}
+      {viewId==='quantity'&&quantitySource&&!quantitySheet?.rows.length&&<WorkbookToast>골구도에 등록된 세대가 없습니다.</WorkbookToast>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
         cellFeedback={feedbackFor(viewId)} onClearCellFeedback={()=>setCellFeedback(null)}
@@ -1107,7 +1116,7 @@ function LaborWorkbookView(props) {
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {!closePreview&&!saveProgress?.error&&(error||loadError||viewError)&&<WorkbookWarning key={error?'workbook-action':loadError?'workbook-load':viewId}
       error={error||loadError||viewError} onDismiss={error?()=>setError(''):undefined}/>}
-    {toast&&<div className="sheet-toast" role="status">{toast}</div>}
+    {toast&&<WorkbookToast tone="success" onDismiss={()=>setToast('')}>{toast}</WorkbookToast>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}
     {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={displayed.month}
@@ -1135,5 +1144,6 @@ function LaborWorkbookView(props) {
       progress={closeProgress} busy={busy} onReviewCell={openCloseReviewCell} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
+    </WorkbookToastRegion>
   </div></WorkbookViewProvider>;
 }

@@ -1,6 +1,6 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse,monthDays,n} from './laborWorkbook.js';
-import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
+import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION,LEDGER_PROGRESS_COLUMN_INDEX,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
 import {workbookFormulaErrorCode,workbookWarningText} from './workbookWarning.js';
@@ -119,14 +119,9 @@ export function upgradePayrollWorksheet(state){
   return state;
 }
 
-export function upgradeProcessReportWorksheet(state){
-  if(state.processReportLayoutVersion>=PROCESS_REPORT_LAYOUT_VERSION)return state;
-  const reportNames=new Set(['process','공종별집계표','4.공종별집계표']);
-  const previousLayout=state.processReportLayoutVersion??0;
-  const insertedColumn=10+previousLayout;
-  const shiftBy=PROCESS_REPORT_LAYOUT_VERSION-previousLayout;
+function shiftWorksheetTail(state,sheetId,sheetNames,insertedColumn,shiftBy){
   const shift=(expression,context)=>remapFormulaColumns(expression,({sheet,column})=>
-    reportNames.has(sheet??context)&&column>=insertedColumn?{column:column+shiftBy}:null);
+    sheetNames.includes(sheet??context)&&column>=insertedColumn?{column:column+shiftBy}:null);
   if(state.cellFormulas?.entries){
     state.cellFormulas={...state.cellFormulas,entries:state.cellFormulas.entries.map(entry=>
       ({...entry,expression:shift(entry.expression,entry.context??entry.sheet)}))};
@@ -134,26 +129,46 @@ export function upgradeProcessReportWorksheet(state){
   if(state.extraCells){
     state.extraCells=Object.fromEntries(Object.entries(state.extraCells).map(([sheet,cells])=>[
       sheet,Object.fromEntries(Object.entries(cells??{}).map(([key,entry])=>{
-        let address=key;
-        if(sheet==='process'){
+        let address=key,format=entry?.format;
+        if(sheet===sheetId){
           // Right-hand cells are relative to the form. Only cells below it have absolute columns.
           const bottom=key.match(/^\["bottom",(\d+),(\d+)\]$/);
-          if(bottom&&Number(bottom[2])>=insertedColumn)address=JSON.stringify(['bottom',Number(bottom[1]),Number(bottom[2])+shiftBy]);
+          if(bottom){
+            const row=Number(bottom[1]),column=Number(bottom[2]);
+            const mergeWidth=Number(format?.mergeWidth)||1;
+            if(column>=insertedColumn)address=JSON.stringify(['bottom',row,column+shiftBy]);
+            else if(column+mergeWidth>insertedColumn)format={...format,mergeWidth:mergeWidth+shiftBy};
+          }
         }
         const value=shift(entry?.value,sheet);
-        return [address,value===entry?.value?entry:{...entry,value}];
+        return [address,value===entry?.value&&format===entry?.format?entry:{...entry,value,...(format&&{format})}];
       })),
     ]));
   }
+}
+
+export function upgradeProcessReportWorksheet(state){
+  if(state.processReportLayoutVersion>=PROCESS_REPORT_LAYOUT_VERSION)return state;
+  const previousLayout=state.processReportLayoutVersion??0;
+  shiftWorksheetTail(state,'process',['process','공종별집계표','4.공종별집계표'],10+previousLayout,PROCESS_REPORT_LAYOUT_VERSION-previousLayout);
   state.processReportLayoutVersion=PROCESS_REPORT_LAYOUT_VERSION;
+  return state;
+}
+
+export function upgradeWorkbookWorksheetLayouts(state){
+  upgradePayrollWorksheet(state);
+  upgradeProcessReportWorksheet(state);
+  if((state.ledgerLayoutVersion??0)<LEDGER_LAYOUT_VERSION){
+    shiftWorksheetTail(state,'ledger',['ledger','내역서','1.내역서'],LEDGER_PROGRESS_COLUMN_INDEX,1);
+    state.ledgerLayoutVersion=LEDGER_LAYOUT_VERSION;
+  }
   return state;
 }
 
 // All formula results remain numeric in the business snapshot, so totals and the
 // server's month-close calculation use the same values. Expressions are separate.
 export function recalculateWorkbook(state){
-  upgradePayrollWorksheet(state);
-  upgradeProcessReportWorksheet(state);
+  upgradeWorkbookWorksheetLayouts(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   // Migrate arithmetic formulas saved by the earlier payroll implementation.
   for(const row of state.payroll)for(const key of ['rate','income','resident','pension','health','care','employment','meal','construction',...Array.from({length:31},(_,i)=>'day'+i)]){
@@ -216,7 +231,8 @@ export function recalculateWorkbook(state){
       return same(dep[key]||[]);
     }
     if(sheet==='ledger'){
-      const keys=({previousAmount:['previous'],currentAmount:['current'],cumulative:['previous','current'],cumulativeAmount:['previous','previousAmount','current'],remaining:['previous','current'],remainingAmount:['previous','previousAmount','current']})[key]||[];
+      const amountDependencies=['previous','previousAmount','current'];
+      const keys=({previousAmount:['previous'],currentAmount:['current'],cumulative:['previous','current'],cumulativeAmount:amountDependencies,remaining:['previous','current'],remainingAmount:amountDependencies,progressRate:amountDependencies})[key]||[];
       if(!b.display._footer)return same(keys);
       if(!Object.hasOwn(b.display,key))return [];
       return entries.filter(f=>f.sheet===sheet&&(f.key===key||keys.includes(f.key)));
@@ -294,8 +310,7 @@ function validateRemainingPayrollAttendance(state,previousAttendance){
 }
 
 export function patchWorkbookCells(state,sheet,changes){
-  upgradePayrollWorksheet(state);
-  upgradeProcessReportWorksheet(state);
+  upgradeWorkbookWorksheetLayouts(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   const view=workbookView(state,sheet,workbookMonths(state));
   const attendanceEdits=sheet==='payroll'?new Set(changes.filter(({key})=>/^day\d+$/.test(key)).map(({id})=>String(id))):null;

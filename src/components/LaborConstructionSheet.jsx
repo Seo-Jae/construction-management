@@ -12,6 +12,7 @@ import {formatLaborPaymentAmount,monthlyLaborPaymentMap,monthlyLaborPaymentTarge
 import {getCellKey} from '../utils/buildingUnits';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
 import WorkbookWarning from './WorkbookWarning';
+import WorkbookToast from './WorkbookToast';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료',unconfigured:'시작월 미설정'};
@@ -738,20 +739,18 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         disabled={Boolean(monthlyReview)||preferencesLoading||preferenceStatus==='loadError'}
         onChange={next=>{setPreferences(current=>({...current,buildings:[...next]}));resetBatch();}}/>
       {month&&<span className="lw-map-monthly-payment">금월 노무지급 <strong>{formatLaborPaymentAmount(monthlyPaymentTotal)}</strong></span>}
-      {busy&&<span className="lw-map-load-status" role="status">
-        {data?"최신 시공자료 확인 중…":"시공자료 불러오는 중…"}
-      </span>}
     </div>;
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
     {(error||rangeError)&&<WorkbookWarning error={error||rangeError} onDismiss={()=>error?setError(''):setRangeError('')}
       onRetry={error?retrySource:undefined}/>}
-    {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
-    {preferencesLoading&&<div className="lw-empty" role="status">시공현황 보기 설정을 불러오는 중…</div>}
-    {preferenceStatus.endsWith('Error')&&<div className="lw-notice" role="status">
+    {busy&&<WorkbookToast>{data?'최신 시공자료 확인 중…':'시공자료 불러오는 중…'}</WorkbookToast>}
+    {!data&&!busy&&<WorkbookToast>{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</WorkbookToast>}
+    {preferencesLoading&&<WorkbookToast>시공현황 보기 설정을 불러오는 중…</WorkbookToast>}
+    {preferenceStatus.endsWith('Error')&&<WorkbookToast key={preferenceStatus} tone="warning"
+      action={<button type="button" onClick={retryPreferences}>보기 설정 다시 시도</button>}>
       {preferenceStatus==='saveError'?'시공현황 보기 설정을 계정에 저장하지 못했습니다.':'계정의 시공현황 보기 설정을 불러오지 못했습니다.'}
-      <button type="button" onClick={retryPreferences}>보기 설정 다시 시도</button>
-    </div>}
-    {!needsBuildingSetup&&data&&!ordered.length&&!preferencesLoading&&<div className="lw-empty">표시할 공정이 없습니다.</div>}
+    </WorkbookToast>}
+    {!needsBuildingSetup&&data&&!ordered.length&&!preferencesLoading&&<WorkbookToast>표시할 공정이 없습니다.</WorkbookToast>}
     <div ref={printContent} className="lw-construction-body">
     <div className="lw-construction-main">
     <div className="lw-construction-viewport">
@@ -765,19 +764,23 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         {onOpenBuildingSetup&&<><p>동·층·호를 입력해 이 현장의 골구도를 만드세요.</p>
           <button type="button" onClick={onOpenBuildingSetup}>골구도 만들기</button></>}
       </section>}
-      {!printing&&!needsBuildingSetup&&linkStatus==='error'&&<div className="lw-notice lw-construction-quantity-notice" role="status">
-        기준 공종 연결을 불러오지 못했습니다. <button type="button" onClick={retryLinks}>다시 불러오기</button>
-      </div>}
-      {!printing&&!needsBuildingSetup&&actual&&paymentReady&&!paymentProcess&&<div className="lw-notice lw-construction-quantity-notice" role="status">
+      {!printing&&!needsBuildingSetup&&linkStatus==='error'&&<WorkbookToast tone="warning"
+        action={<button type="button" onClick={retryLinks}>다시 불러오기</button>}>
+        기준 공종 연결을 불러오지 못했습니다.
+      </WorkbookToast>}
+      {!printing&&!needsBuildingSetup&&actual&&paymentReady&&!paymentProcess&&<WorkbookToast key={'process:'+actual} tone="warning">
         지급을 작성하려면 공정 선택에서 이 현장 공정을 당사 기준 공종에 연결해 주세요.
-      </div>}
+      </WorkbookToast>}
       {!needsBuildingSetup&&data&&actual&&<>
-        {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">저장된 세대 물량이 없습니다. <button type="button" onClick={onOpenQuantitySheet}>세대물량DB 열기</button></div>}
-        {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
+        {!data.quantityConfigured&&<WorkbookToast tone="warning"
+          action={<button type="button" onClick={onOpenQuantitySheet}>세대물량DB 열기</button>}>
+          저장된 세대 물량이 없습니다.
+        </WorkbookToast>}
+        {!rows.length&&<WorkbookToast>현재 현장의 골구도 또는 공정진척 자료가 없습니다.</WorkbookToast>}
         {month&&!monthlyReview&&<ConstructionLegend/>}
         {monthlyReview&&<div className="lw-map-payment-review">
-          <span role="status"><strong>{monthlyReview.label}</strong> · {householdLabel(monthlyMap.matches.size)}
-            {monthlyMap.matches.size===0&&' · 골구도에 연결된 지급대상이 없습니다.'}</span>
+          <span role="status"><strong>{monthlyReview.label}</strong> · {householdLabel(monthlyMap.matches.size)}</span>
+          {monthlyMap.matches.size===0&&<WorkbookToast>골구도에 연결된 지급대상이 없습니다.</WorkbookToast>}
         </div>}
       <div className="lw-construction-map-frame">
       <div ref={viewport} className="lw-construction-scroll"

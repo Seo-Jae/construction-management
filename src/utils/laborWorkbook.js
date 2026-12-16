@@ -1,4 +1,4 @@
-import { PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION } from './laborWorkbookLayout.js';
+import { PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION } from './laborWorkbookLayout.js';
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 
@@ -36,7 +36,7 @@ export const COST_LINES = [
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
 export function blankWorkbook(month = currentMonth()) {
-  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processReportLayoutVersion:PROCESS_REPORT_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
+  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processReportLayoutVersion:PROCESS_REPORT_LAYOUT_VERSION,ledgerLayoutVersion:LEDGER_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
 
 function isLaminatedSource(key){
@@ -89,6 +89,8 @@ export function syncBasis(state, rows, version) {
   const costPlan={initial:{5:contractTotal,...state.costPlan?.initial},changed:{...state.costPlan?.changed,5:contractTotal}};
   return {...state,basis,basisVersion:version,costPlan};
 }
+export const ledgerProgressRate=(budget,remainingAmount)=>budget?(budget-remainingAmount)/budget:null;
+
 export function ledgerRows(state) {
   return state.basis.map(item=>{
     const input=state.ledger[item.id]||{}, rate=n(item.execution_labor), quantity=n(item.execution_quantity);
@@ -97,10 +99,11 @@ export function ledgerRows(state) {
     const outsidePreviousQuantity=n(input.outsidePreviousQuantity),outsidePreviousAmount=n(input.outsidePreviousAmount);
     const outsideCurrentAmount=n(input.outsideCurrentAmount),currentAmount=outsideCurrentAmount||current*rate;
     const budget=trunc(quantity*rate);
+    const remainingAmount=budget-previousAmount-currentAmount+outsidePreviousAmount+outsideCurrentAmount;
     return {...item,_hasCurrentInput:input.current!=null&&String(input.current).trim()!=='',quantity,rate,budget,previous,previousAmount,
       outsidePreviousQuantity,outsidePreviousAmount,outsideCurrentAmount,current,currentAmount,cumulative,cumulativeAmount:previousAmount+currentAmount,
       remaining:quantity-cumulative+outsidePreviousQuantity+(outsideCurrentAmount?current:0),
-      remainingAmount:budget-previousAmount-currentAmount+outsidePreviousAmount+outsideCurrentAmount};
+      remainingAmount,progressRate:ledgerProgressRate(budget,remainingAmount)};
   });
 }
 // Match the original WorkerSearch VBA; explicit DB values always take priority.

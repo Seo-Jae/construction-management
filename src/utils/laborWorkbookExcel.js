@@ -1,6 +1,6 @@
-import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradePayrollWorksheet,upgradeProcessReportWorksheet} from './laborWorkbookCells.js';
+import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradeWorkbookWorksheetLayouts} from './laborWorkbookCells.js';
 import {translateExpression,splitReference} from './workbookExpression.js';
-import {dayTone,workbookLayout} from './laborWorkbookLayout.js';
+import {dayTone,workbookLayout,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
@@ -182,7 +182,7 @@ function formatReportCell(cell,meta){
 }
 
 export function createLaborWorkbook(state,project){
-  state=upgradeProcessReportWorksheet(upgradePayrollWorksheet({...state}));
+  state=upgradeWorkbookWorksheetLayouts({...state});
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const startMonth=costStartMonth(state);
   const months=[...new Set([...Object.keys(state.costs),state.month])].filter(month=>month>=startMonth).sort(), views={};
@@ -207,6 +207,7 @@ export function createLaborWorkbook(state,project){
       remainingAmount:`${c('budget')}-${c('cumulativeAmount')}${outsideAmount?'+'+outsideAmount:''}`};
     if(!item.outsideCurrentAmount)fs.currentAmount=`${c('current')}*${c('rate')}`;
     for(const [key,f] of Object.entries(fs))formula('ledger',key,r,f,item[key]);
+    formula('ledger','progressRate',r,`IF(${c('budget')}=0,"-",(${c('budget')}-${c('remainingAmount')})/${c('budget')})`,item.progressRate??'-');
   }
   const rates=workbook.addWorksheet('계산기준');rates.state='hidden';Object.entries(state.rates).forEach(([key,value],i)=>{rates.getCell(i+1,1).value=key;rates.getCell(i+1,2).value=n(value);});
   const rateRef=k=>`'계산기준'!$B$${Object.keys(state.rates).indexOf(k)+1}`;
@@ -328,6 +329,20 @@ export function createLaborWorkbook(state,project){
     const meta=state.formats?.[`${id}:${row.id}:${column.key}`];
     const subtotalStyle=id==='process'&&row._footer?{fill:'#FFF2CC',bold:true}:null;
     if(meta||column.defaultFormat||subtotalStyle)formatReportCell(sheet.getCell(i+5,j+1),{...column.defaultFormat,...meta,...subtotalStyle});
+  }
+  const ledgerReport=views.ledger,firstBalance=ref('ledger','remaining',5),lastLedgerRow=ledgerReport.rows.length+4;
+  if(ledgerReport.rows.length){
+    for(let row=5;row<=lastLedgerRow;row++){
+      for(const key of ['remaining','remainingAmount'])ledgerReport.sheet.getCell(ref('ledger',key,row)).numFmt=
+        `[>=${LEDGER_BALANCE_ZERO_LIMIT}]#,##0.####;[<=-${LEDGER_BALANCE_ZERO_LIMIT}]-#,##0.####;"-"`;
+      ledgerReport.sheet.getCell(ref('ledger','progressRate',row)).numFmt='00.0%';
+    }
+    const argb=color=>'FF'+color.slice(1).toUpperCase();
+    ledgerReport.sheet.addConditionalFormatting({ref:firstBalance+':'+ref('ledger','remainingAmount',lastLedgerRow),rules:[{
+      type:'expression',formulae:[`AND(ISNUMBER(${firstBalance}),ABS(${firstBalance})<${LEDGER_BALANCE_ZERO_LIMIT})`],
+      style:{font:{color:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.color)}},
+        fill:{type:'pattern',pattern:'solid',fgColor:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.fill)}}},
+    }]});
   }
   const costSheet=views.cost.sheet,currentCostColumn=costSheet.getColumn(state.month).number,lastCostRow=views.cost.rows.length+4;
   costSheet.properties.outlineLevelRow=1;

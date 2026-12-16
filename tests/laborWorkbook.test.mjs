@@ -25,6 +25,38 @@ test('quantity overruns remain visible without becoming blocking month-close iss
 function example(){const s=syncBasis(blankWorkbook('2026-02'),[item],'v1');s.workers=[{id:'w1',name:'시험근로자',residentId:'000000-0000000',account:'001-000'}];s.payroll=[{id:'p1',workerId:'w1',process:'P01',rate:200000,days:[1]}];s.ledger[s.basis[0].id]={current:10};return s;}
 test('fresh workspace contains no source payroll, workers, construction or history',()=>{const s=blankWorkbook();for(const k of ['workers','payroll','expenses','adjustments','units','teams','payments','specialFloors'])assert.deepEqual(s[k],[]);});
 test('ledger uses execution labor and preserves previously recorded amounts',()=>{const s=example();s.ledger[s.basis[0].id]={previous:2,previousAmount:39000,current:3};const r=ledgerRows(s)[0];assert.equal(r.currentAmount,60000);assert.equal(r.cumulativeAmount,99000);assert.equal(r.remainingAmount,101000);assert.equal(r.rate,20000);assert.equal(s.basis[0].contract_labor,30000);});
+test('ledger progress weighs executed labor cost and exports the one-decimal U column',async()=>{
+  const s=syncBasis(blankWorkbook('2025-11'),[
+    {...item,item_name:'완료 품목'},
+    {...item,item_name:'진행 품목',execution_quantity:20},
+    {...item,item_name:'숙소',execution_quantity:0,execution_labor:1000},
+  ],'v1');
+  const [completed,started,expense]=s.basis.map(row=>row.id);
+  s.ledger={[completed]:{previous:10},[started]:{previous:2,current:3},
+    [expense]:{current:1,outsideCurrentAmount:1000}};
+  const {rows}=workbookView(s,'ledger');
+  assert.deepEqual(rows.map(row=>row.progressRate),[1,.25,null,.5]);
+  assert.deepEqual(rows.slice(0,3).map(row=>row.remainingAmount),[0,300000,0]);
+  const cells=sheetCells(s,'ledger');
+  assert.equal(cells.addresses.get('U4').key,'progressRate');
+  assert.equal(cells.addresses.get('U4').column.readonly,true);
+  assert.equal(cells.layout.headers[0].at(-1).label,'진행률');
+
+  const report=createLaborWorkbook(s,'검증 현장');
+  const exported=new ExcelJS.Workbook();
+  await exported.xlsx.load(await report.xlsx.writeBuffer());
+  const sheet=exported.getWorksheet('1.내역서');
+  assert.equal(sheet.getCell('U4').value,'진행률');
+  assert.equal(sheet.getCell('U5').result,1);
+  assert.equal(sheet.getCell('U6').result,.25);
+  assert.equal(sheet.getCell('U7').result,'-');
+  assert.equal(sheet.getCell('U5').numFmt,'00.0%');
+  assert.match(sheet.getCell('U5').formula,/\(L5-T5\)\/L5/);
+  assert.match(sheet.getCell('S5').numFmt,/;"-"$/);
+  const [balanceRule]=sheet.conditionalFormattings;
+  assert.equal(balanceRule.ref,'S5:T7');
+  assert.match(balanceRule.rules[0].formulae[0],/ISNUMBER\(S5\),ABS\(S5\)/);
+});
 test('original payroll tax rules, zero and manual overrides',()=>{const s=example();let r=payrollRows(s)[0];assert.equal(r.gross,200000);assert.equal(r.income,1350);assert.equal(r.resident,130);assert.equal(r.pension,0);assert.equal(r.employment,1600);s.payroll[0].income=0;assert.equal(payrollRows(s)[0].income,0);s.payroll[0].income='';assert.equal(payrollRows(s)[0].income,1350);s.payroll[0].rate=0;assert.equal(payrollRows(s)[0].gross,0);assert.ok(validateWorkbook(s,{closing:true}).some(x=>x.includes('일당')));});
 test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
 test('unlisted lifting labor posts once to P19 and retains a P02 reference across month close',()=>{

@@ -151,6 +151,29 @@ test('documents from the two-column payroll layout keep entered amounts, assignm
  recalculateWorkbook(s);
  assert.equal(cellFormula(s,'expenses','e','amount'),expression);
 });
+test('inserting ledger progress preserves references and custom cells to the right of the form',()=>{
+ const s=example();
+ delete s.ledgerLayoutVersion;
+ s.basis=[{id:'item',item_name:'노무 품목',execution_quantity:10,execution_labor:20}];
+ s.ledger.item={current:5};
+ s.expenses=[{id:'e',category:'숙소',amount:0}];
+ s.cellFormulas={month:s.month,entries:[{sheet:'expenses',row:'e',key:'amount',
+   expression:"='1.내역서'!$T4+SUM('내역서'!$U4:V4)"}]};
+ s.extraCells={ledger:{'["right","item:0",0]':{value:'사용자 값'},
+   '["bottom",0,20]':{value:'=$U4'},'["bottom",1,19]':{value:'메모',format:{mergeWidth:2}}}};
+
+ recalculateWorkbook(s);
+ const shifted="='1.내역서'!$T4+SUM('내역서'!$V4:W4)";
+ assert.equal(cellFormula(s,'expenses','e','amount'),shifted);
+ assert.equal(s.expenses[0].amount,100);
+ assert.deepEqual(s.extraCells.ledger,{'["right","item:0",0]':{value:'사용자 값'},
+   '["bottom",0,21]':{value:'=$V4'},'["bottom",1,19]':{value:'메모',format:{mergeWidth:3}}});
+ patch(s,'payroll','p1','day0',"='내역서'!U4*2");
+ assert.equal(s.payroll[0].days[0],1);
+ patch(s,'ledger','item','current',10);
+ assert.equal(s.payroll[0].days[0],2);
+ assert.equal(cellFormula(s,'expenses','e','amount'),shifted);
+});
 test('payroll job references follow the assigned cost process and restore the original job on removal',()=>{
  const s=example();
  s.payroll[0].process='먹매김';

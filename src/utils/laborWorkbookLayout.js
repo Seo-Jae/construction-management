@@ -4,6 +4,12 @@ export const CLASSIFICATION_COLUMN_COUNT=6;
 export const PAYROLL_ASSIGNMENT_COLUMN={key:'laborAssignment',label:'노무 원가 지정',width:148,readonly:true};
 export const PAYROLL_LAYOUT_VERSION=3;
 export const PROCESS_REPORT_LAYOUT_VERSION=3;
+export const LEDGER_LAYOUT_VERSION=1;
+export const LEDGER_PROGRESS_COLUMN_INDEX=20;
+// Residuals below half the worksheet's fourth decimal display as zero.
+export const LEDGER_BALANCE_ZERO_LIMIT=0.00005;
+export const LEDGER_ZERO_BALANCE_STYLE={fill:'#e5e7eb',color:'#64748b'};
+export const isLedgerBalanceColumn=key=>key==='remaining'||key==='remainingAmount';
 export const PAYROLL_FIRST_ROW=5;
 export function worksheetCellAddress(layout,column,row,key=column.keys[0]){
   const part=layout.pair?Math.max(0,column.keys.indexOf(key)):0;
@@ -56,7 +62,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   }else if(id==='ledger'){
     title='노 임 내 역 서';
     physicalColumns=columns.map((c,i)=>physical(c.key,i<6?76:i===6?205:i===7?451:i===8?48:c.key.toLowerCase().includes('amount')||c.key==='budget'?120:94));
-    headers=[[h('①공사구분'),h('②공종구성'),h('③공종구분'),h('④복합공종',3),h('품명',1,2),h('규격',1,2),h('단위',1,2),h('계약내역',3,1,'blue'),h('전회기성',2),h('금회기성',2,1,'yellow lw-current-heading'),h('누계기성',2,1,'green'),h('잔여기성',2)],
+    headers=[[h('①공사구분'),h('②공종구성'),h('③공종구분'),h('④복합공종',3),h('품명',1,2),h('규격',1,2),h('단위',1,2),h('계약내역',3,1,'blue'),h('전회기성',2),h('금회기성',2,1,'yellow lw-current-heading'),h('누계기성',2,1,'green'),h('잔여기성',2),h('진행률',1,2)],
       [h('담당 작성'),h('담당 작성'),h('당사 기준표'),h('A'),h('B'),h('C'),h('수량'),h('단가'),h('금액'),h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),h('금액',1,1,'yellow lw-current-currentAmount'),h('수량',1,1,'green'),h('금액',1,1,'green'),h('수량'),h('금액')]];
   }else if(id==='payroll'){
     title='일용노무비지급명세서';pair=true;rowHeight=32;firstRow=PAYROLL_FIRST_ROW;

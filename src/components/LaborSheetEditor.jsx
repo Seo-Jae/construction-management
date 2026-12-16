@@ -20,6 +20,7 @@ import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/w
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookWarning,{WorkbookFormulaAlert} from './WorkbookWarning';
+import WorkbookToast from './WorkbookToast';
 import {isWorkbookFormulaError,workbookWarningText} from '../utils/workbookWarning';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
@@ -66,7 +67,7 @@ export function useLaborContractDraft(initialRows,initialSnapshot){
   return {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,busy,busyRef,startOperation,finishOperation,undo,setUndo,redo,setRedo,savedZoom};
 }
 
-export default function LaborSheetEditor({ popup, projectName, initialRows, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author, draft, workbookBusy, isOnlyView, isPrimaryView, initialZoom }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author, draft, workbookBusy, isOnlyView, isPrimaryView, initialZoom, active=true }) {
   const {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,undo,setUndo,redo,setRedo,savedZoom}=draft;
   const busy=workbookBusy||draft.busy;
   const repeated=useRef(null);
@@ -1122,7 +1123,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       onToggleComposite={range.r0===range.r1?selectCompositeProcess:null}
       query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
-    {toast&&<div className="sheet-toast" role="status">✓ {toast}<button aria-label="알림 닫기" onClick={()=>setToast('')}>×</button></div>}
+    {toast&&active&&<WorkbookToast tone="success" onDismiss={()=>setToast('')}>{toast}</WorkbookToast>}
     {uploadProgress&&<WorkbookSaveProgress mode="upload" progress={uploadProgress} onDismiss={()=>setUploadProgress(null)}/>}
     {showHistory&&createPortal(<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
       <div className="sheet-history-body">{historyView?<table><thead><tr><th>번호</th>{COLUMNS.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{historyView.items.map((row,i)=><tr key={i}><td>{i+1}</td>{COLUMNS.map(([key],c)=><td key={key}>{formatCell(row[key],{},c>=9&&c<=18)}</td>)}</tr>)}</tbody></table>:<table><thead><tr><th>버전</th><th>적용일시</th><th>품목</th><th>계약금액</th><th>실행금액</th><th>확인</th></tr></thead><tbody>{versions.map((v,i)=><tr key={v.id}><td>{v.revision}차 {i===0?'(현재 적용)':''}</td><td>{new Date(v.created_at).toLocaleString('ko-KR')}</td><td>{v.item_count}</td><td>{Number(v.contract_total).toLocaleString('ko-KR')}원</td><td>{Number(v.execution_total).toLocaleString('ko-KR')}원</td><td><button disabled={busy} onClick={()=>inspectVersion(v)}>내역 보기</button> <button disabled={busy} onClick={()=>inspectVersion(v,true)}>다운로드</button></td></tr>)}</tbody></table>}{!versions.length&&<p>적용 이력이 없습니다.</p>}</div>

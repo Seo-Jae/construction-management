@@ -65,6 +65,8 @@ test('ledger grouping preserves visible letters and canonical cell addresses',()
   }
   const current=collapsed.physicalColumns.find(column=>column.keys.includes('current'));
   assert.equal(worksheetCellAddress(collapsed,current,0),'O4');
+  const progress=collapsed.physicalColumns.find(column=>column.keys.includes('progressRate'));
+  assert.equal(worksheetCellAddress(collapsed,progress,0),'U4');
 });
 
 
@@ -72,11 +74,14 @@ test('hiding worksheet columns shrinks merged headings without changing the next
   const state=blankWorkbook('2026-02');
   const {columns}=workbookView(state,'ledger');
   const layout=workbookLayout('ledger',columns,state.month);
-  const headers=filterWorksheetHeaders(layout.headers,new Set(layout.physicalColumns.map(column=>column.index).filter(index=>![7,14].includes(index))));
+  const visibleColumns=new Set(layout.physicalColumns.map(column=>column.index).filter(index=>![7,14].includes(index)));
+  const headers=filterWorksheetHeaders(layout.headers,visibleColumns);
   assert.equal(headers[0].some(header=>header.label==='규격'),false);
   assert.equal(headers[0].find(header=>header.label==='금회기성').span,1);
   assert.equal(headers[1].filter(header=>header.label==='수량').length,4);
-  assert.equal(headers[0].reduce((total,header)=>total+header.span,0),18);
+  assert.equal(headers[0].at(-1).label,'진행률');
+  assert.equal(headers[0].at(-1).rows,2);
+  assert.equal(headers[0].reduce((total,header)=>total+header.span,0),visibleColumns.size);
 });
 
 
