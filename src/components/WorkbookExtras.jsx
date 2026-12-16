@@ -1,4 +1,4 @@
-import {useWorkbookPaste} from './WorkbookPaste';
+import {isPasteValuesShortcut,useWorkbookPaste} from './WorkbookPaste';
 import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
 import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
@@ -35,7 +35,7 @@ function printExtraOffsets(area,prefix,used){
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visibleRows,pageColumnOffsets,pageRowOffsets,sectionRows,baseRowSpan,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,growColumns=false,compact=false,expandBaseBounds,
   headings,firstSheetRow=1,lastBaseRow=geometry.lastRow,revealBaseRow,
-  cells=EMPTY_EXTRAS,onUpdate,onClearRange,onClearRanges,onFormatRange,onFormatRanges,onWriteRange,onWriteRanges,onPasteError,readBaseInput,displayBaseInput,canEditBase,onEditBase,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice}){
+  cells=EMPTY_EXTRAS,formulaReferences,onUpdate,onClearRange,onClearRanges,onFormatRange,onFormatRanges,onWriteRange,onWriteRanges,onPasteError,readBaseInput,displayBaseInput,canEditBase,onEditBase,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice}){
   const [active,setActive]=useState(null),[draft,setDraft]=useState(null),[window,setWindow]=useState({x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
   const [extent,setExtent]=useState({rows:0,columns:0});
   const body=useRef(null),pending=useRef(null),editor=useRef(null),draftRef=useRef(null);
@@ -66,7 +66,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   const rowCount=printing?printRows.length:Math.min(EXTRA_LIMIT,Math.max(window.fillRows,(printRows.at(-1)??-1)+1,Math.max(saved.rows,extent.rows)+ROWS_AHEAD));
   const scrollColumns=growColumns?window.x+window.columns:0;
   const colCount=compact?0:printing?printColumns.length:Math.min(EXTRA_LIMIT,Math.max(window.fillColumns,scrollColumns,(printColumns.at(-1)??-1)+1,Math.max(saved.columns,extent.columns)+COLUMNS_AHEAD));
-  const reader=extraCellReader(cells,geometry,readBase);
+  const reader=extraCellReader(cells,geometry,readBase,formulaReferences);
   const position=active&&extraKey(active.row,active.column,geometry)?active:null;
   const key=position&&extraKey(position.row,position.column,geometry);
   const entry=key?cells[key]:null;
@@ -838,6 +838,12 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(!event.nativeEvent?.isComposing&&event.keyCode!==229&&pickHeaderFromKey(event,getPrimaryBounds,getActiveAddress))return true;
     if(!event.nativeEvent?.isComposing&&event.keyCode!==229&&activateSelectedRange(event,getPrimaryBounds,getAnchorAddress))return true;
     if(multiKey(event,getPrimaryBounds))return true;
+    if(editable&&(position||multi)&&!draftRef.current&&!multiDraft&&
+       !event.nativeEvent?.isComposing&&event.keyCode!==229&&isPasteValuesShortcut(event)){
+      event.preventDefault();
+      applyPasteOption('values');
+      return true;
+    }
     if(!position)return false;
     if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
     const command=event.ctrlKey||event.metaKey;

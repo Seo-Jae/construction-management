@@ -1,9 +1,11 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse,monthDays,n,payrollWorkDays,syncLinkedLaborCurrent} from './laborWorkbook.js';
-import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION,LEDGER_PROGRESS_COLUMN_INDEX,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
+import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION,LEDGER_PROGRESS_COLUMN_INDEX,workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from './laborWorkbookLayout.js';
 import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
 import {workbookFormulaErrorCode,workbookWarningText} from './workbookWarning.js';
+import {extraExtent,extraInputValue,extraKey} from './workbookExtras.js';
+import {parseInsertAddress} from './laborWorkbookInsert.js';
 
 export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
 export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
@@ -98,8 +100,10 @@ export function sheetCells(state,sheet){
     const binding={sheet,row:String(row.id),key:column.key,column,display:row,address};
     addresses.set(address,binding);bindings.set(cellId(sheet,row.id,column.key),binding);
   })));
-  const lastRow=Math.max(1,layout.firstRow-1+view.rows.length*(layout.pair?2:1));
-  return {view,layout,addresses,bindings,lastRow};
+  const geometry=worksheetExtraGeometry(layout,view.rows);
+  const lastRow=Math.max(1,geometry.lastRow);
+  const extendedLastRow=lastRow+extraExtent(state.extraCells?.[sheet]??{},geometry.columnCount).rows;
+  return {view,layout,geometry,addresses,bindings,lastRow,extendedLastRow};
 }
 
 export function upgradePayrollWorksheet(state){
@@ -218,7 +222,13 @@ function calculateWorkbookFormulas(state){
       else row.days[day]=result;
     }
   }
-  const entries=formulaEntries(state);if(!entries.length)return state;
+  const entries=formulaEntries(state);
+  if(entries.length)workbookFormulaReferences(state,{recalculate:true}).calculate();
+  return state;
+}
+
+export function workbookFormulaReferences(state,{recalculate=false}={}){
+  const entries=formulaEntries(state);
   const payrollIndex=new Map(state.payroll.map(row=>[String(row.id),row]));
   const daysInMonth=monthDays(state.month);
   const formulas=new Map(entries.map(f=>[cellId(f.sheet,f.row,f.key),f])),results=new Map(),visiting=new Set(),layouts=new Map();
@@ -232,6 +242,7 @@ function calculateWorkbookFormulas(state){
     return sheet;
   }
   function resolveFormula(f){
+    if(!recalculate)return rawCell(state,f.sheet,f.row,f.key,payrollIndex)??null;
     const id=cellId(f.sheet,f.row,f.key);if(results.has(id))return results.get(id);
     if(visiting.has(id))throw Error('#CYCLE! 순환 참조입니다.');if(visiting.size>150)throw Error('#LIMIT!');
     visiting.add(id);
@@ -239,13 +250,16 @@ function calculateWorkbookFormulas(state){
     try{const result=evaluateExpression(f.expression,(ref,specifiedSheet)=>{
       const parsed=splitReference(ref);
       const sheet=resolveSheet(f,specifiedSheet||parsed.sheet);
-      const value=read(sheet,parsed.address);
+      const value=read(sheet,parsed.address,f.fullWorksheet===true);
       if(value===0&&sheet==='payroll'&&f.sheet===sheet&&f.key==='rate'){
         const input=layout(sheet).addresses.get(parsed.address);
         if(input?.key==='workDays'&&input.row===String(f.row))emptyWorkDays=true;
       }
       return value;
-    },{scalar:true,columnRangeEnd:name=>layout(resolveSheet(f,name)).lastRow});
+    },{scalar:true,columnRangeEnd:name=>{
+      const geometry=layout(resolveSheet(f,name));
+      return f.fullWorksheet?geometry.extendedLastRow:geometry.lastRow;
+    }});
       // Keep typed references within recalculation. The stored payroll values remain numeric.
       const value=typeof result==='string'?Number(result.replaceAll(',','')):Number(result);
       if(!Number.isFinite(value))throw Error('#VALUE!');
@@ -314,24 +328,50 @@ function calculateWorkbookFormulas(state){
     }
     return [];
   }
-  function read(sheet,address){
-    const b=layout(sheet).addresses.get(address);
-    // Empty/title/header cells and the lower half of a merged cell are blank.
-    if(!b||b.display._placeholder)return null;
+  function readExtra(sheet,address,geometry){
+    const cells=state.extraCells?.[sheet];
+    if(!cells)return null;
+    const point=parseInsertAddress(address);
+    if(!point)return null;
+    const key=extraKey(point.row,point.column,geometry),entry=cells[key];
+    if(!entry)return null;
+    if(!entry.value?.startsWith('=')||entry.format?.numberFormat==='text')return extraInputValue(entry);
+    const id=cellId(sheet,key,'extra');
+    if(results.has(id))return results.get(id);
+    if(visiting.has(id))throw Error('#CYCLE! 순환 참조입니다.');
+    if(visiting.size>150)throw Error('#LIMIT!');
+    visiting.add(id);
+    try{
+      const value=evaluateExpression(entry.value,(ref,specifiedSheet)=>{
+        const parsed=splitReference(ref);
+        return read(resolveSheet({sheet},specifiedSheet||parsed.sheet),parsed.address,true);
+      },{scalar:true,columnRangeEnd:name=>layout(resolveSheet({sheet},name)).extendedLastRow});
+      results.set(id,value);
+      return value;
+    }finally{visiting.delete(id);}
+  }
+  function read(sheet,address,includeExtras){
+    const {addresses,geometry}=layout(sheet);
+    const b=addresses.get(address);
+    if(!b)return includeExtras?readExtra(sheet,address,geometry):null;
+    if(b.display._placeholder)return null;
     if(sheet==='payroll'&&b.key==='process'&&b.display.laborAssignment)return b.display.process;
     const c=canonicalCell(sheet,b.row,b.key),id=cellId(c.sheet,c.row,c.key),f=formulas.get(id);
     if(f)return resolveFormula(f);
     const input=rawCell(state,c.sheet,c.row,c.key,payrollIndex);
     if(!b.column.readonly&&input!==undefined&&input!=='')return input;
     if(!b.column.readonly&&b.column.numeric&&!b.column.formula&&b.key!=='previousAmount')return null;
-    for(const dependency of dependencies(b))resolveFormula(dependency);
+    if(recalculate)for(const dependency of dependencies(b))resolveFormula(dependency);
     if(sheet==='payroll'&&b.key==='workDays')return payrollWorkDays(payrollIndex.get(b.row),daysInMonth);
     const projection=sheet==='payroll'?{...state,payroll:[payrollIndex.get(b.row)].filter(Boolean)}:state;
     const row=workbookView(projection,sheet,workbookMonths(state),{template:sheet!=='payroll'}).rows.find(r=>String(r.id)===b.row);
     const value=row?.[b.key];return value===''?null:value??null;
   }
-  for(const f of entries)resolveFormula(f);
-  return state;
+  return {
+    read:(name,address,includeExtras=true)=>read(resolveSheet({},name),splitReference(address).address,includeExtras),
+    lastRow:name=>layout(resolveSheet({},name)).extendedLastRow,
+    calculate(){for(const formula of entries)resolveFormula(formula);},
+  };
 }
 
 function validateRemainingPayrollAttendance(state,previousAttendance){
@@ -388,7 +428,8 @@ export function patchWorkbookCells(state,sheet,changes){
     changedFormulaIds.add(id);
     newFormulas.delete(id);
     if(numericKeys.has(key)&&typeof value==='string'&&value.trim().startsWith('=')){
-      newFormulas.set(id,{...c,context:sheet,expression:value.trim()});
+      // Older saved formulas used the form bounds. Re-entered formulas can use the entire worksheet.
+      newFormulas.set(id,{...c,context:sheet,expression:value.trim(),fullWorksheet:true});
       if(typeof rawCell(state,c.sheet,c.row,c.key,payrollIndex)!=='number')put(state,c.sheet,c.row,c.key,0,payrollIndex);
     }else put(state,c.sheet,c.row,c.key,value,payrollIndex);
   }

@@ -14,6 +14,17 @@ export const LEDGER_PROGRESS_EPSILON=1e-10;
 export const LEDGER_PROGRESS_OVERRUN_COLOR='#c62828';
 export const isLedgerBalanceColumn=key=>key==='remaining'||key==='remainingAmount';
 export const PAYROLL_FIRST_ROW=5;
+export function worksheetExtraGeometry(layout,rows){
+  const lines=layout.pair?2:1;
+  const firstRow=layout.firstRow;
+  return {
+    firstRow,lastRow:firstRow+rows.length*lines-1,columnCount:layout.allPhysicalColumns.length,
+    rowKey(row){
+      const offset=row-firstRow,item=rows[Math.floor(offset/lines)];
+      return !item?null:item._footer?'footer':String(item.id)+':'+offset%lines;
+    },
+  };
+}
 export function worksheetCellAddress(layout,column,row,key=column.keys[0]){
   const part=layout.pair?Math.max(0,column.keys.indexOf(key)):0;
   return excelColumn(column.index)+(layout.firstRow+row*(layout.pair?2:1)+part);

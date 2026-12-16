@@ -1,6 +1,6 @@
 import {excelColumn} from './laborWorkbookLayout.js';
 import {parseInsertAddress} from './laborWorkbookInsert.js';
-import {evaluateExpression} from './workbookExpression.js';
+import {evaluateExpression,splitReference} from './workbookExpression.js';
 
 export const EXTRA_LIMIT=1000;
 export const EMPTY_EXTRAS=Object.freeze({});
@@ -81,7 +81,18 @@ export function moveExtraFormRows(cells,from,removed,added){
   return next;
 }
 
-export function extraCellReader(cells,geometry,readBase){
+export function extraInputValue(entry){
+  const value=entry?.value??'';
+  if(value==='')return null;
+  if(value.startsWith("'"))return value.slice(1);
+  if(entry?.format?.numberFormat==='text')return value;
+  const trimmed=value.trim();
+  if(/^[+-]?(?:\d+\.?\d*|\.\d+)%$/.test(trimmed))return Number(trimmed.slice(0,-1))/100;
+  if(/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(trimmed))return Number(trimmed.replaceAll(',',''));
+  return value;
+}
+
+export function extraCellReader(cells,geometry,readBase,references){
   const memo=new Map();
   const visiting=new Set();
   function read(row,column){
@@ -90,29 +101,31 @@ export function extraCellReader(cells,geometry,readBase){
       ?readBase(row,column)??'':'';
     if(memo.has(key))return memo.get(key);
     const value=cells[key]?.value??'';
-    if(value.startsWith('=')){
+    if(value.startsWith('=')&&cells[key]?.format?.numberFormat!=='text'){
       if(visiting.has(key))return '#CYCLE!';
       if(visiting.size>=100)return '#LIMIT!';
       visiting.add(key);
       let result;
       try{
-        result=evaluateExpression(value,(address,sheet)=>{
-          if(sheet||address.includes('!'))throw Error('#REF!');
-          const cell=parseInsertAddress(address.replaceAll('$',''));
+        const lastRow=()=>Math.max(1,geometry.lastRow+extraExtent(cells,geometry.columnCount).rows);
+        result=evaluateExpression(value,(reference,sheet)=>{
+          const parsed=splitReference(reference),name=sheet||parsed.sheet;
+          if(name){
+            if(!references)throw Error('#REF!');
+            return references.read(name,parsed.address);
+          }
+          const cell=parseInsertAddress(parsed.address);
           if(!cell||cell.row>geometry.lastRow+EXTRA_LIMIT||cell.column>=geometry.columnCount+EXTRA_LIMIT)throw Error('#REF!');
           const next=read(cell.row,cell.column);
           if(typeof next==='string'&&FORMULA_ERROR.test(next))throw Error(next);
           return next;
-        },{scalar:true});
+        },{scalar:true,columnRangeEnd:sheet=>sheet?references?.lastRow(sheet):lastRow()});
       }catch(error){result=FORMULA_ERROR.test(error.message)?error.message:'#FORMULA!';}
       visiting.delete(key);
       memo.set(key,result);
       return result;
     }
-    const trimmed=value.trim();
-    if(/^[+-]?(?:\d+\.?\d*|\.\d+)%$/.test(trimmed))return Number(trimmed.slice(0,-1))/100;
-    if(/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(trimmed))return Number(trimmed.replaceAll(',',''));
-    return value;
+    return extraInputValue(cells[key])??'';
   }
   return read;
 }

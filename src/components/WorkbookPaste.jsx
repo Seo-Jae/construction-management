@@ -2,6 +2,10 @@ import {useState} from 'react';
 import {readPasteSource,readWorkbookCopy} from './workbookClipboard';
 import {pasteGroups} from './PastePalette';
 
+export function isPasteValuesShortcut(event){
+  return (event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='v';
+}
+
 export function useWorkbookPaste(popup,apply,onError,focus){
   const [pending,setPending]=useState(null);
 

@@ -1,5 +1,7 @@
-import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradeWorkbookWorksheetLayouts} from './laborWorkbookCells.js';
+import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradeWorkbookWorksheetLayouts,workbookFormulaReferences} from './laborWorkbookCells.js';
 import {translateExpression,splitReference} from './workbookExpression.js';
+import {extraKey} from './workbookExtras.js';
+import {parseInsertAddress} from './laborWorkbookInsert.js';
 import {dayTone,workbookLayout,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
   LEDGER_PROGRESS_OVERRUN_COLOR} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
@@ -364,39 +366,94 @@ export function createLaborWorkbook(state,project){
     cell.border={...cell.border,left:monthBorder,right:monthBorder,
       ...(row===4?{top:monthBorder}:row===lastCostRow?{bottom:monthBorder}:{})};
   }
-  // Preserve user formulas and remap physical on-screen addresses to report cells.
-  const geometry=new Map(),names=new Map(Object.entries(views).map(([id,v])=>[v.name,id]));
-  for(const [id,label] of LABOR_WORKBOOK_TABS)if(views[id])names.set(label,id);
-  const getGeometry=sheet=>{
-    if(!geometry.has(sheet))geometry.set(sheet,sheetCells(state,sheet));
-    return geometry.get(sheet);
-  };
-  for(const entry of formulaEntries(state)){
-    const target=views[entry.sheet];if(!target)continue;
-    const rowIndex=target.rows.findIndex(r=>String(r.id)===entry.row);if(rowIndex<0)continue;
-    const sourceSheet=name=>name?(names.get(name)||name):(entry.context||entry.sheet);
-    const result=rawCell(state,entry.sheet,entry.row,entry.key);
+  const entriesToExport=formulaEntries(state);
+  if(entriesToExport.length){
+    const names=new Map(Object.entries(views).map(([id,view])=>[view.name,id]));
+    for(const [id,label] of LABOR_WORKBOOK_TABS)if(views[id])names.set(label,id);
+    names.set('복합공종 배분','allocations');
+    const geometry=new Map(),mirrors=new Map();
+    const references=workbookFormulaReferences(state);
     const unmapped=Symbol('unmapped report reference');
-    try{
-      const expression=translateExpression(entry.expression,refText=>{
-        const parsed=splitReference(refText),sheet=sourceSheet(parsed.sheet);
-        const binding=getGeometry(sheet).addresses.get(parsed.address);
-        if(!binding)throw unmapped;
-        const cell=canonicalCell(sheet,binding.row,binding.key),v=views[cell.sheet];
-        if(!v)throw unmapped;
-        const ri=v.rows.findIndex(r=>String(r.id)===cell.row),ci=v.columns.findIndex(c=>c.key===cell.key);
-        if(ri<0||ci<0)throw unmapped;
-        const absColumn=/\$[A-Z]/i.test(refText),absRow=/\$\d/.test(refText);
-        return "'"+v.name.replaceAll("'","''")+"'!"+(absColumn?'$':'')+letter(ci+1)+(absRow?'$':'')+(ri+5);
-      },{columnRangeEnd:name=>getGeometry(sourceSheet(name)).lastRow});
-      if(/_xlfn\.[HV]STACK\(/.test(expression))throw unmapped;
-      formula(entry.sheet,entry.key,rowIndex+5,expression,result);
-    }catch(error){
-      if(error!==unmapped&&error?.message!=='#LIMIT!')throw error;
-      // A compact report omits some worksheet cells. Keep the calculated value and record the original expression.
-      const cell=target.sheet.getCell(ref(entry.sheet,entry.key,rowIndex+5));
-      cell.value=result??null;
-      cell.note=[cell.note,`원본 수식: ${entry.expression}`].filter(Boolean).join('\n');
+    const indices=new Map(Object.entries(views).map(([id,view])=>[id,{
+      rows:new Map(view.rows.map((row,index)=>[String(row.id),index+5])),
+      columns:new Map(view.columns.map((column,index)=>[column.key,letter(index+1)])),
+    }]));
+    function sourceGeometry(sheet){
+      if(!geometry.has(sheet))geometry.set(sheet,sheetCells(state,sheet));
+      return geometry.get(sheet);
+    }
+    function reportLocation(sheet,address){
+      const binding=sourceGeometry(sheet).addresses.get(address);
+      if(!binding)return null;
+      const cell=canonicalCell(sheet,binding.row,binding.key),index=indices.get(cell.sheet);
+      const row=index?.rows.get(cell.row),column=index?.columns.get(cell.key);
+      return row&&column?{name:views[cell.sheet].name,address:column+row}:null;
+    }
+    function excelReference(name,address,original){
+      const [,column,row]=address.match(/^([A-Z]+)(\d+)$/);
+      return "'"+name.replaceAll("'","''")+"'!"+(/\$[A-Z]/i.test(original)?'$':'')+column+(/\$\d/.test(original)?'$':'')+row;
+    }
+    function translate(expression,origin,locate,includeExtras){
+      const sourceSheet=name=>name?(names.get(name)||name):origin;
+      return translateExpression(expression,refText=>{
+        const {sheet,address}=splitReference(refText);
+        const target=locate(sourceSheet(sheet),address);
+        if(!target)throw unmapped;
+        return excelReference(target.name,target.address,refText);
+      },{columnRangeEnd:name=>{
+        const geometry=sourceGeometry(sourceSheet(name));
+        return includeExtras?geometry.extendedLastRow:geometry.lastRow;
+      }});
+    }
+    // When the printed layout splits a range, keep its original cell positions on a hidden sheet.
+    function mirrorLocation(sheet,address,includeExtras){
+      const mirrorKey=JSON.stringify([sheet,includeExtras]);
+      if(!mirrors.has(mirrorKey)){
+        const source=workbook.addWorksheet('수식 참조 '+(mirrors.size+1));
+        source.state='veryHidden';
+        mirrors.set(mirrorKey,{source,written:new Set()});
+      }
+      const {source,written}=mirrors.get(mirrorKey);
+      if(!written.has(address)){
+        written.add(address);
+        const destination=reportLocation(sheet,address);
+        const result=references.read(sheet,address,includeExtras);
+        const cell=source.getCell(address);
+        if(destination&&result!=null)cell.value={formula:excelReference(destination.name,destination.address,''),result};
+        else if(!destination){
+          const point=parseInsertAddress(address),geometry=sourceGeometry(sheet).geometry;
+          const key=includeExtras&&point&&extraKey(point.row,point.column,geometry);
+          const entry=key?state.extraCells?.[sheet]?.[key]:undefined;
+          if(entry?.value?.startsWith('=')&&entry.format?.numberFormat!=='text'){
+            const locate=(id,a)=>mirrorLocation(id,a,true);
+            cell.value={formula:translate(entry.value,sheet,locate,true),result};
+          }else cell.value=result;
+        }
+      }
+      return {name:source.name,address};
+    }
+    for(const entry of entriesToExport){
+      const target=views[entry.sheet],row=indices.get(entry.sheet)?.rows.get(entry.row);
+      if(!target||!row)continue;
+      const result=rawCell(state,entry.sheet,entry.row,entry.key),origin=entry.context||entry.sheet;
+      const includeExtras=entry.fullWorksheet===true;
+      try{
+        let expression;
+        try{
+          expression=translate(entry.expression,origin,reportLocation,includeExtras);
+          if(/_xlfn\.[HV]STACK\(/.test(expression))throw unmapped;
+        }catch(error){
+          if(error!==unmapped)throw error;
+          const locate=(sheet,address)=>mirrorLocation(sheet,address,includeExtras);
+          expression=translate(entry.expression,origin,locate,includeExtras);
+        }
+        formula(entry.sheet,entry.key,row,expression,result);
+      }catch(error){
+        if(error?.message!=='#LIMIT!'&&error?.message!=='알 수 없는 노임 시트입니다.')throw error;
+        const cell=target.sheet.getCell(ref(entry.sheet,entry.key,row));
+        cell.value=result??null;
+        cell.note=[cell.note,`원본 수식: ${entry.expression}`].filter(Boolean).join('\n');
+      }
     }
   }
   if(state.author){

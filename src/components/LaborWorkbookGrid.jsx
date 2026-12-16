@@ -1,4 +1,4 @@
-import {useWorkbookPaste} from './WorkbookPaste';
+import {isPasteValuesShortcut,useWorkbookPaste} from './WorkbookPaste';
 import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -14,7 +14,7 @@ import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat
 import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
 import {CLASSIFICATION_COLUMN_COUNT,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
   LEDGER_PROGRESS_OVERRUN_COLOR,isLedgerBalanceColumn,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,
-  workbookLayout,worksheetCellAddress} from '../utils/laborWorkbookLayout';
+  workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,ZoomDialog} from './WorkbookCommandTabs';
@@ -65,7 +65,7 @@ function fittedSize(text,width,size,font,popup){
   }
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const entryProblem=cellFeedback?.formula;
   const issueAt=(row,key)=>entryProblem?.rowId===String(row?.id)&&entryProblem.key===key?entryProblem:undefined;
@@ -229,10 +229,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     return last;
   },layout.firstRow-1),[filtered,layout.firstRow,sourceRowIndex,lineCount,physical,formats,id]);
   const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
-  const extras=useWorksheetExtras({viewport:container,popup,geometry:{firstRow:layout.firstRow,
-    lastRow:lastDataRow,columnCount:layout.allPhysicalColumns.length,
-    rowKey:row=>{const offset=row-layout.firstRow;const item=rows[Math.floor(offset/lineCount)];
-      return item?item._footer?'footer':String(item.id)+':'+offset%lineCount:null;}},
+  const extras=useWorksheetExtras({viewport:container,popup,geometry:worksheetExtraGeometry(layout,rows),formulaReferences,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
     baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,
@@ -1363,6 +1360,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       const command=e.ctrlKey||e.metaKey;
       if(command&&e.key==='1'&&active&&editable){e.preventDefault();setShowFormat(true);return;}
       const key=e.key.toLowerCase();
+      if(canWrite&&isPasteValuesShortcut(e)){e.preventDefault();pasteSelection('values');return;}
       if(command&&e.altKey&&key==='v'&&canWrite){e.preventDefault();setShowPasteOptions(true);return;}
       if(command&&(key==='z'||key==='y')){
         e.preventDefault();

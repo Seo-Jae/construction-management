@@ -1,4 +1,4 @@
-import {useWorkbookPaste} from './WorkbookPaste';
+import {isPasteValuesShortcut,useWorkbookPaste} from './WorkbookPaste';
 import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
@@ -67,7 +67,7 @@ export function useLaborContractDraft(initialRows,initialSnapshot){
   return {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,busy,busyRef,startOperation,finishOperation,undo,setUndo,redo,setRedo,savedZoom};
 }
 
-export default function LaborSheetEditor({ popup, projectName, initialRows, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author, draft, workbookBusy, isOnlyView, isPrimaryView, initialZoom, active=true }) {
+export default function LaborSheetEditor({ popup, projectName, initialRows, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author, draft, workbookBusy, isOnlyView, isPrimaryView, initialZoom, formulaReferences, active=true }) {
   const {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,undo,setUndo,redo,setRedo,savedZoom}=draft;
   const busy=workbookBusy||draft.busy;
   const repeated=useRef(null);
@@ -83,7 +83,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const [columnFilters,setColumnFilters]=useState({}),[filterColumn,setFilterColumn]=useState(null);
   const [commandDialog,setCommandDialog]=useState(null),[zoomDialog,setZoomDialog]=useState(false);
   const [showFormulas,setShowFormulas]=useState(false),[viewMode,setViewMode]=useWorksheetViewMode('contract'),[freeze,setFreeze]=useWorksheetSetting('contract','freeze',true);
-  const evaluated=useMemo(()=>evaluateSheet(rows),[rows]);
+  const linkedSheets=active?formulaReferences:undefined;
+  const evaluated=useMemo(()=>evaluateSheet(rows,{extras:extraCells,references:linkedSheets}),[rows,extraCells,linkedSheets]);
   const {hidden,hide,unhide}=useWorksheetVisibility('contract');
   const preview=viewMode==='breaks'&&!printing;
   const paginated=printing;
@@ -164,7 +165,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       const index=visibleRowIndex.get(row-CONTRACT_FIRST_DATA_ROW);
       if(index!=null)viewport.current.scrollTop=offsets[index]*scale;
     },
-    editable:canManage&&!busy,cells:extraCells,onUpdate:next=>change(rows,next),onPasteError:message=>setErrors([message]),repeated,onSave:save,
+    editable:canManage&&!busy,cells:extraCells,formulaReferences:linkedSheets,onUpdate:next=>change(rows,next),onPasteError:message=>setErrors([message]),repeated,onSave:save,
     onClearRange:(area,nextExtras)=>clearPhysicalRanges([area],nextExtras),
     onClearRanges:clearPhysicalRanges,
     onWriteRange:(bounds,read,nextExtras)=>writePhysicalRanges([{bounds,read}],nextExtras),
@@ -752,6 +753,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       ()=>hasSelection?cellAddress(anchor.r,anchor.c):''))return;
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
+    if(canWrite&&isPasteValuesShortcut(event)){event.preventDefault();pasteSelection('values');return;}
     if(ctrl&&event.altKey&&event.key.toLowerCase()==='v'&&canInsert){event.preventDefault();setShowPasteOptions(true);return;}
     if(ctrl&&event.key==='1'&&hasSelection&&canManage&&!busy){event.preventDefault();setShowFormat(true);return;}
     if(ctrl&&['b','i','u'].includes(event.key.toLowerCase())&&canManage&&!busy){event.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];format({[k]:!rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.[k]});return;}

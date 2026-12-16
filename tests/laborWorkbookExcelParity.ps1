@@ -201,9 +201,24 @@ try {
                 borderWeight=$current.Borders.Item(9).Weight; note=$current.Comment.Text()
             }
             unmapped = [ordered]@{
-                value=$unmapped.Value2; isFormula=$unmapped.HasFormula; note=$unmapped.Comment.Text()
+                value=$unmapped.Value2; isFormula=$unmapped.HasFormula
             }
         }
+        $expense = $report.Worksheets.Item('노임분할표_경비')
+        $amount = $expense.Range('H5')
+        $amountBefore = $amount.Value2
+        $amountFormula = $amount.Formula
+        $contract = $report.Worksheets.Add()
+        $contract.Name = 'ContractOracle'
+        $ledger.Range('V5').Value2 = [double]25
+        $contract.Range('A1').Formula = "=SUM('1.내역서'!V:V)+'1.내역서'!M5"
+        $contractBefore = $contract.Range('A1').Value2
+        $ledger.Range('M5').Value2 = [double]2.625
+        $excel.CalculateFullRebuild()
+        $results.report.extended = [ordered]@{
+            value=$amountBefore; formula=$amountFormula; after=$amount.Value2
+        }
+        $results.report.contract = [ordered]@{value=$contractBefore; after=$contract.Range('A1').Value2}
     }
     $results | ConvertTo-Json -Depth 6 -Compress
 } finally {

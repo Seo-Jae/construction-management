@@ -10,7 +10,8 @@ import {
 } from '../src/utils/laborWorkbook.js';
 import {amountFor} from '../src/utils/laborStatementExcel.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
-import {patchWorkbookCells} from '../src/utils/laborWorkbookCells.js';
+import {patchWorkbookCells,workbookFormulaReferences} from '../src/utils/laborWorkbookCells.js';
+import {contractFormulaAddress,evaluateSheet} from '../src/utils/laborSheetFormula.js';
 
 test('Windows Excel reproduces the familiar workbook calculations and exported report', {
   skip: process.platform !== 'win32', timeout: 60000,
@@ -45,6 +46,18 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
       {id: 'row2', workerId: 'worker1', process: 'P02', rate: 198000, days: [.5]},
       {id: 'row3', workerId: 'worker2', process: 'P01', rate: 181000, days: [.5], income: 0},
     ];
+    state.extraCells={ledger:{
+      [JSON.stringify(['right',basisId+':0',0])]:{value:'25'},
+      [JSON.stringify(['right',basisId+':0',1])]:{value:'=V4+M4'},
+    }};
+    state.expenses=[{id:'expense',category:'지게차',amount:0}];
+    patchWorkbookCells(state,'expenses',[{
+      id:'expense',key:'amount',value:"=SUM('일용노무비명세서'!I5:I7)*1000+'내역서'!W4",
+    }]);
+    const contractFormula=contractFormulaAddress("=SUM('내역서'!V:V)+'내역서'!M4",false);
+    const contractAmount=()=>evaluateSheet(
+      [{contract_quantity:contractFormula}],{references:workbookFormulaReferences(state)},
+    ).rows[0].contract_quantity;
     const statement = createLaborWorkbook(state, '가상 현장');
     await statement.xlsx.writeFile(reportPath);
     const script = fileURLToPath(new URL('./laborWorkbookExcelParity.ps1', import.meta.url));
@@ -97,8 +110,18 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
     assert.equal(excel.report.current.borderWeight, -4138);
     assert.equal(excel.report.current.note, '검증 메모');
     assert.deepEqual(excel.report.unmapped, {
-      value:37000.25, isFormula:false, note:'원본 수식: =IF(AA60="",37000.25,0)',
+      value:37000.25,isFormula:true,
     });
+    assert.match(excel.report.extended.formula,/수식 참조/);
+    assert.equal(excel.report.extended.value,state.expenses[0].amount);
+    assert.equal(excel.report.extended.after,state.expenses[0].amount+1);
+    assert.equal(excel.report.contract.value,contractAmount());
+    const changed=structuredClone(state);
+    patchWorkbookCells(changed,'ledger',[{id:basisId,key:'previous',value:2.625}]);
+    assert.equal(excel.report.extended.after,changed.expenses[0].amount);
+    assert.equal(excel.report.contract.after,evaluateSheet(
+      [{contract_quantity:contractFormula}],{references:workbookFormulaReferences(changed)},
+    ).rows[0].contract_quantity);
     assert.deepEqual(excel.persistence, {
       formula: '=G10*2',value:22,bold:true,format:'#,##0.00',note:'Parity note',merge:'H10:I10',
       printArea:'$A$1:$I$20',paperSize:8,orientation:2,breakRow:12,

@@ -414,8 +414,13 @@ export function evaluateExpression(source,resolve=()=>{throw Error("#REF!");}, {
 }
 export function mapWorksheetReferences(source,move,{moveColumn,maxRow=MAX_ROWS,maxColumn=MAX_COLUMNS-1}={}){
   const tokens=/"(?:[^"]|"")*"|[A-Z_][A-Z_0-9.]*(?=\s*\()|(?:\d+\.?\d*|\.\d+)[eE][+-]?\d+|(?<cols>(?<![\w.$!])(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}\s*:\s*(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?\$?[A-Z]{1,3}(?![\w.$!]))|(?<![\w.$!])(?<sheet>(?:(?:'(?:[^']|'')+'|[A-Z_가-힣][A-Z_가-힣0-9.]*)!)?)(?<ac>\$?)(?<col>[A-Z]{1,3})(?<ar>\$?)(?<row>[1-9]\d*)(?![\w.$!])/gi;
+  let previousEnd=0,previousSheet='';
   return source.replace(tokens,(full,...args)=>{
     const {cols,sheet,ac,col,ar,row}=args.at(-1);
+    const offset=args.at(-3);
+    const inherited=col&&!sheet&&source.slice(previousEnd,offset).trim()===':'?previousSheet:'';
+    previousEnd=offset+full.length;
+    previousSheet=col?sheet||inherited:'';
     if(cols&&moveColumn)return cols.replace(/('(?:[^']|'')+'!|[A-Z_가-힣][A-Z_가-힣0-9.]*!)|(\$?)([A-Z]{1,3})/gi,
       (token,prefix,absolute,letters)=>{
         if(prefix)return token;
@@ -425,7 +430,7 @@ export function mapWorksheetReferences(source,move,{moveColumn,maxRow=MAX_ROWS,m
       });
     if(!col)return full;
     const [r,c]=coordinates(col+row);
-    const ref=move({sheet,row:r+1,column:c,absoluteColumn:Boolean(ac),absoluteRow:Boolean(ar)});
+    const ref=move({sheet:sheet||inherited,row:r+1,column:c,absoluteColumn:Boolean(ac),absoluteRow:Boolean(ar)});
     if(ref.row<1||ref.column<0||ref.row>maxRow||ref.column>maxColumn)return '#REF!';
     return sheet+(ref.absoluteColumn?'$':'')+columnName(ref.column)+(ref.absoluteRow?'$':'')+ref.row;
   });

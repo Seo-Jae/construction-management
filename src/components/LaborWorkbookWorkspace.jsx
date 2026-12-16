@@ -14,7 +14,7 @@ import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
 import {isWorkbookConnectionError,submitWorkbookMonthClose} from '../utils/laborWorkbookMonthClose';
 import WorkbookTeamManager from './WorkbookTeamManager';
-import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradeWorkbookWorksheetLayouts,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
+import {patchWorkbookCells,recalculateWorkbook,workbookFormulaReferences,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradeWorkbookWorksheetLayouts,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers,previousExpenseRows} from '../utils/laborWorkbookEntry';
@@ -360,6 +360,7 @@ function LaborWorkbookView(props) {
     }
   }
 
+  const formulaReferences=useMemo(()=>displayed?workbookFormulaReferences(displayed):null,[displayed]);
   const quantitySource=history?displayed?.systemConstruction:liveConstruction;
   const quantitySheet=useMemo(()=>viewId==='quantity'?workbookQuantitySheet(quantitySource):null,[viewId,quantitySource]);
   const {view,viewError}=useMemo(()=>{
@@ -1050,7 +1051,7 @@ function LaborWorkbookView(props) {
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>
     <div className="lw-contract" style={{display:tab==='contract'?'flex':'none'}}><LaborSheetEditor {...props} active={tab==='contract'} isOnlyView={isOnlyView} isPrimaryView={isPrimaryView} initialZoom={initial?.contractZoom}
-      draft={contract} workbookBusy={workbookBusy} author={author} selectionTarget={tab==='contract'?selectionTarget:null} monthControls={monthControls} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
+      draft={contract} formulaReferences={formulaReferences} workbookBusy={workbookBusy} author={author} selectionTarget={tab==='contract'?selectionTarget:null} monthControls={monthControls} zoomTarget={tab==='contract'?contractZoomTarget:null} onSave={saveBoth} onClose={finish} onRequestClose={requestClose} additionalDirty={dirty} onDiscard={()=>dirtySet(false)} onController={value=>{editor.current=value;}}/></div>
     {tab!=='contract'&&displayed&&<section className="lw-main">
       <header className={'sheet-title'+(sheetTools?' lw-title-has-tools':'')}>
         <div className="sheet-title-content"><strong>내역서작성</strong><span>{projectName}</span>
@@ -1097,7 +1098,7 @@ function LaborWorkbookView(props) {
         {history?'이 마감본에 저장된 세대 물량이 없습니다.':'세대 물량을 불러오지 못했거나 불러오는 중입니다.'}
       </WorkbookToast>}
       {viewId==='quantity'&&quantitySource&&!quantitySheet?.rows.length&&<WorkbookToast>골구도에 등록된 세대가 없습니다.</WorkbookToast>}
-      {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
+      {view&&<LaborWorkbookGrid selectionTarget={selectionTarget} formulaReferences={formulaReferences}
         payrollTotals={payrollTotals}
         cellFeedback={feedbackFor(viewId)} onClearCellFeedback={()=>setCellFeedback(null)}
         reviewCell={closeReviewCell?.sheet===viewId?closeReviewCell:undefined}
@@ -1137,7 +1138,7 @@ function LaborWorkbookView(props) {
         onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}
           cellFeedback={feedbackFor('teams')} onClearCellFeedback={()=>setCellFeedback(null)}
-          extraCells={displayed.extraCells?.teams} onExtraCells={editable?cells=>updateExtraCells('teams',cells):undefined}
+          formulaReferences={formulaReferences} extraCells={displayed.extraCells?.teams} onExtraCells={editable?cells=>updateExtraCells('teams',cells):undefined}
           formats={displayed.formats} onFormat={(changes,cells)=>updateFormats('teams',changes,cells)}
           onPatch={(changes,cells,formats)=>patch(changes,cells,formats,'teams')}
           onAppendRow={editable?()=>addConstructionTeam(teamRows.findLast(team=>team.process===process)):undefined}
