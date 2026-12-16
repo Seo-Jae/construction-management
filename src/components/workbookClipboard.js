@@ -10,6 +10,12 @@ let lastCopy;
 const clipboardType='application/x-labor-workbook-copy';
 const normalizeText=text=>text.replace(/\r\n/g,'\n');
 
+export function isTextClipboardTarget(target){
+  return Boolean(target?.closest?.(
+    'textarea,select,input:not(.lw-ime-ready):not(.lw-extra-ime-ready),[contenteditable]:not([contenteditable="false"])'
+  ));
+}
+
 export function writeWorkbookCopy(win,data,text){
   data.setData('text/plain',text);
   const clip=clips.get(win);
@@ -104,7 +110,7 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
     stop();
     const target=e.target;
     const grid=target.closest?.('.sheet-scroll,.lw-grid-scroll');
-    if(!grid||target.matches?.('input:not(.lw-ime-ready):not(.lw-extra-ime-ready),textarea,select'))return;
+    if(!grid||isTextClipboardTarget(target))return;
     // Let the worksheet restore focus while the copied range's outline is cleared.
     e.preventDefault();
   }

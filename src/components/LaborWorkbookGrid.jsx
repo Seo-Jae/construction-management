@@ -1,5 +1,5 @@
 import {useWorkbookPaste} from './WorkbookPaste';
-import {writeWorkbookCopy,rememberCopy,pasteGrid} from './workbookClipboard';
+import {writeWorkbookCopy,rememberCopy,pasteGrid,isTextClipboardTarget} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetMemory,useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -1330,7 +1330,19 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       previous:()=>nextNote(-1),next:()=>nextNote(1),list:()=>{const items=noteItems();setCommandDialog({title:'메모 모두 보기',items,summary:items.length?'셀 주소를 누르면 해당 메모를 엽니다.':'표시된 셀에 메모가 없습니다.'});},statistics:sheetStatistics},
     view:{mode:viewMode,setMode:setViewMode,zoom:onZoom&&(()=>setZoomDialog(true)),fitSelection:range.length&&onZoom&&fitSelection},
   };
-  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={teamManager?undefined:viewMode} {...page.sheetData} style={page.sheetStyle} onPaste={e=>{if(!extras.paste(e)&&!editing&&active&&editable)nativePaste(e);}} onCopy={e=>{if(extras.copy(e)||editing||!active)return;e.preventDefault();const text=selectedText();headerClipboard.current={text,values:selectedText(true)};rememberSelection(text,headerClipboard.current.values);writeWorkbookCopy(popup,e.clipboardData,text);}}>
+  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={teamManager?undefined:viewMode} {...page.sheetData} style={page.sheetStyle}
+    onPaste={event=>{
+      if(event.defaultPrevented||isTextClipboardTarget(event.target))return;
+      if(!extras.paste(event)&&!editing&&active&&editable)nativePaste(event);
+    }}
+    onCopy={event=>{
+      if(event.defaultPrevented||isTextClipboardTarget(event.target)||extras.copy(event)||editing||!active)return;
+      event.preventDefault();
+      const text=selectedText();
+      headerClipboard.current={text,values:selectedText(true)};
+      rememberSelection(text,headerClipboard.current.values);
+      writeWorkbookCopy(popup,event.clipboardData,text);
+    }}>
     {teamManager?<div className="lw-team-actions">
       <button type="button" onClick={appendRow} disabled={!onAppendRow}>팀 추가</button>
       <button type="button" onClick={removeSelectedRow} disabled={!onRemove||extras.active||!selected}>선택 팀 삭제</button>
