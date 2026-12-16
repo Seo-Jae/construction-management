@@ -199,7 +199,8 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
                       </div>
                     </th>
                     <td>{item?won(item.currentAmount):'–'}</td><td>{item?won(item.linked):'–'}</td>
-                    <td data-unallocated={item?.available<0||undefined}>{item?won(item.available):'–'}</td>
+                    <td data-unallocated={item&&!item.automaticCurrent&&item.available<0||undefined}>
+                      {item?.automaticCurrent?'자동 반영':item?won(item.available):'–'}</td>
                     <td><input type="text" inputMode="decimal" autoComplete="off" placeholder="0"
                       aria-label={(active?.name??'선택 인원')+' '+itemName+' 배분액'}
                       disabled={!editable||!active} value={formatAllocationInput(draft?.amounts.get(id))}

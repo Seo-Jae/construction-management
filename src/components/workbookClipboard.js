@@ -58,21 +58,35 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   }
   const points=[...edges.keys()].map(parseInsertAddress).filter(Boolean);
   const origin=start??(points.length?{row:Math.min(...points.map(p=>p.row)),column:Math.min(...points.map(p=>p.column))}:null);
+  const cellSelector='td[data-note-address],td[data-extra-address]';
+  let marked=new Set(),frame=null;
   function draw(){
-    for(const td of view.querySelectorAll('td[data-note-address],td[data-extra-address]')){
+    frame=null;
+    const visible=new Set();
+    for(const td of view.querySelectorAll(cellSelector)){
       const sides=edges.get(addr(td));
-      if(sides)td.dataset.copyEdges=sides;else delete td.dataset.copyEdges;
+      if(!sides)continue;
+      if(td.dataset.copyEdges!==sides)td.dataset.copyEdges=sides;
+      visible.add(td);
     }
+    for(const td of marked)if(!visible.has(td))delete td.dataset.copyEdges;
+    marked=visible;
   }
-  const observer=new win.MutationObserver(draw);
+  const observer=new win.MutationObserver(records=>{
+    if(frame!==null||!records.some(({addedNodes})=>Array.from(addedNodes).some(node=>
+      node.nodeType===1&&(node.matches(cellSelector)||node.querySelector(cellSelector)))))return;
+    frame=win.requestAnimationFrame(draw);
+  });
   function requireClipboardCheck(){
     clip.needsConfirmation=true;
   }
   function stop(){
     win.removeEventListener('blur',requireClipboardCheck);
     observer.disconnect();win.removeEventListener('keydown',key,true);win.removeEventListener('pagehide',stop);
-    for(const td of view.querySelectorAll('[data-copy-edges]'))delete td.dataset.copyEdges;
-    clips.delete(win);
+    if(frame!==null)win.cancelAnimationFrame(frame);
+    for(const td of marked)delete td.dataset.copyEdges;
+    marked.clear();
+    if(clips.get(win)===clip)clips.delete(win);
   }
   function key(e){
     if(e.key!=='Escape')return;
@@ -80,8 +94,8 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
     const target=e.target;
     const grid=target.closest?.('.sheet-scroll,.lw-grid-scroll');
     if(!grid||target.matches?.('input:not(.lw-ime-ready):not(.lw-extra-ime-ready),textarea,select'))return;
-    // Ending copy mode must preserve both the active cell and its selection.
-    e.preventDefault();e.stopPropagation();
+    // Let the worksheet restore focus while the copied range's outline is cleared.
+    e.preventDefault();
   }
   const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>{
     const address=sourceAt?.(i,j)??{row:origin.row+i,column:origin.column+j};
@@ -107,15 +121,17 @@ function cssHex(color){
   return {black:'#000000',white:'#FFFFFF',red:'#FF0000',blue:'#0000FF',green:'#008000'}[color];
 }
 
-function readExternalFormat(cell,declarations,display,numberMask,numeric){
+function externalNumberFormat(display,numberMask,numeric){
+  if(textNumberMask.test(numberMask))return {numberFormat:'text'};
+  const percent=percentNumber.test(display),grouped=groupedNumber.test(display);
+  if(!numeric&&!grouped&&!percent)return null;
+  const numberFormat=percent||numberMask.includes('%')?'percent':
+    grouped||numberMask.includes('#,##0')?'comma':/0\.0/.test(numberMask)?'number':null;
+  return numberFormat?{numberFormat,decimals:display.match(/\.(\d+)%?$/)?.[1].length??0}:null;
+}
+
+function readExternalStyle(cell,declarations){
   const format={};
-  if(textNumberMask.test(numberMask))format.numberFormat='text';
-  else if(numeric||groupedNumber.test(display)||percentNumber.test(display)){
-    if(percentNumber.test(display)||numberMask.includes('%'))format.numberFormat='percent';
-    else if(numberMask.includes('#,##0')||groupedNumber.test(display))format.numberFormat='comma';
-    else if(/0\.0/.test(numberMask))format.numberFormat='number';
-    if(format.numberFormat)format.decimals=display.match(/\.(\d+)%?$/)?.[1].length??0;
-  }
   const {fontWeight,fontStyle,textDecorationLine}=declarations;
   const align=declarations.textAlign||cell.getAttribute('align');
   const vertical=declarations.verticalAlign||cell.getAttribute('valign');
@@ -162,6 +178,7 @@ function externalTable(view,html){
     }
   }
   const declarations=view.ownerDocument.createElement('span').style;
+  const parsedStyles=new Map();
   rows.forEach((row,r)=>{
     values[r]??=[];
     formats[r]??=[];
@@ -172,13 +189,20 @@ function externalTable(view,html){
       const raw=cell.getAttribute('x:num');
       const numeric=raw!=null&&raw.trim()!==''&&Number.isFinite(Number(raw));
       const inline=[defaultStyle,...[...cell.classList].map(name=>classStyles.get(name)??''),cell.getAttribute('style')??''].join(';');
-      declarations.cssText=inline;
-      const numberMask=[...inline.matchAll(/(?:^|;)\s*mso-number-format\s*:\s*([^;]+)/gi)].at(-1)?.[1].replaceAll('\\','').trim()??'';
-      const textFormat=textNumberMask.test(numberMask);
+      const styleKey=[inline,cell.getAttribute('align'),cell.getAttribute('valign')].join('\u0001');
+      let parsed=parsedStyles.get(styleKey);
+      if(!parsed){
+        declarations.cssText=inline;
+        const numberMask=[...inline.matchAll(/(?:^|;)\s*mso-number-format\s*:\s*([^;]+)/gi)].at(-1)?.[1].replaceAll('\\','').trim()??'';
+        parsed={numberMask,style:readExternalStyle(cell,declarations)};
+        parsedStyles.set(styleKey,parsed);
+      }
+      const textFormat=textNumberMask.test(parsed.numberMask);
       const value=numeric?String(Number(raw)):!textFormat&&groupedNumber.test(display)?display.replaceAll(',',''):
         !textFormat&&percentNumber.test(display)?String(Number(display.slice(0,-1))/100):cell.textContent.replace(/^\u00a0$/,'');
       values[r][c]=value;
-      formats[r][c]=readExternalFormat(cell,declarations,display,numberMask,numeric);
+      const format=externalNumberFormat(display,parsed.numberMask,numeric);
+      formats[r][c]=format?{...parsed.style,...format}:parsed.style;
       for(let dr=0;dr<Math.min(cell.rowSpan,rows.length-r);dr++){
         for(let dc=0;dc<cell.colSpan;dc++){
           if(dr===0&&dc===0)continue;

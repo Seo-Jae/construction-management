@@ -94,7 +94,11 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
     const links=draft.posting==='linked'?ledgerLinks.map(link=>({
       itemId:link.itemId,amount:link.amount==null||String(link.amount).trim()===''?null:n(link.amount),
     })):null;
-    onApply(row.id,{...assignment,reason:draft.reason.trim(),...(links&&{ledgerLinks:links,outsideRemainder:Boolean(outsideRemainder)})});
+    applyAssignment({...assignment,reason:draft.reason.trim(),...(links&&{ledgerLinks:links,outsideRemainder:Boolean(outsideRemainder)})});
+  }
+  function applyAssignment(assignment){
+    try{onApply(row.id,assignment);}
+    catch(error){setError(error.message);}
   }
   return <>
   <DirectLaborDialog title={LABOR_COST_ASSIGNMENT_LABEL} onClose={onClose} editor>
@@ -139,7 +143,8 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
               return <div key={link.itemId}>
                 <div className="lw-labor-ledger-link-description">
                   <span title={title}>{title}</span>
-                  {item&&<small>금회 기성 {won(item.currentAmount)} · 전체 연결 {won(item.linked)} · 잔액 {won(item.available)}</small>}
+                  {item&&<small>금회 기성 {won(item.currentAmount)} · 전체 연결 {won(item.linked)}
+                    {item.automaticCurrent?' · 연결액 자동 반영':' · 잔액 '+won(item.available)}</small>}
                 </div>
                 <input type="text" inputMode="decimal" value={link.amount??''} disabled={!editable}
                   aria-label={title+' 연결 금액'} placeholder={links.length===1?'전액':'금액 입력'}
@@ -158,7 +163,7 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
         {error&&<p className="lw-direct-labor-error" role="alert">{workbookWarningText(error)}</p>}
       </div>
       <footer>
-        {editable&&row?.directLabor&&<button className="lw-direct-labor-unassign" type="button" onClick={()=>onApply(row.id,null)}>지정 해제</button>}
+        {editable&&row?.directLabor&&<button className="lw-direct-labor-unassign" type="button" onClick={()=>applyAssignment(null)}>지정 해제</button>}
         <button type="button" onClick={onClose}>{editable?'취소':'닫기'}</button>
         {editable&&<button className="lw-direct-labor-primary" disabled={!row} type="submit">명세서에 반영</button>}
       </footer>

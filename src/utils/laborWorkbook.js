@@ -7,7 +7,8 @@ import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow
 export const uid = () => globalThis.crypto.randomUUID();
 export const n = value => {
   if (value === '' || value == null) return 0;
-  const result = typeof value==='string'&&value.trim().startsWith('=')?evaluateNumericExpression(value.trim()):Number(String(value).replaceAll(',', ''));
+  const result = typeof value==='number'?value+0:
+    typeof value==='string'&&value.trim().startsWith('=')?evaluateNumericExpression(value.trim()):Number(String(value).replaceAll(',', ''));
   if (!Number.isFinite(result) || Math.abs(result) > 1e15) throw Error('유효한 숫자를 입력해 주세요.');
   return result;
 };
@@ -114,12 +115,18 @@ export function workerDetails(worker) {
   const sameHolder=text(worker.name)&&text(worker.name).toLocaleLowerCase()===text(worker.holder).toLocaleLowerCase();
   return {...worker,nationality,holderEnglish:text(worker.holderEnglish)||(sameHolder?text(worker.english):'')};
 }
+export function payrollWorkDays(row,daysInMonth){
+  let days=0;
+  const count=Math.min(row.days?.length??0,daysInMonth);
+  for(let i=0;i<count;i++)days+=n(row.days[i]);
+  return days;
+}
 export function payrollRows(state) {
   const people=new Map(state.workers.map(row=>[row.id,row]));
-  const rates=state.rates;
+  const rates=state.rates,daysInMonth=monthDays(state.month);
   return state.payroll.map(row=>{
     const worker=workerDetails(people.get(row.workerId)||{});
-    const days=Array.from({length:monthDays(state.month)},(_,i)=>n(row.days?.[i])).reduce((a,b)=>a+b,0);
+    const days=payrollWorkDays(row,daysInMonth);
     const rate=n(row.rate), gross=days*rate;
     const incomeRaw=trunc(Math.max(0,rate-n(rates.exempt))*days*n(rates.income),10);
     const autoIncome=incomeRaw>n(rates.minIncome)?incomeRaw:0;
@@ -129,7 +136,7 @@ export function payrollRows(state) {
     const health=value('health',days>=n(rates.insuranceDays)?trunc(gross*n(rates.health),10):0);
     const care=value('care',trunc(health*n(rates.care),10)),employment=value('employment',trunc(gross*n(rates.employment),10));
     const deduction=income+resident+pension+health+care+employment+n(row.meal)+n(row.construction);
-    return {...worker,...row,_inputs:row,process:PROCESS_STANDARDS.find(p=>p.code===row.process)?.label||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
+    return {...worker,...row,_inputs:row,process:processLabels.get(row.process)||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
   });
 }
 export function payrollSummary(state) {
@@ -332,6 +339,55 @@ const noExecutionBudget=row=>!row.quantity||(row.execution_amount==null||row.exe
 export function expenseCategory(label){
   return /^(지게차|숙소|생수|렌탈)(?:\s*(?:\d+|\([^()]+\)))?$/.exec(String(label??'').normalize('NFKC').trim())?.[1]??'';
 }
+const ownsLaborCurrent=entry=>entry?.autoLaborCurrent!==undefined&&entry.current===entry.autoLaborCurrent;
+
+export function canFillLaborCurrent(state,row){
+  const entry=state.ledger[row.id];
+  const outsideExpense=row.composition!=='복합'&&OUTSIDE_CONTRACT_CATEGORIES.includes(expenseCategory(row.item_name))&&noExecutionBudget(row);
+  return row.rate>0&&!row.outsideCurrentAmount&&!outsideExpense&&(!row._hasCurrentInput||ownsLaborCurrent(entry));
+}
+
+export function syncLinkedLaborCurrent(state,linkedItems){
+  const targets=new Set(linkedItems);
+  for(const [id,entry] of Object.entries(state.ledger))if(ownsLaborCurrent(entry))targets.add(id);
+  if(!targets.size)return false;
+
+  const withLinks=new Set();
+  const payroll=state.payroll.filter(row=>{
+    if(row.directLabor?.posting!=='linked'||!Array.isArray(row.directLabor.ledgerLinks))return false;
+    const itemIds=row.directLabor.ledgerLinks.flatMap(link=>targets.has(link?.itemId)?[link.itemId]:[]);
+    for(const id of itemIds)withLinks.add(id);
+    return itemIds.length>0;
+  });
+  const amounts=new Map();
+  if(payroll.length)for(const {linkedItems:links} of currentDirectLabor({...state,payroll})){
+    for(const {itemId,amount} of links)amounts.set(itemId,(amounts.get(itemId)??0)+amount);
+  }
+
+  let changed=false;
+  for(const row of ledgerRows(state)){
+    if(!targets.has(row.id))continue;
+    const entry=state.ledger[row.id];
+    if(!withLinks.has(row.id)||!canFillLaborCurrent(state,row)){
+      if(ownsLaborCurrent(entry)){
+        if(entry.current!=='')changed=true;
+        entry.current='';
+        if(!withLinks.has(row.id))delete entry.autoLaborCurrent;
+        else entry.autoLaborCurrent='';
+      }
+      continue;
+    }
+    const amount=amounts.get(row.id)??0;
+    const current=amount>0?amount/row.rate:'';
+    if(typeof current==='number'&&(!Number.isFinite(current)||current>1e15)){
+      throw Error(row.item_name+' 품목의 실행단가로 연결액을 금회기성 수량으로 환산할 수 없습니다.');
+    }
+    if((entry?.current??'')!==current)changed=true;
+    if(entry?.autoLaborCurrent!==current)state.ledger[row.id]={...entry,current,autoLaborCurrent:current};
+  }
+  return changed;
+}
+
 export function serializeExpenseCategories(state){
   // Month closing reads the standard category from the saved document.
   const expenses=state.expenses.map(row=>{

@@ -1,4 +1,4 @@
-import {ledgerRows,monthCloseAmounts,n} from './laborWorkbook.js';
+import {canFillLaborCurrent,ledgerRows,monthCloseAmounts,n} from './laborWorkbook.js';
 
 const EPSILON=0.000001;
 export function laborAllocationDraft(row){
@@ -37,7 +37,9 @@ export function laborAllocationBalances(state,drafts=new Map()){
   }
   return new Map(ledger.map(row=>{
     const linked=totals.get(row.id)??0;
-    return [row.id,{...row,linked,available:row.currentAmount-linked,outsideExpense:outsideEntries.has(row.id)}];
+    const outsideExpense=outsideEntries.has(row.id);
+    return [row.id,{...row,linked,available:row.currentAmount-linked,outsideExpense,
+      automaticCurrent:!outsideExpense&&canFillLaborCurrent(state,row)}];
   }));
 }
 
@@ -45,7 +47,7 @@ export function fillLaborAllocationBalances(state,workers,drafts,itemIds){
   const balances=laborAllocationBalances(state,drafts);
   const available=new Map(itemIds.map(id=>{
     const item=balances.get(id);
-    return [id,item&&!item.outsideExpense?Math.max(0,item.available):0];
+    return [id,item?.automaticCurrent?Infinity:item&&!item.outsideExpense?Math.max(0,item.available):0];
   }));
   const result=new Map(drafts);
   for(const row of workers){

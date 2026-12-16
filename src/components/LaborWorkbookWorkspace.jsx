@@ -277,7 +277,7 @@ function LaborWorkbookView(props) {
   const [closeResult,setCloseResult]=useState(null);
   const [closeReviewCell,setCloseReviewCell]=useState(null);
   const workspaceRef=useRef(null);
-  const focusAfterSheetChange=useRef(false);
+  const focusAfterSheetChange=useRef(false),focusAfterLaborDialog=useRef(false);
   useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
   useEffect(()=>{const warn=e=>{if((isOnlyView()&&dirtyRef.current||pendingPayment.current)&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup,getViews]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
@@ -378,7 +378,24 @@ function LaborWorkbookView(props) {
     const next={...original,sheetSettings:{...previous,[sheet]:{...previous[sheet],[key]:value}}};
     stateRef.current=next;setState(next);dirtySet(true);
   }
-  function edit(fn,{propagate=false}={}){if(!editable||!stateRef.current)return;try{const previous=stateRef.current,next=recalculateWorkbook(fn(clone(previous)));setUndo(list=>[...list.slice(-19),previous]);setRedo([]);stateRef.current=next;setState(next);dirtySet(true);setError('');}catch(e){if(propagate)throw e;setError(e.message);}}
+  function recordEdit(previous,next){
+    setUndo(list=>[...list.slice(-19),previous]);
+    setRedo([]);
+    stateRef.current=next;
+    setState(next);
+    dirtySet(true);
+    setError('');
+  }
+  function edit(fn,{propagate=false,linkedItems}={}){
+    if(!editable||!stateRef.current)return;
+    try{
+      const previous=stateRef.current;
+      recordEdit(previous,recalculateWorkbook(fn(clone(previous)),{linkedItems}));
+    }catch(error){
+      if(propagate)throw error;
+      setError(error.message);
+    }
+  }
   function restore(which){const list=which==='undo'?undo:redo;if(!list.length||!editable)return;const previous=stateRef.current,next=list.at(-1);if(which==='undo'){setUndo(list.slice(0,-1));setRedo(r=>[...r,previous]);}else{setRedo(list.slice(0,-1));setUndo(r=>[...r,previous]);}stateRef.current=next;setState(next);setCellFeedback(null);dirtySet(true);}
   function recalculate(){
     if(!stateRef.current||history)return;
@@ -396,6 +413,8 @@ function LaborWorkbookView(props) {
     try{
       const current=stateRef.current;
       let next=clone(current);
+      if(nextExtras)next.extraCells={...next.extraCells,[sheet]:nextExtras};
+      for(const {key,value} of formats??[])next.formats[key]=value;
       if(sheet==='quantity'){
         if(!records||!quantitySheet)throw Error('세대 물량을 먼저 불러와 주세요.');
         let resolved=changes;
@@ -405,6 +424,7 @@ function LaborWorkbookView(props) {
           resolved=changes.map(change=>({...change,value:byId.get(change.id)?.[change.key]}));
         }
         next.quantityEdits=updateQuantityEdits(quantitySheet,records.unitQuantities,current.quantityEdits,resolved);
+        next=recalculateWorkbook(next);
       }else next=patchWorkbookCells(next,sheet,changes);
       if(sheet==='teams'){
         const used=constructionTeamIdsInUse(current);
@@ -415,11 +435,11 @@ function LaborWorkbookView(props) {
           if(!String(team.process??'').trim()||!String(team.name??'').trim())throw Error(TEAM_DELETE_BLOCKED);
           if(team.process!==previousTeams.get(team.id)?.process)throw Error('배정 또는 지급에 사용 중인 팀의 공종은 변경할 수 없습니다.');
         }
+        const teamCount=next.teams.length;
         pruneEmptyConstructionTeams(next,used);
+        if(next.teams.length!==teamCount)next=recalculateWorkbook(next);
       }
-      if(nextExtras)next.extraCells={...next.extraCells,[sheet]:nextExtras};
-      for(const {key,value} of formats??[])next.formats[key]=value;
-      edit(()=>next,{propagate:true});
+      recordEdit(current,next);
       setCellFeedback(null);
       return true;
     }catch(error){
@@ -788,7 +808,8 @@ function LaborWorkbookView(props) {
   function focusCurrentSheet(){
     const workspace=workspaceRef.current;
     const selector=tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
-    (workspace?.querySelector(selector)??workspace?.querySelector('.lw-tabs [aria-current="page"]'))?.focus({preventScroll:true});
+    const sheet=workspace?.querySelector(selector);
+    (sheet?.querySelector('input.lw-ime-ready')??sheet??workspace?.querySelector('.lw-tabs [aria-current="page"]'))?.focus({preventScroll:true});
   }
   function openSubSheet(next){
     if(next===sub){focusCurrentSheet();return;}
@@ -820,6 +841,15 @@ function LaborWorkbookView(props) {
     focusAfterSheetChange.current=false;
     focusCurrentSheet();
   },[tab,sub,teamManager]);
+  useLayoutEffect(()=>{
+    if(directLaborDialog||!focusAfterLaborDialog.current)return;
+    focusAfterLaborDialog.current=false;
+    focusCurrentSheet();
+  },[directLaborDialog]);
+  function closeLaborDialog(){
+    focusAfterLaborDialog.current=true;
+    setDirectLaborDialog(null);
+  }
   async function validateBuildingChanges(changes){
     const removed=new Set(changes.flatMap(({building_name,expected_config,config_json})=>{
       if(!expected_config)return [];
@@ -963,24 +993,34 @@ function LaborWorkbookView(props) {
   }
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const processSubtotal=viewId==='process'?view?.rows.at(-1):null;
-  function applyLaborAllocation(changes){
-    if(!editable)throw Error('작성 중인 문서에서 배분해 주세요.');
+  function applyLaborAssignments(changes){
+    if(!editable)throw Error('작성 중인 문서에서 원가를 지정해 주세요.');
+    const linkedItems=new Set();
     edit(next=>{
-      const current=new Map(splitRows(next).map(row=>[row.id,row]));
-      const changesById=new Map(changes.map(change=>[change.id,change]));
-      for(const {id,expected,payout} of changes){
-        const row=current.get(id);
-        if(!row||Math.abs(row.payout-payout)>0.000001||JSON.stringify(row.directLabor)!==JSON.stringify(expected)){
-          throw Error('선택한 행의 지급액이나 원가 지정이 변경되었습니다. 배분 창을 다시 열어 주세요.');
+      const payroll=new Map(next.payroll.map(row=>[row.id,row]));
+      const payouts=changes.some(change=>change.payout!==undefined)
+        ?new Map(splitRows(next).map(row=>[row.id,row.payout])):null;
+      const ledgerIds=new Set(next.basis.map(item=>item.id));
+      for(const {id,expected,payout,assignment} of changes){
+        const row=payroll.get(id);
+        if(!row||payouts&&(Math.abs(payouts.get(id)-payout)>0.000001||JSON.stringify(row.directLabor)!==JSON.stringify(expected))){
+          throw Error('선택한 행의 지급액이나 원가 지정이 변경되었습니다. 지정 창을 다시 열어 주세요.');
         }
-      }
-      for(const row of next.payroll){
-        const change=changesById.get(row.id);
-        if(change)row.directLabor=change.assignment;
+        if(assignment?.posting==='linked'&&assignment.ledgerLinks.some(link=>!ledgerIds.has(link.itemId))){
+          throw Error('연결한 내역서 품목이 변경되었습니다. 품목을 다시 선택해 주세요.');
+        }
+        for(const current of [row.directLabor,assignment]){
+          if(current?.posting==='linked')for(const {itemId} of current.ledgerLinks??[])linkedItems.add(itemId);
+        }
+        if(assignment)row.directLabor=assignment;
+        else delete row.directLabor;
       }
       return next;
-    },{propagate:true});
-    setDirectLaborDialog(null);
+    },{propagate:true,linkedItems});
+    closeLaborDialog();
+  }
+  function applyLaborAllocation(changes){
+    applyLaborAssignments(changes);
     setToast(changes.length+'개 행의 노무비 배분을 반영했습니다.');
   }
   const sheetTools=displayed&&({
@@ -1122,22 +1162,12 @@ function LaborWorkbookView(props) {
     {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={displayed.month}
       rows={splitRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
-      initialRowId={directLaborDialog.rowId} onClose={()=>setDirectLaborDialog(null)} onApply={(id,assignment)=>{
-        if(!editable)return;
-        edit(next=>{
-          const row=next.payroll.find(item=>item.id===id);
-          if(row){
-            if(assignment)row.directLabor=assignment;
-            else delete row.directLabor;
-          }
-          return next;
-        });
-        setDirectLaborDialog(null);
-      }}/>}
+      initialRowId={directLaborDialog.rowId} onClose={closeLaborDialog}
+      onApply={(id,assignment)=>applyLaborAssignments([{id,assignment}])}/>}
     {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={displayed.month}
       state={displayed} ids={directLaborDialog.ids} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
-      onApply={applyLaborAllocation} onClose={()=>setDirectLaborDialog(null)}/>}
+      onApply={applyLaborAllocation} onClose={closeLaborDialog}/>}
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}

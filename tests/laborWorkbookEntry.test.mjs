@@ -1,7 +1,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blankWorkbook,monthCloseAmounts,payrollRows,rollover,splitRows,splitTotals,syncBasis,validateWorkbook} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,ledgerRows,monthCloseAmounts,payrollRows,processRows,rollover,splitRows,splitTotals,syncBasis,validateWorkbook} from '../src/utils/laborWorkbook.js';
+import {patchWorkbookCells,recalculateWorkbook} from '../src/utils/laborWorkbookCells.js';
 import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,searchPayrollWorkers,insertPayrollWorkers,previousExpenseRows} from '../src/utils/laborWorkbookEntry.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
 import {laborAllocationBalances,laborAllocationDraft,laborAllocationPosting,laborAllocationTotals,fillLaborAllocationBalances} from '../src/utils/laborAllocation.js';
@@ -67,6 +68,75 @@ test('batch labor allocation keeps one monthly balance and splits the final work
  assert.deepEqual(next.directLaborCarry.find(row=>row.payrollId==='F').linkedItems,close.directEntries[5].linkedItems);
  assert.equal(monthCloseAmounts(next).directEntries.length,0);
 });
+test('linked labor fills an unentered finish item once and tracks edits until a manual quantity is entered',()=>{
+ const state=syncBasis(blankWorkbook('2025-11'),[
+   {item_name:'먹업세대',process:'P20',composition:'단독',unit:'세대',execution_quantity:5,execution_labor:2_800_000},
+   {item_name:'합지공사',process:'P04',composition:'단독',unit:'M2',execution_quantity:10,execution_labor:100_000},
+ ],'test');
+ const [mockup,laminate]=state.basis.map(row=>row.id);
+ state.ledger[laminate]={current:1};
+ state.workers=['a','b','c'].map(id=>({id,name:id}));
+ state.payroll=[
+   {id:'a',workerId:'a',days:[1],rate:4_620_000},
+   {id:'b',workerId:'b',days:[1],rate:4_180_000},
+   {id:'c',workerId:'c',days:[1],rate:100_000},
+ ];
+ const assign=(row,itemId)=>{row.directLabor={costProcess:'P18',relatedProcess:'P04',reason:'시험',
+   posting:'linked',ledgerLinks:[{itemId,amount:null}]};};
+ assign(state.payroll[0],mockup);
+ recalculateWorkbook(state,{linkedItems:[mockup]});
+ assert.equal(ledgerRows(state)[0].currentAmount,4_620_000);
+
+ assign(state.payroll[1],mockup);
+ assign(state.payroll[2],laminate);
+ recalculateWorkbook(state,{linkedItems:[mockup,laminate]});
+ recalculateWorkbook(state,{linkedItems:[mockup,laminate]});
+ assert.equal(ledgerRows(state)[0].currentAmount,8_800_000);
+ assert.deepEqual(state.ledger[laminate],{current:1});
+ const tradeTotals=processRows(state);
+ assert.equal(tradeTotals.find(row=>row.code==='P20').currentAmount,8_800_000);
+ assert.equal(tradeTotals.find(row=>row.code==='P18').currentAmount,0);
+ assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+ const next=rollover(state);
+ assert.equal(ledgerRows(next)[0].previousAmount,8_800_000);
+ assert.equal(ledgerRows(next)[0].currentAmount,0);
+ assert.equal(next.ledger[mockup].autoLaborCurrent,undefined);
+
+ patchWorkbookCells(state,'payroll',[{id:'a',key:'rate',value:5_600_000}]);
+ assert.equal(ledgerRows(state)[0].currentAmount,9_780_000);
+ delete state.payroll[1].directLabor;
+ recalculateWorkbook(state,{linkedItems:[mockup]});
+ assert.equal(ledgerRows(state)[0].currentAmount,5_600_000);
+ patchWorkbookCells(state,'ledger',[{id:mockup,key:'current',value:0}]);
+ patchWorkbookCells(state,'payroll',[{id:'a',key:'rate',value:4_620_000}]);
+ assert.equal(ledgerRows(state)[0].currentAmount,0);
+ assert.equal(state.ledger[mockup].autoLaborCurrent,undefined);
+});
+
+test('allocation uses entered balances first and can fill a blank priced item after them',()=>{
+ const state=syncBasis(blankWorkbook('2025-11'),[
+   {item_name:'먹매김',unit:'식',process:'P01',composition:'단독',execution_quantity:1,execution_labor:300_000},
+   {item_name:'가상 지원',unit:'식',process:'P20',composition:'단독',execution_quantity:1,execution_labor:3_000_000},
+   {item_name:'실행단가 없음',unit:'식',process:'P20',composition:'단독',execution_quantity:1,execution_labor:0},
+ ],'test');
+ const [entered,blank,unpriced]=state.basis.map(row=>row.id);
+ state.ledger[entered]={current:1};
+ state.workers=[{id:'w',name:'가상 근로자'}];
+ state.payroll=[{id:'p',workerId:'w',days:[1],rate:3_000_000}];
+ const drafts=fillLaborAllocationBalances(state,splitRows(state),new Map(),[unpriced,entered,blank]);
+ assert.deepEqual([...drafts.get('p').amounts],[[entered,300_000],[blank,2_700_000]]);
+ state.payroll[0].directLabor={costProcess:'P18',relatedProcess:'P01',reason:'시험',
+   ...laborAllocationPosting(splitRows(state)[0],drafts.get('p'))};
+ recalculateWorkbook(state,{linkedItems:[entered,blank,unpriced]});
+ assert.equal(ledgerRows(state)[1].currentAmount,2_700_000);
+ delete state.payroll[0].directLabor;
+ recalculateWorkbook(state,{linkedItems:[entered,blank]});
+ assert.equal(state.ledger[blank].current,'');
+ assert.equal(state.ledger[blank].autoLaborCurrent,undefined);
+ assert.equal(ledgerRows(state)[0].currentAmount,300_000);
+ assert.equal(state.ledger[unpriced],undefined);
+});
+
 test('comma style preserves blanks, displays zero dash and groups positive/negative numbers',()=>{
  for(const [value,expected] of [[0,'-'],['0','-'],['',''],[1234567,'1,234,567'],[-1234.5,'-1,235'],[1.25,'1']])assert.equal(formatCell(value,{numberFormat:'comma'},true),expected);
  assert.equal(formatCell(-1234.5,{numberFormat:'comma',decimals:2},true),'-1,234.50');

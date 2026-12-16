@@ -3481,6 +3481,9 @@
 .lw-workspace td.lw-range-cursor {outline:2px solid #217346;outline-offset:-2px}
 .lw-workspace [data-worksheet-heading-selected] {box-shadow:inset 0 0 0 1px #217346;background-image:linear-gradient(#21734624,#21734624)}
 .lw-workspace [data-worksheet-heading-active] {outline:2px solid #217346;outline-offset:-2px}
+.lw-grid-scroll {overflow-anchor:none}
+.lw-workspace .lw-template-payroll td[data-payroll-job]:not(.selected) {background-color:var(--lw-payroll-job-fill)}
+.lw-workspace .lw-template-payroll td[data-payroll-job-start] {border-top:1px solid #a7b6c3}
 .lw-workspace td[data-copy-edges] {position:relative}
 .lw-workspace td[data-copy-edges]::after {
   content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
