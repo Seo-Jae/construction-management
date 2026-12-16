@@ -103,10 +103,11 @@ function secureContents(contents) {
         isAppUrl(contents.getURL(), home) && (details.url === 'about:blank' || details.url === '')) {
       attachWorkbookClose(window, home, () => quitting);
       window.once('closed', () => {
-        if (!quitting && mainWindow?.isVisible() && !mainWindow.isMinimized() && !contents.isDestroyed()) {
-          mainWindow.focus();
-          contents.focus();
-        }
+        const parent = mainWindow;
+        if (quitting || !parent || parent.isDestroyed() || contents.isDestroyed()) return;
+        if (!parent.isVisible() || parent.isMinimized()) return;
+        parent.focus();
+        contents.focus();
       });
     }
   });
