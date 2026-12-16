@@ -14,7 +14,7 @@ function ignoreManualSeparator(event){
 
 export default function LaborWorkerPicker({workers,payroll,targetId,onApply,onCreate,onClose}){
   const [query,setQuery]=useState(''),[selected,setSelected]=useState([]),[creating,setCreating]=useState(false),[draft,setDraft]=useState(newWorkerRegistration),[error,setError]=useState('');
-  const pendingCaret=useRef(null),registrationQuery=useRef(null);
+  const searchInput=useRef(null),pendingCaret=useRef(null),registrationQuery=useRef(null);
   const payee=workerRegistrationPayee(draft);
   useLayoutEffect(()=>{
     const caret=pendingCaret.current;
@@ -26,6 +26,12 @@ export default function LaborWorkerPicker({workers,payroll,targetId,onApply,onCr
   const used=useMemo(()=>new Set(payroll.filter(r=>r.id!==targetId).map(r=>r.workerId)),[payroll,targetId]);
   const results=useMemo(()=>searchPayrollWorkers(workers,query),[workers,query]);
   const apply=()=>{try{onApply(selected);onClose();}catch(e){setError(e.message);}};
+  function changeSelection(id,checked){
+    setSelected(list=>checked?[...list,id]:list.filter(selectedId=>selectedId!==id));
+    if(!checked)return;
+    setQuery('');
+    searchInput.current?.focus({preventScroll:true});
+  }
   function beginRegistration(){
     const search=query.trim();
     if(registrationQuery.current!==search){
@@ -55,7 +61,7 @@ export default function LaborWorkerPicker({workers,payroll,targetId,onApply,onCr
   }
   return <div className="sheet-dialog-backdrop" onKeyDown={e=>{if(e.key==='Escape')onClose();}}><section className="lw-worker-picker" data-registering={creating||undefined} role="dialog" aria-modal="true" aria-labelledby="worker-picker-title">
     <header><div><h2 id="worker-picker-title">{creating?'근로자 등록':'근로자 선택'}</h2><p>{creating?'등록 후 선택한 명세서에 바로 넣습니다.':'성명·초성·생년월일·직종·연락처로 검색하고 여러 명을 선택할 수 있습니다.'}</p></div><button aria-label="근로자 선택창 닫기" onClick={onClose}>×</button></header>
-    {!creating?<><div className="lw-worker-search"><input autoFocus aria-label="근로자 검색" placeholder="성명·초성 검색 (예시 ㄱㄷㅁ)" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={beginRegistration}>＋ 신규 근로자</button></div><div className="lw-worker-results"><table><thead><tr><th>선택</th><th>성명</th><th>생년월일</th><th>직종</th><th>연락처</th><th>등록 상태</th></tr></thead><tbody>{results.map(w=><tr key={w.id} className={selected.includes(w.id)?'chosen':''} onDoubleClick={()=>{try{onApply([w.id]);onClose();}catch(e){setError(e.message);}}}><td><input type="checkbox" aria-label={w.name+' 선택'} checked={selected.includes(w.id)} onChange={e=>setSelected(list=>e.target.checked?[...list,w.id]:list.filter(id=>id!==w.id))}/></td><td><b>{w.name}</b>{w.english&&<small>{w.english}</small>}</td><td>{w.residentId?.replace(/\D/g,'').slice(0,6)||'—'}</td><td>{PROCESS_OPTIONS.find(p=>p.value===w.job)?.label.split(' · ').slice(1).join(' · ')||w.job||'—'}</td><td>{w.phone||'—'}</td><td>{used.has(w.id)?'추가 입력 가능':'선택 가능'}</td></tr>)}</tbody></table>{!results.length&&<div className="lw-worker-empty">{workers.length?'검색 결과가 없습니다.':'등록된 근로자가 없습니다. 신규 등록하거나 근로자DB에서 엑셀 명단을 업로드하세요.'}</div>}</div></>:
+    {!creating?<><div className="lw-worker-search"><input ref={searchInput} autoFocus aria-label="근로자 검색" placeholder="성명·초성 검색 (예시 ㄱㄷㅁ)" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={beginRegistration}>＋ 신규 근로자</button></div><div className="lw-worker-results"><table><thead><tr><th>선택</th><th>성명</th><th>생년월일</th><th>직종</th><th>연락처</th><th>등록 상태</th></tr></thead><tbody>{results.map(w=><tr key={w.id} className={selected.includes(w.id)?'chosen':''} onDoubleClick={()=>{try{onApply([w.id]);onClose();}catch(e){setError(e.message);}}}><td><input type="checkbox" aria-label={w.name+' 선택'} checked={selected.includes(w.id)} onChange={event=>changeSelection(w.id,event.currentTarget.checked)}/></td><td><b>{w.name}</b>{w.english&&<small>{w.english}</small>}</td><td>{w.residentId?.replace(/\D/g,'').slice(0,6)||'—'}</td><td>{PROCESS_OPTIONS.find(p=>p.value===w.job)?.label.split(' · ').slice(1).join(' · ')||w.job||'—'}</td><td>{w.phone||'—'}</td><td>{used.has(w.id)?'추가 입력 가능':'선택 가능'}</td></tr>)}</tbody></table>{!results.length&&<div className="lw-worker-empty">{workers.length?'검색 결과가 없습니다.':'등록된 근로자가 없습니다. 신규 등록하거나 근로자DB에서 엑셀 명단을 업로드하세요.'}</div>}</div></>:
       <div className="lw-worker-form">
         {registrationColumns.map(({key,label,options})=>{
           const separatorKeys=WORKER_FORMATTED_SEPARATORS.has(key)?ignoreManualSeparator:undefined;
