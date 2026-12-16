@@ -26,7 +26,7 @@ import {useConstructionProcessLinks} from './useConstructionProcessLinks';
 import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
-import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
+import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,removeConstructionPayments,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
@@ -776,6 +776,17 @@ function LaborWorkbookView(props) {
     for(const [key] of cancellable)pending.delete(key);
     return changes.length>0;
   }
+  function cancelConstructionPayments({month,monthUnits,selection,requests,process}){
+    if(!editable||history||savingDocument.current||stateRef.current?.month!==month){
+      throw Error('현재 작성월에서 지급을 취소해 주세요.');
+    }
+    let keys;
+    edit(next=>{
+      keys=removeConstructionPayments(next,monthUnits,selection,requests,process,paymentHistory.paidKeys);
+      return next;
+    },{propagate:true});
+    return keys;
+  }
   function applyConstructionPayments({month,monthUnits,selection,updates,process}){
     if(!editable||processLinks.status!=='ready'||stateRef.current?.month!==month)throw Error('현재 작성월에서 노무지급 내역을 다시 열어 주세요.');
     edit(next=>applyConstructionPaymentAmounts(next,monthUnits,selection,updates,process,paymentHistory.paidKeys),{propagate:true});
@@ -898,7 +909,7 @@ function LaborWorkbookView(props) {
         onOpenBuildingSetup={props.canCreateBuildingSetup?()=>setBuildingSetupOpen(true):undefined}
         onAssign={assignConstructionTeams} onCancelAssignments={cancelConstructionAssignments}
         paymentHistory={paymentHistory} onOpenArchivedPaymentSheet={openArchivedPaymentSheet}
-        onApplyPayments={applyConstructionPayments} popup={popup} zoom={sheetZoom}/>}
+        onApplyPayments={applyConstructionPayments} onCancelPayments={cancelConstructionPayments} popup={popup} zoom={sheetZoom}/>}
       {buildingSetupOpen&&<WorkbookBuildingSetup projectName={projectName} buildingConfigs={buildingConfigs}
         onClose={()=>setBuildingSetupOpen(false)} onSaved={props.onBuildingSetupSaved} onBeforeSave={validateBuildingChanges}/>}
       {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}

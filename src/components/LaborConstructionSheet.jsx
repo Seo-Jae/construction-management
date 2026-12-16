@@ -151,7 +151,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenQuantitySheet,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onCancelPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenQuantitySheet,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -575,7 +575,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentSelection=useMemo(()=>new Set([...selectedPaymentKeys].filter(key=>!paidKeys.has(key))),[selectedPaymentKeys,paidKeys]);
   const excludedCount=selectedPaymentKeys.size-paymentSelection.size;
   const selectedHistory=selected&&!selected.batch
-    ?paymentHistory.byHousehold.get(constructionAssignmentKey(selected.unit,''))??EMPTY_ROWS:EMPTY_ROWS;
+    ?paymentHistory.byKey.get(constructionAssignmentKey(selected.unit,actual))??EMPTY_ROWS:EMPTY_ROWS;
   const singleEligible=selectable&&!excludedCount;
   const batchEligible=selectable&&paymentSelection.size>0;
   function openSelectedPayments(expandDetails=false){
@@ -584,6 +584,19 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPaymentRequest({month,expandDetails,keys:paymentSelection});
     setPaymentCollapsed(false);
     if(expandDetails)setPaymentFocus(null);
+  }
+  function cancelPayments(request){
+    const keys=new Set(onCancelPayments(request));
+    const units=rows.filter(unit=>keys.has(constructionAssignmentKey(unit,actual)));
+    if(!units.length){inspectPayment(null);return;}
+    const batch=units.length>1;
+    setBatchTeam('');
+    anchor.current=null;
+    setQuantityRange(null);
+    setPicked(new Set(batch?units.map(unit=>unit.id):[]));
+    setSelected({unit:units[0],batch});
+    setPaymentFocus({month,process:actual,keys});
+    setPaymentRequest({month,keys,expandDetails:true});
   }
   function readQuantityGrid(table){
     const bounds=quantityRange??selectedCells.reduce((range,cell)=>({
@@ -882,7 +895,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             {excludedCount>0&&<p className="lw-map-paid-note">이 세부 공정은 지급이 확정되었습니다.</p>}
             {selectedHistory.length?<ul>{selectedHistory.map(record=><li key={record.month+'-'+record.id}>
               <div>
-                <b>{record.stages.join(' · ')}</b>
+                <b>{actual}</b>
                 <span><time dateTime={record.month}>{record.month.replace('-','년 ')}월</time> · {record.team}</span>
               </div>
               <div>
@@ -890,7 +903,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
                 <button type="button" aria-label={record.month+' 마감본 지급 내역 열기'}
                   onClick={()=>onOpenArchivedPaymentSheet(record.month)}>{record.shared?'팀 일괄 지급':'지급 내역'}</button>
               </div>
-            </li>)}</ul>:<p>마감본에 연결된 지급 이력이 없습니다.</p>}
+            </li>)}</ul>:<p>이 세부 공정의 확정 지급 이력이 없습니다.</p>}
           </section>}
         </div>
         {selected.batch&&<footer className="lw-map-batch-actions">
@@ -923,7 +936,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       }}
       onOpenSheet={onOpenPaymentSheet} monthlyRoster={showMonthlyRoster?monthlyPayments:null}
       onInspectMonthlyRoster={inspectMonthlyRoster} rosterInspection={monthlyReview}
-      onLeaveMonthlyRoster={leaveMonthlyRoster} onApply={onApplyPayments} pendingDraft={pendingPayment}
+      onLeaveMonthlyRoster={leaveMonthlyRoster} onApply={onApplyPayments} onCancelPayments={cancelPayments} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>
     </div>
     {month&&monthlyRosterTarget&&createPortal(<button type="button" className="lw-monthly-roster-toggle" aria-pressed={showMonthlyRoster}

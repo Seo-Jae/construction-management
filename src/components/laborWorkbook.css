@@ -475,6 +475,10 @@
 .lw-payment-unassigned {margin:0;color:#765125;white-space:nowrap}
 .lw-payment-totals {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:3px 8px;margin-left:auto}
 .lw-payment-totals strong {margin-left:2px;color:#203b60;font-variant-numeric:tabular-nums}
+.lw-payment-actions {display:inline-flex;align-items:center;gap:4px}
+.lw-payment-actions button {white-space:nowrap}
+.lw-payment-totals .lw-payment-cancel {background:#fff;border-color:#c7a9a9;color:#a32929}
+.lw-payment-totals .lw-payment-cancel:hover:not(:disabled) {background:#fbeeee}
 
 .lw-workspace .lw-payment-cell-review {
   display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;max-width:100%;

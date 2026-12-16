@@ -6,7 +6,7 @@ import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {monthlyLaborPaymentGroups,monthlyLaborPaymentMap,monthlyLaborPaymentTargets} from '../src/utils/laborPaymentReview.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
 import {constructionAssignmentKey,constructionProcessGroups,withRequiredConstructionProcesses} from '../src/utils/laborConstructionLayout.js';
-import {applyConstructionPaymentAmounts,closedConstructionPayments,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
+import {applyConstructionPaymentAmounts,closedConstructionPayments,removeConstructionPayments,setConstructionTeam,constructionPaymentUnits,constructionPaymentKeys,constructionPaymentScope,constructionPaymentBasis,constructionPaymentTotals}
   from '../src/utils/laborConstructionPayments.js';
 
 const record=(unit,status,quantity)=>({building:'101',unit,status,quantity,measurementUnit:'M2'});
@@ -302,10 +302,10 @@ test('closed household payments exclude only their exact stage and stale drafts 
     {month:'2026-03',payments:[{id:'future',amount:5000,sourceUnit:key('101','합지')}]},
   ],state.month);
   assert.deepEqual([...history.paidKeys],[key('101','단열'),key('103','단열')]);
-  const household=constructionAssignmentKey({building:'101',unit:'101'},'');
-  assert.deepEqual(history.byHousehold.get(household),[
-    {month:'2026-01',id:'first',team:'전월 팀',stages:['단열'],amount:90000,shared:true},
+  assert.deepEqual(history.byKey.get(key('101','단열')),[
+    {month:'2026-01',id:'first',team:'전월 팀',amount:90000,shared:true},
   ]);
+  assert.equal(history.byKey.has(key('101','합지')),false);
 
   const mixed=new Set([key('101','단열'),key('102','단열')]);
   const [stale]=constructionPaymentScope(work,mixed,state,null,'단열').lines;
@@ -323,6 +323,47 @@ test('closed household payments exclude only their exact stage and stale drafts 
   assert.deepEqual(state.payments.map(row=>[row.process,row.sourceUnits,paymentResult(row).net]),[
     ['P04',[key('102','단열')],5000],['P04',[key('101','합지')],6000],
   ]);
+});
+
+test('cancelling a complete current payment preserves teams and reopens its scope using the latest quantity',()=>{
+  const state=blankWorkbook('2026-02');
+  const team={id:'team',process:'P04',name:'합지팀'};
+  state.teams=[team];
+  const scopeKeys=[key('101','합지'),key('102','합지')];
+  const work=constructionPaymentUnits({rowsByProcess:{
+    합지:[record('101','current',81),record('102','current',70)],
+    단열:[record('101','current',100)],
+  }});
+  const archive={month:'2026-01',payments:[
+    {id:'prior',name:'전월 단열팀',quantity:15,rate:2300,unit:'M2',sourceUnits:[key('102','단열')]},
+    {id:'mixed',name:'복수 공정팀',amount:4000,sourceUnits:[key('103','단열'),key('103','합지')]},
+  ]};
+  const history=closedConstructionPayments([archive],state.month);
+  assert.equal(history.byKey.get(key('102','합지')),undefined);
+  assert.equal(history.byKey.get(key('103','합지'))[0].shared,true);
+  assert.equal(history.byKey.get(key('103','단열'))[0].amount,4000);
+  const archiveBefore=structuredClone(archive);
+  for(const {key:cell} of work)setConstructionTeam(state,cell,team.id,state.month);
+  state.payments=[
+    {id:'same-stage',team:team.id,process:'P04',name:team.name,quantity:106,rate:2300,unit:'M2',sourceUnits:scopeKeys},
+    {id:'other-stage',team:team.id,process:'P04',name:team.name,quantity:100,rate:2300,unit:'M2',sourceUnits:[key('101','단열')]},
+  ];
+  patchWorkbookCells(state,'payments',[{id:'same-stage',key:'rate',value:'=2000+300'}]);
+  const all=new Set(scopeKeys),partial=new Set(scopeKeys.slice(0,1));
+  const [original]=constructionPaymentScope(work,all,state,null,'합지').lines;
+  assert.equal(constructionPaymentBasis(original).quantity,106);
+  assert.throws(()=>removeConstructionPayments(state,work,partial,[update(original,{})],'합지',history.paidKeys),/세대를 모두/);
+  assert.throws(()=>removeConstructionPayments(state,work,all,[update(original,{signature:'stale'})],'합지',history.paidKeys),/변경/);
+  assert.equal(state.payments.length,2);
+  assert.deepEqual(removeConstructionPayments(state,work,all,[update(original,{})],'합지',history.paidKeys),scopeKeys);
+  assert.deepEqual(state.payments.map(row=>row.id),['other-stage']);
+  assert.equal(state.cellFormulas.entries.some(formula=>formula.row==='same-stage'),false);
+  assert.ok(scopeKeys.every(cell=>state.constructionTeams[cell]===team.id));
+  const [draft]=constructionPaymentScope(work,all,state,null,'합지',history.paidKeys).lines;
+  assert.equal(constructionPaymentBasis(draft).quantity,151);
+  applyConstructionPaymentAmounts(state,work,all,[update(draft,{rate:'2300'})],'합지',history.paidKeys);
+  assert.deepEqual(state.payments.map(row=>[row.quantity,paymentResult(row).net]),[[100,230000],[151,347300]]);
+  assert.deepEqual(archive,archiveBefore);
 });
 
 test('new payment lines show a default quantity while keeping the payment unit editable',()=>{

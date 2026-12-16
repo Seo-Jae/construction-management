@@ -129,7 +129,7 @@ function MonthlyPaymentRoster({groups,onInspect,inspection}){
 }
 
 export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,closedPayments,teams,assignments,assignmentMonths,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onInspectMonthlyRoster,rosterInspection,onLeaveMonthlyRoster,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onInspectMonthlyRoster,rosterInspection,onLeaveMonthlyRoster,onApply,onCancelPayments,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -248,6 +248,32 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     if(totals){gross+=totals.gross;net+=totals.net;}
     return {line,basis,totals,draft};
   });
+  const expandedPayments=displayRows.filter(({line})=>line.payment&&isExpanded(line.id));
+  const incompleteCancellation=expandedPayments.some(({line})=>line.outside||line.incompleteCoverage);
+  const otherDraft=inputs.some(({id,signature})=>!expandedPayments.some(({line})=>line.id===id&&line.signature===signature));
+  const canCancel=editable&&!printSelection&&!otherDraft&&!switchQueued&&expandedPayments.length>0&&!incompleteCancellation;
+  const cancellationHelp=otherDraft||switchQueued?'다른 지급 내역에 입력 중인 값을 먼저 처리해 주세요.':incompleteCancellation
+    ?'지급에 포함된 세대를 모두 선택하거나 현재 공정 전체에서 해당 내역을 펼쳐 주세요.'
+    :'취소할 기존 지급 내역을 펼쳐 주세요.';
+  function cancelPayments(){
+    if(!canCancel||monthlyRoster)return;
+    let total='';
+    try{total=' · 지급액 '+money(expandedPayments.reduce((sum,{line})=>sum+constructionPaymentTotals(line).net,0))+'원';}
+    catch{/* An invalid saved amount must still be cancellable. */}
+    const details=expandedPayments.map(({line})=>line.team.name+' '+money(line.households)+'세대');
+    const summary=details.slice(0,4).join(', ')+(details.length>4?' 외 '+(details.length-4)+'건':'');
+    if(!popup.confirm(`${scopeProcess} 지급 내역을 취소하시겠습니까?\n${summary}${total}\n취소한 세대는 최신 물량으로 다시 작성할 수 있습니다.`))return;
+    try{
+      const requests=expandedPayments.map(({line:{id,signature}})=>({id,signature}));
+      onCancelPayments({month,monthUnits,selection,requests,process:scopeProcess});
+      setDrafts({});
+      setDraftContext(null);
+      setRowExpansion(null);
+      setFeedback({text:'지급을 취소했습니다. 최신 물량으로 다시 작성할 수 있습니다.'});
+    }catch(error){
+      setFeedback({error:true,text:error.message});
+    }
+  }
   const stale=!printSelection&&inputs.some(draft=>!lines.some(line=>line.id===draft.id&&line.signature===draft.signature));
   const notice=stale?'배정이 변경되었습니다. 입력을 초기화하고 대상을 확인해 주세요.':
     firstError||(switchQueued?'입력 중인 지급 내역을 반영하면 선택 범위로 이동합니다.':
@@ -399,7 +425,11 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
         <div className="lw-payment-totals">
           <span>금회금액 합계 <strong>{firstError||stale?'입력 확인':money(gross)+'원'}</strong></span>
           <span>지급액 합계 <strong>{firstError||stale?'입력 확인':money(net)+'원'}</strong></span>
-          {editable&&<button type="submit" disabled={!hasChanges||!!firstError||stale}>문서에 반영</button>}
+          {editable&&<div className="lw-payment-actions">
+            <button type="button" className="lw-payment-cancel" disabled={!canCancel} title={canCancel?undefined:cancellationHelp}
+              onClick={cancelPayments}>지급 취소</button>
+            <button type="submit" disabled={!hasChanges||!!firstError||stale}>문서에 반영</button>
+          </div>}
         </div>
       </footer>}
     </form>

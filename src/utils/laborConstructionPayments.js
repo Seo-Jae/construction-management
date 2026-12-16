@@ -1,6 +1,6 @@
 import {constructionAssignmentKey,constructionPaymentKeys,constructionPaymentProcess} from './laborConstructionLayout.js';
 import {n,paymentResult,uid} from './laborWorkbook.js';
-import {patchWorkbookCells} from './laborWorkbookCells.js';
+import {patchWorkbookCells,removeWorkbookRows} from './laborWorkbookCells.js';
 
 const normalizedUnit=value=>String(value??'').trim().toLowerCase()
   .replaceAll('㎡','m2').replaceAll('²','2').replaceAll('^','');
@@ -9,7 +9,7 @@ const entered=value=>value!==''&&value!=null;
 export {constructionPaymentKeys};
 
 export function closedConstructionPayments(archives,month){
-  const paidKeys=new Set(),byHousehold=new Map();
+  const paidKeys=new Set(),byKey=new Map();
   for(const archive of archives.filter(entry=>entry.month<=month).sort((a,b)=>b.month.localeCompare(a.month))){
     for(const payment of archive.payments??[]){
       const keys=constructionPaymentKeys(payment);
@@ -17,27 +17,18 @@ export function closedConstructionPayments(archives,month){
       let result;
       try{result=paymentResult(payment);}catch{continue;}
       if(result.gross<=0&&result.net<=0)continue;
-      const households=new Map();
+      const item={month:archive.month,id:payment.id,team:payment.name,amount:result.net,shared:keys.length>1};
       for(const key of keys){
         let parts;
         try{parts=JSON.parse(key);}catch{continue;}
         if(!Array.isArray(parts)||parts.length!==3||parts.some(part=>part==null||part===''))continue;
-        const [building,unit,stage]=parts;
-        const household=constructionAssignmentKey({building,unit},'');
-        if(!households.has(household))households.set(household,new Set());
-        households.get(household).add(stage);
         paidKeys.add(key);
-      }
-      for(const [household,stages] of households){
-        if(!byHousehold.has(household))byHousehold.set(household,[]);
-        byHousehold.get(household).push({
-          month:archive.month,id:payment.id,team:payment.name,stages:[...stages],
-          amount:result.net,shared:keys.length>1,
-        });
+        if(!byKey.has(key))byKey.set(key,[]);
+        byKey.get(key).push(item);
       }
     }
   }
-  return {paidKeys,byHousehold};
+  return {paidKeys,byKey};
 }
 
 export function constructionPaymentUnits(source,links){
@@ -245,6 +236,26 @@ export function constructionPaymentTotals(line,draft){
     return {...row,amountBasis:row.amountBasis?{...row.amountBasis,unit}:null};
   });
   return totalPayments(records);
+}
+
+export function removeConstructionPayments(state,monthUnits,selection,requests,process,closedPayments){
+  const {lines}=constructionPaymentScope(monthUnits,selection,state,null,process,closedPayments);
+  const byId=new Map(lines.map(line=>[line.id,line]));
+  const ids=new Set(),keys=new Set();
+  for(const {id,signature} of requests){
+    const line=byId.get(id);
+    if(!line?.payment||line.signature!==signature){
+      throw Error('지급 내역이 변경되었습니다. 취소할 내역을 다시 확인해 주세요.');
+    }
+    if(line.outside||line.incompleteCoverage){
+      throw Error('지급에 포함된 세대를 모두 확인한 뒤 취소해 주세요.');
+    }
+    for(const {payment} of line.members)ids.add(String(payment.id));
+    for(const key of line.keys)keys.add(key);
+  }
+  if(!ids.size)throw Error('펼쳐진 지급 내역을 확인해 주세요.');
+  removeWorkbookRows(state,'payments',ids);
+  return [...keys].filter(key=>!closedPayments?.has(key));
 }
 
 export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates,process,closedPayments){
