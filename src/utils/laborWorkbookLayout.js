@@ -51,7 +51,9 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   const physical=(keys,width)=>({keys:Array.isArray(keys)?keys:[keys],width});
   const h=(label,span=1,rows=1,tone='')=>({label,span,rows,tone});
   let physicalColumns=columns.map(c=>physical(c.key,c.width||110)),headers=null,firstRow=4,title='',rowHeight=28,pair=false;
-  if(id==='ledger'){
+  if(id==='quantity'){
+    title='세 대 물 량 D B';rowHeight=26;
+  }else if(id==='ledger'){
     title='노 임 내 역 서';
     physicalColumns=columns.map((c,i)=>physical(c.key,i<6?76:i===6?205:i===7?451:i===8?48:c.key.toLowerCase().includes('amount')||c.key==='budget'?120:94));
     headers=[[h('①공사구분'),h('②공종구성'),h('③공종구분'),h('④복합공종',3),h('품명',1,2),h('규격',1,2),h('단위',1,2),h('계약내역',3,1,'blue'),h('전회기성',2),h('금회기성',2,1,'yellow lw-current-heading'),h('누계기성',2,1,'green'),h('잔여기성',2)],

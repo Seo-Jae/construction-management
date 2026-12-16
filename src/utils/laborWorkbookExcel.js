@@ -8,6 +8,7 @@ import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
 import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
+import {QUANTITY_SHEET_NAME} from './laborWorkbookQuantities.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
 const ORIGINAL_PAYROLL_JOB_HEADER='원본 직종';
@@ -185,7 +186,7 @@ export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const startMonth=costStartMonth(state);
   const months=[...new Set([...Object.keys(state.costs),state.month])].filter(month=>month>=startMonth).sort(), views={};
-  for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
+  for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','quantity','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
   formatPayrollReport(views.payroll,state);
   const payroll=views.payroll;
   const originalJobColumn=payroll.columns.length+2;
@@ -444,6 +445,49 @@ function inputCellValue(cell){
     throw Error(cell.row+'행에는 텍스트 또는 숫자만 입력하세요.');
   }
   return value;
+}
+export function createWorkbookQuantityExcel({columns,rows},project){
+  const workbook=new ExcelJS.Workbook();
+  const sheet=sheetFor(workbook,QUANTITY_SHEET_NAME,columns,rows,`${project} · ${QUANTITY_SHEET_NAME}`);
+  sheet.getCell('A2').value='동·호는 유지하고 공정별 물량을 입력하세요. 업로드할 때 빈칸은 건너뜁니다.';
+  return workbook;
+}
+export const downloadWorkbookQuantities=(view,project,document)=>
+  download(createWorkbookQuantityExcel(view,project),QUANTITY_SHEET_NAME+'.xlsx',document);
+
+export async function readWorkbookQuantities(file,{columns,rows}){
+  if(file.size>15*1024*1024)throw Error('15MB 이하의 파일을 업로드하세요.');
+  const workbook=new ExcelJS.Workbook();
+  await workbook.xlsx.load(new Uint8Array(await file.arrayBuffer()));
+  const sheet=workbook.getWorksheet(QUANTITY_SHEET_NAME);
+  if(!sheet)throw Error('세대물량DB에서 받은 엑셀 파일을 선택해 주세요.');
+  if(sheet.rowCount>15004)throw Error('최대 15,000행까지 업로드할 수 있습니다.');
+  const header=new Map();
+  sheet.getRow(4).eachCell((cell,col)=>header.set(cell.text.trim(),col));
+  if(!header.has('동')||!header.has('호'))throw Error('세대물량DB 엑셀의 동·호 열을 확인해 주세요.');
+  const inputs=columns.filter(column=>!column.readonly&&header.has(column.label));
+  if(!inputs.length)throw Error('등록된 공정과 일치하는 물량 열이 없습니다.');
+  const normalize=(value,suffix)=>String(value??'').trim().replace(suffix,'').trim();
+  const unitKey=(building,unit)=>JSON.stringify([normalize(building,/동$/),normalize(unit,/호$/)]);
+  const byUnit=new Map(rows.map(row=>[unitKey(row.building,row.unit),row]));
+  const seen=new Set(),changes=[];
+  for(let index=5;index<=sheet.rowCount;index++){
+    const row=sheet.getRow(index);
+    const values=inputs.map(column=>[column.key,inputCellValue(row.getCell(header.get(column.label)))])
+      .filter(([,value])=>value!=null&&String(value).trim()!=='');
+    if(!values.length)continue;
+    const key=unitKey(row.getCell(header.get('동')).text,row.getCell(header.get('호')).text);
+    const unit=byUnit.get(key);
+    if(!unit||seen.has(unit.id))throw Error(index+'행의 동·호가 없거나 중복됩니다.');
+    seen.add(unit.id);
+    for(const [column,value] of values){
+      const quantity=n(value),current=unit[column];
+      if(current!==''&&current!=null&&Number(Number(current).toFixed(4))===Number(quantity.toFixed(4)))continue;
+      changes.push({id:unit.id,key:column,value:quantity});
+    }
+  }
+  if(!changes.length)throw Error('변경된 물량이 없습니다.');
+  return changes;
 }
 function workerInputText(cell,key){
   if(cell.isMerged&&cell.master!==cell)return '';

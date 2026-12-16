@@ -97,7 +97,6 @@ import DrawingQuantityAnalysis from './page/DrawingQuantityAnalysis.jsx';
 import Messenger from './page/Messenger.jsx';
 import AttendanceManagement from './page/AttendanceManagement.jsx';
 import OptionManagementOverview from './page/OptionManagementOverview.jsx';
-import HouseholdQuantityManagement from './page/HouseholdQuantityManagement.jsx';
 import Guide from './page/Guide.jsx';
 import FeedbackCenter from './page/FeedbackCenter.jsx';
 import BusinessLibrary from './page/BusinessLibrary.jsx';
@@ -346,7 +345,6 @@ const viewTitles = {
   'option-insulation-status': '옵션현황(단열)',
   'option-selection-status': '옵션현황(선택)',
   'option-comparison': '옵션별 비교',
-  'household-quantity-management': '세대 물량 관리',
   'material-order': '자재 발주 작성',
   'material-master': '자재 마스터 관리',
   'material-input-status': '자재 투입 현황',
@@ -390,7 +388,6 @@ const VIEW_PERMISSION_KEYS = {
   'option-insulation-status': 'construction.progress.view',
   'option-selection-status': 'construction.progress.view',
   'option-comparison': 'construction.progress.view',
-  'household-quantity-management': 'construction.household_quantity.view',
   'drawing-quantity': 'construction.drawing.view',
   'material-order': 'material.order.view',
   'material-master': 'material.input.view',
@@ -4542,16 +4539,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 mode="comparison"
                 projectName={activeProjectName}
                 buildingConfigs={buildingConfigs}
-              />
-            )}
-
-          {currentView === 'household-quantity-management' &&
-            canAccessView('household-quantity-management', activeProjectName) &&
-            activeProjectName && (
-              <HouseholdQuantityManagement
-                projectName={activeProjectName}
-                buildingConfigs={buildingConfigs}
-                currentUserId={user?.id || ''}
               />
             )}
 

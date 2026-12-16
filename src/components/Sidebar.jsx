@@ -145,7 +145,6 @@ const shortcutMenus = [
   { value: 'attendance', label: '근태관리' },
   { value: 'approval-inbox', label: '결재함' },
   { value: 'organization-chart', label: '조직도' },
-  { value: 'household-quantity-management', label: '세대 물량 관리', group: '공무 관리' },
   { value: 'drawing-quantity', label: '타입별 도면 분석', group: '공무 관리' },
   { value: 'business-library', label: '업무자료실' },
   { value: 'feedback', label: '건의·오류 제보' },
@@ -390,8 +389,8 @@ export default function Sidebar({
       'report-',
     );
 
-  const isOfficeView = isPaymentView || isLaborView || ['household-quantity-management', 'drawing-quantity'].includes(currentView);
-  const hasOfficeMenu = hasPaymentMenu || hasLaborMenu || canAccessView('household-quantity-management') || canAccessView('drawing-quantity');
+  const isOfficeView = isPaymentView || isLaborView || currentView === 'drawing-quantity';
+  const hasOfficeMenu = hasPaymentMenu || hasLaborMenu || canAccessView('drawing-quantity');
   const [favoritesContainer, setFavoritesContainer] = useState(null);
   const [dailyOpen, setDailyOpen] = useSidebarFolder(userId, 'daily');
   const [constructionOpen, setConstructionOpen] = useSidebarFolder(userId, 'construction');
@@ -1393,30 +1392,6 @@ export default function Sidebar({
       )}
 
 
-      {canAccessView('household-quantity-management') && (
-      <Tooltip
-        title={drawerOpen ? '' : '세대 물량 관리'}
-        placement="right"
-        arrow
-      >
-        <ListItemButton
-          selected={currentView === 'household-quantity-management'}
-          onClick={() => handleViewChange('household-quantity-management')}
-          sx={constructionSectionSx(currentView === 'household-quantity-management')}
-        >
-
-          <ListItemText
-            primary="세대 물량 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight:
-                currentView === 'household-quantity-management' ? 700 : 500,
-            }}
-            sx={{ opacity: drawerOpen ? 1 : 0 }}
-          />
-        </ListItemButton>
-      </Tooltip>      )}
 
 
       {canAccessView('drawing-quantity') && (

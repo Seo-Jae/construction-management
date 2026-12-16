@@ -31,7 +31,6 @@ export const GUIDE_GROUPS = [
     { id: 'option-selection-status', label: '옵션현황(선택)' },
     { id: 'option-comparison', label: '옵션별 비교' },
   ] },
-  { id: 'household-quantity-group', label: '세대 물량 관리', direct: true, items: [{ id: 'household-quantity-management', label: '세대 물량 관리' }] },
   { id: 'drawing-quantity-group', label: '타입별 도면 분석', direct: true, items: [{ id: 'drawing-quantity', label: '타입별 도면 분석' }] },
   { id: 'material-group', label: '자재관리', items: [
     { id: 'material-unit-price', label: '일위대가 작성' },

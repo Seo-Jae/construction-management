@@ -1,5 +1,6 @@
 import {createHouseholdQuantityDefinitions,createHouseholdQuantityUnitValues,normalizeHouseholdQuantityDocument} from './householdQuantityExcel.js';
 import {createSelectionOptionUnitRows,normalizeSelectionOptionDocument} from './optionSelectionExcel.js';
+import {applyQuantityEdits} from './laborWorkbookQuantities.js';
 
 const unitLookupKey=(building,unit)=>JSON.stringify([building,unit].map((value,index)=>{
   const code=String(value??'').trim().replace(index===0?/동$/u:/호$/u,'').trim();
@@ -18,14 +19,14 @@ export function constructionPeriod(status,date,month){
   const completedMonth=date.slice(0,7);
   return completedMonth<month?'previous':completedMonth===month?'current':'future';
 }
-export function buildConstructionSource({buildingConfigs,documents,progress,month,unitQuantities=[],projectUnitTypes=[]}){
+export function buildConstructionSource({buildingConfigs,documents,progress,month,unitQuantities=[],projectUnitTypes=[],quantityEdits}){
   const find=category=>documents.find(d=>d.option_category===category)?.unit_values||{};
   const quantity=normalizeHouseholdQuantityDocument(find('household_quantity'));
   const insulation=find('insulation'),selection=normalizeSelectionOptionDocument(find('selection'));
   const definitions=createHouseholdQuantityDefinitions({buildingConfigs,processOptions:[...new Set(['단열','합지','경량벽체','세대천정','몰딩','걸레받이',...quantity.processNames])],insulationData:insulation,selectionDocument:selection,quantityDocument:quantity});
   const quantities=new Map(definitions.processes.map(p=>[p.processName,createHouseholdQuantityUnitValues({buildingConfigs,process:p,insulationData:insulation,selectionDocument:selection,processOptionSelections:definitions.processOptionSelections}).valuesByCellKey]));
   const savedQuantities=new Map();
-  for(const row of unitQuantities){
+  for(const row of applyQuantityEdits(unitQuantities,quantityEdits)){
     if(!savedQuantities.has(row.process_type))savedQuantities.set(row.process_type,new Map());
     savedQuantities.get(row.process_type).set(`${row.building}-${row.unit}`,row.quantity);
   }
@@ -40,14 +41,19 @@ export function buildConstructionSource({buildingConfigs,documents,progress,mont
   }));
   const byProcess=new Map();
   for(const row of progress){if(!byProcess.has(row.process_type))byProcess.set(row.process_type,new Map());byProcess.get(row.process_type).set(`${row.building}-${row.unit}`,row);}
-  const processes=[...new Set([...byProcess.keys(),...[...savedQuantities.keys()].flatMap(name=>{const aliases=Object.entries(QUANTITY_PROCESS_MAP).filter(([,value])=>value===name).map(([key])=>key);return aliases.length?aliases:[name];}),...definitions.processes.map(p=>p.processName).filter(name=>!Object.values(QUANTITY_PROCESS_MAP).includes(name))])].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
+  const knownQuantityNames=[...savedQuantities.keys(),...quantity.processNames];
+  const processes=[...new Set([...byProcess.keys(),...knownQuantityNames.flatMap(name=>{
+    const aliases=Object.entries(QUANTITY_PROCESS_MAP).filter(([,value])=>value===name).map(([key])=>key);
+    return aliases.length?aliases:[name];
+  }),...definitions.processes.map(p=>p.processName).filter(name=>!Object.values(QUANTITY_PROCESS_MAP).includes(name))])].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
   if(!processes.length&&base.length)processes.push(...Object.keys(QUANTITY_PROCESS_MAP));
+  const quantityProcesses=[...new Set([...processes,...knownQuantityNames])].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
   const rowsByProcess=Object.create(null);
-  for(const process of processes){const quantityName=Object.hasOwn(QUANTITY_PROCESS_MAP,process)?QUANTITY_PROCESS_MAP[process]:process,unitQuantities=quantities.get(quantityName)||{},states=byProcess.get(process)||new Map();rowsByProcess[process]=base.map(unit=>{const record=states.get(unit.cellKey),q=unitQuantities[unit.cellKey];const saved=savedQuantities.get(process)?.get(unit.cellKey)??savedQuantities.get(quantityName)?.get(unit.cellKey);
+  for(const process of quantityProcesses){const quantityName=Object.hasOwn(QUANTITY_PROCESS_MAP,process)?QUANTITY_PROCESS_MAP[process]:process,unitQuantities=quantities.get(quantityName)||{},states=byProcess.get(process)||new Map();rowsByProcess[process]=base.map(unit=>{const record=states.get(unit.cellKey),q=unitQuantities[unit.cellKey];const saved=savedQuantities.get(process)?.get(unit.cellKey)??savedQuantities.get(quantityName)?.get(unit.cellKey);
     const numeric=saved!==null&&saved!==undefined&&saved!==''&&Number.isFinite(Number(saved))?Number(saved):null;
     const resolved=numeric??(q?.complete?q.finalQuantity:null);
     return {...unit,id:unit.cellKey,quantity:resolved,measurementUnit:numeric!==null?(['몰딩','걸레받이'].includes(quantityName)?'M':'M2'):q?.measurementUnit||'',missing:resolved!==null?'':q?.missingItems?.join(', ')||'연결된 세대별 물량 없음' ,status:constructionPeriod(record?.status,record?.completion_date,month),date:record?.completion_date||''};});}
-  return {month,loadedAt:new Date().toISOString(),processes,rowsByProcess,quantityConfigured:unitQuantities.length>0||documents.some(d=>d.option_category==='household_quantity')};
+  return {month,loadedAt:new Date().toISOString(),processes,quantityProcesses,rowsByProcess,quantityConfigured:savedQuantities.size>0||documents.some(d=>d.option_category==='household_quantity')};
 }
 export async function readConstructionRecords(client,projectName){
   const docs=client.from('option_status_documents').select('option_category,unit_values,updated_at').eq('project_name',projectName).in('option_category',['insulation','selection','household_quantity']);

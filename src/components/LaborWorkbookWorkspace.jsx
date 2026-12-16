@@ -28,14 +28,16 @@ import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/la
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
+import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
-import { downloadLaborWorkbook,downloadLaborInput,readLaborInput } from '../utils/laborWorkbookExcel';
+import {downloadLaborWorkbook,downloadLaborInput,readLaborInput,downloadWorkbookQuantities,readWorkbookQuantities} from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
 
 // System construction snapshots are read-only; keep the shared reference while editing payroll.
-const clone=value=>({...structuredClone({...value,systemConstruction:undefined}),systemConstruction:value.systemConstruction});
+const clone=value=>({...structuredClone({...value,systemConstruction:undefined,quantityEdits:undefined}),
+  systemConstruction:value.systemConstruction,quantityEdits:value.quantityEdits});
 const EMPTY_CONFIG={};
 const TEAM_DELETE_BLOCKED='시공현황 또는 노무지급에 사용 중인 팀은 삭제할 수 없습니다. 배정이나 지급 내역을 먼저 정리해 주세요.';
 const clampZoom=value=>Math.max(30,Math.min(150,Math.round(value/5)*5));
@@ -62,13 +64,17 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   const [saveProgress,setSaveProgress]=useState(null);
   const savingDocument=useRef(null),lastSavedWorkbook=useRef(null);
   const sourceRef=useRef(null);
-  const constructionRequest=useRef(null);
   const constructionRecords=useRef(null);
+  const [constructionData,setConstructionData]=useState(null);
   function loadConstructionRecords(force=false){
     const previous=constructionRecords.current;
     if(!force&&previous?.projectName===projectName)return previous.promise;
     const request={projectName};
-    request.promise=readConstructionRecords(supabase,projectName).catch(error=>{
+    request.promise=readConstructionRecords(supabase,projectName).then(records=>{
+      request.result=records;
+      if(constructionRecords.current===request)setConstructionData(request);
+      return records;
+    }).catch(error=>{
       if(constructionRecords.current===request)constructionRecords.current=null;
       throw error;
     });
@@ -78,28 +84,28 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   useEffect(()=>{
     if(projectName)loadConstructionRecords().catch(()=>{});
   },[projectName]);
-  function loadConstruction(force=false){
-    const month=monthConfigured?stateRef.current?.month:null;
-    const previous=constructionRequest.current;
-    if(!force&&previous?.month===month&&previous?.projectName===projectName&&previous?.buildingConfigs===buildingConfigs)return previous.promise;
-    const request={month,projectName,buildingConfigs};
-    request.promise=loadConstructionRecords(force).then(records=>
-      buildConstructionSource({...records,buildingConfigs,month})
-    ).then(result=>{
-      request.result=result;
-      if(constructionRequest.current===request&&stateRef.current?.month===month)sourceRef.current=result;
-      return result;
-    }).catch(error=>{
-      if(constructionRequest.current===request)constructionRequest.current=null;
-      throw error;
+  async function loadConstruction(force=false){
+    const records=await loadConstructionRecords(force);
+    const current=stateRef.current;
+    return buildConstructionSource({
+      ...records,buildingConfigs,month:monthConfigured?current?.month:null,quantityEdits:current?.quantityEdits,
     });
-    constructionRequest.current=request;
-    return request.promise;
   }
-  const activeMonth=state?.month;
+  const records=constructionData?.projectName===projectName?constructionData.result:null;
+  const activeMonth=monthConfigured?state?.month:null;
+  const liveConstruction=useMemo(()=>records?buildConstructionSource({
+    ...records,buildingConfigs,month:activeMonth,quantityEdits:state?.quantityEdits,
+  }):null,[records,buildingConfigs,activeMonth,state?.quantityEdits]);
   useEffect(()=>{
-    if(activeMonth&&Object.keys(buildingConfigs).length)loadConstruction().catch(()=>{});
-  },[activeMonth,projectName,buildingConfigs,monthConfigured]);
+    if(liveConstruction)sourceRef.current=liveConstruction;
+  },[liveConstruction]);
+  function commitQuantityRecords(saved){
+    const previous=constructionRecords.current?.result??records;
+    const result={...previous,unitQuantities:applyQuantityEdits(previous.unitQuantities,saved)};
+    const request={projectName,result,promise:Promise.resolve(result)};
+    constructionRecords.current=request;
+    setConstructionData(request);
+  }
   const expenseCategoriesNeedSave=useRef(false);
   const payrollCarryoverNeedsSave=useRef(false);
   function readDraftExpenses(snapshot){
@@ -130,7 +136,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
   return {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
-    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,constructionRequest,loadConstruction,
+    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
     stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,expenseCategoriesNeedSave,payrollCarryoverNeedsSave,cleanDraftPayroll,readDraftExpenses};
 }
 
@@ -227,7 +233,7 @@ function LaborWorkbookView(props) {
     session,contract,windowView,getViews,openView,closeView}=props;
   const {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy:workbookBusy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
-    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,constructionRequest,loadConstruction,
+    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
     stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,expenseCategoriesNeedSave,payrollCarryoverNeedsSave,cleanDraftPayroll,readDraftExpenses}=session;
   const {editor,payment:pendingPayment,approved,initial}=windowView;
   const busy=workbookBusy||contract.busy;
@@ -259,9 +265,7 @@ function LaborWorkbookView(props) {
   const loginName=currentUserName?.trim();
   const hasSignatureChange=snapshot=>Boolean(loginName&&snapshot.author!==loginName);
   const author=history?history.author:loginName||state?.author||'';
-  const cachedConstruction=constructionRequest.current?.projectName===projectName&&
-    constructionRequest.current?.buildingConfigs===buildingConfigs&&constructionRequest.current?.month===(monthConfigured?state?.month:null)
-    ?constructionRequest.current?.result:null;
+  const cachedConstruction=liveConstruction;
   const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
   const monthList=useMemo(()=>displayed?workbookMonths(displayed):[],[displayed]);
   const firstCostMonth=displayed&&costStartMonth(displayed,[...archives,...drafts].map(entry=>entry.month));
@@ -331,7 +335,13 @@ function LaborWorkbookView(props) {
     }
   }
 
-  const {view,viewError}=useMemo(()=>{if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};try{return {view:workbookView(displayed,viewId,monthList,{firstCostMonth}),viewError:''};}catch(e){return {view:null,viewError:e.message};}},[displayed,tab,sub,viewId,monthList,firstCostMonth]);
+  const quantitySource=history?displayed?.systemConstruction:liveConstruction;
+  const quantitySheet=useMemo(()=>viewId==='quantity'?workbookQuantitySheet(quantitySource):null,[viewId,quantitySource]);
+  const {view,viewError}=useMemo(()=>{
+    if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};
+    try{return {view:workbookView(quantitySheet?{...displayed,quantitySheet}:displayed,viewId,monthList,{firstCostMonth}),viewError:''};}
+    catch(e){return {view:null,viewError:e.message};}
+  },[displayed,tab,sub,viewId,monthList,firstCostMonth,quantitySheet]);
   const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const teamView=useMemo(()=>teamManager&&displayed?workbookView(displayed,'teams',monthList):null,[teamManager,displayed,monthList]);
   const teamRows=useMemo(()=>teamView?withCellFormulas(displayed,'teams',teamView.rows):[],[teamView,displayed]);
@@ -359,7 +369,17 @@ function LaborWorkbookView(props) {
     if(!editable)return false;
     try{
       const current=stateRef.current;
-      const next=patchWorkbookCells(clone(current),sheet,changes);
+      let next=clone(current);
+      if(sheet==='quantity'){
+        if(!records||!quantitySheet)throw Error('세대 물량을 먼저 불러와 주세요.');
+        let resolved=changes;
+        if(changes.some(({value})=>typeof value==='string'&&value.trim().startsWith('='))){
+          const scratch=patchWorkbookCells({...clone(current),quantitySheet:structuredClone(quantitySheet)},sheet,changes);
+          const byId=new Map(scratch.quantitySheet.rows.map(row=>[row.id,row]));
+          resolved=changes.map(change=>({...change,value:byId.get(change.id)?.[change.key]}));
+        }
+        next.quantityEdits=updateQuantityEdits(quantitySheet,records.unitQuantities,current.quantityEdits,resolved);
+      }else next=patchWorkbookCells(next,sheet,changes);
       if(sheet==='teams'){
         const used=constructionTeamIdsInUse(current);
         const edited=new Set(changes.filter(change=>change.key==='process'||change.key==='name').map(change=>change.id));
@@ -446,16 +466,29 @@ function LaborWorkbookView(props) {
     if(!stateRef.current)throw Error('노임 문서를 아직 불러오지 못했습니다.');
     if(!monthConfigured)throw Error('상단에서 시작월을 먼저 선택해 주세요.');
     const original=stateRef.current;
-    const source=sourceRef.current?.month===original.month?sourceRef.current:original.systemConstruction;
+    const {quantityEdits,...document}=original;
+    const changedQuantities=Object.values(quantityEdits??{});
+    const source=changedQuantities.length?buildConstructionSource({...records,buildingConfigs,month:original.month,quantityEdits}):
+      sourceRef.current?.month===original.month?sourceRef.current:original.systemConstruction;
     if(original===lastSavedWorkbook.current&&source===original.systemConstruction&&!expenseCategoriesNeedSave.current&&!payrollCarryoverNeedsSave.current&&!hasSignatureChange(original))return original;
     const snapshot={
-      ...original,systemConstruction:source,
+      ...document,systemConstruction:source,
       ...(loginName&&{author:loginName}),
     };
     const pendingAtSave=new Map(pendingConstructionAssignments.current);
     const issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
     report(45,'노임 문서를 서버에 저장하고 있습니다.');
-    const {data,error:failure}=await supabase.rpc('save_labor_workbook_v1',{p_project:projectName,p_snapshot:serializeExpenseCategories(snapshot),p_expected_revision:revision.current});if(failure)throw failure;
+    const args={p_project:projectName,p_snapshot:serializeExpenseCategories(snapshot),p_expected_revision:revision.current};
+    const {data,error:failure}=await (changedQuantities.length
+      ?supabase.rpc('save_labor_workbook_with_quantities_v1',{...args,p_changes:changedQuantities})
+      :supabase.rpc('save_labor_workbook_v1',args));
+    if(failure)throw failure;
+    if(changedQuantities.length){
+      commitQuantityRecords(quantityEdits);
+      const rebase=list=>list.map(entry=>({...entry,quantityEdits:rebaseQuantityEdits(entry.quantityEdits,quantityEdits)}));
+      setUndo(rebase);
+      setRedo(rebase);
+    }
     expenseCategoriesNeedSave.current=false;
     payrollCarryoverNeedsSave.current=false;
     for(const [key,change] of pendingAtSave){
@@ -582,6 +615,14 @@ function LaborWorkbookView(props) {
     event.target.value='';
     if(!selected)return;
     await action(async()=>{
+      if(viewId==='quantity'){
+        const changes=await readWorkbookQuantities(selected,quantitySheet);
+        const current=stateRef.current;
+        const next=updateQuantityEdits(quantitySheet,records.unitQuantities,current.quantityEdits,changes);
+        edit(state=>({...state,quantityEdits:next}),{propagate:true});
+        setToast(`${changes.length.toLocaleString()}개 물량을 불러왔습니다. 문서 저장으로 확정하세요.`);
+        return;
+      }
       const imported=await readLaborInput(selected,viewId);
       if(viewId==='workers'){
         const workers=stateRef.current.workers;
@@ -662,7 +703,7 @@ function LaborWorkbookView(props) {
         const [building,unit]=JSON.parse(key);
         return removed.has(getCellKey(building,unit));
       }catch{return false;}
-    })||unitQuantities.some(row=>row.quantity!=null&&removed.has(getCellKey(row.building,row.unit)));
+    })||applyQuantityEdits(unitQuantities,current.quantityEdits).some(row=>row.quantity!=null&&removed.has(getCellKey(row.building,row.unit)));
     if(inUse)throw Error('물량·시공팀 배정·지급 내역이 연결된 세대는 기존 호수를 유지해 주세요.');
   }
   function assignConstructionTeams(units,process,team,{batch=false}={}){
@@ -807,6 +848,11 @@ function LaborWorkbookView(props) {
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
     </>,
+    quantity:<>
+      <button type="button" disabled={busy||!quantitySheet?.rows.length} onClick={()=>action(()=>downloadWorkbookQuantities(quantitySheet,projectName,popup.document))}>물량 엑셀 다운로드</button>
+      <button type="button" disabled={!editable||!monthConfigured||!records||!quantitySheet?.rows.length} onClick={()=>file.current?.click()}>물량 엑셀 업로드</button>
+      <button type="button" disabled={busy} onClick={()=>go('construction')}>골구도 보기</button>
+    </>,
     construction:<>
       <button aria-haspopup="dialog" onClick={()=>openTeamManager(constructionProcess)}>시공팀 관리</button>
       {constructionMap&&monthConfigured&&<div ref={setMonthlyRosterTarget}/>}
@@ -845,7 +891,7 @@ function LaborWorkbookView(props) {
       {versions[0]&&displayed.basisVersion!==versions[0].id&&!history&&<div className="lw-notice">시스템에 적용된 계약·실행내역과 연결 버전이 다릅니다. <button disabled={!editable} onClick={()=>action(synchronize)}>최신 계약·실행내역 연결</button></div>}
 
       {constructionMap&&<LaborConstructionSheet author={author} selectionTarget={selectionTarget} pendingPayment={pendingPayment}
-        onOpenPaymentSheet={()=>openSubSheet('payments')} monthlyPayments={monthlyPayments} monthlyRosterTarget={monthlyRosterTarget} onPrintAvailable={setConstructionPrintAvailable} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
+        onOpenQuantitySheet={()=>go('quantity')} onOpenPaymentSheet={()=>openSubSheet('payments')} monthlyPayments={monthlyPayments} monthlyRosterTarget={monthlyRosterTarget} onPrintAvailable={setConstructionPrintAvailable} projectName={projectName} buildingConfigs={buildingConfigs} month={monthConfigured?displayed.month:null} history={Boolean(history)} source={history?displayed.systemConstruction:cachedConstruction||savedConstruction} sourceReady={Boolean(cachedConstruction)} loadSource={loadConstruction}
         teams={displayed.teams} assignments={displayed.constructionTeams} assignmentMonths={displayed.constructionAssignmentMonths} payments={displayed.payments} editable={editable&&monthConfigured} documentDirty={dirty}
         processPreferences={processPreferences} processLinks={processLinks} canConnectProcess={editable}
         onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
@@ -860,6 +906,8 @@ function LaborWorkbookView(props) {
         <span>지급액이 있는 경비 {view.unclassifiedExpenses}건의 분류를 확인해 주세요. 해당 금액은 집계에서 빠져 있습니다. 노임분할표의 [경비] A열에서 확인할 수 있습니다.</span>
         <button type="button" disabled={busy} onClick={()=>go('split')}>노임분할표 열기</button>
       </div>}
+      {viewId==='quantity'&&!quantitySource&&<div className="lw-notice" role="status">{history?'이 마감본에 저장된 세대 물량이 없습니다.':'세대 물량을 불러오지 못했거나 불러오는 중입니다.'}{!history&&<button type="button" disabled={busy} onClick={()=>action(()=>loadConstruction(true))}>다시 불러오기</button>}</div>}
+      {viewId==='quantity'&&quantitySource&&!quantitySheet?.rows.length&&<div className="lw-notice" role="status">골구도에 등록된 세대가 없습니다.</div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
         reviewCell={closeReviewCell?.sheet===viewId?closeReviewCell:undefined}
@@ -880,7 +928,7 @@ function LaborWorkbookView(props) {
           setWorkerTarget(row.id);
           return true;
         }:undefined}
-        onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
+        onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable&&(viewId!=='quantity'||Boolean(monthConfigured&&records))} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
         zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author}
         sidePanel={processSubtotal?<section className="lw-cost-summary" aria-label="노무비 요약">
           <h3>노무비 요약</h3>

@@ -151,7 +151,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenQuantitySheet,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -757,7 +757,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         지급을 작성하려면 공정 선택에서 이 현장 공정을 당사 기준 공종에 연결해 주세요.
       </div>}
       {!needsBuildingSetup&&data&&actual&&<>
-        {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">세대물량 관리에 저장된 물량이 없습니다. 시공상태는 표시하며, 물량을 0으로 처리하지 않습니다.</div>}
+        {!data.quantityConfigured&&<div className="lw-notice lw-construction-quantity-notice">저장된 세대 물량이 없습니다. <button type="button" onClick={onOpenQuantitySheet}>세대물량DB 열기</button></div>}
         {!rows.length&&<div className="lw-empty">현재 현장의 골구도 또는 공정진척 자료가 없습니다.</div>}
         {month&&!monthlyReview&&<ConstructionLegend/>}
         {monthlyReview&&<div className="lw-map-payment-review">

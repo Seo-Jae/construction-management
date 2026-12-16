@@ -2,6 +2,7 @@ import {payrollTemplateRows,splitTemplateRows} from './laborWorkbookEntry.js';
 import { PAYROLL_ASSIGNMENT_COLUMN } from './laborWorkbookLayout.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import {monthlyLaborPaymentGroups} from './laborPaymentReview.js';
+import {QUANTITY_SHEET_NAME,workbookQuantitySheet} from './laborWorkbookQuantities.js';
 import { workerDetails,ledgerRows,payrollRows,splitRows,laborCostProcesses,combinedLaborProcess,processRows,costRows,costStartMonth,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
 export const LABOR_WORKBOOK_TABS=[
   ['contract','계약·실행내역'],
@@ -12,6 +13,7 @@ export const LABOR_WORKBOOK_TABS=[
   ['ledger','내역서'],
   ['construction','공종별시공현황'],
   ['workers','근로자DB'],
+  ['quantity',QUANTITY_SHEET_NAME,{alwaysVisible:true}],
 ];
 export const PROCESS_OPTIONS=PROCESS_STANDARDS.map(p=>({value:p.code,label:p.code+' · '+p.label}));
 export const CONSTRUCTION_TEAM_COLORS=[
@@ -107,6 +109,7 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
       defaultFormat:costAmountFormat,beforeCostStart:/^\d{4}-\d{2}$/.test(column.key)&&column.key<startMonth}:column),rows,unclassifiedExpenses};
   }
   if(view==='workers')return {name:'00.근로자DB',columns:WORKER_COLUMNS,rows:state.workers.map(workerDetails)};
+  if(view==='quantity')return {name:QUANTITY_SHEET_NAME,...(state.quantitySheet??workbookQuantitySheet(state.systemConstruction))};
   if(view==='units')return {name:'00.골구도물량DB',columns:[col('building','동'),num('floor','층',{min:-20}),col('unit','호'),col('type','타입'),...PROCESS_STANDARDS.map(p=>num(p.code,p.code+' '+p.label,{width:150}))],rows:state.units.map(u=>({...u,...u.quantities}))};
   if(view==='specialFloors')return {name:'00.특수층설정',columns:[col('building','동'),num('floor','층',{min:-20}),num('start','시작 호라인'),num('end','끝 호라인'),col('type','구분'),col('label','표시문구'),col('unit','실제 호수')],rows:state.specialFloors};
   if(view==='teams')return {name:'00.시공팀DB',columns:[col('process','공종',{options:PROCESS_OPTIONS,width:170}),col('name','팀명',{width:180}),col('color','색상',{options:CONSTRUCTION_TEAM_COLORS})],rows:state.teams};

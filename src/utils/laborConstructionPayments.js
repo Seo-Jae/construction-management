@@ -41,7 +41,9 @@ export function closedConstructionPayments(archives,month){
 }
 
 export function constructionPaymentUnits(source,links){
-  return Object.entries(source?.rowsByProcess||{}).flatMap(([process,rows])=>{
+  const rowsByProcess=source?.rowsByProcess??{};
+  return (source?.processes??Object.keys(rowsByProcess)).flatMap(process=>{
+    const rows=rowsByProcess[process]??[];
     const code=constructionPaymentProcess(process,links);
     return code?rows.map(unit=>({
       key:constructionAssignmentKey(unit,process),unit,process,code,
