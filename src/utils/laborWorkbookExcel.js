@@ -339,8 +339,9 @@ export function createLaborWorkbook(state,project){
       ledgerReport.sheet.getCell(ref('ledger','progressRate',row)).numFmt='00.0%';
     }
     const argb=color=>'FF'+color.slice(1).toUpperCase();
+    // Excel reads the background channel for conditional fills.
     const completedStyle={font:{color:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.color)}},
-      fill:{type:'pattern',pattern:'solid',fgColor:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.fill)}}};
+      fill:{type:'pattern',pattern:'solid',bgColor:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.fill)}}};
     ledgerReport.sheet.addConditionalFormatting({ref:firstBalance+':'+ref('ledger','remainingAmount',lastLedgerRow),rules:[{
       type:'expression',formulae:[`AND(ISNUMBER(${firstBalance}),ABS(${firstBalance})<${LEDGER_BALANCE_ZERO_LIMIT})`],
       style:completedStyle,

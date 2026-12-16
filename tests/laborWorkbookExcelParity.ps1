@@ -177,8 +177,20 @@ try {
         $ledger = $report.Worksheets.Item('1.내역서')
         $current = $ledger.Range('O5')
         $unmapped = $ledger.Range('N5')
+        $progressStyles = [ordered]@{}
+        foreach ($address in @('S6','T6','U6','U7')) {
+            $cell = $ledger.Range($address)
+            $displayed = $cell.DisplayFormat
+            $progressStyles[$address] = [ordered]@{
+                value = $cell.Value2
+                fill = $displayed.Interior.Color
+                font = $displayed.Font.Color
+                baseFill = $cell.Interior.Color
+            }
+        }
         $payrollColumns = @('공수 합계','총 노임','소득세','주민세','국민연금','건강보험','장기요양','고용보험','공제합계','수령액')
         $results.report = [ordered]@{
+            progressStyles = $progressStyles
             ledger = ReadColumns $ledger 5 @('노무비 예산','금회 금액','누계 수량','누계 금액','잔여 수량','잔여 금액')
             attendance = ReadColumns $payroll 2 @('1일','2일','3일','공수 합계')
             payroll = ReadColumns $payroll 5 $payrollColumns

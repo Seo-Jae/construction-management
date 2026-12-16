@@ -24,9 +24,13 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
       execution_quantity: 8.125, execution_labor: 25000.125,
     };
     item.contract_amount = amountFor(item, 'contract');
-    const state = syncBasis(blankWorkbook('2024-02'), [item], 'excel-parity');
-    const basisId = state.basis[0].id;
+    const completed = {...item,item_name:'완료 검증품목',execution_quantity:10,execution_labor:100};
+    const overrun = {...completed,item_name:'초과 검증품목'};
+    const state = syncBasis(blankWorkbook('2024-02'), [item,completed,overrun], 'excel-parity');
+    const [basisId,completedId,overrunId] = state.basis.map(row=>row.id);
     state.ledger[basisId] = {previous: 1.625};
+    state.ledger[completedId] = {previous:10};
+    state.ledger[overrunId] = {previous:11};
     patchWorkbookCells(state, 'ledger', [
       {id:basisId,key:'current',value:'=M4+0.5625'},
       {id:basisId,key:'previousAmount',value:'=IF(AA60="",37000.25,0)'},
@@ -75,6 +79,15 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
     });
     assert.deepEqual(excel.report.attendance, {'1일':2,'2일':1,'3일':1,'공수 합계':summary.totalAttendance});
     assert.deepEqual(excel.report.aggregate, {B3:summary.workDays,E3:summary.gross});
+    const progressStyles=excel.report.progressStyles;
+    for(const address of ['S6','T6','U6']){
+      assert.equal(progressStyles[address].fill,0xebe7e5);
+      assert.equal(progressStyles[address].font,0x8b7464);
+    }
+    assert.equal(progressStyles.U6.value,1);
+    assert.equal(progressStyles.U7.value,1.1);
+    assert.equal(progressStyles.U7.font,0x2828c6);
+    assert.equal(progressStyles.U7.fill,progressStyles.U7.baseFill);
     assert.equal(excel.report.current.value, 2.1875);
     assert.match(excel.report.current.formula, /M5/);
     assert.equal(excel.report.current.numberFormat, '#,##0.00;-#,##0.00;"-"');
