@@ -29,6 +29,7 @@ import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/la
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,removeConstructionPayments,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
+import {packConstructionSource,restoreWorkbookConstruction} from '../utils/laborConstructionSnapshot';
 import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
@@ -40,6 +41,8 @@ import { formatCell } from '../utils/laborSheetFormatting';
 const clone=value=>({...structuredClone({...value,systemConstruction:undefined,quantityEdits:undefined}),
   systemConstruction:value.systemConstruction,quantityEdits:value.quantityEdits});
 const EMPTY_CONFIG={};
+const comparableDraftValue=value=>JSON.stringify(value,(_,entry)=>entry&&typeof entry==='object'&&!Array.isArray(entry)
+  ?Object.fromEntries(Object.keys(entry).sort().map(key=>[key,entry[key]])):entry);
 const TEAM_DELETE_BLOCKED='시공현황 또는 노무지급에 사용 중인 팀은 삭제할 수 없습니다. 배정이나 지급 내역을 먼저 정리해 주세요.';
 const clampZoom=value=>Math.max(30,Math.min(150,Math.round(value/5)*5));
 const defaultSheetZoom=sheet=>sheet==='construction'?70:100;
@@ -107,11 +110,21 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
     constructionRecords.current=request;
     setConstructionData(request);
   }
-  const expenseCategoriesNeedSave=useRef(false);
-  const payrollCarryoverNeedsSave=useRef(false);
-  function readDraftExpenses(snapshot){
-    expenseCategoriesNeedSave.current=serializeExpenseCategories(snapshot)!==snapshot;
-    return upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot));
+  const draftNeedsSave=useRef(false);
+  function prepareDraft(snapshot,payrollCleaned=false){
+    const recalculatedFields=['ledger','payroll','split','costs','payments','expenses','adjustments'];
+    const saved=serializeExpenseCategories(snapshot);
+    const inputs=recalculatedFields.map(key=>comparableDraftValue(saved[key]));
+    const next=recalculateWorkbook(pruneEmptyConstructionTeams(
+      upgradeWorkbookProcessStandard(restoreExpenseCategories(clone(snapshot)))));
+    const serialized=serializeExpenseCategories(next);
+    draftNeedsSave.current=payrollCleaned||saved!==snapshot||
+      next.processStandardVersion!==snapshot.processStandardVersion||
+      next.payrollLayoutVersion!==snapshot.payrollLayoutVersion||
+      next.processReportLayoutVersion!==snapshot.processReportLayoutVersion||
+      next.teams.length!==snapshot.teams.length||
+      recalculatedFields.some((key,index)=>inputs[index]!==comparableDraftValue(serialized[key]));
+    return next;
   }
   async function cleanDraftPayroll(snapshot,closedMonths){
     const previous=closedMonths.find(entry=>nextMonth(entry.month)===snapshot.month);
@@ -126,19 +139,19 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   useEffect(()=>{mounted.current=true;let cancelled=false;async function load(){try{
     const [document,months,draftList]=await Promise.all([supabase.from('labor_workbooks').select('snapshot,revision').eq('project_name',projectName).maybeSingle(),supabase.from('labor_workbook_months').select('month,closed_at,payments:snapshot->payments').eq('project_name',projectName).order('month',{ascending:false}),supabase.from('labor_workbook_drafts').select('month').eq('project_name',projectName)]);
     if(document.error)throw document.error;if(months.error)throw months.error;if(draftList.error)throw draftList.error;if(cancelled)return;
-    let next=document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version);
+    let next=await restoreWorkbookConstruction(document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version));
+    if(cancelled)return;
     if(next.schema!==1)throw Error('지원하지 않는 노임 문서입니다.');
     const cleaned=await cleanDraftPayroll(next,months.data||[]);
     if(cancelled)return;
-    payrollCarryoverNeedsSave.current=cleaned!==next;
     pendingConstructionAssignments.current.clear();
-    next=recalculateWorkbook(pruneEmptyConstructionTeams(readDraftExpenses(clone(cleaned))));stateRef.current=next;setState(next);setPersisted(Boolean(document.data));setMonthConfigured(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
+    next=prepareDraft(cleaned,cleaned!==next);stateRef.current=next;setState(next);setPersisted(Boolean(document.data));setMonthConfigured(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
     lastSavedWorkbook.current=document.data?next:null;
   }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
   return {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
-    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,expenseCategoriesNeedSave,payrollCarryoverNeedsSave,cleanDraftPayroll,readDraftExpenses};
+    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,cleanDraftPayroll,prepareDraft};
 }
 
 function openWorkbookPopup(source,name,title){
@@ -235,7 +248,7 @@ function LaborWorkbookView(props) {
   const {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy:workbookBusy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
-    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,expenseCategoriesNeedSave,payrollCarryoverNeedsSave,cleanDraftPayroll,readDraftExpenses}=session;
+    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,cleanDraftPayroll,prepareDraft}=session;
   const {editor,payment:pendingPayment,approved,initial}=windowView;
   const busy=workbookBusy||contract.busy;
   const file=useRef(null);
@@ -473,7 +486,7 @@ function LaborWorkbookView(props) {
     const changedQuantities=Object.values(quantityEdits??{});
     const source=changedQuantities.length?buildConstructionSource({...records,buildingConfigs,month:original.month,quantityEdits}):
       sourceRef.current?.month===original.month?sourceRef.current:original.systemConstruction;
-    if(original===lastSavedWorkbook.current&&source===original.systemConstruction&&!expenseCategoriesNeedSave.current&&!payrollCarryoverNeedsSave.current&&!hasSignatureChange(original))return original;
+    if(original===lastSavedWorkbook.current&&source===original.systemConstruction&&!draftNeedsSave.current&&!hasSignatureChange(original))return original;
     const snapshot={
       ...document,systemConstruction:source,
       ...(loginName&&{author:loginName}),
@@ -481,10 +494,13 @@ function LaborWorkbookView(props) {
     const pendingAtSave=new Map(pendingConstructionAssignments.current);
     const issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
     report(45,'노임 문서를 서버에 저장하고 있습니다.');
-    const args={p_project:projectName,p_snapshot:serializeExpenseCategories(snapshot),p_expected_revision:revision.current};
+    const construction=await packConstructionSource(source);
+    const args={p_project:projectName,p_snapshot:{...serializeExpenseCategories(snapshot),systemConstruction:construction},
+      p_expected_revision:revision.current};
     const {data,error:failure,status}=await (changedQuantities.length
       ?supabase.rpc('save_labor_workbook_with_quantities_v1',{...args,p_changes:changedQuantities})
       :supabase.rpc('save_labor_workbook_v1',args));
+    if(failure?.code==='57014')throw Error('문서 저장 시간이 초과되었습니다. 다시 저장해 주세요.');
     if(failure)throw Object.assign(new Error(failure.message),failure,{status});
     if(changedQuantities.length){
       commitQuantityRecords(quantityEdits);
@@ -492,8 +508,7 @@ function LaborWorkbookView(props) {
       setUndo(rebase);
       setRedo(rebase);
     }
-    expenseCategoriesNeedSave.current=false;
-    payrollCarryoverNeedsSave.current=false;
+    draftNeedsSave.current=false;
     for(const [key,change] of pendingAtSave){
       if(pendingConstructionAssignments.current.get(key)===change)pendingConstructionAssignments.current.delete(key);
     }
@@ -503,7 +518,7 @@ function LaborWorkbookView(props) {
     if(anyPendingPayment())throw Error('입력한 노무지급 내역을 먼저 문서에 반영해 주세요.');
     const save=async(report=()=>{})=>{
       const current=stateRef.current;
-      if(current&&(dirtyRef.current||monthConfigured&&(sourceRef.current?.month===current.month||!history&&(hasSignatureChange(current)||payrollCarryoverNeedsSave.current))))await saveWorkspace(report);
+      if(current&&(dirtyRef.current||monthConfigured&&(sourceRef.current?.month===current.month||!history&&(hasSignatureChange(current)||draftNeedsSave.current))))await saveWorkspace(report);
       report(78,'계약·실행내역을 저장하고 있습니다.');
       return onSave(snapshot);
     };
@@ -549,7 +564,16 @@ function LaborWorkbookView(props) {
     editor.current?.close({pendingPayment:pendingPayment.current});
   }
   async function synchronize(){const latest=versions[0];if(!latest)throw Error('계약·실행내역을 먼저 시스템에 적용하세요.');const data=await onReadVersion(latest.id);edit(next=>syncBasis(next,data,latest.id));setToast('적용된 계약·실행내역을 노임 문서에 연결했습니다.');}
-  async function loadHistory(month){if(!month){setHistory(null);setHistoryMonth('');return;}const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot').eq('project_name',projectName).eq('month',month).single();if(failure)throw failure;setHistory(upgradeProcessReportWorksheet(upgradePayrollWorksheet(upgradeWorkbookProcessStandard(restoreExpenseCategories(data.snapshot)))));setHistoryMonth(month);setSub('');}
+  async function loadHistory(month){
+    if(!month){setHistory(null);setHistoryMonth('');return;}
+    const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot')
+      .eq('project_name',projectName).eq('month',month).single();
+    if(failure)throw failure;
+    const snapshot=await restoreWorkbookConstruction(data.snapshot);
+    setHistory(upgradeProcessReportWorksheet(upgradePayrollWorksheet(upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot)))));
+    setHistoryMonth(month);
+    setSub('');
+  }
   function requireSavedDocument(transition){
     if(anyPendingPayment())throw Error('노무지급 입력을 문서에 반영하거나 Esc로 취소해 주세요.');
     if(dirtyRef.current||contract.dirty||!persisted)throw Error(transition+' 전에 문서 저장을 눌러 주세요.');
@@ -567,9 +591,9 @@ function LaborWorkbookView(props) {
     const previous=stateRef.current.month;
     const {data,error:failure}=await supabase.rpc('switch_labor_workbook_month_v1',{p_project:projectName,p_month:month,p_expected_revision:revision.current});
     if(failure)throw failure;
-    const cleaned=await cleanDraftPayroll(data.snapshot,archives);
-    payrollCarryoverNeedsSave.current=cleaned!==data.snapshot;
-    data.snapshot=recalculateWorkbook(pruneEmptyConstructionTeams(readDraftExpenses(cleaned)));stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
+    const snapshot=await restoreWorkbookConstruction(data.snapshot);
+    const cleaned=await cleanDraftPayroll(snapshot,archives);
+    data.snapshot=prepareDraft(cleaned,cleaned!==snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
     setDrafts(list=>[...list.filter(row=>row.month!==previous),{month:previous}]);
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');
@@ -584,10 +608,14 @@ function LaborWorkbookView(props) {
     const report=(percent,detail)=>setCloseProgress({percent,detail});
     try{
       report(15,'마감에 필요한 시공현황을 불러오고 있습니다.');
+      let source;
       try{
-        sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);
-        report(40,'마감 직전 문서를 저장하고 있습니다.');
-        await saveWorkspace();
+        source=await loadConstruction(true);
+        sourceRef.current=source;
+        if(draftNeedsSave.current){
+          report(40,'마감에 필요한 문서 변경분을 저장하고 있습니다.');
+          await saveWorkspace();
+        }
       }catch(error){
         if(isWorkbookConnectionError(error,error.status)){
           throw Error('마감 준비 중 서버 응답을 받지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
@@ -595,16 +623,16 @@ function LaborWorkbookView(props) {
         throw error;
       }
 
-      report(65,'기성금액과 노임 지급액을 확인하고 있습니다.');
+      report(65,'이월할 시공현황과 노임 지급액을 확인하고 있습니다.');
       const closing=stateRef.current;
       const issues=validateWorkbook(closing,{closing:true});if(issues.length)throw Error(issues.join('\n'));
       const posting=costPosting(closing);
+      const construction=await packConstructionSource(source);
       report(80,'서버에서 마감본을 저장하고 다음 달로 이월하고 있습니다.');
       const data=await submitWorkbookMonthClose(supabase,{
-        project:projectName,month:closing.month,revision:revision.current,posting,
+        project:projectName,month:closing.month,revision:revision.current,posting,construction,author:loginName,
       },()=>report(92,'서버에 저장된 마감 결과를 확인하고 있습니다.'));
-      const next=recalculateWorkbook(readDraftExpenses(data.snapshot));
-      payrollCarryoverNeedsSave.current=false;
+      const next=prepareDraft(await restoreWorkbookConstruction(data.snapshot));
       stateRef.current=next;
       lastSavedWorkbook.current=next;
       revision.current=data.revision;

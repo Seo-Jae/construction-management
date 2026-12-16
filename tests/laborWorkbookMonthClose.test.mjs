@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {submitWorkbookMonthClose} from '../src/utils/laborWorkbookMonthClose.js';
 
-const request={project:'검증 현장',month:'2025-09',revision:46,posting:{18:1000}};
+const construction={month:'2025-09',encoding:'zip-json-v1',data:'packed'};
+const request={project:'검증 현장',month:'2025-09',revision:46,posting:{18:1000},construction,author:'검증 작성자'};
 const document={snapshot:{month:'2025-10'},revision:47};
 const archive={month:'2025-09',closed_at:'2026-12-16T04:11:00Z',close_summary:{paymentAmount:1000},payments:[]};
 
@@ -28,8 +29,9 @@ test('a successful month close uses the server result directly',async()=>{
   const data={...document,closed_month:archive.month};
   const {client,calls}=clientFor({data});
   assert.equal(await submitWorkbookMonthClose(client,request,()=>assert.fail('unexpected status check')),data);
-  assert.deepEqual(calls,[['close_labor_workbook_month_v1',{
+  assert.deepEqual(calls,[['close_labor_workbook_month_v2',{
     p_project:request.project,p_expected_revision:request.revision,p_posting:request.posting,
+    p_construction:construction,p_author:request.author,
   }]]);
 });
 

@@ -6,12 +6,12 @@ export function isWorkbookConnectionError(error,status){
     /failed to fetch|fetch failed|network\s*error|load failed/i.test(error?.message??'');
 }
 
-export async function submitWorkbookMonthClose(client,{project,month,revision,posting},onConfirm){
-  const response=await client.rpc('close_labor_workbook_month_v1',{
-    p_project:project,p_expected_revision:revision,p_posting:posting,
+export async function submitWorkbookMonthClose(client,{project,month,revision,posting,construction,author},onConfirm){
+  const response=await client.rpc('close_labor_workbook_month_v2',{
+    p_project:project,p_expected_revision:revision,p_posting:posting,p_construction:construction??null,p_author:author??null,
   }).then(result=>result,error=>({error}));
   if(!response.error)return response.data;
-  if(response.error.code==='57014')throw Error('월마감 처리 시간이 초과되었습니다. 금액을 다시 확인한 뒤 마감 및 이월을 눌러 주세요.');
+  if(response.error.code==='57014')throw Error('서버의 월마감 처리 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.');
   if(!isWorkbookConnectionError(response.error,response.status)){
     throw Object.assign(new Error(response.error.message),response.error);
   }
