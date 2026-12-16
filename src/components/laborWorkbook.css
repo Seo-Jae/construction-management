@@ -72,8 +72,8 @@
 .lw-building .lw-map-row-number{min-width:36px;width:36px;background:#f1f1f1;color:#666;font-size:11px;font-weight:400;text-align:center}.lw-building thead th{background:#f1f1f1;color:#666;font-size:11px;font-weight:400;height:22px}
 
 /* Keep a native input focused before the first Korean composition begins. */
-.lw-template td:has(>.lw-cell-input){position:relative}
-.lw-template input.lw-ime-ready{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:100%;padding:0;border:0}
+.lw-workspace :is(.lw-template,.sheet-table) td:has(>.lw-cell-input){position:relative}
+.lw-workspace :is(.lw-template,.sheet-table) input.lw-ime-ready{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:100%;padding:0;border:0}
 .lw-template-ledger .lw-current-heading{border-top:3px solid #d32f2f!important;border-left:3px solid #d32f2f!important;border-right:3px solid #d32f2f!important}
 .lw-template-ledger .lw-current-current{border-left:3px solid #d32f2f!important}
 .lw-template-ledger .lw-current-currentAmount{border-right:3px solid #d32f2f!important}
@@ -3657,3 +3657,29 @@
 @media print {
   .lw-building-setup,.lw-map-setup-empty {display:none!important}
 }
+
+.lw-workspace .sheet-dialog:is(.lw-find-dialog,.lw-go-to-dialog) {
+  box-sizing:border-box; width:min(476px,calc(100vw - 24px)); padding:14px;
+  display:flex; flex-direction:column; gap:8px; font-size:var(--lw-ui-size,12px);
+  border:1px solid #cbd5e1; border-radius:5px;
+}
+.lw-workspace .lw-find-dialog {height:min(405px,calc(100vh - 24px)); overflow:auto}
+.lw-workspace .lw-go-to-dialog {height:min(180px,calc(100vh - 24px)); overflow:auto}
+.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) h3 {margin:0; font-size:14px; color:#1c3550}
+.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) > label {
+  display:grid; grid-template-columns:106px minmax(0,1fr); align-items:center; gap:8px;
+}
+.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) footer {display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px; margin-top:auto}
+.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) button {margin:0}
+.lw-find-modes,.lw-find-options {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
+.lw-find-modes button[aria-pressed=true] {background:#e6eff9; border-color:#9bb4cf; color:#213e5d}
+.lw-find-options label {display:flex; align-items:center; gap:4px}
+.lw-workspace .lw-find-options input[type=checkbox] {accent-color:#216844; min-height:0; margin:0}
+.lw-find-results {flex:1; min-height:36px; overflow:auto; border:1px solid #d1dce7; border-radius:3px}
+.lw-find-results:empty {border-color:transparent}
+.lw-find-results button {
+  display:grid; grid-template-columns:60px minmax(0,1fr); gap:6px; width:100%; text-align:left;
+  min-height:25px; padding:4px 6px; border:0; border-bottom:1px solid #e2e9f0; border-radius:0;
+}
+.lw-find-results button span {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) output {display:block; min-height:16px; color:#486681}

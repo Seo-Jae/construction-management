@@ -55,6 +55,24 @@ export function extraExtent(cells,columnCount){
   return {rows:Math.min(EXTRA_LIMIT,rows),columns:Math.min(EXTRA_LIMIT,columns)};
 }
 
+export function worksheetExtraEntries(cells,geometry){
+  const saved=Object.entries(cells??{});
+  if(!saved.length)return [];
+  const rowsByKey=new Map();
+  for(let row=geometry.firstRow;row<=geometry.lastRow;row++)rowsByKey.set(geometry.rowKey(row),row);
+  return saved.flatMap(([key,entry])=>{
+    if(!hasWorksheetCellContent(entry?.value,entry?.format))return [];
+    let parts;
+    try{parts=JSON.parse(key);}catch{return [];}
+    if(!Array.isArray(parts)||!Number.isInteger(parts[2])||parts[2]<0)return [];
+    const [side,index,offset]=parts;
+    const row=side==='bottom'&&Number.isInteger(index)?geometry.lastRow+index+1:rowsByKey.get(index);
+    const column=side==='bottom'?offset:geometry.columnCount+offset;
+    if(!Number.isInteger(row)||extraKey(row,column,geometry)!==key)return [];
+    return [{row,column,entry}];
+  }).sort((a,b)=>a.row-b.row||a.column-b.column);
+}
+
 export function updateExtraCells(cells,changes){
   const next={...cells};
   for(const {key,value,format} of changes){

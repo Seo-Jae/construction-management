@@ -514,9 +514,9 @@ function LaborWorkbookView(props) {
     const task=(async()=>{
       try{
         const result=await save(report);
-        const complete={percent:100,detail:'변경한 내용을 저장했습니다.'};
-        setSaveProgress(complete);
-        setTimeout(()=>setSaveProgress(current=>current===complete?null:current),100);
+        report(100,'변경한 내용을 저장했습니다.');
+        await new Promise(resolve=>setTimeout(resolve,100));
+        flushSync(()=>setSaveProgress(null));
         return result;
       }catch(error){
         setSaveProgress(previous=>({percent:previous?.percent??0,detail:'저장을 완료하지 못했습니다.',error:error.message||String(error)}));
@@ -583,6 +583,12 @@ function LaborWorkbookView(props) {
     else await saveWorkspace();
     setToast('노임 문서를 저장했습니다.');
   }
+  async function saveFromWorksheet(){
+    await action(saveAll);
+    const {document}=popup;
+    const focused=document.activeElement;
+    if(mounted.current&&(focused===document.body||focused?.closest('.lw-title-document-actions')))focusCurrentSheet();
+  }
   function saveFromGrid(event){
     event.preventDefault();
     event.stopPropagation();
@@ -592,7 +598,7 @@ function LaborWorkbookView(props) {
       flushSync(()=>focused.blur());
       focusCurrentSheet();
     }
-    action(saveAll);
+    saveFromWorksheet();
   }
   function finish(){approved.current=true;closeView();}
   function confirmDiscardPayment(){
@@ -808,7 +814,8 @@ function LaborWorkbookView(props) {
   }
   function focusCurrentSheet(){
     const workspace=workspaceRef.current;
-    const selector=tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
+    const selector=teamManager?'.lw-team-manager .lw-grid-scroll':
+      tab==='contract'?'.lw-contract .sheet-scroll':'.lw-main .lw-grid-scroll,.lw-main .lw-construction-grid table';
     const sheet=workspace?.querySelector(selector);
     (sheet?.querySelector('input.lw-ime-ready')??sheet??workspace?.querySelector('.lw-tabs [aria-current="page"]'))?.focus({preventScroll:true});
   }
@@ -1063,7 +1070,7 @@ function LaborWorkbookView(props) {
         {sheetTools&&<div className="lw-sheet-tools" role="group" aria-label="시트 작업">{sheetTools}</div>}
         <div className="sheet-title-actions lw-title-document-actions">
           {constructionMap&&<button type="button" disabled={busy||!constructionPrintAvailable} onClick={()=>popup.print()}>인쇄</button>}
-          <button disabled={!editable} onClick={()=>action(saveAll)}>문서 저장</button>
+          <button disabled={!editable} onClick={saveFromWorksheet}>문서 저장</button>
           <button disabled={busy} onClick={()=>action(async()=>{
             if(!monthConfigured)throw Error('상단에서 시작월을 먼저 선택해 주세요.');
             const systemConstruction=history?displayed.systemConstruction:await readConstructionSource(supabase,projectName,buildingConfigs,displayed.month);
@@ -1119,7 +1126,7 @@ function LaborWorkbookView(props) {
           setWorkerTarget(row.id);
           return true;
         }:undefined}
-        onDocumentSave={editable?()=>action(saveAll):undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable&&(viewId!=='quantity'||Boolean(monthConfigured&&records))} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
+        onDocumentSave={editable?saveFromWorksheet:undefined} onRecalculate={!history?recalculate:undefined} key={viewId+':'+displayed.month+':'+historyMonth} id={viewId} onUndo={editable&&undo.length?()=>restore('undo'):null} onRedo={editable&&redo.length?()=>restore('redo'):null} columns={view.columns} rows={rows} editable={editable&&(viewId!=='quantity'||Boolean(monthConfigured&&records))} onPatch={patch} onAdd={addable?add:null} onAppendRow={viewId==='payments'?appendPayment:null} onRemove={addable?remove:null} formats={displayed.formats} onFormat={(changes,cells)=>updateFormats(viewId,changes,cells)}
         zoom={sheetZoom} onZoom={changeSheetZoom} popup={popup} month={displayed.month} projectName={projectName} author={author}
         sidePanel={processSubtotal?<section className="lw-cost-summary" aria-label="노무비 요약">
           <h3>노무비 요약</h3>

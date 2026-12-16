@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetF2TextMode,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
+import {changeWorksheetAreas,inWorksheetArea,nextWorksheetAreaCell,packWorksheetAreas,worksheetArea,worksheetEntryArrow,worksheetF2TextMode,worksheetFormatShortcut,worksheetPageKey,worksheetPageDestination,worksheetPageScroll,worksheetTraversalKey} from '../src/utils/workbookNavigation.js';
 
 test('plain arrows confirm direct cell entry without taking over text editing or formula references',()=>{
   assert.deepEqual(worksheetEntryArrow({key:'ArrowRight'},'1'),[0,1]);
@@ -24,6 +24,16 @@ test('page shortcuts keep Ctrl and Meta combinations available for switching wor
   assert.equal(worksheetPageKey({key:'PageDown',ctrlKey:true}),null);
   assert.equal(worksheetPageKey({key:'PageUp',metaKey:true}),null);
   assert.equal(worksheetPageKey({key:'PageDown',isComposing:true}),null);
+});
+
+test('format shortcuts distinguish a style toggle, number formats and ordinary typing',()=>{
+  assert.deepEqual(worksheetFormatShortcut({key:'B',ctrlKey:true},{bold:true}),{bold:false});
+  assert.deepEqual(worksheetFormatShortcut({key:'5',ctrlKey:true}),{strike:true});
+  assert.deepEqual(worksheetFormatShortcut({key:'!',code:'Digit1',ctrlKey:true,shiftKey:true}),
+    {numberFormat:'number',decimals:2,thousands:true,negativeStyle:''});
+  assert.deepEqual(worksheetFormatShortcut({key:'%',code:'Digit5',ctrlKey:true,shiftKey:true}),{numberFormat:'percent',decimals:0});
+  assert.equal(worksheetFormatShortcut({key:'B',ctrlKey:true,altKey:true}),null);
+  assert.equal(worksheetFormatShortcut({key:'B'}),null);
 });
 
 test('paging uses displayed cell sizes and skips hidden rows and columns',()=>{

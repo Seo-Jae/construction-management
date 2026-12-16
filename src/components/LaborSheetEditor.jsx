@@ -13,7 +13,7 @@ import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,Works
 import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup from './WorkbookColumnGroup';
 import {CLASSIFICATION_COLUMN_COUNT,excelColumn,positionWorksheetHeaders} from '../utils/laborWorkbookLayout';
-import {worksheetEntryArrow,worksheetF2TextMode} from '../utils/workbookNavigation';
+import {worksheetEntryArrow,worksheetF2TextMode,worksheetFormatShortcut,worksheetPageScroll,worksheetPageViewport} from '../utils/workbookNavigation';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
 import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtras';
 import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/workbookExtras';
@@ -128,6 +128,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const viewport=useRef(null),sheetRoot=useRef(null);
   const dragging=useRef(false);
   const skipBlur=useRef(false);
+  const composing=useRef(false),gridHasFocus=useRef(false),scrollFrame=useRef(null);
   const approvedClose=useRef(false);
   const range=bounds(anchor,end);
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting('contract','formulaBar',true),[gridlines,setGridlines]=useWorksheetSetting('contract','gridlines',true);
@@ -515,15 +516,33 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     const next={r:visibleRow??(r<end.r?visibleRows[0]:visibleRows.at(-1))??0,c:visibleColumn??(c<end.c?firstColumn:lastColumn)};
     setHeaderAxis(null);
     if(!extend)setAnchor(next);setEnd(next);
-    const scroller=viewport.current,index=visibleRowIndex.get(next.r);
-    const visibleHeight=scroller.clientHeight-(scroller.querySelector('thead')?.offsetHeight||0)*scale;
-    if(offsets[index]*scale<scroller.scrollTop)scroller.scrollTop=offsets[index]*scale;
-    else if(offsets[index+1]*scale>scroller.scrollTop+visibleHeight)scroller.scrollTop=offsets[index+1]*scale-visibleHeight;
+    const scroller=viewport.current,index=visibleRowIndex.get(next.r),table=scroller.querySelector('.sheet-table');
+    if(index!=null&&table?.tBodies[0]){
+      const location=scroller.getBoundingClientRect(),scroll=scroller.scrollTop;
+      const start=table.tBodies[0].getBoundingClientRect().top-location.top-scroller.clientTop+scroll;
+      scroller.scrollTop=worksheetPageScroll(scroll,0,start+offsets[index]*scale,
+        start+offsets[index+1]*scale,scroller.clientHeight,worksheetPageViewport(scroller,table).top);
+    }
     const left=(rowGutter+visibleColumns.filter(column=>column.c<next.c).reduce((sum,column)=>sum+widths[column.c],0))*scale;
     const gutter=rowGutter*scale;
     if(left<scroller.scrollLeft+gutter)scroller.scrollLeft=left-gutter;
     else if(left+widths[next.c]*scale>scroller.scrollLeft+scroller.clientWidth)scroller.scrollLeft=left+widths[next.c]*scale-scroller.clientWidth;
     scroller.focus({preventScroll:true});
+  }
+  useLayoutEffect(()=>{
+    const view=viewport.current;
+    if(!view||!active||!gridHasFocus.current||extras.active||editing||notes.editing)return;
+    const field=view.querySelector('input.lw-ime-ready');
+    const focused=view.ownerDocument.activeElement;
+    if(field&&focused!==field&&(focused===view||focused===view.ownerDocument.body||focused?.matches('input.lw-ime-ready'))){
+      field.focus({preventScroll:true});
+    }
+  },[end,start,stop,active,busy,Boolean(extras.active),editing===null,notes.editing]);
+  useEffect(()=>()=>{if(scrollFrame.current!==null)popup.cancelAnimationFrame(scrollFrame.current);},[popup]);
+  function gridScroll(event){
+    if(scrollFrame.current!==null)return;
+    const view=event.currentTarget;
+    scrollFrame.current=popup.requestAnimationFrame(()=>{scrollFrame.current=null;setTop(view.scrollTop);});
   }
   function toggleClassification(collapsed) {
     if(busy||editing||collapsed===classificationCollapsed)return;
@@ -559,7 +578,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   }
   useFormulaPicking(viewport,popup,editing&&cellAddress(editing.r,editing.c),editing?.value,value=>setEditing({...editing,value}),extras.navigation,editing?.textMode);
   function commitEdit(dr=0,dc=0,entryArrow) {
-    if(!editing)return;
+    if(!editing||composing.current)return;
     skipBlur.current=true;
     try {
       if(change(pasteCells(rows,editing,[[storedFormula(editing.value)]])))repeated.current={
@@ -574,13 +593,14 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   }
   function editKeyDown(event){
     event.stopPropagation();
-    if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;
+    if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||composing.current)return;
     const arrow=worksheetEntryArrow(event,editing.value,editing.textMode);
     if(arrow||event.key==='Enter'||event.key==='Tab'){
       event.preventDefault();
       if(event.repeat)return;
       const direction=event.shiftKey?-1:1;
-      commitEdit(event.key==='Enter'?direction:0,event.key==='Tab'?direction:0,arrow);
+      const stay=event.key==='Enter'&&(event.ctrlKey||event.metaKey);
+      commitEdit(event.key==='Enter'&&!stay?direction:0,event.key==='Tab'?direction:0,arrow);
     }else if(event.key==='Escape'){
       event.preventDefault();
       cancelEdit();
@@ -591,21 +611,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   }
   function cancelEdit(){
     skipBlur.current=true;
+    composing.current=false;
     setEditing(null);
     viewport.current.focus({preventScroll:true});
-  }
-  function findNext(text){
-    if(!text)return;
-    const count=rows.length*COLUMNS.length,offset=end.r*COLUMNS.length+end.c;
-    for(let step=1;step<=count;step++){
-      const index=(offset+step)%count,r=Math.floor(index/COLUMNS.length),c=index%COLUMNS.length;
-      if(!visibleRowIndex.has(r)||hidden.columns.has(c))continue;
-      if(!String(evaluated.rows[r]?.[COLUMNS[c][0]]??'').toLowerCase().includes(text.toLowerCase()))continue;
-      jumpToAddress(cellAddress(r,c));
-      setErrors([]);
-      return;
-    }
-    setErrors(['찾는 내용이 없습니다.']);
   }
   function autoSum(){
     if(!canManage||busy||end.c<9||end.c>17||isAmount(end.c)){setErrors(['수량 또는 단가의 빈 셀을 선택하세요.']);return;}
@@ -747,16 +755,18 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     setCellMenu({...cellMenuAt(event,viewport.current.querySelector('td.active')),r,c});
   }
   function keyDown(event) {
+    if(composing.current||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;
     if(!editing&&!extras.editing&&(event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.code==='Space'){
       event.preventDefault();selectAll();return;
     }
     if(!editing&&extras.handleKey(event,currentPhysicalRange,()=>hasSelection?cellAddress(end.r,end.c):'',
       ()=>hasSelection?cellAddress(anchor.r,anchor.c):''))return;
-    if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
+    if(editing||event.target.matches('input:not(.lw-ime-ready),textarea,select'))return;
     const ctrl=event.ctrlKey||event.metaKey;
     if(canInsert&&pasteShortcut(event,()=>setShowPasteOptions(true)))return;
-    if(ctrl&&event.key==='1'&&hasSelection&&canManage&&!busy){event.preventDefault();setShowFormat(true);return;}
-    if(ctrl&&['b','i','u'].includes(event.key.toLowerCase())&&canManage&&!busy){event.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];format({[k]:!rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.[k]});return;}
+    if(ctrl&&!event.shiftKey&&!event.altKey&&event.key==='1'&&canInsert){event.preventDefault();setShowFormat(true);return;}
+    const shortcutFormat=worksheetFormatShortcut(event,insertionMeta);
+    if(canInsert&&shortcutFormat){event.preventDefault();format(shortcutFormat);return;}
     if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
       openCellMenu(event,end.r,end.c,true);
       return;
@@ -789,12 +799,20 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     }
     const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],Tab:[0,event.shiftKey?-1:1],Enter:[event.shiftKey?-1:1,0]}[event.key];
     if(delta){event.preventDefault();move(end.r+delta[0],end.c+delta[1],event.shiftKey&&event.key.startsWith('Arrow'));return;}
-    if(event.key==='F2'){event.preventDefault();beginEdit();return;}
+    if(event.key==='F2'){
+      event.preventDefault();
+      if(event.shiftKey&&canInsert)openNoteAt();
+      else beginEdit();
+      return;
+    }
+    if(event.altKey&&(event.code==='Equal'||event.key==='=')){event.preventDefault();autoSum();return;}
     if(event.key==='Delete'||event.key==='Backspace') {
       if(!canManage)return;event.preventDefault();
       clearCells();return;
     }
-    if(event.key.length===1&&!ctrl&&!event.altKey){event.preventDefault();beginEdit(event.key);}
+    if(event.key.length===1&&!ctrl&&!event.altKey&&!event.target.matches('.lw-ime-ready')){
+      event.preventDefault();beginEdit(event.key);
+    }
   }
   async function inspectVersion(version,download=false) {
     if(!draft.startOperation())return;
@@ -1039,19 +1057,24 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
         </div>
       </div>
       <div className="sheet-title-actions lw-title-document-actions">
-        <button disabled={!canManage||busy||Boolean(editing)} onClick={save}>문서 저장</button>
+        <button disabled={!canManage||busy||Boolean(editing)} onClick={async event=>{
+          const button=event.currentTarget;
+          await save();
+          const focused=popup.document.activeElement;
+          if(active&&(focused===popup.document.body||focused===button))viewport.current?.focus({preventScroll:true});
+        }}>문서 저장</button>
         <button onClick={onRequestClose??close} disabled={busy}>닫기</button>
         <button className="primary" onClick={accept} disabled={!canManage||busy||Boolean(editing)}>{busy?'처리 중…':'시스템 적용'}</button>
       </div>
     </header>
-    <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>changeZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={findNext} onAutoSum={extras.active?extras.autoSum:autoSum} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
+    <LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} freeze={freeze} onFreeze={()=>setFreeze(value=>!value)} pageLayout={pageLayout} onPrint={printSheet} onDimensions={showDimensions} gridlines={gridlines} onGridlines={()=>setGridlines(value=>!value)} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onUndo={canManage&&!busy&&!editing&&undo.length?()=>history(true):null} onRedo={canManage&&!busy&&!editing&&redo.length?()=>history(false):null} onNormalZoom={()=>changeZoom(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onFind={()=>extras.openSheetDialog('find',()=>cellAddress(end.r,end.c))} onAutoSum={extras.active?extras.autoSum:autoSum} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:insertionMeta} disabled={extras.active?!extras.canEdit||extras.editing:!canInsert} readonly={!canManage||busy||Boolean(editing)} canSelect={Boolean(extras.active)||hasSelection} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={!extras.active&&rows.length<MAX_ROWS?()=>insertRows():null} onRemove={extras.active?null:()=>removeRows()}
       onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clearCells}
-      onFill={extras.active?extras.fillDown:()=>{const matrix=Array.from({length:range.r1-range.r0},(_,i)=>COLUMNS.slice(range.c0,range.c1+1).map(([key])=>shiftFormula(rows[range.r0][key]??'',i+1,0)));if(matrix.length)change(pasteCells(rows,{r:range.r0+1,c:range.c0},matrix));}}
+      onFill={direction=>extras.fillSelection(direction,currentPhysicalRange)}
       onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>viewport.current?.closest('.sheet-app')?.querySelector('.sheet-value')?.focus());}} onFit={()=>changeZoom(Math.max(30,Math.min(150,Math.floor(viewport.current.clientWidth/(rowGutter+visibleColumns.reduce((sum,{c})=>sum+widths[c],0))*100))))}/>
 
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary} meta={insertionMeta}/>
-    <WorkbookFormulaBar hidden={!formulaBar} address={cellAddress(end.r,end.c)} onJump={jumpToAddress}
+    <WorkbookFormulaBar hidden={!formulaBar} address={cellAddress(end.r,end.c)} onJump={value=>value.includes(':')?extras.jumpToRange(value):jumpToAddress(value)}
       disabled={!canManage||busy||!hasSelection||Boolean(STANDARD_FIELDS[COLUMNS[end.c][0]])||isAmount(end.c)}
       value={editing?.value??formulaBarValue(end.r,end.c)} editing={Boolean(editing)}
       onChange={editFormulaBar}
@@ -1062,14 +1085,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
     </WorkbookColumnGroup>
     <div className="sheet-workspace">
-    <div ref={viewport} onMouseDownCapture={e=>{
+    <div ref={viewport} onFocusCapture={()=>{gridHasFocus.current=true;}}
+      onBlurCapture={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))gridHasFocus.current=false;}}
+      onMouseDownCapture={e=>{
       if(editing)return;
       if(extras.multiPointerDown(e,currentPhysicalRange)){notes.close();setHeaderAxis(null);setCellMenu(null);return;}
       extras.extendClick(e,()=>cellAddress(anchor.r,anchor.c));
     }}
       onMouseOverCapture={e=>{if(!editing&&!extras.active&&e.target.closest?.('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}}
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
-      onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
+      onScroll={gridScroll} onKeyDown={keyDown}
       onCopy={event=>{if(extras.copy(event)||editing||!hasSelection)return;event.preventDefault();writeWorkbookCopy(popup,event.clipboardData,rememberContractCopy());}}
       onPaste={event=>{if(!extras.paste(event)&&!editing&&canManage&&!busy&&hasSelection)nativePaste(event);}}>
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}} data-print-column-break={columnBreaks.has(c)||undefined}/>)}{extras.columns}</colgroup>
@@ -1105,9 +1130,16 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={event=>{if(!editing&&extras.extendDrag(event,()=>cellAddress(anchor.r,anchor.c)))return;if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
                 onDoubleClick={event=>{if(event.ctrlKey||event.metaKey||extras.multiActive)return;if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??''),textMode:true});}}}>
-                {edit?<WorkbookCellInput scale={scale} className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
-                  onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={editKeyDown}/>
-                  : <span className="sheet-cell-content" style={cellContentStyle(meta)}>{formulaAlert
+                {(edit||active&&canManage&&!busy&&!isAmount(c)&&!STANDARD_FIELDS[key])&&
+                  <WorkbookCellInput expanded={edit} scale={scale} className={edit?'lw-cell-input':'lw-cell-input lw-ime-ready'}
+                    autoFocus={edit} lang="ko" autoComplete="off" spellCheck={false} aria-label={cellAddress(r,c)}
+                    value={edit?editing.value:''}
+                    onCompositionStart={()=>{composing.current=true;}}
+                    onCompositionEnd={event=>{composing.current=false;if(!edit)beginEdit(event.currentTarget.value);}}
+                    onChange={event=>edit?setEditing({...editing,value:event.target.value}):beginEdit(event.target.value)}
+                    onBlur={()=>{composing.current=false;if(edit&&!skipBlur.current)commitEdit();skipBlur.current=false;}}
+                    onKeyDown={edit?editKeyDown:undefined}/>}
+                {!edit&&<span className="sheet-cell-content" style={cellContentStyle(meta)}>{formulaAlert
                     ?<WorkbookFormulaAlert address={address} value={cellText} detail={detail} onOpen={()=>setErrors([address+' · '+detail])}/>
                     :<span className="sheet-cell-text" data-shrink={meta?.shrink} data-wrap={!!meta?.wrap} style={{...formattedTextStyle(meta),maxWidth:meta?.wrap?'100%':undefined,flexShrink:meta?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span>}</span>}
                 {noteVisible&&notes.pinned(address,meta.note)}
@@ -1157,6 +1189,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     {extras.pasteCapture}
     {extras.pasteDialog}
     {extras.formatDialog}
+    {extras.sheetDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
     {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}

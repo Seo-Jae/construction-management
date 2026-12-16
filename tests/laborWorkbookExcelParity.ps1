@@ -208,6 +208,13 @@ try {
         $amount = $expense.Range('H5')
         $amountBefore = $amount.Value2
         $amountFormula = $amount.Formula
+        $extension = $report.Worksheets.Item('확장 셀')
+        $results.report.extension = [ordered]@{
+            originalAddress=$extension.Range('B5').Value2; entered=$extension.Range('C5').Value2
+            formulaValue=$extension.Range('C6').Value2; text=$extension.Range('C7').Value2
+            bold=$extension.Range('C7').Font.Bold; fill=$extension.Range('C7').Interior.Color
+            error=$extension.Range('C8').Text; below=$extension.Range('C9').Value2
+        }
         $contract = $report.Worksheets.Add()
         $contract.Name = 'ContractOracle'
         $ledger.Range('V5').Value2 = [double]25
@@ -219,6 +226,9 @@ try {
             value=$amountBefore; formula=$amountFormula; after=$amount.Value2
         }
         $results.report.contract = [ordered]@{value=$contractBefore; after=$contract.Range('A1').Value2}
+        $extension.Range('C5').Value2 = [double]27
+        $excel.CalculateFullRebuild()
+        $results.report.extension.expenseAfterEditing = $amount.Value2
     }
     $results | ConvertTo-Json -Depth 6 -Compress
 } finally {

@@ -9,7 +9,6 @@ import {FONTS,FONT_SIZES,NUMBER_FORMATS,EMPTY_FORMAT,copyFormat} from '../utils/
 import Undo from '@mui/icons-material/Undo';
 import Redo from '@mui/icons-material/Redo';
 import FormatColorFill from '@mui/icons-material/FormatColorFill';
-import Search from '@mui/icons-material/Search';
 const TABS=['홈','삽입','페이지 레이아웃','수식','데이터','검토','보기'];
 const INSERT_CAPTIONS={sparkLine:'꺾은선',sparkColumn:'열',sparkWin:'승패'};
 const ALIGNMENT_ROWS=[
@@ -65,12 +64,28 @@ function RibbonBody({tab,children}){
   </div>;
 }
 
-export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,query='',onSearch,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,mergeTools,commands,tabTools,readonly=false}){
+export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,mergeTools,commands,tabTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null),[functionGroup,setFunctionGroup]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
   const onNewWindow=useWorkbookNewWindow();
-  const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(false),[search,setSearch]=useState(false),[find,setFind]=useState('');
+  const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(false);
   const ribbon=useRef(null);
+  const printSheet=useRef(onPrint);
+  printSheet.current=onPrint;
+  useEffect(()=>{
+    const sheet=ribbon.current?.closest('.lw-page-sheet,.sheet-app');
+    if(!sheet)return;
+    const print=event=>{
+      if((!event.ctrlKey&&!event.metaKey)||event.shiftKey||event.altKey||
+        event.key.toLowerCase()!=='p'||event.isComposing||!printSheet.current||
+        event.target.closest?.('[aria-modal="true"],.lw-cell-input:not(.lw-ime-ready)'))return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(!event.repeat)printSheet.current();
+    };
+    sheet.addEventListener('keydown',print,true);
+    return ()=>sheet.removeEventListener('keydown',print,true);
+  },[]);
   const [paletteShortcut,setPaletteShortcut]=useState(null);
   const closePalette=useCallback(()=>setPaletteShortcut(null),[]);
   useEffect(()=>{
@@ -218,13 +233,14 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
         {group('편집',<div className="lw-edit-tools lw-ribbon-compact" role="group" aria-label="시트 편집">
           {[
             ['자동 합계','sum',onAutoSum,!onAutoSum||disabled],
-            ['찾기','find',()=>setSearch(value=>!value),!onFind&&!onSearch],
-            ['아래로 채우기','fill',onFill,!onFill||disabled],
+            ['찾기','find',onFind,!onFind],
+            ['아래로 채우기','fill',()=>onFill('down'),!onFill||disabled],
+            ['오른쪽으로 채우기','fill-right',()=>onFill('right'),!onFill||disabled],
             ['서식 지우기','erase',()=>onFormat(EMPTY_FORMAT),disabled],
             ['내용 지우기','clear',onClear,!onClear||disabled],
           ].map(([label,shape,action,off])=><span key={shape}>{button(label,
             <><span className="lw-ribbon-glyph lw-edit-glyph" data-shape={shape} aria-hidden="true">
-              {shape==='sum'?'Σ':<span className={shape==='fill'?'lw-ribbon-arrow':undefined}/>}
+              {shape==='sum'?'Σ':shape==='fill-right'?'→':<span className={shape==='fill'?'lw-ribbon-arrow':undefined}/>}
             </span><span>{label}</span></>,action,off)}</span>)}
           {onSort&&<label className="lw-edit-select">
             <span className="lw-ribbon-glyph lw-edit-glyph" data-shape="filter" aria-hidden="true"><i/><i/><i/></span>
@@ -249,7 +265,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       </>}
       {tab==='페이지 레이아웃'&&pageLayoutGroups({group,pageLayout,onDimensions,canSelect,onPrint})}
       {commandTabGroups({tab,group,commands:availableCommands,
-        onFind:(onFind||onSearch)?()=>setSearch(value=>!value):null,onSort,onAutoSum:disabled?null:onAutoSum,onFormula,onDimensions,canSelect,
+        onFind,onSort,onAutoSum:disabled?null:onAutoSum,onFormula,onDimensions,canSelect,
         onNormalZoom,onFit,gridlines,onGridlines,formulaBar,onFormulaBar,freeze,onFreeze,pageLayout,onNewWindow})}
     </RibbonBody>}
     {insertKind&&insertTools&&(insertKind!=='view'||insertTools.current)&&<WorkbookInsertDialog key={insertKind} kind={insertKind} tools={insertTools} functionGroup={functionGroup} onInserted={()=>setInsertKind('view')} onClose={()=>setInsertKind(null)}/>}
@@ -257,6 +273,5 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
       launch={paletteShortcut} onDismiss={closePalette}/>}
     {conditional&&<div className="xl-find"><b>조건부 서식</b><select aria-label="조건 종류" value={rule} onChange={e=>setRule(e.target.value)}><option value="gt">보다 큼</option><option value="lt">보다 작음</option><option value="eq">같음</option><option value="blank">빈 셀</option></select><input type="number" aria-label="조건 기준값" disabled={rule==='blank'} value={threshold} onChange={e=>setThreshold(e.target.value)}/><WorkbookColorMenu label="조건부 채우기 색" icon={<FormatColorFill/>} value={ruleColor} fallback="#ffc7ce" disabled={disabled} onChange={setRuleColor}/><button disabled={disabled||(rule!=='blank'&&(threshold===''||!Number.isFinite(Number(threshold))))} onClick={()=>{onFormat({condition:rule,threshold:Number(threshold),conditionFill:ruleColor});setConditional(false);}}>선택 영역 적용</button><button disabled={disabled} onClick={()=>onFormat({condition:'',threshold:'',conditionFill:''})}>규칙 지우기</button><button onClick={()=>setConditional(false)}>닫기</button></div>}
     {painting&&<div className="xl-find">서식을 적용할 셀을 클릭하세요.<button onClick={()=>onPaint(null)}>취소</button></div>}
-    {search&&<div className="xl-find"><Search/><input autoFocus aria-label="찾을 내용" value={find} onChange={e=>{setFind(e.target.value);if(onSearch&&!onFind)onSearch(e.target.value);}} onKeyDown={e=>{if(e.key==='Enter')onFind?.(find);if(e.key==='Escape')setSearch(false);}} placeholder="찾을 내용"/>{onFind&&<button onClick={()=>onFind(find)}>다음 찾기</button>}<button onClick={()=>{setSearch(false);if(onSearch&&!onFind)onSearch('');}}>닫기</button></div>}
   </div>;
 }

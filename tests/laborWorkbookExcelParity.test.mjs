@@ -49,6 +49,9 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
     state.extraCells={ledger:{
       [JSON.stringify(['right',basisId+':0',0])]:{value:'25'},
       [JSON.stringify(['right',basisId+':0',1])]:{value:'=V4+M4'},
+      [JSON.stringify(['right',basisId+':0',2])]:{value:'확장 입력 검증',format:{bold:true,fill:'#fff2cc'}},
+      [JSON.stringify(['right',basisId+':0',3])]:{value:'=1/0'},
+      [JSON.stringify(['bottom',0,0])]:{value:'아래 메모'},
     }};
     state.expenses=[{id:'expense',category:'지게차',amount:0}];
     patchWorkbookCells(state,'expenses',[{
@@ -115,6 +118,10 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
     assert.match(excel.report.extended.formula,/수식 참조/);
     assert.equal(excel.report.extended.value,state.expenses[0].amount);
     assert.equal(excel.report.extended.after,state.expenses[0].amount+1);
+    assert.deepEqual(excel.report.extension, {
+      originalAddress:'V4',entered:25,formulaValue:26.625,text:'확장 입력 검증',
+      bold:true,fill:0xccf2ff,error:'#DIV/0!',below:'아래 메모',expenseAfterEditing:state.expenses[0].amount+3,
+    });
     assert.equal(excel.report.contract.value,contractAmount());
     const changed=structuredClone(state);
     patchWorkbookCells(changed,'ledger',[{id:basisId,key:'previous',value:2.625}]);

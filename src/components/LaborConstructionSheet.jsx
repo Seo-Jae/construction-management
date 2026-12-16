@@ -457,6 +457,12 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   }
   function navigateMap(event){
     if(!mapCells.length||printing||monthlyReview)return;
+    const command=event.ctrlKey||event.metaKey;
+    if(command&&!event.altKey&&!event.shiftKey&&!event.isComposing&&event.key.toLowerCase()==='p'){
+      event.preventDefault();event.stopPropagation();
+      if(printAvailable&&!event.repeat)popup.print();
+      return;
+    }
     const traversal=worksheetTraversalKey(event);
     if(traversal&&batchCells.length>1){
       const ordered=Array.from(batchCells).sort((a,b)=>traversal.across
@@ -472,16 +478,17 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     }
     const pageKey=worksheetPageKey(event);
     if(pageKey){moveToMapPage(event,pageKey);return;}
-    if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.isComposing||
-      (event.key!=='Home'&&event.key!=='End'))return;
+    if(event.altKey||event.isComposing||(event.key!=='Home'&&!(command&&event.key==='End')))return;
+    const cursor=unitPoint(event.target)??mapCells.find(cell=>cell.unit.id===selected?.unit.id)??mapCells[0];
+    const candidates=command?mapCells:mapCells.filter(cell=>cell.floor===cursor.floor);
     const first=event.key==='Home';
     const edge=(first,limit,cell)=>{
       const order=limit.floor-cell.floor||cell.left-limit.left;
       return first?order<0:order>0;
     };
-    const firstUnit=mapCells.reduce((limit,cell)=>edge(true,limit,cell)?cell:limit);
-    const target=first?firstUnit:mapCells.reduce((limit,cell)=>edge(false,limit,cell)?cell:limit);
-    const origin=anchor.current??unitPoint(event.target)??firstUnit;
+    const firstUnit=candidates.reduce((limit,cell)=>edge(true,limit,cell)?cell:limit);
+    const target=first?firstUnit:candidates.reduce((limit,cell)=>edge(false,limit,cell)?cell:limit);
+    const origin=anchor.current??cursor;
     selectMapDestination(event,target,origin);
     focusMapUnit(target);
   }

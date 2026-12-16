@@ -1,11 +1,25 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 
 export default function WorkbookFormulaBar({address,hidden,inputRef,disabled,editing,value,placeholder,onChange,onCommit,onCancel,onJump,onF2}){
   const [draft,setDraft]=useState(null),[expanded,setExpanded]=useState(false);
   const name=useRef(null),fallback=useRef(null);
   const field=inputRef||fallback;
+  const bar=useRef(null);
+  useEffect(()=>{
+    const root=bar.current?.closest('.lw-page-sheet,.sheet-app');
+    if(!root)return;
+    const expand=event=>{
+      if((!event.ctrlKey&&!event.metaKey)||!event.shiftKey||event.altKey||event.isComposing||
+        event.code!=='KeyU'||bar.current.hidden||event.target.closest?.('[aria-modal="true"]'))return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(!event.repeat)setExpanded(open=>!open);
+    };
+    root.addEventListener('keydown',expand,true);
+    return ()=>root.removeEventListener('keydown',expand,true);
+  },[]);
   const selectName=()=>{name.current.focus();name.current.select();};
-  return <div className="sheet-formula lw-formula-bar" hidden={hidden}>
+  return <div ref={bar} className="sheet-formula lw-formula-bar" hidden={hidden}>
     <div className="lw-formula-name">
       <input ref={name} aria-label="셀 주소" value={draft??address} disabled={!onJump}
         onFocus={event=>event.target.select()} onChange={event=>setDraft(event.target.value)}

@@ -26,6 +26,24 @@ export function worksheetTraversalKey(event){
   return {across:event.key==='Tab',direction:event.shiftKey?-1:1};
 }
 
+const formatToggles={b:'bold',i:'italic',u:'underline','2':'bold','3':'italic','4':'underline','5':'strike'};
+const quickNumberFormats={
+  Backquote:{numberFormat:'',decimals:''},
+  Digit1:{numberFormat:'number',decimals:2,thousands:true,negativeStyle:''},
+  Digit2:{numberFormat:'time',timeStyle:'오전/오후 h:mm'},
+  Digit3:{numberFormat:'date',dateStyle:'yyyy-mm-dd'},
+  Digit4:{numberFormat:'currency',decimals:2,thousands:true,negativeStyle:'parentheses'},
+  Digit5:{numberFormat:'percent',decimals:0},
+  Digit6:{numberFormat:'scientific',decimals:2},
+};
+
+export function worksheetFormatShortcut(event,format={}){
+  if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.isComposing)return null;
+  if(event.shiftKey)return quickNumberFormats[event.code]??null;
+  const field=formatToggles[event.key.toLowerCase()];
+  return field?{[field]:!format[field]}:null;
+}
+
 export function worksheetPageViewport(view,table){
   const style=node=>view.ownerDocument.defaultView.getComputedStyle(node);
   const heading=table.tHead;

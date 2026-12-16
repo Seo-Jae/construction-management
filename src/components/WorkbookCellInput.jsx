@@ -1,8 +1,9 @@
 import {useImperativeHandle,useLayoutEffect,useRef} from 'react';
 
-export default function WorkbookCellInput({ref,className='',expanded=true,scale=1,...props}){
+export default function WorkbookCellInput({ref,className='',expanded=true,scale=1,autoFocus=false,...props}){
   const input=useRef(null);
   useImperativeHandle(ref,()=>input.current,[]);
+  useLayoutEffect(()=>{if(autoFocus&&expanded)input.current?.focus({preventScroll:true});},[autoFocus,expanded]);
   useLayoutEffect(()=>{
     const element=input.current,view=element.closest('.sheet-scroll,.lw-grid-scroll');
     if(!expanded||!view)return;
