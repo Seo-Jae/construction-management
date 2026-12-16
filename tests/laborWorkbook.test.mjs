@@ -456,6 +456,24 @@ test('numbered lodging and forklift rows keep their labels through save and sum 
   assert.equal(report.getCell('E26').result,115000);
   assert.equal(report.getCell('E28').numFmt,'#,##0;[Red]-#,##0;"-"');
 });
+test('closed cost months show dashes for missing amounts without filling the underlying cells',()=>{
+  const state=blankWorkbook('2025-09');
+  state.costs={'2025-08':{18:61820000,28:0}};
+  const months=workbookMonths(state),closedCostMonths=new Set(['2025-08']);
+  const view=workbookView(state,'cost',months,{closedCostMonths});
+  const valueAt=(id,key)=>view.rows.find(row=>row.id===id)[key];
+  const textAt=(id,key)=>formatCell(valueAt(id,key),view.columns.find(column=>column.key===key).defaultFormat,true);
+
+  for(const id of [5,6,16,21,23,30,41,43,44]){
+    assert.equal(valueAt(id,'2025-08'),'');
+    assert.equal(textAt(id,'2025-08'),'−');
+  }
+  assert.equal(textAt(18,'2025-08'),'61,820,000');
+  assert.equal(textAt(28,'2025-08'),'−');
+  assert.equal(valueAt(46,'2025-08'),61820000);
+  for(const key of ['initial','changed','2025-07','2025-09','2025-10'])assert.equal(textAt(5,key),'');
+  assert.deepEqual(state.costs,{'2025-08':{18:61820000,28:0}});
+});
 test('cost view begins at the first recorded month and preserves saved cell references',()=>{
   const state={...example(),month:'2025-07',costs:{'2025-01':{},'2025-07':{5:300000}}};
   const months=workbookMonths(state);

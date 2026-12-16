@@ -269,6 +269,7 @@ function LaborWorkbookView(props) {
   const savedConstruction=state?.systemConstruction?.month===state?.month?state?.systemConstruction:null;
   const monthList=useMemo(()=>displayed?workbookMonths(displayed):[],[displayed]);
   const firstCostMonth=displayed&&costStartMonth(displayed,[...archives,...drafts].map(entry=>entry.month));
+  const closedCostMonths=useMemo(()=>new Set(archives.map(entry=>entry.month)),[archives]);
   const viewId=sub||tab;
   const previousExpenseArchive=viewId==='split'&&state&&archives.find(entry=>nextMonth(entry.month)===state.month);
   const previousExpenseDraft=viewId==='split'&&state&&!previousExpenseArchive&&drafts.find(entry=>nextMonth(entry.month)===state.month);
@@ -339,9 +340,9 @@ function LaborWorkbookView(props) {
   const quantitySheet=useMemo(()=>viewId==='quantity'?workbookQuantitySheet(quantitySource):null,[viewId,quantitySource]);
   const {view,viewError}=useMemo(()=>{
     if(!displayed||tab==='contract'||(tab==='construction'&&!sub))return {view:null,viewError:''};
-    try{return {view:workbookView(quantitySheet?{...displayed,quantitySheet}:displayed,viewId,monthList,{firstCostMonth}),viewError:''};}
+    try{return {view:workbookView(quantitySheet?{...displayed,quantitySheet}:displayed,viewId,monthList,{firstCostMonth,closedCostMonths}),viewError:''};}
     catch(e){return {view:null,viewError:e.message};}
-  },[displayed,tab,sub,viewId,monthList,firstCostMonth,quantitySheet]);
+  },[displayed,tab,sub,viewId,monthList,firstCostMonth,closedCostMonths,quantitySheet]);
   const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const teamView=useMemo(()=>teamManager&&displayed?workbookView(displayed,'teams',monthList):null,[teamManager,displayed,monthList]);
   const teamRows=useMemo(()=>teamView?withCellFormulas(displayed,'teams',teamView.rows):[],[teamView,displayed]);

@@ -14,6 +14,7 @@ export function cellStyle(meta={},value) {
   return {fontFamily:FONTS.includes(meta.font)&&meta.font!=='기본 글꼴'?meta.font:undefined,fontSize:FONT_SIZES.includes(meta.fontSize)?meta.fontSize:undefined,fontWeight:meta.bold?'700':undefined,fontStyle:meta.italic?'italic':undefined,textDecoration:[meta.underline?'underline':'',meta.strike?'line-through':''].filter(Boolean).join(' ')||undefined,color:/^#[0-9a-f]{6}$/i.test(meta.color)?meta.color:undefined,backgroundColor:/^#[0-9a-f]{6}$/i.test(meta.fill)?meta.fill:undefined,textAlign:['left','center','right'].includes(meta.align)?meta.align:undefined,verticalAlign:meta.vertical||undefined,...additionalCellStyle(meta)};
 }
 export function formatCell(value,meta={},numericColumn=false) {
+  if(value==null||value==='')return meta.emptyText??value;
   // Editing and paste preserve raw strings. Only numeric columns get number display.
   if(numericColumn&&typeof value==='string') {
     const raw=value.trim();
