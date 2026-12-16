@@ -47,4 +47,11 @@
 .lw-workbook-warning h2 {font-size:15px}
 .lw-workbook-warning p {font-size:12px;white-space:pre-wrap}
 .lw-workbook-warning .lw-close-dialog-actions {flex:none;padding:8px 12px}
+.lw-workspace :is(td,th)[data-attendance-warning] {background-color:#fff0cc!important;color:#7b4618!important}
+.lw-workspace td[data-formula-alert] {background-color:#fff2d8!important;color:#9b2f22!important}
+.lw-workspace button.lw-formula-alert {
+  border:0;background:transparent;color:inherit;font:inherit;line-height:1.3;
+  width:100%;min-height:1.6em;padding:0 3px;text-align:inherit;text-decoration:underline;text-underline-offset:2px;
+}
+.lw-workspace button.lw-formula-alert:focus-visible {outline:1px solid currentColor;outline-offset:-1px}
 @media print {.lw-close-dialog,.lw-close-dialog::backdrop,.lw-workbook-warning[open]{display:none}}

@@ -18,6 +18,7 @@ import LaborMonthNavigation from './LaborMonthNavigation';
 import LaborWorkerPicker from './LaborWorkerPicker';
 import {insertPayrollWorkers,previousExpenseRows} from '../utils/laborWorkbookEntry';
 import {reviewWorkerImport,applyWorkerImport} from '../utils/laborWorkerImportReview';
+import {prepareLaborExcelImport,readWorkerFile} from '../utils/laborStatementImport';
 import { useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import LaborSheetEditor,{useLaborContractDraft} from './LaborSheetEditor';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
@@ -253,6 +254,8 @@ function LaborWorkbookView(props) {
   const {editor,payment:pendingPayment,approved,initial}=windowView;
   const busy=workbookBusy||contract.busy;
   const file=useRef(null);
+  const preparedWorkerImport=useRef(null);
+  useEffect(()=>()=>preparedWorkerImport.current?.worker.terminate(),[]);
   const isOnlyView=()=>{const views=getViews();return views.length===1&&views[0]===windowView;};
   const isPrimaryView=()=>getViews()[0]===windowView;
   const anyPendingPayment=()=>getViews().some(view=>view.payment.current);
@@ -260,6 +263,7 @@ function LaborWorkbookView(props) {
   const [workerTarget,setWorkerTarget]=useState(null);
   const [workerImport,setWorkerImport]=useState(null);
   const [workerImportProgress,setWorkerImportProgress]=useState(null);
+  const [cellFeedback,setCellFeedback]=useState(null);
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
   const [paymentReview,setPaymentReview]=useState(null);
   const [constructionPrintAvailable,setConstructionPrintAvailable]=useState(false);
@@ -276,6 +280,7 @@ function LaborWorkbookView(props) {
   useEffect(()=>{const warn=e=>{if((isOnlyView()&&dirtyRef.current||pendingPayment.current)&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup,getViews]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
+  const feedbackFor=sheet=>!history&&cellFeedback?.sheet===sheet&&cellFeedback.draft===state?cellFeedback:undefined;
   const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
   const paymentHistory=useMemo(()=>closedConstructionPayments(archives,displayed?.month),[archives,displayed?.month]);
   function openPaymentReview(process='',gap=false){setPaymentReview({month:displayed.month,process,gap});}
@@ -372,13 +377,14 @@ function LaborWorkbookView(props) {
     stateRef.current=next;setState(next);dirtySet(true);
   }
   function edit(fn,{propagate=false}={}){if(!editable||!stateRef.current)return;try{const previous=stateRef.current,next=recalculateWorkbook(fn(clone(previous)));setUndo(list=>[...list.slice(-19),previous]);setRedo([]);stateRef.current=next;setState(next);dirtySet(true);setError('');}catch(e){if(propagate)throw e;setError(e.message);}}
-  function restore(which){const list=which==='undo'?undo:redo;if(!list.length||!editable)return;const previous=stateRef.current,next=list.at(-1);if(which==='undo'){setUndo(list.slice(0,-1));setRedo(r=>[...r,previous]);}else{setRedo(list.slice(0,-1));setUndo(r=>[...r,previous]);}stateRef.current=next;setState(next);dirtySet(true);}
+  function restore(which){const list=which==='undo'?undo:redo;if(!list.length||!editable)return;const previous=stateRef.current,next=list.at(-1);if(which==='undo'){setUndo(list.slice(0,-1));setRedo(r=>[...r,previous]);}else{setRedo(list.slice(0,-1));setUndo(r=>[...r,previous]);}stateRef.current=next;setState(next);setCellFeedback(null);dirtySet(true);}
   function recalculate(){
     if(!stateRef.current||history)return;
     try{
       const next=recalculateWorkbook(clone(stateRef.current));
       stateRef.current=next;
       setState(next);
+      setCellFeedback(null);
       setError('');
       setToast('통합 문서의 수식을 다시 계산했습니다.');
     }catch(error){setError(error.message);}
@@ -411,9 +417,27 @@ function LaborWorkbookView(props) {
       }
       if(nextExtras)next.extraCells={...next.extraCells,[sheet]:nextExtras};
       for(const {key,value} of formats??[])next.formats[key]=value;
-      edit(()=>next);
+      edit(()=>next,{propagate:true});
+      setCellFeedback(null);
       return true;
-    }catch(error){setError(error.message);return false;}
+    }catch(error){
+      const draft=stateRef.current,formula=error.workbookCell;
+      if(error.attendanceRows){
+        setCellFeedback({draft,sheet,attendanceRows:error.attendanceRows});
+      }else if(formula){
+        const splitRow=sheet==='split'&&['expenses','adjustments'].includes(formula.sheet);
+        if(formula.sheet===sheet||splitRow){
+          const rowId=splitRow?formula.sheet+':'+formula.rowId:formula.rowId;
+          const edited=changes.some(change=>String(change.id)===rowId&&change.key===formula.key);
+          setCellFeedback({draft,sheet,formula:{...formula,rowId,attemptedExpression:edited?formula.expression:undefined}});
+          setError('');
+          return false;
+        }
+        setCellFeedback(null);
+      }else setCellFeedback(null);
+      setError(error.message);
+      return false;
+    }
   }
   function updateExtraCells(sheet,cells){
     return edit(next=>{next.extraCells={...next.extraCells,[sheet]:cells};return next;});
@@ -693,18 +717,32 @@ function LaborWorkbookView(props) {
       }
     });
   }
+  function discardPreparedWorkerImport(){
+    preparedWorkerImport.current?.worker.terminate();
+    preparedWorkerImport.current=null;
+  }
+  function chooseWorkerWorkbook(){
+    if(!file.current)return;
+    discardPreparedWorkerImport();
+    preparedWorkerImport.current=prepareLaborExcelImport();
+    file.current.click();
+  }
   async function upload(event){
     const selected=event.target.files?.[0];
     event.target.value='';
-    if(!selected||!editable)return;
+    if(!selected||!editable){discardPreparedWorkerImport();return;}
     if(viewId==='workers'){
-      await runWorkerImportProgress('근로자 엑셀 파일을 읽고 있습니다.',async report=>{
-        const imported=await readLaborInput(selected,'workers',report);
-        if(popup.closed)return;
-        report(85,'기존 근로자 정보와 비교하고 있습니다.');
-        const workers=stateRef.current.workers;
-        setWorkerImport({workers,imported,review:reviewWorkerImport(workers,imported),version:0});
-      });
+      try{
+        await runWorkerImportProgress('근로자 엑셀 파일을 읽고 있습니다.',async report=>{
+          const prepared=preparedWorkerImport.current;
+          preparedWorkerImport.current=null;
+          const imported=await readWorkerFile(selected,report,prepared||undefined);
+          if(popup.closed)return;
+          report(85,'기존 근로자 정보와 비교하고 있습니다.');
+          const workers=stateRef.current.workers;
+          setWorkerImport({workers,imported,review:reviewWorkerImport(workers,imported),version:0});
+        });
+      }finally{discardPreparedWorkerImport();}
       return;
     }
     await action(async()=>{
@@ -949,7 +987,7 @@ function LaborWorkbookView(props) {
     payroll:canManage&&!history?<div ref={setLaborAllocationTarget}/>:null,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
-      <button disabled={!editable} onClick={()=>file.current?.click()}>근로자 엑셀 업로드</button>
+      <button disabled={!editable} onClick={chooseWorkerWorkbook}>근로자 엑셀 업로드</button>
     </>,
     quantity:<>
       <button type="button" disabled={busy||!quantitySheet?.rows.length} onClick={()=>action(()=>downloadWorkbookQuantities(quantitySheet,projectName,popup.document))}>물량 엑셀 다운로드</button>
@@ -1012,6 +1050,7 @@ function LaborWorkbookView(props) {
       {viewId==='quantity'&&quantitySource&&!quantitySheet?.rows.length&&<div className="lw-notice" role="status">골구도에 등록된 세대가 없습니다.</div>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget}
         payrollTotals={payrollTotals}
+        cellFeedback={feedbackFor(viewId)} onClearCellFeedback={()=>setCellFeedback(null)}
         reviewCell={closeReviewCell?.sheet===viewId?closeReviewCell:undefined}
         onReviewCellHandled={()=>setCloseReviewCell(null)}
         expenseImport={viewId==='split'&&canManage&&!history&&monthConfigured?{
@@ -1048,6 +1087,7 @@ function LaborWorkbookView(props) {
       {teamView&&<WorkbookTeamManager author={author} processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
         onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}
+          cellFeedback={feedbackFor('teams')} onClearCellFeedback={()=>setCellFeedback(null)}
           extraCells={displayed.extraCells?.teams} onExtraCells={editable?cells=>updateExtraCells('teams',cells):undefined}
           formats={displayed.formats} onFormat={(changes,cells)=>updateFormats('teams',changes,cells)}
           onPatch={(changes,cells,formats)=>patch(changes,cells,formats,'teams')}
@@ -1058,7 +1098,7 @@ function LaborWorkbookView(props) {
           onRecalculate={!history?recalculate:undefined} zoom={teamZoom} onZoom={value=>changeSheetZoom(value,'teams')}
           popup={popup} month={displayed.month} projectName={projectName} author={author}/>
       </WorkbookTeamManager>}
-      <input ref={file} hidden type="file" accept={viewId==='workers'?'.xlsx,.xlsm':'.xlsx'} onChange={upload}/>
+      <input ref={file} hidden type="file" accept={viewId==='workers'?'.xlsx,.xlsm':'.xlsx'} onChange={upload} onCancel={discardPreparedWorkerImport}/>
     </section>}
     {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>{if(saveProgress.error)setError('');setSaveProgress(null);}}/>}
     {workerImport&&<WorkbookWorkerImportReview key={workerImport.version} review={workerImport.review} refreshed={workerImport.version>0} error={workerImport.error}

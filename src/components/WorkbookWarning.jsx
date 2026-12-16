@@ -1,6 +1,13 @@
 import {useId,useLayoutEffect,useRef,useState} from 'react';
 import {workbookWarningText} from '../utils/workbookWarning';
 
+export function WorkbookFormulaAlert({address,value,detail,onOpen,style}){
+  return <button type="button" className="lw-formula-alert" aria-haspopup="dialog" style={style}
+    aria-label={address+' 수식 오류 확인'} title={detail}
+    onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey)onOpen();}}
+    onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>{value}</button>;
+}
+
 export default function WorkbookWarning({error,onDismiss,onRetry}){
   const dialog=useRef(null),title=useId(),details=useId();
   const [dismissed,setDismissed]=useState(null);

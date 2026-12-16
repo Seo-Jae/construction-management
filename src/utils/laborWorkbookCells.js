@@ -3,6 +3,7 @@ import {constructionTeamIdsInUse,monthDays,n} from './laborWorkbook.js';
 import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
+import {workbookFormulaErrorCode,workbookWarningText} from './workbookWarning.js';
 
 export const cellId=(sheet,row,key)=>JSON.stringify([sheet,String(row),key]);
 export const workbookMonths=state=>[...new Set([...Object.keys(state.costs),...Array.from({length:12},(_,i)=>state.month.slice(0,4)+'-'+String(i+1).padStart(2,'0'))])].sort();
@@ -177,9 +178,16 @@ export function recalculateWorkbook(state){
     const id=cellId(f.sheet,f.row,f.key);if(results.has(id))return results.get(id);
     if(visiting.has(id))throw Error('#CYCLE! 순환 참조입니다.');if(visiting.size>150)throw Error('#LIMIT!');
     visiting.add(id);
+    let emptyWorkDays=false;
     try{const result=evaluateExpression(f.expression,(ref,specifiedSheet)=>{
       const parsed=splitReference(ref);
-      return read(resolveSheet(f,specifiedSheet||parsed.sheet),parsed.address);
+      const sheet=resolveSheet(f,specifiedSheet||parsed.sheet);
+      const value=read(sheet,parsed.address);
+      if(value===0&&sheet==='payroll'&&f.sheet===sheet&&f.key==='rate'){
+        const input=layout(sheet).addresses.get(parsed.address);
+        if(input?.key==='workDays'&&input.row===String(f.row))emptyWorkDays=true;
+      }
+      return value;
     },{scalar:true,columnRangeEnd:name=>layout(resolveSheet(f,name)).lastRow});
       // Keep typed references within recalculation. The stored payroll values remain numeric.
       const value=typeof result==='string'?Number(result.replaceAll(',','')):Number(result);
@@ -190,6 +198,13 @@ export function recalculateWorkbook(state){
       if(binding.display._footer)throw Error('합계 행의 수식은 수정할 수 없습니다.');
       if(binding.column.min!=null&&value<binding.column.min)throw Error(binding.column.label+': '+binding.column.min+' 이상 입력하세요.');
       put(state,f.sheet,f.row,f.key,value);results.set(id,result);return result;
+    }catch(error){
+      const code=workbookFormulaErrorCode(error);
+      if(code&&!error.workbookCell)error.workbookCell={
+        sheet:f.sheet,rowId:String(f.row),key:f.key,code,expression:f.expression,
+        detail:code==='#DIV/0!'&&emptyWorkDays?'출역 합계가 0이라 단가를 계산할 수 없습니다.':workbookWarningText(error.message),
+      };
+      throw error;
     }finally{visiting.delete(id);}
   }
   function dependencies(b){
@@ -266,14 +281,16 @@ function validateRemainingPayrollAttendance(state,previousAttendance){
   const rateFormulas=new Set(formulaEntries(state).filter(f=>f.sheet==='payroll'&&f.key==='rate').map(f=>String(f.row)));
   const blocked=[];
   for(const row of state.payroll){
-    const address=previousAttendance.get(String(row.id));
-    if(!address||(!rateFormulas.has(String(row.id))&&n(row.rate)===0))continue;
+    const id=String(row.id),address=previousAttendance.get(id);
+    if(!address||(!rateFormulas.has(id)&&n(row.rate)===0))continue;
     const days=(row.days??[]).slice(0,daysInMonth).reduce((total,value)=>total+n(value),0);
-    if(days<=0)blocked.push(address);
+    if(days<=0)blocked.push({id,address});
   }
   if(!blocked.length)return;
-  const addresses=blocked.slice(0,6).join(', ')+(blocked.length>6?' 외 '+(blocked.length-6)+'곳':'');
-  throw Error('일용노무비명세서 '+addresses+'에 노무비 단가 값이나 수식이 있습니다.\n출역은 한 칸 이상 남겨 주세요. 모두 지우려면 해당 행의 단가 값 또는 수식도 지워 주세요.');
+  const addresses=blocked.slice(0,6).map(row=>row.address).join(', ')+(blocked.length>6?' 외 '+(blocked.length-6)+'곳':'');
+  const error=Error('일용노무비명세서 '+addresses+'에 노무비 단가 값이나 수식이 있습니다.\n출역은 한 칸 이상 남겨 주세요. 모두 지우려면 해당 행의 단가 값 또는 수식도 지워 주세요.');
+  error.attendanceRows=new Set(blocked.map(row=>row.id));
+  throw error;
 }
 
 export function patchWorkbookCells(state,sheet,changes){

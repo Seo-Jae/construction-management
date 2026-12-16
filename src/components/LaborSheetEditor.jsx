@@ -19,7 +19,7 @@ import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtra
 import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/workbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
-import WorkbookWarning from './WorkbookWarning';
+import WorkbookWarning,{WorkbookFormulaAlert} from './WorkbookWarning';
 import {isWorkbookFormulaError,workbookWarningText} from '../utils/workbookWarning';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
@@ -34,7 +34,7 @@ import LaborStandardsPanel from './LaborStandardsPanel';
 import { STANDARD_FIELDS, classifyStatementRows, normalizeStandardRows, PROCESS_STANDARD_VERSION, setProcessComposition, standardIssues, toggleCompositeProcess } from '../config/laborStatementStandards';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMNS, MAX_ROWS, createStatementWorkbook, readStatementWorkbook, downloadStatement, statementAmountFormula } from '../utils/laborStatementExcel';
-import {prepareStatementImport,readStatementFile} from '../utils/laborStatementImport';
+import {prepareLaborExcelImport,readStatementFile} from '../utils/laborStatementImport';
 import { bounds, emptyRow, isAmount, pasteCells } from '../utils/laborSheetGrid';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
 
@@ -122,12 +122,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const [editing,setEditing]=useState(null);
   const [pickerSearch,setPickerSearch]=useState('');
   const [errors,setErrors]=useState([]);
-  const previousFormulaErrors=useRef(new Set());
-  useEffect(()=>{
-    const newErrors=evaluated.errors.filter(error=>!previousFormulaErrors.current.has(error));
-    previousFormulaErrors.current=new Set(evaluated.errors);
-    if(newErrors.length)setErrors(newErrors.slice(0,10).map(visibleFormulaError));
-  },[evaluated.errors]);
   const [top,setTop]=useState(0),[viewportWidth,setViewportWidth]=useState(0);
   const viewport=useRef(null),sheetRoot=useRef(null);
   const dragging=useRef(false);
@@ -401,7 +395,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   }
   function chooseUploadFile(){
     preparedImport.current?.worker.terminate();
-    preparedImport.current=prepareStatementImport();
+    preparedImport.current=prepareLaborExcelImport();
     fileInput.current?.click();
   }
   async function upload(event){
@@ -1095,11 +1089,13 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
               const value=evaluated.rows[r]?.[key],meta=row._cells?.[key];
               const formulaProblem=(isAmount(c)||isFormula(row[key]))&&isWorkbookFormulaError(value);
-              const formatted=formulaProblem?'수식 확인':formatCell(value,meta,c>=9&&c<=18);
+              const formatted=formulaProblem?(isAmount(c)?'수식 확인':value):formatCell(value,meta,c>=9&&c<=18);
+              const formulaAlert=formulaProblem&&!showFormulas&&!printing;
+              const detail=formulaAlert?workbookWarningText(value):undefined;
               const cellText=showFormulas&&(isAmount(c)||isFormula(row[key]))?formulaBarValue(r,c):formatted;
               const style=cellStyle(meta,value);
               const noteVisible=!printing&&Boolean(meta?.note)&&notes.isVisible(address,meta.noteVisible);
-              return <td key={key} role="gridcell" aria-selected={selected} aria-readonly={isAmount(c)||undefined} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined}
+              return <td key={key} role="gridcell" aria-selected={selected} aria-readonly={isAmount(c)||undefined} data-formula-alert={formulaAlert&&!edit||undefined} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined}
                 style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formulaProblem?workbookWarningText(value):formatted,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
                 className={[crossClass,row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',formulaProblem?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
@@ -1108,7 +1104,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
                 onDoubleClick={event=>{if(event.ctrlKey||event.metaKey||extras.multiActive)return;if(STANDARD_FIELDS[key]){setPickerSearch('');popup.document.querySelector('.standards-search')?.focus();return;}if(canManage&&!busy&&!isAmount(c)){skipBlur.current=false;setEditing({r,c,value:String(displayedFormula(row[key])??''),textMode:true});}}}>
                 {edit?<WorkbookCellInput scale={scale} className="lw-cell-input" autoFocus aria-label={cellAddress(r,c)} value={editing.value} onChange={event=>setEditing({...editing,value:event.target.value})}
                   onBlur={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onKeyDown={editKeyDown}/>
-                  : <span className="sheet-cell-content" style={cellContentStyle(row._cells?.[key])}><span className="sheet-cell-text" data-shrink={row._cells?.[key]?.shrink} data-wrap={!!row._cells?.[key]?.wrap} style={{...formattedTextStyle(meta),maxWidth:row._cells?.[key]?.wrap?'100%':undefined,flexShrink:row._cells?.[key]?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span></span>}
+                  : <span className="sheet-cell-content" style={cellContentStyle(meta)}>{formulaAlert
+                    ?<WorkbookFormulaAlert address={address} value={cellText} detail={detail} onOpen={()=>setErrors([address+' · '+detail])}/>
+                    :<span className="sheet-cell-text" data-shrink={meta?.shrink} data-wrap={!!meta?.wrap} style={{...formattedTextStyle(meta),maxWidth:meta?.wrap?'100%':undefined,flexShrink:meta?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span>}</span>}
                 {noteVisible&&notes.pinned(address,meta.note)}
                 {!printing&&(multiArea
                   ?<span className="lw-multi-selection-mark"><WorkbookSelectionMark bounds={multiArea} row={rowNumber(r)} column={c}/></span>

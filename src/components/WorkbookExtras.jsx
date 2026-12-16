@@ -6,6 +6,7 @@ import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellInput from './WorkbookCellInput';
+import {WorkbookFormulaAlert} from './WorkbookWarning';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
@@ -1016,11 +1017,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     const text=reader(row,column);
     const meta=record?.format??{};
     const formulaProblem=record?.value?.startsWith('=')&&isWorkbookFormulaError(text);
-    const display=formulaProblem?'수식 확인':typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
+    const address=extraAddress(point),detail=formulaProblem?workbookWarningText(text):undefined;
+    const display=formulaProblem?text:typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
       ?formatCell(text,{numberFormat:'percent'}):formatCell(text,meta);
     return <td key={column} className={'lw-extra-cell'+(multi&&inRange?' '+rangeClass(extraAddress({row,column})): '')} colSpan={owner?visibleColumns.filter(c=>c>=column&&c<column+owner.width).length:1} aria-selected={inRange} data-extra-address={extraAddress({row,column})}
       data-extra-row={row} data-extra-column={column} data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
-      title={formulaProblem?workbookWarningText(text):typeof display==='string'?display:undefined}
+      data-formula-alert={formulaProblem&&!isEditing||undefined}
+      title={detail??(typeof display==='string'?display:undefined)}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onMouseEnter={event=>{if(event.buttons===1&&position&&!multi&&!draftRef.current&&!viewport.current?.dataset.filling)setRangeEnd({row,column});}}
       onContextMenu={event=>{if(!editable||isEditing)return;if(!inRange)select({row,column},false);openMenu(event);}}
@@ -1068,9 +1071,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
             if(!event.repeat)setInput({...draft,textMode:worksheetF2TextMode(draft.value,draft.textMode)});
           }
         }}/>}
-      {!choice&&!isEditing&&<span style={{...formattedTextStyle(meta),paddingInlineStart:(Number(meta.indent)||0)*8,
+      {!choice&&!isEditing&&(formulaProblem?<WorkbookFormulaAlert address={address} value={display} detail={detail}
+        onOpen={()=>onPasteError?.(address+' · '+detail)}/>:<span style={{...formattedTextStyle(meta),paddingInlineStart:(Number(meta.indent)||0)*8,
         whiteSpace:meta.wrap||meta.orientation==='vertical'?'normal':undefined,
-        overflowWrap:meta.wrap?'anywhere':undefined}}>{display}</span>}
+        overflowWrap:meta.wrap?'anywhere':undefined}}>{display}</span>)}
       {!isEditing&&(area||fill.preview)&&<WorkbookSelectionMark bounds={area} preview={fill.preview} row={row} column={column} lastColumn={column+(owner?.width??1)-1}
         handle={area&&editable&&!multi&&!merged?fill.handle:null}/>}
     </td>;

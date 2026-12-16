@@ -19,6 +19,10 @@ export function isWorkbookFormulaError(value){
   return typeof value==='string'&&Object.hasOwn(formulaMessages,value);
 }
 
+export function workbookFormulaErrorCode(error){
+  return formulaCode.exec(String(error?.message??error??''))?.[0];
+}
+
 export function workbookWarningText(error){
   return String(error??'').split('\n').map(line=>{
     const match=formulaCode.exec(line);

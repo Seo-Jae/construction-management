@@ -643,6 +643,9 @@ test('imports only worker details from all visible paired statements in an exist
   july.getCell('D6').value='F-5';
   july.getCell('E6').value='010-0000-0012';
   july.getCell('I5').value={formula:'1/0',result:{error:'#DIV/0!'}};
+  july.mergeCells('I5:I6');
+  july.getCell('H5').value={formula:'12',result:12};
+  july.getCell('H5').numFmt='000"-"000';
   august.getRow(5).values=['양중','시험근로자','외국인','００１２３１－５１２３４５６'];
   august.getCell('H5').value={formula:'1/0',result:{error:'#DIV/0!'}};
   august.getRow(7).values=['단열','신규 근로자','내국인','000000-1123456'];

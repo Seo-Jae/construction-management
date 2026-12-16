@@ -59,7 +59,11 @@ test('clearing the last payroll attendance is blocked while the row retains a ra
  patch(s,'payroll','p1','rate','=5400000/AN5');
  const clearFirst=Array.from({length:31},(_,i)=>({id:'p1',key:'day'+i,value:''}));
  const clearSecond={id:'p2',key:'day0',value:''};
- assert.throws(()=>patchWorkbookCells(structuredClone(s),'payroll',[...clearFirst,clearSecond]),/5~6행, 7~8행.*단가/);
+ assert.throws(()=>patchWorkbookCells(structuredClone(s),'payroll',[...clearFirst,clearSecond]),error=>{
+   assert.match(error.message,/5~6행, 7~8행.*단가/);
+   assert.deepEqual(error.attendanceRows,new Set(['p1','p2']));
+   return true;
+ });
  assert.throws(()=>patchWorkbookCells(structuredClone(s),'payroll',[clearFirst[0],{...clearFirst[1],value:'=0'}]),/5~6행.*단가/);
 
  const partial=patchWorkbookCells(structuredClone(s),'payroll',clearFirst.slice(1));
@@ -78,6 +82,20 @@ test('clearing the last payroll attendance is blocked while the row retains a ra
  const unpriced=example();
  unpriced.payroll[1].rate='';
  assert.equal(payrollRows(patchWorkbookCells(unpriced,'payroll',[clearSecond]))[1].workDays,0);
+});
+test('a rejected formula identifies its source cell and explains a zero attendance reference',()=>{
+ const s=example();
+ s.payroll[0].days=[];
+ assert.throws(()=>patch(structuredClone(s),'payroll','p1','rate','=5400000/AN5'),error=>{
+   assert.deepEqual(error.workbookCell,{sheet:'payroll',rowId:'p1',key:'rate',code:'#DIV/0!',
+     expression:'=5400000/AN5',detail:'출역 합계가 0이라 단가를 계산할 수 없습니다.'});
+   return true;
+ });
+ assert.throws(()=>patch(structuredClone(s),'payroll','p1','rate','=1/0'),error=>{
+   assert.match(error.workbookCell.detail,/나누는 값이 0이거나 비어 있습니다/);
+   return true;
+ });
+ assert.equal(payrollRows(patch(s,'payroll','p1','rate','=IF(AN5=0,0,5400000/AN5)'))[0].gross,0);
 });
 test('worksheet warnings explain formula problems and keep the cell address',()=>{
  assert.match(workbookWarningText('AO79: #DIV/0!'),/^AO79 · .*0이거나 비어 있습니다/);
