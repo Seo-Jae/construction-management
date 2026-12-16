@@ -8,6 +8,7 @@ import {patchWorkbookCells,sheetCells,workbookMonths,removeUntouchedPayrollCarry
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView,WORKER_COLUMNS} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
+import {laborPaymentGapDetails} from '../src/utils/laborPaymentReview.js';
 import {reviewWorkerImport,applyWorkerImport} from '../src/utils/laborWorkerImportReview.js';
 const item={location:'L01',composition:'단독',process:'P01',item_name:'테스트 공사',specification:'시험규격',unit:'M2',contract_quantity:10,contract_material:100,contract_labor:30000,contract_expense:100,execution_quantity:10,execution_material:0,execution_labor:20000,execution_expense:0};
 test('quantity overruns remain visible without becoming blocking month-close issues',()=>{
@@ -131,20 +132,69 @@ test('monthly trade totals use ledger trades, separate remaining costs, and neve
     assert.equal(byCode.get('P20').spent,80000);
     assert.equal(byCode.get('P01').currentDetails[0].linkedAmount,130000);
     assert.equal(byCode.get('P20').currentDetails[0].linkedAmount,60000);
-    assert.deepEqual(byCode.get('P20').currentDetails[0].links,[{payrollId:'p1',relatedProcess:'P01',reason:'품목별 배분',amount:60000}]);
+    assert.deepEqual(byCode.get('P20').currentDetails[0].links,[{payrollId:'p1',costProcess:'P18',relatedProcess:'P01',reason:'품목별 배분',amount:60000}]);
     assert.equal(view.rows.at(-1).constructionPaymentAmount,70000);
     assert.equal(view.rows.at(-1).laborPaymentAmount,splitTotals(state).total);
     assert.equal(view.rows.at(-1).spent,450000);
+    assert.equal(byCode.get('P01').paymentGap,130000);
+    assert.equal(view.rows.at(-1).paymentGap,280000);
+    const markingGap=laborPaymentGapDetails(view.rows,'P01');
+    assert.equal(markingGap.amount,130000);
+    assert.deepEqual(markingGap.directLinks.map(({link})=>link.amount),[130000,60000]);
+    assert.deepEqual(markingGap.otherTradeLinks.map(({item,link})=>[item.label,link.amount]),[['실행 기타',60000]]);
+    assert.deepEqual(markingGap.outsideExpenses,[]);
+    const landing=laborPaymentGapDetails(view.rows,'P20');
+    assert.deepEqual(landing.directLinks,[]);
+    assert.equal(landing.otherTradeLinks[0].link.relatedProcess,'P01');
+    const totalGap=laborPaymentGapDetails(view.rows);
+    assert.equal(totalGap.otherTradeLinks.length,1);
+    assert.deepEqual(totalGap.outsideExpenses.map(({label,amount})=>[label,amount]),[['숙소',50000]]);
+    assert.equal(laborPaymentGapDetails(view.rows,'계약 외').amount,50000);
     const sheet=createLaborWorkbook(document,'검증 현장').getWorksheet('4.공종별집계표');
     const markingRow=view.rows.indexOf(byCode.get('P01'))+5;
     assert.equal(sheet.getCell('K'+markingRow).result,200000);
     assert.match(sheet.getCell('K'+markingRow).formula,/'연동기준'!\$F\$5:/);
     assert.equal(sheet.lastRow.getCell('K').result,350000);
     assert.equal(sheet.lastRow.getCell('L').result,70000);
+    assert.equal(sheet.getCell('M4').value,'집행·지급 차액');
+    assert.equal(sheet.getCell('M'+markingRow).formula,`K${markingRow}-L${markingRow}`);
+    assert.equal(sheet.getCell('M'+markingRow).result,130000);
+    assert.equal(sheet.lastRow.getCell('M').result,280000);
   }
   const next=rollover(state);
+  assert.deepEqual(laborPaymentGapDetails(workbookView(next,'process').rows),{
+    ledgerTotal:0,constructionTotal:0,amount:0,directLinks:[],otherTradeLinks:[],outsideExpenses:[],
+  });
   assert.equal(workbookView(next,'process').rows.at(-1).laborPaymentAmount,0);
   assert.equal(workbookView(next,'process').rows.at(-1).spent,450000);
+});
+
+test('formulas referencing the gap resolve both current ledger and construction payment values',()=>{
+  const state=example();
+  const id=state.basis[0].id;
+  state.payments=[{id:'pay',process:'P01',name:'검증팀',amount:0}];
+  patchWorkbookCells(state,'payroll',[{id:'p1',key:'rate',value:"='공종별집계표'!M8"}]);
+  patchWorkbookCells(state,'payments',[{id:'pay',key:'amount',value:'=40000+30000'}]);
+  patchWorkbookCells(state,'ledger',[{id,key:'current',value:'=4+3'}]);
+  assert.equal(workbookView(state,'process').rows[0].paymentGap,70000);
+  assert.equal(state.payroll[0].rate,70000);
+});
+
+test('gap details keep compound item membership and independent lifting costs',()=>{
+  const rows=[
+    {code:'P02+P03',label:'복합',laborPaymentAmount:120,constructionPaymentAmount:0,currentDetails:[
+      {id:'inside',label:'복합 품목',links:[{payrollId:'r1',costProcess:'P18',relatedProcess:'P02',amount:70}]},
+    ]},
+    {code:'P20',label:'기타',laborPaymentAmount:30,constructionPaymentAmount:0,currentDetails:[
+      {id:'cross',label:'양중 연결',links:[{payrollId:'r2',costProcess:'P19',relatedProcess:'P02',amount:30}]},
+    ]},
+    {code:'P02',label:'단열재 붙이기',laborPaymentAmount:0,constructionPaymentAmount:100,currentDetails:[]},
+  ];
+  const gap=laborPaymentGapDetails(rows,'P02');
+  assert.equal(gap.amount,-100);
+  assert.deepEqual(gap.directLinks.map(({item})=>item.id),['inside']);
+  assert.deepEqual(gap.otherTradeLinks.map(({item})=>item.id),['cross']);
+  assert.deepEqual(laborPaymentGapDetails(rows,'P02+P03').otherTradeLinks,[]);
 });
 
 test('composite items close and report execution once regardless of legacy allocations or code order',()=>{
@@ -246,7 +296,7 @@ test('unbudgeted lodging posts separately and carries quantity and amount into t
   const outsideRow=processSheet.getRow(subtotalRow.number-1);
   assert.equal(outsideRow.getCell('C').numFmt,'#,##0;[Red]-#,##0;"-"');
   assert.equal(outsideRow.getCell('G').result,-1020000);
-  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:L${subtotalRow.number}`);
+  assert.equal(processSheet.conditionalFormattings[0].ref,`C5:M${subtotalRow.number}`);
   assert.equal(processSheet.conditionalFormattings[0].rules[0].operator,'lessThan');
   assert.equal(subtotalRow.getCell('E').result,1430000);
   assert.equal(subtotalRow.getCell('E').formula,`SUM(E5:E${subtotalRow.number-1})`);

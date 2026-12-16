@@ -84,16 +84,22 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
       calc('actualDifference','계약 대비 집행 차액','계약 노무비 − 누계 집행액',{width:145}),
       calc('laborPaymentAmount','내역서 기준 집행액','공종별 금회 기성 및 별도 집행 합계',{width:142}),
       calc('constructionPaymentAmount','시공팀 지급작성액','공종별시공현황 지급작성 합계',{width:142}),
+      calc('paymentGap','집행·지급 차액','내역서 기준 집행액 − 시공팀 지급작성액',{width:142}),
     ].map(column=>({...column,defaultFormat:{
       fontSize:9,...(column.numeric&&!column.percent?costAmountFormat:null),...column.defaultFormat,
     }}));
     const paymentsByProcess=new Map(monthlyLaborPaymentGroups(state.payments).map(group=>[group.code,group.total]));
-    const rows=processRows(state).map(row=>({...row,id:row.code,laborPaymentAmount:row.currentAmount,
-      constructionPaymentAmount:paymentsByProcess.get(row.code)??0,
-      _hasLaborPayments:row.currentDetails.length>0,_hasConstructionPayments:paymentsByProcess.has(row.code)}));
+    const rows=processRows(state).map(row=>{
+      const constructionPaymentAmount=paymentsByProcess.get(row.code)??0;
+      return {...row,id:row.code,laborPaymentAmount:row.currentAmount,constructionPaymentAmount,
+        paymentGap:row.currentAmount-constructionPaymentAmount,
+        _hasLaborPayments:row.currentDetails.length>0,_hasConstructionPayments:paymentsByProcess.has(row.code)};
+    });
     const contract=sum(rows,'contract'),budget=sum(rows,'budget'),spent=sum(rows,'spent');
-    const subtotal=totalRow({label:'소계',contract,budget,spent,laborPaymentAmount:sum(rows,'laborPaymentAmount'),
-      constructionPaymentAmount:sum(rows,'constructionPaymentAmount'),_hasConstructionPayments:paymentsByProcess.size>0,
+    const laborPaymentAmount=sum(rows,'laborPaymentAmount'),constructionPaymentAmount=sum(rows,'constructionPaymentAmount');
+    const subtotal=totalRow({label:'소계',contract,budget,spent,laborPaymentAmount,constructionPaymentAmount,
+      paymentGap:laborPaymentAmount-constructionPaymentAmount,_hasPaymentGap:rows.some(row=>row.paymentGap!==0),
+      _hasConstructionPayments:paymentsByProcess.size>0,
       _hasLaborPayments:rows.some(row=>row._hasLaborPayments),difference:contract-budget,
       remaining:budget-spent,actualDifference:contract-spent,ratio:budget?spent/budget:null});
     return {name:'4.공종별집계표',columns,rows:[...rows,subtotal]};

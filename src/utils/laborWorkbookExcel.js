@@ -287,6 +287,7 @@ export function createLaborWorkbook(state,project){
       lastPaymentRow>=5?`SUMIF(${paymentRange('process')},${c('code')},${paymentRange('net')})`:'0';
     formula('process','constructionPaymentAmount',r,constructionFormula,item.constructionPaymentAmount);
     const metrics={
+      paymentGap:`${c('laborPaymentAmount')}-${c('constructionPaymentAmount')}`,
       difference:`${c('contract')}-${c('budget')}`,remaining:`${c('budget')}-${c('spent')}`,
       actualDifference:`${c('contract')}-${c('spent')}`,ratio:`IF(${c('budget')}=0,"",${c('spent')}/${c('budget')})`,
     };
@@ -294,7 +295,7 @@ export function createLaborWorkbook(state,project){
   }
   const processLastRow=views.process.rows.length+4;
   views.process.sheet.addConditionalFormatting({
-    ref:`${ref('process','contract',5)}:${ref('process','constructionPaymentAmount',processLastRow)}`,
+    ref:`${ref('process','contract',5)}:${ref('process','paymentGap',processLastRow)}`,
     rules:[{type:'cellIs',operator:'lessThan',formulae:[0],style:{font:{color:{argb:'FFC62828'}}}}],
   });
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';

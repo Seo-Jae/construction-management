@@ -1,6 +1,6 @@
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 import {constructionPaymentKeys} from './laborConstructionLayout.js';
-import {paymentResult} from './laborWorkbook.js';
+import {OUTSIDE_EXPENSE_PROCESS,paymentResult,sum} from './laborWorkbook.js';
 import {getCellKey} from './buildingUnits.js';
 
 const paymentNumber=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:4});
@@ -37,6 +37,35 @@ export function monthlyLaborPaymentGroups(payments=[]){
   return [...groups.values()].filter(group=>group.phases.size).map(group=>({
     ...group,phases:[...group.phases.values()].sort((a,b)=>a.label.localeCompare(b.label,'ko')),
   }));
+}
+
+export function laborPaymentGapDetails(rows,process=''){
+  const directLinks=[],otherTradeLinks=[],outsideExpenses=[];
+  const selected=rows.filter(row=>!row._footer&&(!process||row.code===process));
+  const ledgerTotal=sum(selected,'laborPaymentAmount');
+  const constructionTotal=sum(selected,'constructionPaymentAmount');
+  for(const row of rows){
+    if(row._footer)continue;
+    if(row.code===OUTSIDE_EXPENSE_PROCESS.code){
+      if(!process||process===row.code)outsideExpenses.push(...row.currentDetails);
+      continue;
+    }
+    const destinationCodes=row.code.split('+');
+    for(const item of row.currentDetails){
+      for(const link of item.links??[]){
+        const workCode=link.relatedProcess||row.code;
+        const crossTrade=Boolean(link.relatedProcess&&!destinationCodes.includes(workCode));
+        const record={item,trade:row.code+' '+row.label,link};
+        if(link.costProcess==='P18'&&(!process||workCode===process||row.code===process&&!crossTrade)){
+          directLinks.push(record);
+        }
+        if(crossTrade&&(!process||workCode===process||row.code===process)){
+          otherTradeLinks.push(record);
+        }
+      }
+    }
+  }
+  return {ledgerTotal,constructionTotal,amount:ledgerTotal-constructionTotal,directLinks,otherTradeLinks,outsideExpenses};
 }
 
 export function monthlyLaborPaymentTargets(groups,{process='',teamKey=''}={}){

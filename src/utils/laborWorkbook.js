@@ -263,7 +263,7 @@ export function processRows(state) {
     for(const {itemId,amount} of entry.linkedItems??[]){
       if(!n(amount))continue;
       if(!linkedByItem.has(itemId))linkedByItem.set(itemId,[]);
-      linkedByItem.get(itemId).push({payrollId:entry.payrollId,relatedProcess:entry.relatedProcess,reason:entry.reason,amount:n(amount)});
+      linkedByItem.get(itemId).push({payrollId:entry.payrollId,costProcess:entry.costProcess,relatedProcess:entry.relatedProcess,reason:entry.reason,amount:n(amount)});
     }
   }
   for(const entry of processExecutionEntries(state,ledger,attribution)){

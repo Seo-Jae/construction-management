@@ -195,21 +195,21 @@ test('monthly map shows only paid buildings and uses the paid construction stage
   assert.equal(team.matches.has('101-102'),false);
 });
 
-test('adding the report columns preserves original formulas and extra cells in both previous layouts',()=>{
-  const right='["right","P04:0",0]',newBottom='["bottom",1,12]';
-  for(const [version,oldColumn,oldIndex] of [[undefined,'K',10],[1,'L',11]]){
+test('adding the report columns preserves original formulas and extra cells across older layouts',()=>{
+  const right='["right","P04:0",0]',newBottom='["bottom",1,13]';
+  for(const [version,oldColumn,oldIndex,safe] of [[undefined,'K',10,'J'],[1,'L',11,'K'],[2,'M',12,'L']]){
     const state=blankWorkbook('2026-02');
     state.processReportLayoutVersion=version;
     state.cellFormulas={month:state.month,entries:[
       {sheet:'ledger',row:'test',key:'current',expression:"='공종별집계표'!"+oldColumn+'11'},
-      {sheet:'ledger',row:'safe',key:'current',expression:"='공종별집계표'!"+(version===1?'K':'J')+'11'},
+      {sheet:'ledger',row:'safe',key:'current',expression:"='공종별집계표'!"+safe+'11'},
     ]};
     state.extraCells={process:{[right]:{value:20},[JSON.stringify(['bottom',1,oldIndex])]:{value:'='+oldColumn+'11+5'}}};
     upgradeProcessReportWorksheet(state);
     upgradeProcessReportWorksheet(state);
-    assert.equal(state.cellFormulas.entries[0].expression,"='공종별집계표'!M11");
-    assert.equal(state.cellFormulas.entries[1].expression,"='공종별집계표'!"+(version===1?'K':'J')+'11');
-    assert.deepEqual(state.extraCells.process,{[right]:{value:20},[newBottom]:{value:'=M11+5'}});
+    assert.equal(state.cellFormulas.entries[0].expression,"='공종별집계표'!N11");
+    assert.equal(state.cellFormulas.entries[1].expression,"='공종별집계표'!"+safe+'11');
+    assert.deepEqual(state.extraCells.process,{[right]:{value:20},[newBottom]:{value:'=N11+5'}});
   }
 });
 

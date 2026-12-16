@@ -213,6 +213,7 @@ export function recalculateWorkbook(state){
       return entries.filter(f=>(f.sheet==='payroll'&&(total||f.row===row))||(f.sheet==='split'&&(total||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&total));
     }
     if(sheet==='process'){
+      if(key==='paymentGap')return [...dependencies({...b,key:'laborPaymentAmount'}),...dependencies({...b,key:'constructionPaymentAmount'})];
       if(key==='constructionPaymentAmount'){
         const ids=new Set(state.payments.filter(item=>b.display._footer||item.process===b.display.code).map(item=>String(item.id)));
         return entries.filter(f=>f.sheet==='payments'&&ids.has(f.row));

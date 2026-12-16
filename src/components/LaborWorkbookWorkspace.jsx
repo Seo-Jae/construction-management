@@ -261,7 +261,7 @@ function LaborWorkbookView(props) {
   const displayed=history||state, editable=canManage&&!history&&!busy;
   const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
   const paymentHistory=useMemo(()=>closedConstructionPayments(archives,displayed?.month),[archives,displayed?.month]);
-  function openPaymentReview(process=''){setPaymentReview({month:displayed.month,process});}
+  function openPaymentReview(process='',gap=false){setPaymentReview({month:displayed.month,process,gap});}
   const loginName=currentUserName?.trim();
   const hasSignatureChange=snapshot=>Boolean(loginName&&snapshot.author!==loginName);
   const author=history?history.author:loginName||state?.author||'';
@@ -976,7 +976,7 @@ function LaborWorkbookView(props) {
     {(loadError||error&&tab==='contract'&&!closePreview)&&<div className="lw-floating-error" role="alert">{loadError||error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
-      groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} onClose={()=>setPaymentReview(null)}/>}
+      groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}
     {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={displayed.month}
       rows={splitRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}

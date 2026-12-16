@@ -529,6 +529,10 @@
 }
 .lw-monthly-payment-dialog > footer div + div {border-left:1px solid #c9d5e1}
 .lw-monthly-payment-dialog > footer strong {white-space:nowrap}
+.lw-monthly-payment-dialog[data-gap] > footer {grid-template-columns:repeat(3,minmax(0,1fr))}
+.lw-monthly-payment-dialog[data-gap] > footer [data-negative-amount] {color:#c62828}
+.lw-monthly-payment-dialog .lw-payment-gap-note {margin:0 2px 9px;color:#536477;font-size:12px}
+.lw-monthly-payment-dialog[data-gap] .lw-monthly-payment-phase > p {padding:5px 7px;color:#536477}
 .lw-payment-totals button,.lw-map-batch-actions .lw-batch-apply:not(:disabled) {background:#2d4d73;border-color:#2d4d73;color:#fff;font-weight:700}
 .lw-payment-totals button:hover:not(:disabled),.lw-map-batch-actions .lw-batch-apply:hover:not(:disabled) {background:#203b60}
 

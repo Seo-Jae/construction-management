@@ -1,7 +1,7 @@
 import {useId,useLayoutEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards';
-import {formatLaborPaymentAmount as money} from '../utils/laborPaymentReview';
+import {formatLaborPaymentAmount as money,laborPaymentGapDetails} from '../utils/laborPaymentReview';
 
 const number=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0});
 
@@ -13,18 +13,47 @@ function householdLabel(households){
 }
 
 const processNames=new Map(PROCESS_STANDARDS.map(({code,label})=>[code,label]));
+const processLabel=code=>processNames.has(code)?code+' '+processNames.get(code):code||'–';
 
-function LinkedLaborTable({records,label,showTrade=false}){
+function LinkedLaborTable({records,label,showTrade=false,showCodes=false}){
   return <table aria-label={label}>
-    <thead><tr><th scope="col">연결 품목</th><th scope="col">사유</th><th scope="col">연결액</th></tr></thead>
+    <thead><tr>{showCodes&&<th scope="col">관련 공종</th>}<th scope="col">연결 품목</th><th scope="col">사유</th><th scope="col">연결액</th></tr></thead>
     <tbody>{records.map(({item,trade,link})=><tr key={item.id+':'+link.payrollId}>
+      {showCodes&&<td>{processLabel(link.relatedProcess)}<small>원가 {processLabel(link.costProcess)}</small></td>}
       <td>{item.label}{(item.description||showTrade)&&<small>{[showTrade&&trade,item.description].filter(Boolean).join(' · ')}</small>}</td>
       <td>{link.reason||'–'}</td><td>{money(link.amount)}</td>
     </tr>)}</tbody>
   </table>;
 }
 
-export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[],process,onClose}){
+function GapSection({label,amount,children}){
+  return <details className="lw-monthly-payment-group">
+    <summary><span>{label}</span><strong>{amount?money(amount):'–'}</strong></summary>
+    <div className="lw-monthly-payment-phase">{children||<p>해당 내역이 없습니다.</p>}</div>
+  </details>;
+}
+
+function PaymentGapBody({directLinks,otherTradeLinks,outsideExpenses}){
+  return <>
+    <p className="lw-payment-gap-note">직영은 관련 공종 기준으로 집계합니다. 타 공종 품목에 연결한 직영은 두 상세 목록에 표시됩니다.</p>
+    <GapSection label="직영 연결액" amount={directLinks.reduce((total,{link})=>total+link.amount,0)}>
+      {directLinks.length>0&&<LinkedLaborTable records={directLinks} label="직영 연결액 상세" showTrade/>}
+    </GapSection>
+    <GapSection label="타 공종 품목 반영액" amount={otherTradeLinks.reduce((total,{link})=>total+link.amount,0)}>
+      {otherTradeLinks.length>0&&<LinkedLaborTable records={otherTradeLinks} label="타 공종 품목 반영액 상세" showTrade showCodes/>}
+    </GapSection>
+    <GapSection label="계약 외 경비" amount={outsideExpenses.reduce((total,item)=>total+item.amount,0)}>
+      {outsideExpenses.length>0&&<table aria-label="계약 외 경비 상세">
+        <thead><tr><th scope="col">경비 항목</th><th scope="col">금월 금액</th></tr></thead>
+        <tbody>{outsideExpenses.map(item=><tr key={item.id}>
+          <td>{item.label}{item.description&&<small>{item.description}</small>}</td><td>{money(item.amount)}</td>
+        </tr>)}</tbody>
+      </table>}
+    </GapSection>
+  </>;
+}
+
+export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[],process,gap,onClose}){
   const dialog=useRef(null);
   const title=useId();
   useLayoutEffect(()=>{
@@ -32,13 +61,14 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
     modal.showModal();
     return ()=>{if(modal.open)modal.close();};
   },[]);
+  const difference=gap?laborPaymentGapDetails(reportRows,process):null;
   const constructionByCode=new Map(groups.map(group=>[group.code,group]));
   const rows=reportRows.filter(row=>!row._footer);
   const shown=rows.filter(row=>(row._hasLaborPayments||row._hasConstructionPayments)&&(!process||row.code===process));
-  const ledgerTotal=shown.reduce((sum,row)=>sum+row.laborPaymentAmount,0);
-  const constructionTotal=shown.reduce((sum,row)=>sum+row.constructionPaymentAmount,0);
+  const ledgerTotal=difference?.ledgerTotal??shown.reduce((sum,row)=>sum+row.laborPaymentAmount,0);
+  const constructionTotal=difference?.constructionTotal??shown.reduce((sum,row)=>sum+row.constructionPaymentAmount,0);
   const linksByRelated=new Map();
-  for(const row of rows){
+  for(const row of gap?[]:rows){
     for(const item of row.currentDetails){
       for(const link of item.links??[]){
         const code=link.relatedProcess||'';
@@ -47,14 +77,16 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
       }
     }
   }
-  return createPortal(<dialog ref={dialog} className="lw-monthly-payment-dialog" aria-modal="true" aria-labelledby={title}
+  return createPortal(<dialog ref={dialog} className="lw-monthly-payment-dialog" data-gap={gap||undefined} aria-modal="true" aria-labelledby={title}
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header>
-      <div><h2 id={title}>금월 노무지급 내역</h2><p>{month.replace('-','년 ')}월</p></div>
+      <div><h2 id={title}>{gap?'집행·지급 차액':'금월 노무지급 내역'}</h2>
+        <p>{month.replace('-','년 ')}월{gap&&' · '+(process?(rows.find(row=>row.code===process)?.label||process):'전체 공종')}</p>
+      </div>
       <button type="button" onClick={onClose} autoFocus>닫기</button>
     </header>
     <div className="lw-monthly-payment-body">
-      {shown.length?shown.map(row=>{
+      {difference?<PaymentGapBody {...difference}/>:shown.length?shown.map(row=>{
         const construction=constructionByCode.get(row.code);
         const p20Groups=row.code==='P20'?[...linksByRelated].flatMap(([related,records])=>{
           const matches=records.filter(record=>record.code===row.code);
@@ -112,6 +144,7 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
     <footer>
       <div><span>내역서 기준 집행액</span><strong>{money(ledgerTotal)}</strong></div>
       <div><span>시공팀 지급작성액</span><strong>{money(constructionTotal)}</strong></div>
+      {difference&&<div><span>집행·지급 차액</span><strong data-negative-amount={difference.amount<0||undefined}>{money(difference.amount)}</strong></div>}
     </footer>
   </dialog>,popup.document.body);
 }
