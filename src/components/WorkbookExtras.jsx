@@ -10,6 +10,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {cellStyle,formatCell} from '../utils/laborSheetFormatting';
+import {isWorkbookFormulaError,workbookWarningText} from '../utils/workbookWarning';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import {completeFormula,shiftExpression} from '../utils/workbookExpression';
 import {excelColumn} from '../utils/laborWorkbookLayout';
@@ -1014,11 +1015,12 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     const isEditing=isActive&&draft?.source==='cell';
     const text=reader(row,column);
     const meta=record?.format??{};
-    const display=typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
+    const formulaProblem=record?.value?.startsWith('=')&&isWorkbookFormulaError(text);
+    const display=formulaProblem?'수식 확인':typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
       ?formatCell(text,{numberFormat:'percent'}):formatCell(text,meta);
     return <td key={column} className={'lw-extra-cell'+(multi&&inRange?' '+rangeClass(extraAddress({row,column})): '')} colSpan={owner?visibleColumns.filter(c=>c>=column&&c<column+owner.width).length:1} aria-selected={inRange} data-extra-address={extraAddress({row,column})}
       data-extra-row={row} data-extra-column={column} data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
-      title={typeof display==='string'?display:undefined}
+      title={formulaProblem?workbookWarningText(text):typeof display==='string'?display:undefined}
       onMouseDown={event=>{if(event.button===0&&!isEditing){event.preventDefault();select({row,column},false);}}}
       onMouseEnter={event=>{if(event.buttons===1&&position&&!multi&&!draftRef.current&&!viewport.current?.dataset.filling)setRangeEnd({row,column});}}
       onContextMenu={event=>{if(!editable||isEditing)return;if(!inRange)select({row,column},false);openMenu(event);}}

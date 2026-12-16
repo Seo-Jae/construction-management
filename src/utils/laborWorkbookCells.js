@@ -1,5 +1,5 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
-import {constructionTeamIdsInUse} from './laborWorkbook.js';
+import {constructionTeamIdsInUse,monthDays,n} from './laborWorkbook.js';
 import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,workbookLayout,worksheetCellAddress} from './laborWorkbookLayout.js';
 import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
@@ -260,11 +260,33 @@ export function recalculateWorkbook(state){
   return state;
 }
 
+function validateRemainingPayrollAttendance(state,previousAttendance){
+  if(!previousAttendance?.size)return;
+  const daysInMonth=monthDays(state.month);
+  const rateFormulas=new Set(formulaEntries(state).filter(f=>f.sheet==='payroll'&&f.key==='rate').map(f=>String(f.row)));
+  const blocked=[];
+  for(const row of state.payroll){
+    const address=previousAttendance.get(String(row.id));
+    if(!address||(!rateFormulas.has(String(row.id))&&n(row.rate)===0))continue;
+    const days=(row.days??[]).slice(0,daysInMonth).reduce((total,value)=>total+n(value),0);
+    if(days<=0)blocked.push(address);
+  }
+  if(!blocked.length)return;
+  const addresses=blocked.slice(0,6).join(', ')+(blocked.length>6?' 외 '+(blocked.length-6)+'곳':'');
+  throw Error('일용노무비명세서 '+addresses+'에 노무비 단가 값이나 수식이 있습니다.\n출역은 한 칸 이상 남겨 주세요. 모두 지우려면 해당 행의 단가 값 또는 수식도 지워 주세요.');
+}
+
 export function patchWorkbookCells(state,sheet,changes){
   upgradePayrollWorksheet(state);
   upgradeProcessReportWorksheet(state);
   if(state.cellFormulas?.month!==state.month)state.cellFormulas={month:state.month,entries:[]};
   const view=workbookView(state,sheet,workbookMonths(state));
+  const attendanceEdits=sheet==='payroll'?new Set(changes.filter(({key})=>/^day\d+$/.test(key)).map(({id})=>String(id))):null;
+  const previousAttendance=attendanceEdits?.size?new Map(view.rows.flatMap((row,index)=>{
+    if(!attendanceEdits.has(String(row.id))||!(row.workDays>0))return [];
+    const first=PAYROLL_FIRST_ROW+2*index;
+    return [[String(row.id),first+'~'+(first+1)+'행']];
+  })):null;
   const createdRows=new Map(),numericKeys=new Set(view.columns.filter(c=>c.numeric).map(c=>c.key));
   const footerIds=new Set(view.rows.filter(row=>row._footer).map(row=>String(row.id)));
   const splitRows=sheet==='split'?new Map(view.rows.map(row=>[String(row.id),row])):null;
@@ -289,5 +311,11 @@ export function patchWorkbookCells(state,sheet,changes){
       if(typeof rawCell(state,c.sheet,c.row,c.key)!=='number')put(state,c.sheet,c.row,c.key,0);
     }else put(state,c.sheet,c.row,c.key,value);
   }
-  return recalculateWorkbook(state);
+  try{recalculateWorkbook(state);}
+  catch(error){
+    if(error.message==='#DIV/0!')validateRemainingPayrollAttendance(state,previousAttendance);
+    throw error;
+  }
+  validateRemainingPayrollAttendance(state,previousAttendance);
+  return state;
 }

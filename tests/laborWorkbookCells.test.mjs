@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {blankWorkbook,payrollRows,splitTotals,ledgerRows} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,recalculateWorkbook,sheetCells,cellFormula,withCellFormulas,pruneEmptyConstructionTeams} from '../src/utils/laborWorkbookCells.js';
 import {evaluateExpression,shiftExpression} from '../src/utils/workbookExpression.js';
+import {isWorkbookFormulaError,workbookWarningText} from '../src/utils/workbookWarning.js';
 function example(){const s=blankWorkbook('2025-07');s.workers=[{id:'w',name:'test'}];s.payroll=[{id:'p1',workerId:'w',rate:100,days:[1,2]},{id:'p2',workerId:'w',rate:200,days:[1]}];return s;}
 const patch=(s,sheet,id,key,value)=>patchWorkbookCells(s,sheet,[{id,key,value}]);
 test('cleared team rows release their addresses and referenced teams remain',()=>{
@@ -52,6 +53,38 @@ test('other sheets retain expressions and cross-sheet dependencies',()=>{
  const amountAddress=[...sheetCells(s,'split').addresses].find(([,b])=>b.row==='expenses:e'&&b.key==='amount')[0];
  patch(s,'split','expenses:e','meal','='+amountAddress+'/10');assert.equal(s.expenses[0].meal,60);
  patch(s,'payroll','p1','rate',400);assert.equal(s.expenses[0].meal,80);
+});
+test('clearing the last payroll attendance is blocked while the row retains a rate',()=>{
+ const s=example();
+ patch(s,'payroll','p1','rate','=5400000/AN5');
+ const clearFirst=Array.from({length:31},(_,i)=>({id:'p1',key:'day'+i,value:''}));
+ const clearSecond={id:'p2',key:'day0',value:''};
+ assert.throws(()=>patchWorkbookCells(structuredClone(s),'payroll',[...clearFirst,clearSecond]),/5~6행, 7~8행.*단가/);
+ assert.throws(()=>patchWorkbookCells(structuredClone(s),'payroll',[clearFirst[0],{...clearFirst[1],value:'=0'}]),/5~6행.*단가/);
+
+ const partial=patchWorkbookCells(structuredClone(s),'payroll',clearFirst.slice(1));
+ assert.equal(payrollRows(partial)[0].workDays,1);
+ assert.equal(payrollRows(partial)[0].gross,5400000);
+ assert.equal(cellFormula(partial,'payroll','p1','rate'),'=5400000/AN5');
+
+ const moved=patchWorkbookCells(structuredClone(s),'payroll',[clearFirst[0],clearFirst[1],{...clearFirst[2],value:'=1'}]);
+ assert.equal(payrollRows(moved)[0].workDays,1);
+ assert.equal(payrollRows(moved)[0].gross,5400000);
+
+ const cleared=patchWorkbookCells(structuredClone(s),'payroll',[...clearFirst,{id:'p1',key:'rate',value:''}]);
+ assert.equal(payrollRows(cleared)[0].workDays,0);
+ assert.equal(payrollRows(cleared)[0].gross,0);
+ assert.equal(cellFormula(cleared,'payroll','p1','rate'),undefined);
+ const unpriced=example();
+ unpriced.payroll[1].rate='';
+ assert.equal(payrollRows(patchWorkbookCells(unpriced,'payroll',[clearSecond]))[1].workDays,0);
+});
+test('worksheet warnings explain formula problems and keep the cell address',()=>{
+ assert.match(workbookWarningText('AO79: #DIV/0!'),/^AO79 · .*0이거나 비어 있습니다/);
+ assert.equal(workbookWarningText('#CYCLE! 순환 참조입니다.'),'순환 참조입니다.');
+ assert.equal(workbookWarningText('입력값을 확인해 주세요.'),'입력값을 확인해 주세요.');
+ assert.equal(isWorkbookFormulaError('#VALUE!'),true);
+ assert.equal(isWorkbookFormulaError('#안내'),false);
 });
 test('reject direct and indirect cycles, including references to own computed gross',()=>{
  for(const formula of ['=AO5','=AP5/3','=AO7']){const s=example();if(formula==='=AO7')patch(s,'payroll','p2','rate','=AO5');assert.throws(()=>patch(s,'payroll','p1','rate',formula),/CYCLE/);}

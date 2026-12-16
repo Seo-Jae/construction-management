@@ -1,3 +1,4 @@
+import {workbookWarningText} from '../utils/workbookWarning';
 import {useId,useLayoutEffect,useRef} from 'react';
 
 export function WorkbookProgressBar({percent,label}){
@@ -27,7 +28,7 @@ export default function WorkbookSaveProgress({progress,onDismiss,mode='save'}){
         <p>{detail}</p></div>
     </div>
     <WorkbookProgressBar percent={percent} label={upload?'엑셀 업로드 진행률':'문서 저장 진행률'}/>
-    {error&&<div className="lw-save-progress-error"><p role="alert">{error}</p>
+    {error&&<div className="lw-save-progress-error"><p role="alert">{workbookWarningText(error)}</p>
       <button type="button" autoFocus onClick={onDismiss}>닫기</button></div>}
   </dialog>;
 }

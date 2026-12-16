@@ -11,6 +11,7 @@ import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
 import {formatLaborPaymentAmount,monthlyLaborPaymentMap,monthlyLaborPaymentTargets} from '../utils/laborPaymentReview';
 import {getCellKey} from '../utils/buildingUnits';
 import WorkbookConstructionPayments from './WorkbookConstructionPayments';
+import WorkbookWarning from './WorkbookWarning';
 import {Fragment,useEffect,useEffectEvent,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 const EMPTY_ROWS=[];
 const LABELS={previous:'전월시공',current:'금월시공',pending:'미시공',working:'작업중',undated:'완료일 미등록',future:'작성월 이후 완료',unconfigured:'시작월 미설정'};
@@ -742,7 +743,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       </span>}
     </div>;
   return <div ref={sheetRoot} className="lw-construction-sheet lw-page-sheet" data-printing={printing||undefined} {...page.sheetData} style={page.sheetStyle}>
-    {error&&<div role="alert" className="sheet-error">{error} <button onClick={retrySource}>다시 불러오기</button></div>}
+    {(error||rangeError)&&<WorkbookWarning error={error||rangeError} onDismiss={()=>error?setError(''):setRangeError('')}
+      onRetry={error?retrySource:undefined}/>}
     {!data&&!busy&&<div className="lw-empty">{history?'이 마감본에는 시스템 시공자료가 저장되어 있지 않습니다.':'연결된 시공자료가 없습니다.'}</div>}
     {preferencesLoading&&<div className="lw-empty" role="status">시공현황 보기 설정을 불러오는 중…</div>}
     {preferenceStatus.endsWith('Error')&&<div className="lw-notice" role="status">
@@ -956,7 +958,6 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
         title="선택 범위의 열 너비와 행 높이를 포함하여 저장합니다.">
         {savingRange?'저장 중…':'선택 범위 엑셀 다운로드'}
       </button>
-      {rangeError&&<span role="alert">{rangeError}</span>}
     </div>,selectionTarget)}
   </div>;
 }

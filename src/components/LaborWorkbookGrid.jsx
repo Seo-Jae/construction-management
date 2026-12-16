@@ -4,6 +4,7 @@ import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
+import WorkbookWarning from './WorkbookWarning';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import {completeFormula,parseFormula,shiftExpression} from '../utils/workbookExpression';
 import {createPortal,flushSync} from 'react-dom';
@@ -1250,7 +1251,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onCancel={()=>{committing.current=true;setEditing(null);container.current?.focus({preventScroll:true});}} {...(extras.active?extras.formula:{})}/>}
     {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
       gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}
-    {error&&<div className="sheet-error" role="alert">{error}</div>}
+    {error&&<WorkbookWarning error={error} onDismiss={()=>setError('')}/>}
     <div className={'lw-grid-content'+(sidePanel?' lw-grid-with-summary':'')}>
     <div ref={container} onMouseDownCapture={e=>{
       if(editing)return;

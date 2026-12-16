@@ -4,6 +4,7 @@ import {WorkbookViewProvider} from './WorkbookViewState';
 import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
+import WorkbookWarning from './WorkbookWarning';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
@@ -1003,7 +1004,6 @@ function LaborWorkbookView(props) {
         onApplyPayments={applyConstructionPayments} onCancelPayments={cancelConstructionPayments} popup={popup} zoom={sheetZoom}/>}
       {buildingSetupOpen&&<WorkbookBuildingSetup projectName={projectName} buildingConfigs={buildingConfigs}
         onClose={()=>setBuildingSetupOpen(false)} onSaved={props.onBuildingSetupSaved} onBeforeSave={validateBuildingChanges}/>}
-      {!teamManager&&(error||viewError)&&<div className="sheet-error" role="alert">{error||viewError}</div>}
       {view?.unclassifiedExpenses>0&&<div className="lw-notice" role="status">
         <span>지급액이 있는 경비 {view.unclassifiedExpenses}건의 분류를 확인해 주세요. 해당 금액은 집계에서 빠져 있습니다. 노임분할표의 [경비] A열에서 확인할 수 있습니다.</span>
         <button type="button" disabled={busy} onClick={()=>go('split')}>노임분할표 열기</button>
@@ -1046,7 +1046,7 @@ function LaborWorkbookView(props) {
           </dl>
         </section>:null}/>}
       {teamView&&<WorkbookTeamManager author={author} processLabel={PROCESS_OPTIONS.find(option=>option.value===process)?.label}
-        error={error} onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
+        onSave={editable?()=>action(saveAll):null} onClose={closeTeamManager}>
         <LaborWorkbookGrid id="teams" columns={teamView.columns} rows={teamRows} editable={editable}
           extraCells={displayed.extraCells?.teams} onExtraCells={editable?cells=>updateExtraCells('teams',cells):undefined}
           formats={displayed.formats} onFormat={(changes,cells)=>updateFormats('teams',changes,cells)}
@@ -1060,12 +1060,13 @@ function LaborWorkbookView(props) {
       </WorkbookTeamManager>}
       <input ref={file} hidden type="file" accept={viewId==='workers'?'.xlsx,.xlsm':'.xlsx'} onChange={upload}/>
     </section>}
-    {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>setSaveProgress(null)}/>}
+    {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>{if(saveProgress.error)setError('');setSaveProgress(null);}}/>}
     {workerImport&&<WorkbookWorkerImportReview key={workerImport.version} review={workerImport.review} refreshed={workerImport.version>0} error={workerImport.error}
       onApply={applyWorkerImportReview} onClose={()=>setWorkerImport(null)}/>}
     {workerImportProgress&&<WorkbookSaveProgress mode="upload" progress={workerImportProgress} onDismiss={()=>setWorkerImportProgress(null)}/>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
-    {(loadError||error&&tab==='contract'&&!closePreview)&&<div className="lw-floating-error" role="alert">{loadError||error}</div>}
+    {!closePreview&&!saveProgress?.error&&(error||loadError||viewError)&&<WorkbookWarning key={error?'workbook-action':loadError?'workbook-load':viewId}
+      error={error||loadError||viewError} onDismiss={error?()=>setError(''):undefined}/>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}

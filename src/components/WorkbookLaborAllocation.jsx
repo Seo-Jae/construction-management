@@ -1,3 +1,4 @@
+import {workbookWarningText} from '../utils/workbookWarning';
 import {useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {DirectLaborDialog,useLaborLedgerWindow} from './WorkbookDirectLabor';
@@ -216,7 +217,7 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
             </label>}
           </section>
         </div>
-        {error&&<p className="lw-direct-labor-error lw-labor-allocation-error" role="alert">{error}</p>}
+        {error&&<p className="lw-direct-labor-error lw-labor-allocation-error" role="alert">{workbookWarningText(error)}</p>}
         <footer>
           <button type="button" onClick={onClose}>취소</button>
           <button type="submit" className="lw-direct-labor-primary" disabled={!editable||!workers.length}>한 번에 반영</button>

@@ -1,3 +1,4 @@
+import {workbookWarningText} from '../utils/workbookWarning';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {WORKER_COLUMNS,PROCESS_OPTIONS} from '../utils/laborWorkbookViews';
 import {searchPayrollWorkers} from '../utils/laborWorkbookEntry';
@@ -76,6 +77,6 @@ export default function LaborWorkerPicker({workers,payroll,targetId,onApply,onCr
           </label>;
         })}
       </div>}
-    {error&&<div className="sheet-error" role="alert">{error}</div>}<footer><span>{creating?'* 성명 필수':results.length+'명 · '+selected.length+'명 선택'}</span>{creating?<><button onClick={()=>setCreating(false)}>목록으로</button><button className="primary" onClick={register}>등록하고 명세서에 넣기</button></>:<button className="primary" disabled={!selected.length} onClick={apply}>선택 근로자 넣기 ({selected.length})</button>}<button onClick={onClose}>닫기</button></footer>
+    {error&&<div className="sheet-error" role="alert">{workbookWarningText(error)}</div>}<footer><span>{creating?'* 성명 필수':results.length+'명 · '+selected.length+'명 선택'}</span>{creating?<><button onClick={()=>setCreating(false)}>목록으로</button><button className="primary" onClick={register}>등록하고 명세서에 넣기</button></>:<button className="primary" disabled={!selected.length} onClick={apply}>선택 근로자 넣기 ({selected.length})</button>}<button onClick={onClose}>닫기</button></footer>
   </section></div>;
 }

@@ -19,6 +19,8 @@ import {useWorksheetExtras,printExtraColumn,printExtraRow} from './WorkbookExtra
 import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/workbookExtras';
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
+import WorkbookWarning from './WorkbookWarning';
+import {isWorkbookFormulaError,workbookWarningText} from '../utils/workbookWarning';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
 import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark} from './WorkbookSelection';
@@ -40,6 +42,7 @@ const defaultWidths = COLUMNS.map(([key]) => key === 'specification' ? 260 : key
 const letters = COLUMNS.map((_,i)=>String.fromCharCode(65+i));
 const rowNumber = index=>index+CONTRACT_FIRST_DATA_ROW;
 const cellAddress = (r,c)=>letters[c]+rowNumber(r);
+const visibleFormulaError = error=>error.replace(/^([A-T])(\d+):/,(_,column,row)=>column+rowNumber(Number(row)-1)+':');
 const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
@@ -119,6 +122,12 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const [editing,setEditing]=useState(null);
   const [pickerSearch,setPickerSearch]=useState('');
   const [errors,setErrors]=useState([]);
+  const previousFormulaErrors=useRef(new Set());
+  useEffect(()=>{
+    const newErrors=evaluated.errors.filter(error=>!previousFormulaErrors.current.has(error));
+    previousFormulaErrors.current=new Set(evaluated.errors);
+    if(newErrors.length)setErrors(newErrors.slice(0,10).map(visibleFormulaError));
+  },[evaluated.errors]);
   const [top,setTop]=useState(0),[viewportWidth,setViewportWidth]=useState(0);
   const viewport=useRef(null),sheetRoot=useRef(null);
   const dragging=useRef(false);
@@ -816,7 +825,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     setErrors([]);
     try {
       if(evaluated.errors.length){
-        setErrors(evaluated.errors.slice(0,10).map(error=>error.replace(/^([A-T])(\d+):/,(_,column,row)=>column+rowNumber(Number(row)-1)+':')));
+        setErrors(evaluated.errors.slice(0,10).map(visibleFormulaError));
         return;
       }
       const classified=classifyStatementRows(evaluated.rows,initialRows);
@@ -1051,7 +1060,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       onChange={editFormulaBar}
       onF2={()=>editing?toggleEditMode():editFormulaBar(String(formulaBarValue(end.r,end.c)))}
       onCommit={()=>{if(skipBlur.current){skipBlur.current=false;return;}commitEdit();}} onCancel={cancelEdit} {...(extras.active?extras.formula:{})}/>
-    {errors.length>0&&<div className="sheet-error" role="alert">{errors.map((error,i)=><div key={i}>{error}</div>)}</div>}
     <WorkbookColumnGroup collapsed={classificationCollapsed} onChange={toggleClassification} disabled={busy||Boolean(editing)}
       gutterWidth={rowGutter*scale} groupWidth={widths.slice(0,CLASSIFICATION_COLUMN_COUNT).reduce((sum,width)=>sum+width,0)*scale}>
       <div className="sheet-totals"><span>{versions[0]?versions[0].revision+'차 적용':'등록 전'} · 편집 중 금액</span><span>계약 <b>{summary?summary.contract.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>실행 <b>{summary?summary.execution.toLocaleString('ko-KR')+'원':'계산 확인 필요'}</b></span><span>차액 <b>{summary?(summary.contract-summary.execution).toLocaleString('ko-KR')+'원':'—'}</b></span></div>
@@ -1085,13 +1093,15 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
               const active=extras.active?extras.active.row===rowNumber(r)&&extras.active.column===c:end.r===r&&end.c===c;
               const selected=extras.active?!!crossClass:r>=range.r0&&r<=range.r1&&c>=range.c0&&c<=range.c1;
               const edit=editing?.r===r&&editing?.c===c&&editing.source!=='bar';
-              const cellText=showFormulas&&(isAmount(c)||isFormula(row[key]))?formulaBarValue(r,c):formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18);
-              const meta=row._cells?.[key];
-              const style=cellStyle(meta,evaluated.rows[r]?.[key]);
+              const value=evaluated.rows[r]?.[key],meta=row._cells?.[key];
+              const formulaProblem=(isAmount(c)||isFormula(row[key]))&&isWorkbookFormulaError(value);
+              const formatted=formulaProblem?'수식 확인':formatCell(value,meta,c>=9&&c<=18);
+              const cellText=showFormulas&&(isAmount(c)||isFormula(row[key]))?formulaBarValue(r,c):formatted;
+              const style=cellStyle(meta,value);
               const noteVisible=!printing&&Boolean(meta?.note)&&notes.isVisible(address,meta.noteVisible);
               return <td key={key} role="gridcell" aria-selected={selected} aria-readonly={isAmount(c)||undefined} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined}
-                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formatCell(evaluated.rows[r]?.[key],row._cells?.[key],c>=9&&c<=18),row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
-                className={[crossClass,row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',String(evaluated.rows[r]?.[key]).startsWith('#')?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
+                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formulaProblem?workbookWarningText(value):formatted,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
+                className={[crossClass,row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',formulaProblem?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
                 onMouseEnter={event=>{if(!editing&&extras.extendDrag(event,()=>cellAddress(anchor.r,anchor.c)))return;if(dragging.current&&!viewport.current.dataset.filling)setEnd({r,c});}}
@@ -1118,8 +1128,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     {uploadProgress&&<WorkbookSaveProgress mode="upload" progress={uploadProgress} onDismiss={()=>setUploadProgress(null)}/>}
     {showHistory&&createPortal(<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
       <div className="sheet-history-body">{historyView?<table><thead><tr><th>번호</th>{COLUMNS.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{historyView.items.map((row,i)=><tr key={i}><td>{i+1}</td>{COLUMNS.map(([key],c)=><td key={key}>{formatCell(row[key],{},c>=9&&c<=18)}</td>)}</tr>)}</tbody></table>:<table><thead><tr><th>버전</th><th>적용일시</th><th>품목</th><th>계약금액</th><th>실행금액</th><th>확인</th></tr></thead><tbody>{versions.map((v,i)=><tr key={v.id}><td>{v.revision}차 {i===0?'(현재 적용)':''}</td><td>{new Date(v.created_at).toLocaleString('ko-KR')}</td><td>{v.item_count}</td><td>{Number(v.contract_total).toLocaleString('ko-KR')}원</td><td>{Number(v.execution_total).toLocaleString('ko-KR')}원</td><td><button disabled={busy} onClick={()=>inspectVersion(v)}>내역 보기</button> <button disabled={busy} onClick={()=>inspectVersion(v,true)}>다운로드</button></td></tr>)}</tbody></table>}{!versions.length&&<p>적용 이력이 없습니다.</p>}</div>
-      {errors.length>0&&<div className="sheet-error" role="alert">{errors[0]}</div>}
     </section></div>,viewport.current?.closest('.lw-workspace')||popup.document.body)}
+    {errors.length>0&&<WorkbookWarning error={errors} onDismiss={()=>setErrors([])}/>}
     {zoomTarget&&createPortal(<WorkbookZoom value={zoom} min={50} step={10} disabled={busy}
       onChange={changeZoom}/>,zoomTarget)}
     {cellMenu&&<WorksheetMenu popup={popup} menu={{...cellMenu,pasteModes:pasteSelection,label:'셀 메뉴',searchable:true,toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>,actions:cellMenuActions({

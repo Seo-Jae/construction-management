@@ -39,4 +39,12 @@
 .lw-close-dialog-actions button.lw-close-discard {color:#7b3128}
 .lw-close-dialog-actions button.lw-close-save {background:#206846;border-color:#206846;color:#fff}
 .lw-close-dialog-actions button.lw-close-save:hover:not(:disabled) {background:#185437}
-@media print {.lw-close-dialog,.lw-close-dialog::backdrop{display:none}}
+.lw-workbook-warning {
+  width:min(460px,calc(100vw - 32px));height:min(218px,calc(100dvh - 32px));overflow:hidden;
+}
+.lw-workbook-warning[open] {display:flex;flex-direction:column}
+.lw-workbook-warning .lw-close-dialog-content {flex:1;min-height:0;padding:16px 18px;overflow:auto}
+.lw-workbook-warning h2 {font-size:15px}
+.lw-workbook-warning p {font-size:12px;white-space:pre-wrap}
+.lw-workbook-warning .lw-close-dialog-actions {flex:none;padding:8px 12px}
+@media print {.lw-close-dialog,.lw-close-dialog::backdrop,.lw-workbook-warning[open]{display:none}}

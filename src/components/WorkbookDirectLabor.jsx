@@ -1,3 +1,4 @@
+import {workbookWarningText} from '../utils/workbookWarning';
 import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -154,7 +155,7 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
             <textarea value={draft.reason} rows={3} disabled={!editable} onChange={event=>change('reason',event.target.value)}/>
           </label>
         </>}</>:<p>일용노무비명세서에 근로자와 지급 내역을 입력해 주세요.</p>}
-        {error&&<p className="lw-direct-labor-error" role="alert">{error}</p>}
+        {error&&<p className="lw-direct-labor-error" role="alert">{workbookWarningText(error)}</p>}
       </div>
       <footer>
         {editable&&row?.directLabor&&<button className="lw-direct-labor-unassign" type="button" onClick={()=>onApply(row.id,null)}>지정 해제</button>}

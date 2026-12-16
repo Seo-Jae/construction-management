@@ -1,3 +1,4 @@
+import {workbookWarningText} from '../utils/workbookWarning';
 import {useId,useLayoutEffect,useRef,useState} from 'react';
 import {WorkbookProgressBar} from './WorkbookSaveProgress';
 import {MONTH_CLOSE_PAYMENT_MISMATCH,laborCostProcesses,sum} from '../utils/laborWorkbook.js';
@@ -105,7 +106,7 @@ export function WorkbookMonthClosePreview({month,summary,issues,error,progress,b
           </div>;
           return <p className="lw-close-dialog-error" key={issue}>{issue}</p>;
         })}
-        {error&&<p role="alert" className="lw-close-dialog-error">{error}</p>}
+        {error&&<p role="alert" className="lw-close-dialog-error">{workbookWarningText(error)}</p>}
       </div>
       {progress&&<div className="lw-month-close-progress">
         <p role="status">{progress.detail}</p>

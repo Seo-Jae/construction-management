@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef} from 'react';
 import {useWorkbookPanelDrag} from './useWorkbookPanelDrag';
 import {workbookSignatureLabel} from '../utils/laborWorkbook';
 
-export default function WorkbookTeamManager({children,processLabel,error,onSave,onClose,author}){
+export default function WorkbookTeamManager({children,processLabel,onSave,onClose,author}){
   const dialog=useRef(null);
   const movement=useWorkbookPanelDrag(dialog);
   useLayoutEffect(()=>{
@@ -23,7 +23,6 @@ export default function WorkbookTeamManager({children,processLabel,error,onSave,
       <span>{workbookSignatureLabel({author})}</span>
       <button type="button" autoFocus aria-label="시공팀 관리 닫기" onClick={onClose}>×</button>
     </header>
-    {error&&<div className="sheet-error" role="alert">{error}</div>}
     {children}
     <footer>
       {onSave&&processLabel&&<span>새 팀 공종 {processLabel}</span>}

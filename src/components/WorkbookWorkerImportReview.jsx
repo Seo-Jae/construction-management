@@ -1,3 +1,4 @@
+import {workbookWarningText} from '../utils/workbookWarning';
 import {useId,useLayoutEffect,useRef,useState} from 'react';
 
 export default function WorkbookWorkerImportReview({review,refreshed,error,onApply,onClose}){
@@ -30,7 +31,7 @@ export default function WorkbookWorkerImportReview({review,refreshed,error,onApp
     </dl>
     {breakdown&&<p className="lw-worker-import-detail">{breakdown}</p>}
     {refreshed&&<p role="status" className="lw-worker-import-detail">근로자DB가 변경되어 비교 결과를 다시 불러왔습니다.</p>}
-    {error&&<p role="alert" className="lw-worker-import-detail lw-direct-labor-error">{error}</p>}
+    {error&&<p role="alert" className="lw-worker-import-detail lw-direct-labor-error">{workbookWarningText(error)}</p>}
     <div className="lw-worker-import-comparisons">
       {review.comparisons.length>0?<table>
         <thead><tr><th scope="col">변경 항목</th><th scope="col">기존 값</th><th scope="col">엑셀 값</th></tr></thead>
