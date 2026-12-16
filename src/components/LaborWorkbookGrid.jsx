@@ -234,7 +234,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   },layout.firstRow-1),[filtered,layout.firstRow,sourceRowIndex,lineCount,physical,formats,id]);
   const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
   const extras=useWorksheetExtras({viewport:container,popup,geometry:worksheetExtraGeometry(layout,rows),formulaReferences,memory:memory?.extras,
-    searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchBounds:getPrimaryBounds,
+    searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchAreas,onUndo,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
     baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,
@@ -651,6 +651,26 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const [top,bottom,left,right]=bounds;
     const first=gridAddress(top,left),last=gridAddress(bottom,right);
     return first&&last?[Math.min(first.row,last.row),Math.max(first.row,last.row),first.column,last.column]:null;
+  }
+  function getSearchAreas(){
+    const bounds=pairedRange()??selection();
+    if(!bounds.length)return [];
+    const [top,bottom,left,right]=bounds;
+    const first=gridAddress(top,left),last=gridAddress(bottom,right);
+    if(!first||!last)return [];
+    // A sorted selection can map to several separate row ranges in the document.
+    const rows=[];
+    for(let index=top;index<=bottom;index++){
+      const cell=gridAddress(index,left);
+      if(cell)rows.push(cell.row);
+    }
+    const areas=[];
+    for(const row of rows.sort((a,b)=>a-b)){
+      const previous=areas.at(-1);
+      if(previous&&row===previous[1]+1)previous[1]=row;
+      else areas.push([row,row,first.column,last.column]);
+    }
+    return areas;
   }
   function rememberSelection(text,values){
     const bounds=pairedRange()??selection();

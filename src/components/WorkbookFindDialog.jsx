@@ -5,7 +5,7 @@ import {compareWorksheetSearchCells} from '../utils/workbookSearch';
 
 const defaults={term:'',scope:'sheet',source:'input',order:'rows',direction:'down',matchCase:false,whole:false};
 const preferences=new WeakMap();
-const rowHeight=26;
+const rowHeight=22;
 const collator=new Intl.Collator('ko-KR',{numeric:true});
 const hitKey=hit=>JSON.stringify([hit.sheet,hit.row,hit.column]);
 const headers=[['sheetLabel','시트'],['address','셀'],['text','검색 결과']];
@@ -17,16 +17,24 @@ function nextMatch(cells,active,order,backward){
   return backward?cells.findLast(cell=>relative(cell)<0)??cells.at(-1):cells.find(cell=>relative(cell)>0)??cells[0];
 }
 
-export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection,replace,allowWorkbook=false,onClose}){
+function requestedScope(request,scope){
+  if(request.scope)return request.scope;
+  if(request.selection?.multiple)return 'selection';
+  if(!request.selection&&scope==='selection')return scope;
+  return request.mode==='replace'||scope==='selection'?'sheet':scope;
+}
+
+export function WorkbookFindDialog({popup,request,find,jump,activeSheet,activeCell,selection,replace,onUndo,allowWorkbook=false,onClose}){
   const saved=preferences.get(popup);
   const [mode,setMode]=useState(request.mode);
-  const [options,setOptions]=useState(()=>({...defaults,...saved?.options,scope:request.scope??
-    (saved?.options.scope==='selection'||(!allowWorkbook&&saved?.options.scope==='workbook')?'sheet':saved?.options.scope??'sheet')}));
-  const [more,setMore]=useState(saved?.more??false);
+  const [options,setOptions]=useState(()=>({...defaults,...saved?.options,
+    scope:requestedScope(request,allowWorkbook?saved?.options.scope??'sheet':'sheet')}));
+  const [range,setRange]=useState(request.selection);
+  const [more,setMore]=useState(saved?.more??true);
   const [replacement,setReplacement]=useState('');
   const [results,setResults]=useState(null),[message,setMessage]=useState(''),[selected,setSelected]=useState('');
   const [sort,setSort]=useState(null),[scrollTop,setScrollTop]=useState(0),[position,setPosition]=useState(null);
-  const area=useRef([]),field=useRef(null),panel=useRef(null),drag=useRef(null),resultsViewport=useRef(null);
+  const field=useRef(null),panel=useRef(null),drag=useRef(null),resultsViewport=useRef(null);
   const replacing=mode==='replace'&&Boolean(replace);
 
   function resetResults(){
@@ -42,8 +50,12 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
   }
   useLayoutEffect(()=>{
     setMode(request.mode);
-    const scope=request.scope??(request.mode==='replace'?'sheet':undefined);
-    if(scope)setOptions(current=>({...current,scope}));
+    if(request.selection)setRange(request.selection);
+    setOptions(current=>{
+      const scope=requestedScope(request,current.scope);
+      return scope===current.scope?current:{...current,scope};
+    });
+    resetResults();
     focusInput();
     field.current?.select();
   },[request]);
@@ -55,7 +67,14 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
   },[popup]);
 
   function change(patch){
-    if(patch.scope==='selection')area.current=selection();
+    if(patch.scope==='selection'){
+      const selectedRange=selection();
+      if(!selectedRange.areas?.length){
+        setMessage('먼저 시트에서 범위를 선택해 주세요.');
+        return;
+      }
+      setRange(selectedRange);
+    }
     setOptions(current=>({...current,...patch}));
     resetResults();
   }
@@ -69,8 +88,12 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
   }
   function matches(){
     const scope=replacing&&options.scope==='workbook'?'sheet':options.scope;
+    if(scope==='selection'&&(!range?.areas?.length||range.sheet!==activeSheet)){
+      setMessage('현재 시트에서 범위를 다시 선택해 주세요.');
+      return null;
+    }
     preferences.set(popup,{options,more});
-    return options.term?find({...options,scope,areas:scope==='selection'?area.current:undefined,
+    return options.term?find({...options,scope,areas:scope==='selection'?range.areas:undefined,
       source:replacing?'input':options.source}):[];
   }
   function openCell(cell){
@@ -83,28 +106,42 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
   }
   function navigate(reverse=false){
     const backward=(options.direction==='up')!==reverse;
-    const cell=nextMatch(matches(),activeCell(),options.order,backward);
-    if(cell)setMessage(openCell(cell)?(cell.sheetLabel?cell.sheetLabel+' · ':'')+extraAddress(cell):'현재 표시 범위에서 셀을 선택할 수 없습니다.');
+    const cells=matches();
+    if(!cells)return;
+    const cell=nextMatch(cells,activeCell(),options.order,backward);
+    if(cell)showMatch(cell);
     else setMessage('일치하는 셀이 없습니다.');
+  }
+  function showMatch(cell){
+    if(openCell(cell))setMessage((cell.sheetLabel?cell.sheetLabel+' · ':'')+extraAddress(cell));
   }
   function findAll(){
     const cells=matches();
+    if(!cells)return;
     resetResults();
     setResults(cells);
+    if(cells.length)setMore(false);
     setMessage(cells.length?cells.length.toLocaleString('ko-KR')+'개 셀을 찾았습니다.':'일치하는 셀이 없습니다.');
   }
   function replaceMatches(all){
-    const cells=matches(),editable=cells.filter(cell=>cell.editable);
+    const cells=matches();
+    if(!cells)return;
+    const editable=cells.filter(cell=>cell.editable);
     if(!editable.length){setMessage(cells.length?'바꿀 수 있는 셀이 없습니다.':'일치하는 셀이 없습니다.');return;}
     const active=activeCell();
-    const targets=all?editable:[editable.find(cell=>cell.sheet===active.sheet&&extraAddress(cell)===active.address)??
-      nextMatch(editable,active,options.order,options.direction==='up')];
+    const current=editable.find(cell=>cell.sheet===active.sheet&&extraAddress(cell)===active.address);
+    if(!all&&!current){
+      showMatch(nextMatch(editable,active,options.order,options.direction==='up'));
+      return;
+    }
     try{
-      const count=replace?.(targets,options,replacement);
+      const count=replace(all?editable:[current],options,replacement);
       if(count===false){onClose();return;}
       resetResults();
       setMessage((count??0).toLocaleString('ko-KR')+'개 셀을 바꿨습니다.');
-      if(!all)openCell(targets[0]);
+      if(!all&&editable.length>1){
+        openCell(nextMatch(editable.filter(cell=>cell!==current),active,options.order,options.direction==='up'));
+      }
     }catch(error){setMessage(error.message);}
   }
   function boundedPosition(x,y){
@@ -144,11 +181,20 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
   }
 
   return <form ref={panel} className="lw-find-dialog" role="dialog" aria-label="찾기 및 바꾸기"
-    style={position?{left:position.x,top:position.y,right:'auto'}:undefined}
+    style={position?{inset:'auto',left:position.x,top:position.y,margin:0}:undefined}
     onSubmit={event=>{event.preventDefault();if(options.term)navigate();}}
     onKeyDown={event=>{
       if(event.nativeEvent.isComposing||event.keyCode===229)return;
-      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();return;}
+      if(onUndo&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&
+        (event.code==='KeyZ'||event.key.toLowerCase()==='z')&&!event.target.closest('input,textarea,[contenteditable]')){
+        if(!event.repeat&&onUndo()===false)return;
+        event.preventDefault();event.stopPropagation();
+        if(event.repeat)return;
+        resetResults();
+        setMessage('마지막 편집을 실행 취소했습니다.');
+        return;
+      }
       if(event.key==='Enter'&&event.shiftKey&&options.term){event.preventDefault();navigate(true);}
     }}>
     <header onPointerDown={beginDrag} onPointerMove={movePanel} onLostPointerCapture={()=>{drag.current=null;}}>
@@ -163,31 +209,34 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
         onChange={event=>change({term:event.target.value})}/></label>
       {replacing&&<label className="lw-find-field">바꿀 내용<input value={replacement} maxLength={1000}
         onChange={event=>setReplacement(event.target.value)}/></label>}
-      <button className="lw-find-expand" type="button" aria-expanded={more}
-        onClick={()=>setMore(open=>!open)}>{more?'▾':'▸'} 검색 옵션</button>
       {more&&<div className="lw-find-options">
-        <label>범위 <select aria-label="범위" value={replacing&&options.scope==='workbook'?'sheet':options.scope}
-          onChange={event=>change({scope:event.target.value})}>
-          <option value="sheet">시트</option>
-          <option value="selection" disabled={!selection().length}>선택 범위</option>
-          {allowWorkbook&&!replacing&&<option value="workbook">통합 문서</option>}
-        </select></label>
-        <label>검색 방향 <select aria-label="검색 방향" value={options.direction} onChange={event=>change({direction:event.target.value})}>
-          <option value="down">아래</option><option value="up">위</option>
-        </select></label>
-        <label>검색 순서 <select aria-label="검색 순서" value={options.order} onChange={event=>change({order:event.target.value})}>
-          <option value="rows">행 우선</option><option value="columns">열 우선</option>
-        </select></label>
-        {!replacing&&<label>찾는 내용 <select aria-label="찾는 내용" value={options.source} onChange={event=>change({source:event.target.value})}>
-          <option value="input">수식과 입력값</option><option value="values">표시값</option><option value="notes">메모</option>
-        </select></label>}
-        <label className="lw-find-check"><input type="checkbox" checked={options.matchCase}
-          onChange={event=>change({matchCase:event.target.checked})}/> 대/소문자 구분</label>
-        <label className="lw-find-check"><input type="checkbox" checked={options.whole}
-          onChange={event=>change({whole:event.target.checked})}/> 셀 내용 전체 일치</label>
+        <div>
+          <label>범위 <select aria-label="범위" value={replacing&&options.scope==='workbook'?'sheet':options.scope}
+            onChange={event=>change({scope:event.target.value})}>
+            <option value="sheet">시트</option>
+            <option value="selection">선택 범위</option>
+            {allowWorkbook&&!replacing&&<option value="workbook">통합 문서</option>}
+          </select></label>
+          <label>검색 순서 <select aria-label="검색 순서" value={options.order} onChange={event=>change({order:event.target.value})}>
+            <option value="rows">행 우선</option><option value="columns">열 우선</option>
+          </select></label>
+          {!replacing&&<label>찾는 위치 <select aria-label="찾는 위치" value={options.source} onChange={event=>change({source:event.target.value})}>
+            <option value="input">수식</option><option value="values">표시값</option><option value="notes">메모</option>
+          </select></label>}
+        </div>
+        <div>
+          <label className="lw-find-check"><input type="checkbox" checked={options.matchCase}
+            onChange={event=>change({matchCase:event.target.checked})}/> 대/소문자 구분</label>
+          <label className="lw-find-check"><input type="checkbox" checked={options.whole}
+            onChange={event=>change({whole:event.target.checked})}/> 셀 내용 전체 일치</label>
+          <label>검색 방향 <select aria-label="검색 방향" value={options.direction} onChange={event=>change({direction:event.target.value})}>
+            <option value="down">아래</option><option value="up">위</option>
+          </select></label>
+        </div>
       </div>}
-      <div ref={resultsViewport} className="lw-find-results" onScroll={event=>setScrollTop(event.currentTarget.scrollTop)}>
-        {Boolean(sorted?.length)&&<table aria-label="검색 결과">
+      {!more&&Boolean(sorted?.length)&&<div ref={resultsViewport} className="lw-find-results"
+        onScroll={event=>setScrollTop(event.currentTarget.scrollTop)}>
+        <table aria-label="검색 결과">
           <thead><tr>{headers.map(([key,label])=><th key={key} scope="col"
             aria-sort={sort?.key===key?(sort.direction===1?'ascending':'descending'):'none'}>
             <button type="button" onClick={()=>sortBy(key)}>{label}{sort?.key===key?(sort.direction===1?' ↑':' ↓'):''}</button>
@@ -204,11 +253,14 @@ export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection
             </tr>)}
             {stop<sorted.length&&<tr aria-hidden="true" style={{height:(sorted.length-stop)*rowHeight}}><td colSpan={3}/></tr>}
           </tbody>
-        </table>}
-      </div>
-      <output role="status">{message}</output>
+        </table>
+      </div>}
+      <output role="status">{message||(!more&&options.scope==='selection'?'선택 범위에 적용합니다.':'')}</output>
     </div>
-    <footer>{replacing?<>
+    <footer>
+      <button className="lw-find-expand" type="button" aria-expanded={more}
+        onClick={()=>{setMore(open=>!open);setScrollTop(0);}}>검색 옵션 {more?'▴':'▾'}</button>
+      {replacing?<>
       <button type="button" disabled={!options.term} onClick={()=>replaceMatches(true)}>모두 바꾸기</button>
       <button type="button" disabled={!options.term} onClick={()=>replaceMatches(false)}>바꾸기</button>
     </>:<button type="button" disabled={!options.term} onClick={findAll}>모두 찾기</button>}

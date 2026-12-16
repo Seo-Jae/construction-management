@@ -38,7 +38,7 @@ function printExtraOffsets(area,prefix,used){
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visibleRows,pageColumnOffsets,pageRowOffsets,sectionRows,baseRowSpan,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,growColumns=false,compact=false,expandBaseBounds,
   headings,firstSheetRow=1,lastBaseRow=geometry.lastRow,revealBaseRow,
-  searchSheet,getSearchAddress,getSearchBounds,
+  searchSheet,getSearchAddress,getSearchAreas,onUndo,
   cells=EMPTY_EXTRAS,formulaReferences,onUpdate,onClearRange,onClearRanges,onFormatRange,onFormatRanges,onWriteRange,onWriteRanges,onPasteError,readBaseInput,displayBaseInput,displayBaseValue,canEditBase,onEditBase,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice,memory}){
   const [active,setActive]=useState(()=>memory?.active??null),[draft,setDraft]=useState(null);
   const [window,setWindow]=useState(()=>memory?.window??{x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
@@ -937,8 +937,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   }
   function openSheetDialog(mode,getActiveAddress){
     if(mode!=='go'&&searchSheet&&search){search.open(mode);return;}
-    setSheetDialog(previous=>({mode,sequence:(previous?.sequence??0)+1,
-      address:current?extraAddress(current):getActiveAddress?.()??''}));
+    setSheetDialog({mode,selection:mode==='go'?undefined:findSelection(),
+      address:current?extraAddress(current):getActiveAddress?.()??''});
   }
   function closeSheetDialog(){
     setSheetDialog(null);
@@ -1289,9 +1289,16 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     else if(onEditBase){clearFocus();onEditBase(current.row,current.column,value,'bar');}
   }
   function findAddress(){return current?extraAddress(current):getSearchAddress?.()??sheetDialog?.address??'';}
-  function findSelection(){return pickedAreas??(position&&bounds?[bounds]:[getSearchBounds?.()].filter(Boolean));}
+  function findSelection(){
+    const areas=pickedAreas??(position&&bounds?[bounds]:getSearchAreas?.()??[]);
+    const multiple=areas.length>1||areas.some(([top,bottom,left,right])=>{
+      const first=normalizePosition({row:top,column:left}),last=normalizePosition({row:bottom,column:right});
+      return first.row!==last.row||first.column!==last.column;
+    });
+    return {areas,multiple};
+  }
   searchController.current={find:findCells,jump:jumpToPoint,address:findAddress,selection:findSelection,
-    replace:editable?replaceCells:undefined};
+    replace:editable?replaceCells:undefined,undo:onUndo};
 
   return {pasteCapture,pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
     actions:[{label:'잘라내기',accessKey:'T',run:cutSelection,disabled:!editable},
@@ -1312,7 +1319,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       sheetDialog&&<WorkbookFindDialog popup={popup} request={sheetDialog} activeCell={()=>({address:findAddress()})}
         find={options=>findCells(options).sort((a,b)=>compareWorksheetSearchCells(a,b,options.order))}
         jump={(cell,done)=>{if(!jumpToPoint(cell))return false;popup.requestAnimationFrame(done);return true;}}
-        selection={findSelection} replace={editable?replaceCells:undefined} onClose={closeSheetDialog}/>,
+        selection={findSelection} replace={editable?replaceCells:undefined} onUndo={onUndo} onClose={closeSheetDialog}/>,
     jumpToRange,openSheetDialog,fillSelection,
     autoSum:multi?undefined:autoSum,copySelection,cutSelection,applyPasteOption,openPasteOptions,openFormat,openMenu,multiPointerDown,multiAreaAt,multiActive:Boolean(multi),ranges:pickedAreas,visitPickedExtraValues,pickHeader,pickedHeader,headerAxis:multi?.axis,
     extendClick,extendDrag,crossBoundary,rangeClass,baseSelectionBounds:!multi&&rangeEnd?bounds:null,headerCells:extrasFor(0,'header'),active:current,editing:Boolean(editedCell),value:activeValue,meta:currentMeta,canEdit:editable,

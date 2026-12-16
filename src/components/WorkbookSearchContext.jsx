@@ -13,13 +13,14 @@ export function WorkbookSearchProvider({popup,activeSheet,tabs,findInSheet,activ
     controllers.current.set(sheet,controller);
     return ()=>{if(controllers.current.get(sheet)===controller)controllers.current.delete(sheet);};
   },[]);
-  const open=useCallback(mode=>{
-    const controller=controllers.current.get(activeRef.current)?.current;
-    setRequest(previous=>({
-      sequence:(previous?.sequence??0)+1,
+  const open=useCallback((mode,fromDialog=false)=>{
+    const sheet=activeRef.current;
+    const controller=controllers.current.get(sheet)?.current;
+    setRequest({
       mode:mode==='replace'&&controller?.replace?'replace':'find',
       scope:!controller?'workbook':undefined,
-    }));
+      selection:controller&&!fromDialog?{sheet,...controller.selection()}:undefined,
+    });
   },[]);
   const context=useMemo(()=>({register,open}),[register,open]);
   const shortcut=useEffectEvent(event=>{
@@ -30,7 +31,7 @@ export function WorkbookSearchProvider({popup,activeSheet,tabs,findInSheet,activ
       [...popup.document.querySelectorAll('.sheet-dialog-backdrop,[aria-modal="true"]')].some(dialog=>dialog.getClientRects().length))return;
     event.preventDefault();
     event.stopPropagation();
-    if(!event.repeat)open(key==='h'?'replace':'find');
+    if(!event.repeat)open(key==='h'?'replace':'find',Boolean(event.target.closest?.('.lw-find-dialog')));
   });
   useEffect(()=>{
     const handle=event=>shortcut(event);
@@ -70,13 +71,19 @@ export function WorkbookSearchProvider({popup,activeSheet,tabs,findInSheet,activ
     setRequest(null);
     focusSheet();
   }
+  function undo(){
+    const action=controller()?.undo;
+    if(!action)return false;
+    action();
+    return true;
+  }
 
   return <WorkbookSearchContext.Provider value={context}>
     {children}
-    {request&&<WorkbookFindDialog popup={popup} request={request} find={find} jump={jump}
+    {request&&<WorkbookFindDialog popup={popup} request={request} find={find} jump={jump} activeSheet={activeSheet}
       activeCell={()=>({sheet:activeSheet,address:controller()?.address()??'',sheetOrder:tabs.findIndex(sheet=>sheet.id===activeSheet)})}
-      selection={()=>controller()?.selection()??[]}
+      selection={()=>({sheet:activeSheet,...controller()?.selection()})}
       replace={controller()?.replace?(...args)=>controller()?.replace?.(...args):undefined}
-      allowWorkbook onClose={close}/>}
+      onUndo={undo} allowWorkbook onClose={close}/>}
   </WorkbookSearchContext.Provider>;
 }

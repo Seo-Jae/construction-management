@@ -146,6 +146,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const notes=useWorkbookCellNotes({popup,viewport,onApply:applyNote,onDocumentSave:()=>{if(canManage&&!busy)save();}});
   const hasSelection=visibleRowIndex.has(end.r)&&visibleColumns.some(column=>column.c===end.c);
   const currentPhysicalRange=()=>hasSelection?[rowNumber(range.r0),rowNumber(range.r1),range.c0,range.c1]:null;
+  const undoAvailable=canManage&&!busy&&!editing&&undo.length?()=>history(true):null;
   const pageColumnOffsets=useMemo(()=>rowOffsets(visibleColumns,({c})=>widths[c]),[visibleColumns,widths]);
   const formWidth=rowGutter+pageColumnOffsets.at(-1);
   const visibleSheetRows=useMemo(()=>visibleRows.map(rowNumber),[visibleRows]);
@@ -160,7 +161,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     ?Math.max(last,rowNumber(r)):last,CONTRACT_FIRST_DATA_ROW-1),[rows,visibleRows,visibleColumns]);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    searchSheet:'contract',getSearchAddress:()=>cellAddress(end.r,end.c),getSearchBounds:currentPhysicalRange,
+    searchSheet:'contract',getSearchAddress:()=>cellAddress(end.r,end.c),
+    getSearchAreas:()=>hasSelection?[currentPhysicalRange()]:[],onUndo:undoAvailable,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets:offsets,
     baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
     headings:[titleCell,...headingRows.flat()],lastBaseRow,revealBaseRow:row=>{
