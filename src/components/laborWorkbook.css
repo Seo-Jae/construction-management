@@ -877,6 +877,8 @@
 .lw-month-close[open] {display:flex;flex-direction:column}
 .lw-month-close .lw-close-dialog-content {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .lw-month-close .lw-close-dialog-actions {flex:none}
+.lw-month-close-progress {flex:none;padding:10px 24px 12px;border-top:1px solid #d9e4dd}
+.lw-month-close-progress .lw-save-progress-scale {margin-top:6px}
 .lw-month-close h2 {margin:0 0 8px;font-size:19px;line-height:1.4}
 .lw-month-close p {margin:0;color:#46594f;font-size:13px;line-height:1.55}
 .lw-month-close-amounts {
@@ -3281,7 +3283,7 @@
   margin-top:18px;
 }
 .lw-save-progress-scale strong {font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
-.lw-save-progress progress {
+.lw-save-progress-scale progress {
   width:100%;
   height:8px;
   appearance:none;
@@ -3291,13 +3293,13 @@
   background:#e7eee9;
   accent-color:#217346;
 }
-.lw-save-progress progress::-webkit-progress-bar {background:#e7eee9}
-.lw-save-progress progress::-webkit-progress-value {background:#258556;border-radius:99px;transition:width 180ms ease-out}
-.lw-save-progress progress::-moz-progress-bar {background:#258556;border-radius:99px}
+.lw-save-progress-scale progress::-webkit-progress-bar {background:#e7eee9}
+.lw-save-progress-scale progress::-webkit-progress-value {background:#258556;border-radius:99px;transition:width 180ms ease-out}
+.lw-save-progress-scale progress::-moz-progress-bar {background:#258556;border-radius:99px}
 .lw-save-progress-error p {white-space:pre-line;max-height:150px;overflow:auto;color:#9b3228;margin:12px 0}
 .lw-save-progress-error button {display:block;margin-left:auto}
 @media (prefers-reduced-motion:reduce) {
-  .lw-save-progress progress::-webkit-progress-value {transition:none}
+  .lw-save-progress-scale progress::-webkit-progress-value {transition:none}
 }
 
 

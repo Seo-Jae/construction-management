@@ -10,6 +10,7 @@ import WorkbookLaborAllocation from './WorkbookLaborAllocation';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
+import {isWorkbookConnectionError,submitWorkbookMonthClose} from '../utils/laborWorkbookMonthClose';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradePayrollWorksheet,upgradeProcessReportWorksheet,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
@@ -251,6 +252,7 @@ function LaborWorkbookView(props) {
   const [laborAllocationTarget,setLaborAllocationTarget]=useState(null);
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
+  const [closeProgress,setCloseProgress]=useState(null);
   const [closeResult,setCloseResult]=useState(null);
   const [closeReviewCell,setCloseReviewCell]=useState(null);
   const workspaceRef=useRef(null);
@@ -480,10 +482,10 @@ function LaborWorkbookView(props) {
     const issues=validateWorkbook(snapshot);if(issues.length)throw Error(issues.join('\n'));
     report(45,'노임 문서를 서버에 저장하고 있습니다.');
     const args={p_project:projectName,p_snapshot:serializeExpenseCategories(snapshot),p_expected_revision:revision.current};
-    const {data,error:failure}=await (changedQuantities.length
+    const {data,error:failure,status}=await (changedQuantities.length
       ?supabase.rpc('save_labor_workbook_with_quantities_v1',{...args,p_changes:changedQuantities})
       :supabase.rpc('save_labor_workbook_v1',args));
-    if(failure)throw failure;
+    if(failure)throw Object.assign(new Error(failure.message),failure,{status});
     if(changedQuantities.length){
       commitQuantityRecords(quantityEdits);
       const rebase=list=>list.map(entry=>({...entry,quantityEdits:rebaseQuantityEdits(entry.quantityEdits,quantityEdits)}));
@@ -579,16 +581,47 @@ function LaborWorkbookView(props) {
   </div>;
   async function closeMonth(){
     requireSavedDocument('월마감');
-    sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);
-    await saveWorkspace();
-    const closing=stateRef.current;
-    const issues=validateWorkbook(closing,{closing:true});if(issues.length)throw Error(issues.join('\n'));
-    const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(closing)});
-    if(failure)throw failure;
-    payrollCarryoverNeedsSave.current=false;
-    data.snapshot=recalculateWorkbook(readDraftExpenses(data.snapshot));stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString(),payments:closing.payments},...list]);setClosePreview(false);
-    setCloseResult({month:data.closed_month,nextMonth:data.snapshot.month,
-      summary:data.close_summary??{...monthCloseAmounts(closing),paymentAmount:splitTotals(closing).total}});
+    const report=(percent,detail)=>setCloseProgress({percent,detail});
+    try{
+      report(15,'마감에 필요한 시공현황을 불러오고 있습니다.');
+      try{
+        sourceRef.current=await readConstructionSource(supabase,projectName,buildingConfigs,stateRef.current.month);
+        report(40,'마감 직전 문서를 저장하고 있습니다.');
+        await saveWorkspace();
+      }catch(error){
+        if(isWorkbookConnectionError(error,error.status)){
+          throw Error('마감 준비 중 서버 응답을 받지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
+        }
+        throw error;
+      }
+
+      report(65,'기성금액과 노임 지급액을 확인하고 있습니다.');
+      const closing=stateRef.current;
+      const issues=validateWorkbook(closing,{closing:true});if(issues.length)throw Error(issues.join('\n'));
+      const posting=costPosting(closing);
+      report(80,'서버에서 마감본을 저장하고 다음 달로 이월하고 있습니다.');
+      const data=await submitWorkbookMonthClose(supabase,{
+        project:projectName,month:closing.month,revision:revision.current,posting,
+      },()=>report(92,'서버에 저장된 마감 결과를 확인하고 있습니다.'));
+      const next=recalculateWorkbook(readDraftExpenses(data.snapshot));
+      payrollCarryoverNeedsSave.current=false;
+      stateRef.current=next;
+      lastSavedWorkbook.current=next;
+      revision.current=data.revision;
+      setState(next);
+      dirtySet(false);
+      setUndo([]);
+      setRedo([]);
+      setArchives(list=>[{
+        month:data.closed_month,closed_at:data.closed_at??new Date().toISOString(),
+        payments:data.closed_payments??closing.payments,
+      },...list.filter(row=>row.month!==data.closed_month)]);
+      setClosePreview(false);
+      setCloseResult({month:data.closed_month,nextMonth:next.month,
+        summary:data.close_summary??{...monthCloseAmounts(closing),paymentAmount:splitTotals(closing).total}});
+    }finally{
+      setCloseProgress(null);
+    }
   }
   async function importPreviousExpenses(){
     if(!previousExpenseMonth||previousExpensesImported)return;
@@ -1000,7 +1033,7 @@ function LaborWorkbookView(props) {
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
-      busy={busy} onReviewCell={openCloseReviewCell} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
+      progress={closeProgress} busy={busy} onReviewCell={openCloseReviewCell} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
   </div></WorkbookViewProvider>;

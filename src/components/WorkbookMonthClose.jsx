@@ -1,4 +1,5 @@
 import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {WorkbookProgressBar} from './WorkbookSaveProgress';
 import {MONTH_CLOSE_PAYMENT_MISMATCH,laborCostProcesses,sum} from '../utils/laborWorkbook.js';
 
 const amount=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4})+'원';
@@ -61,7 +62,7 @@ function PaymentDifference({summary,busy,onReviewCell}){
   </>;
 }
 
-export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClose,onCancel,onReviewCell}){
+export function WorkbookMonthClosePreview({month,summary,issues,error,progress,busy,onClose,onCancel,onReviewCell}){
   const dialog=useRef(null),title=useId();
   useLayoutEffect(()=>{
     const element=dialog.current;
@@ -106,6 +107,10 @@ export function WorkbookMonthClosePreview({month,summary,issues,error,busy,onClo
         })}
         {error&&<p role="alert" className="lw-close-dialog-error">{error}</p>}
       </div>
+      {progress&&<div className="lw-month-close-progress">
+        <p role="status">{progress.detail}</p>
+        <WorkbookProgressBar percent={progress.percent} label="월마감 및 이월 진행률"/>
+      </div>}
       <div className="lw-close-dialog-actions">
         <button type="button" autoFocus disabled={busy} onClick={onCancel}>취소</button>
         <button type="button" className="lw-close-save" disabled={busy||issues.length>0} onClick={onClose}>{busy?'마감 처리 중…':'마감 및 다음 달 이월'}</button>

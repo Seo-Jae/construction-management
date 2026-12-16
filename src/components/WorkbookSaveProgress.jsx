@@ -1,5 +1,11 @@
 import {useId,useLayoutEffect,useRef} from 'react';
 
+export function WorkbookProgressBar({percent,label}){
+  return <div className="lw-save-progress-scale">
+    <progress aria-label={label} value={percent} max={100}/><strong>{percent}%</strong>
+  </div>;
+}
+
 export default function WorkbookSaveProgress({progress,onDismiss,mode='save'}){
   const dialog=useRef(null);
   const titleId=useId();
@@ -20,7 +26,7 @@ export default function WorkbookSaveProgress({progress,onDismiss,mode='save'}){
       <div><h2 id={titleId}>{title}</h2>
         <p>{detail}</p></div>
     </div>
-    <div className="lw-save-progress-scale"><progress aria-label={upload?'엑셀 업로드 진행률':'문서 저장 진행률'} value={percent} max={100}/><strong>{percent}%</strong></div>
+    <WorkbookProgressBar percent={percent} label={upload?'엑셀 업로드 진행률':'문서 저장 진행률'}/>
     {error&&<div className="lw-save-progress-error"><p role="alert">{error}</p>
       <button type="button" autoFocus onClick={onDismiss}>닫기</button></div>}
   </dialog>;
