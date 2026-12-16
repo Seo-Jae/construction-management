@@ -1,6 +1,6 @@
-import {isPasteValuesShortcut,useWorkbookPaste} from './WorkbookPaste';
+import {useWorkbookPaste} from './WorkbookPaste';
 import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
-import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookSelectionMark,useWorkbookFill,adjacentFillEnd} from './WorkbookSelection';
@@ -837,21 +837,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(!event.nativeEvent?.isComposing&&event.keyCode!==229&&handleSheetEdge(event,getActiveAddress,getAnchorAddress))return true;
     if(!event.nativeEvent?.isComposing&&event.keyCode!==229&&pickHeaderFromKey(event,getPrimaryBounds,getActiveAddress))return true;
     if(!event.nativeEvent?.isComposing&&event.keyCode!==229&&activateSelectedRange(event,getPrimaryBounds,getAnchorAddress))return true;
+    if(editable&&(position||multi)&&!draftRef.current&&!multiDraft&&pasteShortcut(event,openPasteOptions))return true;
     if(multiKey(event,getPrimaryBounds))return true;
-    if(editable&&(position||multi)&&!draftRef.current&&!multiDraft&&
-       !event.nativeEvent?.isComposing&&event.keyCode!==229&&isPasteValuesShortcut(event)){
-      event.preventDefault();
-      applyPasteOption('values');
-      return true;
-    }
     if(!position)return false;
     if(event.nativeEvent?.isComposing||event.keyCode===229)return true;
     const command=event.ctrlKey||event.metaKey;
     const formatKey=command&&!event.altKey&&!event.shiftKey&&{b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];
     if(formatKey&&editable){event.preventDefault();format({[formatKey]:!entry?.format?.[formatKey]});return true;}
-    if(command&&event.altKey&&event.key.toLowerCase()==='v'&&editable&&!draft){
-      event.preventDefault();setPasteOptions(true);return true;
-    }
     if(command&&event.key==='1'&&!event.altKey&&!event.shiftKey){event.preventDefault();event.stopPropagation();toggleMerge();return true;}
     if(command&&!event.altKey&&event.key.toLowerCase()==='d'){event.preventDefault();fillDown();return true;}
     if(command&&['z','y'].includes(event.key.toLowerCase()))return false;
@@ -922,8 +914,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   }
   function paste(event){
     if(!(position||multi)||draft||multiDraft)return false;
-    event.preventDefault();
-    applyPasteOption('all',readWorkbookCopy(popup,event.clipboardData));
+    if(editable)nativePaste(event);
     return true;
   }
   function pasteBlock(source,mode){
@@ -970,7 +961,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(base.length)return onWriteRange(base[0].bounds,base[0].read,nextExtras);
     return accept(changes);
   }
-  const {paste:applyPasteOption,capture:pasteCapture}=useWorkbookPaste(popup,pasteBlock,onPasteError,restoreFocus);
+  const {paste:applyPasteOption,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,pasteBlock,onPasteError,restoreFocus);
   function closeMultiDraft(apply,fillSelection=false){
     const current=multiDraft;
     if(!current||multiCommitting.current)return;

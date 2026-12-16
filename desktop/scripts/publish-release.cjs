@@ -9,6 +9,7 @@ const version = require('../package.json').version;
 const repo = 'Seo-Jae/construction-management';
 async function main() {
   const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'out');
+  const notes = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8').trim() : '';
   const manifest = yaml.load(fs.readFileSync(path.join(out, 'latest.yml'), 'utf8'));
   const installer = `Wooklim-Setup-${version}-x64.exe`;
   const bytes = fs.readFileSync(path.join(out, installer));
@@ -26,7 +27,7 @@ async function main() {
   const releases = await api(`https://api.github.com/repos/${repo}/releases?per_page=100`);
   const tag = `v${version}`;
   if (releases.some(item => item.tag_name === tag)) throw new Error(`${tag} already exists; existing releases are never overwritten.`);
-  const release = await api(`https://api.github.com/repos/${repo}/releases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, target_commitish: 'main', name: `욱림건설 통합관리 ${version}`, draft: true, prerelease: false, body: '인쇄 미리보기에서 용지 크기와 방향을 표시하고, 인쇄 버튼을 누르면 두 설정을 프린터에 그대로 전달합니다.' }) });
+  const release = await api(`https://api.github.com/repos/${repo}/releases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, target_commitish: 'main', name: `욱림건설 통합관리 ${version}`, draft: true, prerelease: false, body: notes }) });
   for (const name of [installer, `${installer}.blockmap`, 'latest.yml']) {
     const body = fs.readFileSync(path.join(out, name));
     await api(`${release.upload_url.split('{')[0]}?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body });

@@ -129,7 +129,7 @@ export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>
             ['잘라내기','cut',onCut,!onCut||disabled],
             ['복사','copy',onCopy,!canSelect||!onCopy],
             ['서식 복사','paint',()=>onPaint?.(painting?null:copyFormat(meta)),!onPaint||disabled,painting],
-          ].map(([label,shape,action,off,pressed])=><span key={shape}>{button(label,
+          ].map(([label,shape,action,off,pressed])=><span key={shape} data-workbook-paste-trigger={shape==='paste'&&!off||undefined}>{button(label,
             <><span className="lw-ribbon-glyph lw-clipboard-glyph" data-shape={shape} aria-hidden="true"><span/><span/></span><span>{label}</span></>,
             action,off,pressed)}</span>)}
         </div>)}

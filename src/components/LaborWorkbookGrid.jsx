@@ -1,5 +1,5 @@
-import {isPasteValuesShortcut,useWorkbookPaste} from './WorkbookPaste';
-import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid} from './workbookClipboard';
+import {useWorkbookPaste} from './WorkbookPaste';
+import {writeWorkbookCopy,rememberCopy,pasteGrid} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -685,7 +685,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     }));
     if(changes.length||styles.length)applyChanges(changes,undefined,styles);
   }
-  const {paste:pasteSelection,capture:pasteCapture}=useWorkbookPaste(popup,applyPaste,setError,focusGridCell);
+  const {paste:pasteSelection,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,applyPaste,setError,focusGridCell);
   function removeSelectedRow(){
     if(selected&&!selected._readonly&&onRemove(active.id)!==false&&!processColumn)setActive(null);
   }
@@ -1318,7 +1318,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       previous:()=>nextNote(-1),next:()=>nextNote(1),list:()=>{const items=noteItems();setCommandDialog({title:'메모 모두 보기',items,summary:items.length?'셀 주소를 누르면 해당 메모를 엽니다.':'표시된 셀에 메모가 없습니다.'});},statistics:sheetStatistics},
     view:{mode:viewMode,setMode:setViewMode,zoom:onZoom&&(()=>setZoomDialog(true)),fitSelection:range.length&&onZoom&&fitSelection},
   };
-  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={teamManager?undefined:viewMode} {...page.sheetData} style={page.sheetStyle} onPaste={e=>{if(extras.paste(e)||editing||!active)return;e.preventDefault();pasteSelection('all',readWorkbookCopy(popup,e.clipboardData));}} onCopy={e=>{if(extras.copy(e)||editing||!active)return;e.preventDefault();const text=selectedText();headerClipboard.current={text,values:selectedText(true)};rememberSelection(text,headerClipboard.current.values);writeWorkbookCopy(popup,e.clipboardData,text);}}>
+  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={teamManager?undefined:viewMode} {...page.sheetData} style={page.sheetStyle} onPaste={e=>{if(!extras.paste(e)&&!editing&&active&&editable)nativePaste(e);}} onCopy={e=>{if(extras.copy(e)||editing||!active)return;e.preventDefault();const text=selectedText();headerClipboard.current={text,values:selectedText(true)};rememberSelection(text,headerClipboard.current.values);writeWorkbookCopy(popup,e.clipboardData,text);}}>
     {teamManager?<div className="lw-team-actions">
       <button type="button" onClick={appendRow} disabled={!onAppendRow}>팀 추가</button>
       <button type="button" onClick={removeSelectedRow} disabled={!onRemove||extras.active||!selected}>선택 팀 삭제</button>
@@ -1360,8 +1360,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       const command=e.ctrlKey||e.metaKey;
       if(command&&e.key==='1'&&active&&editable){e.preventDefault();setShowFormat(true);return;}
       const key=e.key.toLowerCase();
-      if(canWrite&&isPasteValuesShortcut(e)){e.preventDefault();pasteSelection('values');return;}
-      if(command&&e.altKey&&key==='v'&&canWrite){e.preventDefault();setShowPasteOptions(true);return;}
+      if(editable&&active&&pasteShortcut(e,()=>setShowPasteOptions(true)))return;
       if(command&&(key==='z'||key==='y')){
         e.preventDefault();
         if(key==='y'||e.shiftKey)onRedo?.();

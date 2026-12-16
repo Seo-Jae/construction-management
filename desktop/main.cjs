@@ -1,10 +1,11 @@
-const { app, BrowserWindow, WebContentsView, Menu, Tray, Notification, dialog, shell, session, screen, ipcMain, net } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Tray, Notification, dialog, shell, session, screen, ipcMain, net, clipboard } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { appUrl, isAppUrl, isInternalPopup, externalUrl } = require('./security.cjs');
 const createPrintPreview = require('./print-preview.cjs');
 const attachWorkbookClose = require('./workbook-close.cjs');
+const { readWorkbookClipboard } = require('./workbook-clipboard.cjs');
 const createUpdater = require('./updater.cjs');
 const { buildFingerprint, createWebUpdater } = require('./web-updater.cjs');
 
@@ -151,7 +152,7 @@ function secureContents(contents) {
     else if (control && ['+', '='].includes(key)) action = 'zoomIn';
     else if (control && key === '-') action = 'zoomOut';
     else if (control && key === '0') action = 'resetZoom';
-    else if (contents === mainWindow?.webContents && control && ['a', 'c', 'x', 'v', 'z', 'y'].includes(key)) action = ({ a: 'selectAll', c: 'copy', x: 'cut', v: 'paste', z: input.shift ? 'redo' : 'undo', y: 'redo' })[key];
+    else if (contents === mainWindow?.webContents && control && !input.alt && (!input.shift || key === 'z') && ['a', 'c', 'x', 'v', 'z', 'y'].includes(key)) action = ({ a: 'selectAll', c: 'copy', x: 'cut', v: 'paste', z: input.shift ? 'redo' : 'undo', y: 'redo' })[key];
     if (action) { event.preventDefault(); void runAction(action, ownerWindow(contents)); }
   });
 }
@@ -362,6 +363,15 @@ else {
     configureSession();
     printPreviews = createPrintPreview({ preferences, setTaskbarIdentity, smoke });
     installNotifications();
+    ipcMain.on('desktop-workbook-paste', (event, includeText) => {
+      const frame = event.senderFrame;
+      const workPage = event.sender === pageView?.webContents || notificationWindows.has(event.sender);
+      const trusted = workPage && frame && frame === event.sender.mainFrame &&
+        frame.origin === new URL(home).origin && event.sender.isFocused();
+      event.returnValue = trusted && typeof includeText === 'boolean'
+        ? readWorkbookClipboard(clipboard, includeText)
+        : null;
+    });
     installMenu();
     installTray();
     await createMainWindow();

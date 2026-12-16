@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {clipboardTsv,pasteGrid,readWorkbookCopy,rememberCopy} from '../src/components/workbookClipboard.js';
+import {excelR1C1ToA1} from '../src/components/excelClipboard.js';
 import {parseTsv} from '../src/utils/laborSheetGrid.js';
 
 function clip(formulas,values=formulas,formats){
@@ -55,6 +56,21 @@ test('transpose matches Windows Excel for relative refs, internal mixed refs and
     ['=J7+$J$7+$J7+J$7+L9+$D$4+D$4+$D4','','=L7+$L$7+$L7+L$7+N9+$D$4+D$4+$D4',''],
   ]);
   assert.deepEqual(output(pasteGrid(clip([['11'],['22'],['33']]),'transpose',1,1,point(10,9))),[['11','22','33']]);
+});
+
+test('native Excel paste shifts relative and mixed references without shifting absolute addresses',()=>{
+  const source={text:'39\n41',binary:{
+    row:2,column:2,height:2,width:1,
+    formulas:[[0,0,'=B2+$A$1+B$3+$B3'],[1,0,'=B3+$B$2+B$2+$B2']],
+  }};
+  const expected=[['=G8+$A$1+G$3+$B9'],['=G9+$B$2+G$2+$B8']];
+  assert.deepEqual(output(pasteGrid(source,'all',1,1,point(8,7))),expected);
+  assert.deepEqual(output(pasteGrid(source,'formulas',1,1,point(8,7))),expected);
+  assert.deepEqual(output(pasteGrid(source,'values',1,1,point(8,7))),[['39'],['41']]);
+  assert.equal(excelR1C1ToA1('=RC[-1]+R1C1+R3C[-1]+R[1]C2',{row:8,column:7}),expected[0][0]);
+  assert.equal(excelR1C1ToA1('=IF(RC[-1]>0,"R1C1",\'R2C2\'!R2C3)',{row:8,column:7}),
+    '=IF(G8>0,"R1C1",\'R2C2\'!$C$2)');
+  assert.equal(excelR1C1ToA1('=RC[-1]',{row:1,column:0}),'=#REF!');
 });
 
 test('a different clipboard with the same display text cannot reuse stale workbook styles after focus leaves',()=>{

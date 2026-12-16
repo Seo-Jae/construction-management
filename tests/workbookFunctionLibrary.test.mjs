@@ -8,6 +8,7 @@ test('worksheet functions preserve lookup and criteria ranges',()=>{
   assert.equal(calc('=INDEX(B1:B3,MATCH("wall",A1:A3,0))'),3);
   assert.equal(calc('=XLOOKUP("tile",A1:A3,B1:B3,,0,-1)'),4);
   assert.equal(calc('=XLOOKUP("missing",A1:A3,B1:B3,"absent")'),'absent');
+  assert.equal(calc('=_xlfn.XLOOKUP("tile",A1:A3,B1:B3,,0,-1)'),4);
   assert.equal(calc('=VLOOKUP("wall",A1:B3,2,FALSE)'),3);
   assert.equal(calc('=SUMIFS(B1:B3,A1:A3,"tile")'),6);
   assert.equal(calc('=COUNTIFS(B1:B3,">2")'),2);

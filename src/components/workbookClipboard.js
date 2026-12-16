@@ -3,8 +3,10 @@ import {excelColumn} from '../utils/laborWorkbookLayout.js';
 import {parseTsv} from '../utils/laborSheetGrid.js';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert.js';
 import {mapWorksheetReferences,shiftExpression} from '../utils/workbookExpression.js';
+import {excelClipboardTable,excelR1C1ToA1} from './excelClipboard.js';
 
 const clips=new WeakMap();
+let lastCopy;
 const clipboardType='application/x-labor-workbook-copy';
 const normalizeText=text=>text.replace(/\r\n/g,'\n');
 
@@ -14,14 +16,21 @@ export function writeWorkbookCopy(win,data,text){
   if(clip)data.setData(clipboardType,clip.token);
 }
 
-function pasteSource(win,text,html='',token=''){
+function pasteSource(win,text,html='',token='',native=null){
   const clip=clips.get(win);
-  if(clip&&(clip.token===token||!clip.needsConfirmation&&!html&&typeof text==='string'&&normalizeText(text)===normalizeText(clip.text)))return {clip};
-  if(text||html)clip?.stop();
-  return {text:text??'',html};
+  if(lastCopy?.token===token&&token)return {clip:lastCopy};
+  if(clip&&!clip.needsConfirmation&&!html&&!native?.xml&&!native?.binary&&typeof text==='string'&&normalizeText(text)===normalizeText(clip.text))return {clip};
+  if(text||html||native)lastCopy?.stop();
+  return {text:text??'',html,...(native?.xml?{xml:native.xml}:{}),...(native?.binary?{binary:native.binary}:{})};
 }
 export function readWorkbookCopy(win,data){
-  return pasteSource(win,data.getData('text/plain'),data.getData('text/html'),data.getData(clipboardType));
+  const native=win.desktopWorkbookPaste?.take();
+  return pasteSource(win,data.getData('text/plain'),data.getData('text/html'),data.getData(clipboardType),native);
+}
+export function takeDesktopPaste(win){
+  const native=win.desktopWorkbookPaste?.take();
+  if(!native)return null;
+  return pasteSource(win,native.text,native.html,undefined,native);
 }
 
 export async function readPasteSource(win){
@@ -33,7 +42,7 @@ export async function readPasteSource(win){
   }
   try{
     if(clipboard?.read){
-      const items=await clipboard.read();
+      const items=await clipboard.read({unsanitized:['text/html']}).catch(()=>clipboard.read());
       const item=items.find(item=>item.types.some(type=>type==='text/plain'||type==='text/html'));
       if(!item)return {text:''};
       const read=async type=>item.types.includes(type)?(await item.getType(type)).text():'';
@@ -48,7 +57,7 @@ export async function readPasteSource(win){
 }
 export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   const win=view.ownerDocument.defaultView;
-  clips.get(win)?.stop();
+  lastCopy?.stop();
   const edges=new Map();
   const addr=td=>td.dataset.extraAddress||td.dataset.noteAddress;
   for(const mark of view.querySelectorAll('.lw-selection-edge')){
@@ -87,6 +96,7 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
     for(const td of marked)delete td.dataset.copyEdges;
     marked.clear();
     if(clips.get(win)===clip)clips.delete(win);
+    if(lastCopy===clip)lastCopy=null;
   }
   function key(e){
     if(e.key!=='Escape')return;
@@ -103,6 +113,7 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   })):null;
   const clip={text,values,origin,sourceAt,view,formats,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
   clips.set(win,clip);
+  lastCopy=clip;
   win.addEventListener('blur',requireClipboardCheck);
   observer.observe(view,{childList:true,subtree:true});draw();
   win.addEventListener('keydown',key,true);win.addEventListener('pagehide',stop);
@@ -168,7 +179,7 @@ function externalTable(view,html){
   template.innerHTML=html;
   const rows=[...(template.content.querySelector('table')?.rows??[])];
   if(!rows.length)return null;
-  const values=[],formats=[];
+  const values=[],formats=[],formulas=[];
   const classStyles=new Map();
   let defaultStyle='';
   for(const style of template.content.querySelectorAll('style')){
@@ -182,6 +193,7 @@ function externalTable(view,html){
   rows.forEach((row,r)=>{
     values[r]??=[];
     formats[r]??=[];
+    formulas[r]??=[];
     let c=0;
     for(const cell of row.cells){
       while(values[r][c]!==undefined)c++;
@@ -201,6 +213,7 @@ function externalTable(view,html){
       const value=numeric?String(Number(raw)):!textFormat&&groupedNumber.test(display)?display.replaceAll(',',''):
         !textFormat&&percentNumber.test(display)?String(Number(display.slice(0,-1))/100):cell.textContent.replace(/^\u00a0$/,'');
       values[r][c]=value;
+      formulas[r][c]=cell.getAttribute('x:fmla')??cell.getAttribute('ss:formula');
       const format=externalNumberFormat(display,parsed.numberMask,numeric);
       formats[r][c]=format?{...parsed.style,...format}:parsed.style;
       for(let dr=0;dr<Math.min(cell.rowSpan,rows.length-r);dr++){
@@ -212,7 +225,7 @@ function externalTable(view,html){
       c+=cell.colSpan;
     }
   });
-  return {values,formats};
+  return {values,formats,formulas};
 }
 
 function transposeFormula(value,origin,address,fromSource,atDestination){
@@ -227,26 +240,35 @@ function transposeFormula(value,origin,address,fromSource,atDestination){
   });
 }
 
-export function pasteGrid(source,mode,height,width,addressAt,view){
-  const {clip}=source;
+export function pasteGrid(source,option,height,width,addressAt,view){
+  const transpose=option==='transpose'||option?.transpose===true;
+  const mode=option==='transpose'?'all':option?.mode??option;
+  const {clip,xml,binary}=source;
   const valuesOnly=['values','numbers'].includes(mode);
   if(mode==='link'&&(!clip?.origin||clip.view!==view))throw Error('연결하여 붙여넣기는 같은 시트에서 복사한 셀을 선택하세요.');
-  const external=source.html&&mode!=='formulas'&&mode!=='formulaNumbers'?externalTable(view,source.html):null;
+  const external=source.html?externalTable(view,source.html):null;
+  const native=xml?excelClipboardTable(xml,view.ownerDocument.defaultView):null;
   const text=clip?(valuesOnly?clip.values:clip.text):source.text;
-  if(!clip&&!external&&!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
-  const table=external?.values??parseTsv(text??'');
-  const formats=clip?.formats??external?.formats;
+  if(!clip&&!external&&!native&&!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
+  const table=native?.values??external?.values??parseTsv(text??'');
+  const formats=clip?.formats??external?.formats??native?.formats;
   if(mode==='formats'&&!formats?.some(row=>row.some(Boolean)))throw Error('복사한 데이터에 적용할 수 있는 셀 서식이 없습니다.');
-  if(!clip&&valuesOnly&&table.some(row=>row.some(v=>v.trimStart().startsWith('='))))throw Error('복사한 데이터에 계산된 값이 없습니다. 원본에서 값으로 복사해 주세요.');
+  if(!clip&&!native&&valuesOnly&&table.some(row=>row.some(v=>v.trimStart().startsWith('='))))throw Error('복사한 데이터에 계산된 값이 없습니다. 원본에서 값으로 복사해 주세요.');
   const sourceHeight=table.length,sourceWidth=Math.max(1,...table.map(row=>row.length));
-  const transpose=mode==='transpose';
+  const copiedBinary=binary?.height===sourceHeight&&binary.width===sourceWidth?binary:null;
+  const binaryFormulas=new Map(copiedBinary?.formulas?.map(([r,c,formula])=>[r+':'+c,formula]));
+  const r1c1At=(r,c)=>native?.formulas[r]?.[c]??external?.formulas[r]?.[c];
   const blockHeight=transpose?sourceWidth:sourceHeight,blockWidth=transpose?sourceHeight:sourceWidth;
   const singleTarget=height===1&&width===1;
   // Excel repeats only complete blocks. Otherwise, paste one block at the selection's start.
   const repeated=!singleTarget&&height%blockHeight===0&&width%blockWidth===0;
   const rows=repeated?height:blockHeight,columns=repeated?width:blockWidth;
-  const keepStyles=['all','formats','numbers','formulaNumbers','transpose'].includes(mode);
-  const sourceAt=(r,c)=>clip?.origin&&(clip.sourceAt?.(r,c)??{row:clip.origin.row+r,column:clip.origin.column+c});
+  const keepStyles=['all','formats','numbers','formulaNumbers'].includes(mode);
+  const sourceAt=(r,c)=>{
+    if(clip?.origin)return clip.sourceAt?.(r,c)??{row:clip.origin.row+r,column:clip.origin.column+c};
+    if(copiedBinary)return {row:copiedBinary.row+r,column:copiedBinary.column+c};
+    return null;
+  };
   let sourceIndices;
   const fromSource=ref=>{
     if(!sourceIndices){
@@ -261,15 +283,18 @@ export function pasteGrid(source,mode,height,width,addressAt,view){
   return Array.from({length:rows},(_,r)=>Array.from({length:columns},(_,c)=>{
     const dr=r%blockHeight,dc=c%blockWidth;
     const sr=transpose?dc:dr,sc=transpose?dr:dc;
-    let value=table[sr]?.[sc]??'';
-    const origin=sourceAt(sr,sc);
-    if(mode==='link')value='=$'+excelColumn(origin.column)+'$'+origin.row;
+    let value=native?.values[sr]?.[sc]??table[sr]?.[sc]??'';
+    const original=sourceAt(sr,sc),address=addressAt(r,c);
+    if(mode==='link')value='=$'+excelColumn(original.column)+'$'+original.row;
     else if(mode==='formats')value=undefined;
-    else if(origin&&!valuesOnly&&value.startsWith('=')){
-      const address=addressAt(r,c);
-      if(address)value=transpose
-        ?transposeFormula(value,origin,address,fromSource,(tr,tc)=>addressAt(r-dr+tr,c-dc+tc))
-        :shiftExpression(value,address.row-origin.row,address.column-origin.column);
+    else if(!valuesOnly){
+      const binaryFormula=binaryFormulas.get(sr+':'+sc);
+      const formula=binaryFormula??(clip&&value.startsWith('=')?value:null);
+      const relativeFormula=r1c1At(sr,sc);
+      if(formula&&original&&address)value=transpose
+        ?transposeFormula(formula,original,address,fromSource,(tr,tc)=>addressAt(r-dr+tr,c-dc+tc))
+        :shiftExpression(formula,address.row-original.row,address.column-original.column);
+      else if(relativeFormula)value=excelR1C1ToA1(relativeFormula,address,transpose);
     }
     let format=keepStyles?formats?.[sr]?.[sc]:undefined;
     if(format&&['numbers','formulaNumbers'].includes(mode)){

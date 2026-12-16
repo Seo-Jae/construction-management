@@ -248,7 +248,7 @@ export function parseFormula(source) {
       else node={range:[t,to],wholeColumn:true};
     } else if(t && /^(\d|\.)/.test(t))node={value:Number(t)};
     else if(t && /^[A-Z_][A-Z_0-9.]*$/i.test(t)) {
-      const fn=t.toUpperCase();need('(');const args=[];
+      const fn=t.toUpperCase().replace(/^_XLFN\.(?:_XLWS\.)?/,'');need('(');const args=[];
       if(!take(')')){do{args.push(ts[pos]===','||ts[pos]===')'?{value:undefined}:expression(0));}while(take(','));need(')');}
       node={fn,args};
     } else throw Error('#FORMULA!');

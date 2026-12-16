@@ -13,7 +13,7 @@ export default function PastePalette({apply,leftward}){
     setOffset(Math.min(0,row.ownerDocument.defaultView.innerHeight-row.getBoundingClientRect().top-175));
     setOpen(true);
   }
-  const icons=items=>items.map(([mode,label,glyph])=><button key={mode} type="button" role="menuitem" data-paste-key={pasteKeys[mode]} title={label+" ("+pasteKeys[mode]+")"} aria-label={label} onClick={()=>apply(mode)}><b aria-hidden="true">{glyph}</b></button>);
+  const icons=items=>items.map(([mode,label,glyph])=><button key={mode} type="button" role="menuitem" data-workbook-paste-trigger data-paste-key={pasteKeys[mode]} title={label+" ("+pasteKeys[mode]+")"} aria-label={label} onClick={()=>apply(mode)}><b aria-hidden="true">{glyph}</b></button>);
   return <div className="lw-paste-palette" onMouseLeave={()=>setOpen(false)}>
     <small>붙여넣기 옵션</small><div className="lw-paste-icons">{icons(pasteGroups.flatMap(g=>g[1]))}</div>
     <button type="button" role="menuitem" data-menu-key="S" aria-haspopup="menu" aria-expanded={open} onMouseEnter={expand} onClick={expand}>선택하여 붙여넣기(S)…　▸</button>

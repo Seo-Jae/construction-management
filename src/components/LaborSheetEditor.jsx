@@ -1,5 +1,5 @@
-import {isPasteValuesShortcut,useWorkbookPaste} from './WorkbookPaste';
-import {writeWorkbookCopy,readWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
+import {useWorkbookPaste} from './WorkbookPaste';
+import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -721,7 +721,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       return;
     }
     if(!block.some(line=>line.some(({value,format},i)=>format||(value!==undefined&&!isAmount(c0+i)))))return;
-    const updated=mode==='formats'?rows:pasteCells(rows,{r:r0,c:c0},
+    const storesValues=block.some(line=>line.some(cell=>cell.value!==undefined));
+    const updated=!storesValues?rows:pasteCells(rows,{r:r0,c:c0},
       block.map(line=>line.map(({value})=>storedFormula(value))));
     const next=updated.map((row,r)=>{
       const line=block[r-r0];
@@ -735,7 +736,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     });
     change(next);
   }
-  const {paste:pasteSelection,capture:pasteCapture}=useWorkbookPaste(popup,applyPaste,
+  const {paste:pasteSelection,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,applyPaste,
     message=>setErrors([message]),()=>viewport.current?.focus({preventScroll:true}));
   function openCellMenu(event,r,c,selected){
     if(editing||!rows[r])return;
@@ -753,8 +754,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       ()=>hasSelection?cellAddress(anchor.r,anchor.c):''))return;
     if(editing || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
     const ctrl=event.ctrlKey||event.metaKey;
-    if(canWrite&&isPasteValuesShortcut(event)){event.preventDefault();pasteSelection('values');return;}
-    if(ctrl&&event.altKey&&event.key.toLowerCase()==='v'&&canInsert){event.preventDefault();setShowPasteOptions(true);return;}
+    if(canInsert&&pasteShortcut(event,()=>setShowPasteOptions(true)))return;
     if(ctrl&&event.key==='1'&&hasSelection&&canManage&&!busy){event.preventDefault();setShowFormat(true);return;}
     if(ctrl&&['b','i','u'].includes(event.key.toLowerCase())&&canManage&&!busy){event.preventDefault();const k={b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()];format({[k]:!rows[end.r]?._cells?.[COLUMNS[end.c][0]]?.[k]});return;}
     if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
@@ -1071,7 +1071,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,()=>cellAddress(anchor.r,anchor.c));}} className={'sheet-scroll'+(gridlines?'':' lw-no-grid')+(extras.active?' lw-extra-active':'')} tabIndex={0} role="grid" aria-label="계약 실행내역 편집" aria-rowcount={rowNumber(rows.length-1)} aria-colcount={20}
       onScroll={event=>setTop(event.currentTarget.scrollTop)} onKeyDown={keyDown}
       onCopy={event=>{if(extras.copy(event)||editing||!hasSelection)return;event.preventDefault();writeWorkbookCopy(popup,event.clipboardData,rememberContractCopy());}}
-      onPaste={event=>{if(extras.paste(event)||editing||!canManage||busy||!hasSelection)return;event.preventDefault();try{pasteSelection('all',readWorkbookCopy(popup,event.clipboardData));}catch(error){setErrors([error.message]);}}}>
+      onPaste={event=>{if(!extras.paste(event)&&!editing&&canManage&&!busy&&hasSelection)nativePaste(event);}}>
       <div className={preview?"lw-preview-frame":undefined} style={preview?{zoom:scale}:{display:"contents"}}><table className="sheet-table" style={{zoom:preview?1:scale,'--lw-grid-scale':scale,width:formWidth+extras.width,'--contract-title-width':Math.max(0,viewportWidth/scale-rowGutter)+'px'}}><colgroup><col style={{width:rowGutter}}/>{visibleColumns.map(({c})=><col key={c} style={{width:widths[c]}} data-print-column-break={columnBreaks.has(c)||undefined}/>)}{extras.columns}</colgroup>
         <thead><tr className="lw-contract-letters"><th className="row-number lw-contract-corner"><WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/></th>{visibleColumns.map(({c})=><th key={c} className="lw-command-heading" data-worksheet-column={c} data-heading-selected={pickedColumns(c)||undefined} onClick={event=>selectHeader(event,'columns',c)} onContextMenu={event=>selectHeader(event,'columns',c)}>{letters[c]}<SizeHandle axis="columns" label={letters[c]+'열'} size={widths[c]} scale={scale} onSize={size=>setSize('columns',[c],size)}/></th>)}{extras.extrasFor(0,'letters')}</tr>
           <tr className="lw-document-title" aria-rowindex={1}><th className="row-number" aria-label="1행">1</th><td colSpan={visibleColumns.length} {...extras.headingProps(titleCell)}>

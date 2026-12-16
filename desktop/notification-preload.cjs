@@ -16,6 +16,37 @@ contextBridge.exposeInMainWorld('desktopWorkbookClose', {
   finish: () => ipcRenderer.send('desktop-workbook-close-finish'),
 });
 
+// Provide one clipboard snapshot during a user's paste gesture. The page cannot request a read.
+let pasteSnapshot;
+function collectPaste(event, includeText) {
+  if (!event.isTrusted || !window.document.hasFocus() || !event.target?.closest?.('.lw-workspace')) return;
+  try {
+    pasteSnapshot = ipcRenderer.sendSync('desktop-workbook-paste', includeText);
+    const current = pasteSnapshot;
+    setTimeout(() => { if (pasteSnapshot === current) pasteSnapshot = null; }, 0);
+  } catch {
+    pasteSnapshot = null;
+  }
+}
+window.addEventListener('paste', event => {
+  const target = event.target;
+  if (target?.closest?.('.lw-grid-scroll,.sheet-scroll,[data-workbook-paste-capture]')) collectPaste(event, false);
+}, true);
+window.addEventListener('click', event => {
+  if (event.target?.closest?.('[data-workbook-paste-trigger]')) collectPaste(event, true);
+}, true);
+window.addEventListener('keydown', event => {
+  if (event.isComposing || event.ctrlKey || event.metaKey || !event.target?.closest?.('[data-workbook-paste-dialog]')) return;
+  if ((event.key === 'Enter' && event.target.tagName !== 'BUTTON') || event.code === 'KeyL') collectPaste(event, true);
+}, true);
+contextBridge.exposeInMainWorld('desktopWorkbookPaste', {
+  take() {
+    const snapshot = pasteSnapshot;
+    pasteSnapshot = null;
+    return snapshot;
+  },
+});
+
 // Main validates the sender frame and origin of these bounded messages.
 contextBridge.exposeInMainWorld('desktopNotifications', {
   show: value => ipcRenderer.send('desktop-notification-show', value),
