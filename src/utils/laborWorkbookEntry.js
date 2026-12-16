@@ -54,6 +54,22 @@ export function patchSplitTemplate(state,changes){
   }
   return state;
 }
+export function searchPayrollWorkers(workers,query){
+  const text=query.trim().toLowerCase();
+  if(!text)return workers;
+  const digits=text.replace(/\D/g,'');
+  // Normalize typed compatibility jamo to the same leading jamo as decomposed names.
+  const jamo=text.normalize('NFKC').replace(/\s/g,'');
+  const initials=/^[\u1100-\u1112]+$/u.test(jamo)?jamo:'';
+  return workers.filter(worker=>{
+    const {name,english,job,id,phone,residentId}=worker;
+    const fields=[name,english,job,id,phone,residentId?.slice(0,6)];
+    return fields.some(value=>String(value??'').toLowerCase().includes(text))||
+      (digits.length>2&&String(phone??'').replace(/\D/g,'').includes(digits))||
+      (initials!==''&&String(name??'').normalize('NFKD').replace(/[\u1161-\u1175\u11a8-\u11c2\s]/gu,'').includes(initials));
+  });
+}
+
 export function insertPayrollWorkers(state,workerIds,targetId){
   const people=new Map(state.workers.map(w=>[w.id,w]));
   const target=state.payroll.find(r=>r.id===targetId);

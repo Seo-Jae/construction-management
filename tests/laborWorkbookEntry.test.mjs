@@ -2,9 +2,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankWorkbook,monthCloseAmounts,payrollRows,rollover,splitRows,splitTotals,syncBasis,validateWorkbook} from '../src/utils/laborWorkbook.js';
-import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,insertPayrollWorkers,previousExpenseRows} from '../src/utils/laborWorkbookEntry.js';
+import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,searchPayrollWorkers,insertPayrollWorkers,previousExpenseRows} from '../src/utils/laborWorkbookEntry.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
 import {laborAllocationBalances,laborAllocationDraft,laborAllocationPosting,laborAllocationTotals,fillLaborAllocationBalances} from '../src/utils/laborAllocation.js';
+
+test('payroll worker search accepts Hangul initials and keeps ordinary field matches',()=>{
+ const workers=[
+   {id:'w1',name:'김도민',english:'KIM DOMIN',job:'직영',phone:'010-0000-1111',residentId:'000101-3000000'},
+   {id:'w2',name:'고다미',phone:'010-0000-2222'},
+   {id:'w3',name:'박쏘아'.normalize('NFD')},
+   {id:'w4',name:'김 도민'},
+ ];
+ const found=query=>searchPayrollWorkers(workers,query).map(worker=>worker.id);
+ assert.deepEqual(found('ㄱㄷㅁ'),['w1','w2','w4']);
+ assert.deepEqual(found('ㄷ ㅁ'),['w1','w2','w4']);
+ assert.deepEqual(found('ᄀᄃᄆ'),['w1','w2','w4']);
+ assert.deepEqual(found('ㅂㅆㅇ'),['w3']);
+ assert.deepEqual(found('ㅂㅅㅇ'),[]);
+ for(const query of ['김도민','kim domin','직영','000101','01000001111']){
+   assert.deepEqual(found(query),['w1']);
+ }
+ assert.equal(searchPayrollWorkers(workers,' '),workers);
+});
 
 test('batch labor allocation keeps one monthly balance and splits the final worker across items in order',()=>{
  const state=syncBasis(blankWorkbook('2025-08'),[
