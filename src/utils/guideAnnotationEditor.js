@@ -1,3 +1,4 @@
+import {trackSessionPopup} from './sessionInactivity.js';
 // v52.48.5.44.65 시스템 가이드 이미지 표시 편집기 - 자동 번호 표시/숨김 선택
 import { normalizeGuideAnnotations } from '../config/guideCatalog.js';
 
@@ -93,6 +94,7 @@ export const openGuideAnnotationEditorWindow = ({ imageUrl, title = '가이드 �
   popup.document.open();
   popup.document.write(editorHtml({ imageUrl: normalizedUrl, title, annotations, sessionId }));
   popup.document.close();
+  trackSessionPopup(popup);
   popup.focus();
   return new Promise((resolve) => {
     let finished = false;

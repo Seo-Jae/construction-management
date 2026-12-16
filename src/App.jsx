@@ -22,13 +22,10 @@ import AttendanceWorkerPortal from './page/AttendanceWorkerPortal.jsx';
 import MessengerWindow from './page/MessengerWindow.jsx';
 import Login from './Login';
 import { beginSidebarSession, touchSidebarSession } from './utils/sidebarMenuPreferences.js';
+import { INACTIVITY_TIMEOUT_MINUTES, LAST_ACTIVITY_STORAGE_KEY, startSessionInactivityMonitor } from './utils/sessionInactivity.js';
 
-const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
-const ACTIVITY_WRITE_INTERVAL_MS = 15 * 1000;
-const LAST_ACTIVITY_STORAGE_KEY =
-  'wooklim-construction-last-activity';
 const AUTO_LOGOUT_MESSAGE =
-  '30분 동안 사용 기록이 없어 보안을 위해 자동 로그아웃되었습니다.';
+  `${INACTIVITY_TIMEOUT_MINUTES}분 동안 사용 기록이 없어 보안을 위해 자동 로그아웃되었습니다.`;
 const ACCESS_SESSION_KEY_STORAGE_KEY =
   'wooklim-construction-access-session-key';
 const ACCESS_SESSION_ID_STORAGE_KEY =
@@ -475,141 +472,11 @@ export default function App() {
     };
   }, [accountStatus, session?.user?.id]);
 
+  const signedInUserId = session?.user?.id;
   useEffect(() => {
-    if (!session?.user) return undefined;
-
-    let idleTimer = null;
-    let lastRecordedAt = 0;
-
-    const readLastActivity = () => {
-      const localValue = Number(
-        window.localStorage.getItem(
-          LAST_ACTIVITY_STORAGE_KEY,
-        ),
-      );
-      if (Number.isFinite(localValue) && localValue > 0) {
-        return localValue;
-      }
-
-      // v52.09 이전 버전에서 sessionStorage에 남아 있던 값을 1회 호환합니다.
-      const legacyValue = Number(
-        window.sessionStorage.getItem(
-          LAST_ACTIVITY_STORAGE_KEY,
-        ),
-      );
-      return Number.isFinite(legacyValue) && legacyValue > 0
-        ? legacyValue
-        : 0;
-    };
-
-    const scheduleLogout = () => {
-      if (idleTimer) window.clearTimeout(idleTimer);
-
-      const lastActivity = readLastActivity();
-      const elapsed = lastActivity
-        ? Date.now() - lastActivity
-        : 0;
-      const remaining = INACTIVITY_TIMEOUT_MS - elapsed;
-
-      if (lastActivity && remaining <= 0) {
-        performLogout({ automatic: true });
-        return;
-      }
-
-      idleTimer = window.setTimeout(() => {
-        const latestActivity = readLastActivity();
-
-        if (
-          latestActivity &&
-          Date.now() - latestActivity >= INACTIVITY_TIMEOUT_MS
-        ) {
-          performLogout({ automatic: true });
-        } else {
-          scheduleLogout();
-        }
-      }, Math.max(remaining, 1000));
-    };
-
-    const recordActivity = () => {
-      const now = Date.now();
-
-      if (
-        lastRecordedAt &&
-        now - lastRecordedAt < ACTIVITY_WRITE_INTERVAL_MS
-      ) {
-        return;
-      }
-
-      lastRecordedAt = now;
-      window.localStorage.setItem(
-        LAST_ACTIVITY_STORAGE_KEY,
-        String(now),
-      );
-      // 같은 창에서는 storage 이벤트가 발생하지 않으므로 직접 재예약합니다.
-      scheduleLogout();
-    };
-
-    const checkWhenReturning = () => {
-      if (
-        document.visibilityState === 'visible' ||
-        document.hasFocus()
-      ) {
-        scheduleLogout();
-      }
-    };
-
-    const previousActivity = readLastActivity();
-
-    if (!previousActivity) {
-      recordActivity();
-    } else {
-      lastRecordedAt = previousActivity;
-      scheduleLogout();
-    }
-
-    const activityEvents = [
-      'pointerdown',
-      'pointermove',
-      'keydown',
-      'scroll',
-      'touchstart',
-    ];
-
-    activityEvents.forEach((eventName) => {
-      window.addEventListener(eventName, recordActivity, {
-        passive: true,
-      });
-    });
-    const handleSharedActivity = (event) => {
-      if (event.key === LAST_ACTIVITY_STORAGE_KEY) {
-        const sharedValue = Number(event.newValue || 0);
-        if (Number.isFinite(sharedValue) && sharedValue > lastRecordedAt) {
-          lastRecordedAt = sharedValue;
-        }
-        scheduleLogout();
-      }
-    };
-
-    window.addEventListener('focus', checkWhenReturning);
-    window.addEventListener('storage', handleSharedActivity);
-    document.addEventListener(
-      'visibilitychange',
-      checkWhenReturning,
-    );
-
-    return () => {
-      if (idleTimer) window.clearTimeout(idleTimer);
-      activityEvents.forEach((eventName) => {
-        window.removeEventListener(eventName, recordActivity);
-      });
-      window.removeEventListener('focus', checkWhenReturning);
-      window.removeEventListener('storage', handleSharedActivity);
-      document.removeEventListener(
-        'visibilitychange',
-        checkWhenReturning,
-      );
-    };
-  }, [performLogout, session]);
+    if (!signedInUserId) return undefined;
+    return startSessionInactivityMonitor(window, () => performLogout({ automatic: true }));
+  }, [performLogout, signedInUserId]);
 
   useEffect(() => {
     if (!session?.user) return undefined;

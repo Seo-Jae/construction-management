@@ -1,3 +1,4 @@
+import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {createPortal,flushSync} from 'react-dom';
 import {WorkbookViewProvider} from './WorkbookViewState';
 import {WorkbookZoom} from './WorkbookDimensions';
@@ -191,8 +192,12 @@ export default function LaborWorkbookWorkspace(props){
   useEffect(()=>{
     const listeners=views.map(view=>{
       const detach=()=>removeView(view);
+      const stopActivity=trackSessionPopup(view.popup);
       view.popup.addEventListener('pagehide',detach);
-      return ()=>view.popup.removeEventListener('pagehide',detach);
+      return ()=>{
+        stopActivity();
+        view.popup.removeEventListener('pagehide',detach);
+      };
     });
     const timer=setInterval(()=>{
       for(const view of liveViews.current){if(view.popup.closed)removeView(view);}

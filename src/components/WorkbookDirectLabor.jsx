@@ -1,3 +1,4 @@
+import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
@@ -26,8 +27,10 @@ export function useLaborLedgerWindow(owner,openLedgerWindow){
     if(!picker)return;
     const {popup}=picker;
     const dismiss=()=>setPicker(null);
+    const stopActivity=trackSessionPopup(popup);
     popup.addEventListener('pagehide',dismiss);
     return ()=>{
+      stopActivity();
       popup.removeEventListener('pagehide',dismiss);
       if(!popup.closed)popup.close();
       if(!owner.closed)owner.focus();

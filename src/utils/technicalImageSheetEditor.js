@@ -1,3 +1,4 @@
+import {trackSessionPopup} from './sessionInactivity.js';
 import { normalizeTechnicalAnnotations } from './technicalImageAnnotations';
 
 export const DEFAULT_TECHNICAL_SHEET_LAYOUT = Object.freeze({
@@ -1233,6 +1234,7 @@ export const openTechnicalSheetViewerWindow = ({
     accessories,
   }));
   popup.document.close();
+  trackSessionPopup(popup);
   popup.focus();
   return popup;
 };
@@ -2263,6 +2265,7 @@ export const openTechnicalSheetEditorWindow = ({
     sessionId,
   }));
   popup.document.close();
+  trackSessionPopup(popup);
   popup.focus();
 
   return new Promise((resolve) => {

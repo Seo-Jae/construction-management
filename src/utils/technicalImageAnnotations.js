@@ -1,3 +1,4 @@
+import {trackSessionPopup} from './sessionInactivity.js';
 const ANNOTATION_COLORS = [
   '#dc2626',
   '#2563eb',
@@ -368,6 +369,7 @@ export const openTechnicalImageViewerWindow = ({
     annotations,
   }));
   popup.document.close();
+  trackSessionPopup(popup);
   popup.focus();
   return popup;
 };
@@ -841,6 +843,7 @@ export const openTechnicalImageEditorWindow = ({
     sessionId,
   }));
   popup.document.close();
+  trackSessionPopup(popup);
   popup.focus();
 
   return new Promise((resolve) => {
