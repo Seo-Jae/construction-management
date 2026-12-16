@@ -3658,28 +3658,76 @@
   .lw-building-setup,.lw-map-setup-empty {display:none!important}
 }
 
-.lw-workspace .sheet-dialog:is(.lw-find-dialog,.lw-go-to-dialog) {
+.lw-workspace .sheet-dialog.lw-go-to-dialog {
   box-sizing:border-box; width:min(476px,calc(100vw - 24px)); padding:14px;
   display:flex; flex-direction:column; gap:8px; font-size:var(--lw-ui-size,12px);
   border:1px solid #cbd5e1; border-radius:5px;
 }
-.lw-workspace .lw-find-dialog {height:min(405px,calc(100vh - 24px)); overflow:auto}
 .lw-workspace .lw-go-to-dialog {height:min(180px,calc(100vh - 24px)); overflow:auto}
-.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) h3 {margin:0; font-size:14px; color:#1c3550}
-.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) > label {
+.lw-workspace .lw-go-to-dialog h3 {margin:0; font-size:14px; color:#1c3550}
+.lw-workspace .lw-go-to-dialog > label {
   display:grid; grid-template-columns:106px minmax(0,1fr); align-items:center; gap:8px;
 }
-.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) footer {display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px; margin-top:auto}
-.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) button {margin:0}
-.lw-find-modes,.lw-find-options {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
-.lw-find-modes button[aria-pressed=true] {background:#e6eff9; border-color:#9bb4cf; color:#213e5d}
-.lw-find-options label {display:flex; align-items:center; gap:4px}
-.lw-workspace .lw-find-options input[type=checkbox] {accent-color:#216844; min-height:0; margin:0}
-.lw-find-results {flex:1; min-height:36px; overflow:auto; border:1px solid #d1dce7; border-radius:3px}
-.lw-find-results:empty {border-color:transparent}
-.lw-find-results button {
-  display:grid; grid-template-columns:60px minmax(0,1fr); gap:6px; width:100%; text-align:left;
-  min-height:25px; padding:4px 6px; border:0; border-bottom:1px solid #e2e9f0; border-radius:0;
+.lw-workspace .lw-go-to-dialog footer {display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px; margin-top:auto}
+.lw-workspace .lw-go-to-dialog button {margin:0}
+.lw-workspace .lw-go-to-dialog output {display:block; min-height:16px; color:#486681}
+
+.lw-workspace .lw-find-dialog {
+  position:fixed; z-index:45; top:min(114px, max(8px, calc(100vh - 450px))); right:18px;
+  box-sizing:border-box; width:min(460px,calc(100vw - 26px)); height:min(432px,calc(100vh - 24px));
+  display:flex; flex-direction:column; overflow:hidden; margin:0;
+  border:1px solid #aabdcf; border-radius:6px; background:#fff; color:#20364d;
+  box-shadow:0 8px 26px #172d4333; font-size:var(--lw-ui-size,12px);
 }
-.lw-find-results button span {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
-.lw-workspace :is(.lw-find-dialog,.lw-go-to-dialog) output {display:block; min-height:16px; color:#486681}
+.lw-find-dialog > header {
+  display:flex; flex:0 0 34px; align-items:center; justify-content:space-between; gap:8px;
+  padding:0 8px 0 12px; background:#20364f; color:#fff; cursor:move; touch-action:none; user-select:none;
+}
+.lw-find-dialog h3 {margin:0; font-size:13px; font-weight:600}
+.lw-workspace .lw-find-dialog > header button {
+  min-width:26px; min-height:24px; padding:0 5px; border:1px solid transparent;
+  background:transparent; color:inherit; font-size:17px; line-height:1;
+}
+.lw-workspace .lw-find-dialog > header button:hover {background:#ffffff25}
+.lw-find-body {display:flex; flex:1; flex-direction:column; min-height:0; overflow:auto; gap:7px; padding:9px 12px 6px}
+.lw-find-modes {display:flex; flex:0 0 auto; gap:4px; border-bottom:1px solid #d3dfe9}
+.lw-workspace .lw-find-modes button {
+  min-width:62px; min-height:26px; margin-bottom:-1px; border:0; border-bottom:2px solid transparent;
+  border-radius:0; background:transparent; color:#42576b;
+}
+.lw-workspace .lw-find-modes button[aria-selected=true] {border-bottom-color:#206844; color:#174d34; font-weight:600}
+.lw-find-field {display:grid; grid-template-columns:66px minmax(0,1fr); align-items:center; gap:6px}
+.lw-workspace .lw-find-field input,.lw-workspace .lw-find-options select {
+  box-sizing:border-box; min-width:0; width:100%; height:26px; padding:2px 6px;
+  border:1px solid #b9c8d8; border-radius:3px; background:#fff; color:#20364d; font:inherit;
+}
+.lw-workspace .lw-find-expand {
+  align-self:flex-start; min-height:20px; padding:1px 4px; border:0; background:transparent; color:#24573f;
+}
+.lw-find-options {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 10px;
+  padding:6px 8px; border:1px solid #dce6ef; border-radius:4px; background:#f2f6f9;
+}
+.lw-find-options label {display:grid; grid-template-columns:64px minmax(0,1fr); align-items:center; gap:5px}
+.lw-find-options .lw-find-check {display:flex; white-space:nowrap}
+.lw-workspace .lw-find-options input[type=checkbox] {accent-color:#216844; min-height:0; margin:0}
+.lw-find-results {flex:1 1 80px; min-height:44px; overflow:auto; border:1px solid #d7e2eb; border-radius:3px}
+.lw-find-results:empty {border-color:transparent}
+.lw-find-results table {width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font:inherit}
+.lw-find-results th,.lw-find-results td {height:26px; box-sizing:border-box; padding:0 7px; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.lw-find-results th {position:sticky; top:0; background:#eaf0f7; border-bottom:1px solid #c8d7e5}
+.lw-find-results th:first-child {width:34%}
+.lw-find-results th:nth-child(2) {width:70px}
+.lw-find-results tbody tr {cursor:pointer}
+.lw-find-results tbody tr:hover,.lw-find-results tbody tr[data-selected] {background:#e2f0e8}
+.lw-find-results tbody tr[aria-hidden] {cursor:default}
+.lw-workspace .lw-find-results button {padding:0; border:0; background:transparent; font:inherit; color:inherit; min-height:22px}
+.lw-workspace .lw-find-results tbody button {color:#145838; text-decoration:underline; text-underline-offset:2px}
+.lw-find-dialog output {min-height:16px; color:#486681}
+.lw-find-dialog > footer {
+  display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px;
+  padding:7px 12px; border-top:1px solid #dce6ef; background:#f4f7fa;
+}
+.lw-workspace .lw-find-dialog > footer button {margin:0; min-height:25px}
+.lw-workspace .lw-find-dialog > footer .primary {background:#216844; color:#fff; border-color:#216844}
+.lw-workspace .lw-find-dialog :focus-visible {outline:2px solid #377caa; outline-offset:1px}

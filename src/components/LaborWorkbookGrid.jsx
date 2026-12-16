@@ -234,6 +234,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   },layout.firstRow-1),[filtered,layout.firstRow,sourceRowIndex,lineCount,physical,formats,id]);
   const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
   const extras=useWorksheetExtras({viewport:container,popup,geometry:worksheetExtraGeometry(layout,rows),formulaReferences,memory:memory?.extras,
+    searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchBounds:getPrimaryBounds,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
     baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,

@@ -44,7 +44,7 @@ function tabTextColor(color){
 
 const action=(label,accessKey,run,options={})=>({label,accessKey,run,disabled:!run,...options});
 
-export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,ready}){
+export default function WorkbookSheetTabs({definitions,popup,projectName,active,onChange,onVisibleTabs,ready}){
   const storageKey='labor-sheet-tabs:'+projectName;
   const [tabs,setTabs]=useState(()=>restoreTabs(popup,storageKey,definitions.map(([id,label,options])=>({id,label,...options}))));
   const [group,setGroup]=useState([]);
@@ -57,6 +57,7 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
   useEffect(()=>{
     try{popup.localStorage.setItem(storageKey,JSON.stringify({version:TAB_LAYOUT_VERSION,tabs}));}catch{/* Keep the layout for this window. */}
   },[popup,storageKey,tabs]);
+  useEffect(()=>{onVisibleTabs?.(tabs.filter(tab=>!tab.hidden));},[onVisibleTabs,tabs]);
   useEffect(()=>{
     if(!ready)return;
     function pageKey(event){

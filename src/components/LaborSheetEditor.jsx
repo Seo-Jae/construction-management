@@ -160,6 +160,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     ?Math.max(last,rowNumber(r)):last,CONTRACT_FIRST_DATA_ROW-1),[rows,visibleRows,visibleColumns]);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
+    searchSheet:'contract',getSearchAddress:()=>cellAddress(end.r,end.c),getSearchBounds:currentPhysicalRange,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets:offsets,
     baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
     headings:[titleCell,...headingRows.flat()],lastBaseRow,revealBaseRow:row=>{

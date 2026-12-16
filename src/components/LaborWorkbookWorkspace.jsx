@@ -1,6 +1,8 @@
 import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {createPortal,flushSync} from 'react-dom';
 import {WorkbookViewProvider} from './WorkbookViewState';
+import {WorkbookSearchProvider} from './WorkbookSearchContext';
+import {findLaborWorkbookSheet} from '../utils/laborWorkbookSearch';
 import {WorkbookZoom} from './WorkbookDimensions';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
@@ -272,6 +274,7 @@ function LaborWorkbookView(props) {
   const [monthlyRosterTarget,setMonthlyRosterTarget]=useState(null);
   const [laborAllocationTarget,setLaborAllocationTarget]=useState(null);
   const [tab,setTab]=useState(initial?.tab||'contract'),[sub,setSub]=useState(initial?.sub||''),[process,setProcess]=useState('P01');
+  const [visibleTabs,setVisibleTabs]=useState(()=>LABOR_WORKBOOK_TABS.map(([id,label])=>({id,label})));
   const [error,setError]=useState(''),[toast,setToast]=useState(''),[closePreview,setClosePreview]=useState(false),[settings,setSettings]=useState(false);
   const [closeProgress,setCloseProgress]=useState(null);
   const [closeResult,setCloseResult]=useState(null);
@@ -371,6 +374,15 @@ function LaborWorkbookView(props) {
   const rows=useMemo(()=>view?withCellFormulas(displayed,viewId,view.rows):[],[view,displayed,viewId]);
   const teamView=useMemo(()=>teamManager&&displayed?workbookView(displayed,'teams',monthList):null,[teamManager,displayed,monthList]);
   const teamRows=useMemo(()=>teamView?withCellFormulas(displayed,'teams',teamView.rows):[],[teamView,displayed]);
+  const searchTabs=visibleTabs.filter(sheet=>sheet.id!=='construction');
+  if(sub&&view&&!searchTabs.some(sheet=>sheet.id===sub))searchTabs.push({id:sub,label:view.name});
+  function findInSheet(id,options){
+    if(!displayed||id==='contract'||id==='construction')return [];
+    const snapshot=id==='quantity'&&quantitySource
+      ?{...displayed,quantitySheet:workbookQuantitySheet(quantitySource)}:displayed;
+    const sheet=workbookView(snapshot,id,monthList,{firstCostMonth,closedCostMonths});
+    return findLaborWorkbookSheet(snapshot,id,sheet,options,formulaReferences);
+  }
   const dirtySet=value=>{dirtyRef.current=value;setDirty(value);};
   function changeSetting(sheet,key,value){
     const original=stateRef.current;
@@ -1050,10 +1062,11 @@ function LaborWorkbookView(props) {
     </>,
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onNewWindow={state&&!busy?openNewWindow:null} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
+    <WorkbookSearchProvider popup={popup} activeSheet={viewId} tabs={searchTabs} findInSheet={findInSheet} activateSheet={go} focusSheet={focusCurrentSheet}>
     <WorkbookToastRegion>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>
       <WorkbookSheetTabs definitions={LABOR_WORKBOOK_TABS} popup={popup} projectName={projectName} active={tab}
-        ready={Boolean(state)} onChange={go}/>
+        ready={Boolean(state)} onChange={go} onVisibleTabs={setVisibleTabs}/>
       <div className="lw-selection-summary-host" ref={setSelectionTarget}/>
       {tab==='contract'?<div ref={setContractZoomTarget}/>:displayed&&<WorkbookZoom value={sheetZoom} min={30} step={5} onChange={changeSheetZoom}/>}
     </footer>
@@ -1183,5 +1196,6 @@ function LaborWorkbookView(props) {
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}
     </WorkbookToastRegion>
+    </WorkbookSearchProvider>
   </div></WorkbookViewProvider>;
 }

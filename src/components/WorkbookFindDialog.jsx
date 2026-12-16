@@ -1,100 +1,221 @@
-import {useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert';
 import {extraAddress} from '../utils/workbookExtras';
+import {compareWorksheetSearchCells} from '../utils/workbookSearch';
 
-const displayLimit=200;
-const defaults={term:'',source:'values',matchCase:false,whole:false};
-const lastSearch=new WeakMap();
+const defaults={term:'',scope:'sheet',source:'input',order:'rows',direction:'down',matchCase:false,whole:false};
+const preferences=new WeakMap();
+const rowHeight=26;
+const collator=new Intl.Collator('ko-KR',{numeric:true});
+const hitKey=hit=>JSON.stringify([hit.sheet,hit.row,hit.column]);
+const headers=[['sheetLabel','시트'],['address','셀'],['text','검색 결과']];
 
-export function WorkbookFindDialog({popup,initialMode,activeAddress,find,jump,replace,onClose}){
-  const [mode,setMode]=useState(initialMode);
-  const [options,setOptions]=useState(()=>{
-    const previous=lastSearch.get(popup);
-    return {...defaults,...previous?.options,source:initialMode==='replace'?'input':
-      previous?.mode==='find'?previous.options.source:'values'};
-  });
+function nextMatch(cells,active,order,backward){
+  const point=parseInsertAddress(active.address);
+  const relative=cell=>cell.sheet===active.sheet?(point?compareWorksheetSearchCells(cell,point,order):1)
+    :cell.sheetOrder-active.sheetOrder;
+  return backward?cells.findLast(cell=>relative(cell)<0)??cells.at(-1):cells.find(cell=>relative(cell)>0)??cells[0];
+}
+
+export function WorkbookFindDialog({popup,request,find,jump,activeCell,selection,replace,allowWorkbook=false,onClose}){
+  const saved=preferences.get(popup);
+  const [mode,setMode]=useState(request.mode);
+  const [options,setOptions]=useState(()=>({...defaults,...saved?.options,scope:request.scope??
+    (saved?.options.scope==='selection'||(!allowWorkbook&&saved?.options.scope==='workbook')?'sheet':saved?.options.scope??'sheet')}));
+  const [more,setMore]=useState(saved?.more??false);
   const [replacement,setReplacement]=useState('');
-  const [results,setResults]=useState(null),[message,setMessage]=useState('');
-  const field=useRef(null);
-  const current=useRef(activeAddress);
-  function change(patch){
-    setOptions({...options,...patch});setResults(null);setMessage('');
+  const [results,setResults]=useState(null),[message,setMessage]=useState(''),[selected,setSelected]=useState('');
+  const [sort,setSort]=useState(null),[scrollTop,setScrollTop]=useState(0),[position,setPosition]=useState(null);
+  const area=useRef([]),field=useRef(null),panel=useRef(null),drag=useRef(null),resultsViewport=useRef(null);
+  const replacing=mode==='replace'&&Boolean(replace);
+
+  function resetResults(){
+    setResults(null);
+    setSelected('');
+    setSort(null);
+    setMessage('');
+    setScrollTop(0);
+    if(resultsViewport.current)resultsViewport.current.scrollTop=0;
   }
-  function matches(){
-    lastSearch.set(popup,{options,mode});
-    return options.term?find(options):[];
-  }
-  function open(cell){
-    jump(cell);
-    current.current=extraAddress(cell);
+  function focusInput(){
     field.current?.focus({preventScroll:true});
   }
-  function next(cells,after=current.current,backward=false){
-    const point=parseInsertAddress(after);
-    if(!point)return backward?cells.at(-1):cells[0];
-    const following=cell=>cell.row-point.row||cell.column-point.column;
-    return backward?cells.findLast(cell=>following(cell)<0)??cells.at(-1)
-      :cells.find(cell=>following(cell)>0)??cells[0];
+  useLayoutEffect(()=>{
+    setMode(request.mode);
+    const scope=request.scope??(request.mode==='replace'?'sheet':undefined);
+    if(scope)setOptions(current=>({...current,scope}));
+    focusInput();
+    field.current?.select();
+  },[request]);
+
+  useEffect(()=>{
+    const keepInView=()=>setPosition(current=>current&&boundedPosition(current.x,current.y));
+    popup.addEventListener('resize',keepInView);
+    return ()=>popup.removeEventListener('resize',keepInView);
+  },[popup]);
+
+  function change(patch){
+    if(patch.scope==='selection')area.current=selection();
+    setOptions(current=>({...current,...patch}));
+    resetResults();
   }
-  function navigate(backward=false){
-    const cells=matches(),cell=next(cells,current.current,backward);
-    if(cell){open(cell);setMessage('');}
+  function switchMode(next){
+    if(next!==mode){
+      setMode(next);
+      if(next==='replace'&&options.scope==='workbook')change({scope:'sheet'});
+      else resetResults();
+    }
+    focusInput();
+  }
+  function matches(){
+    const scope=replacing&&options.scope==='workbook'?'sheet':options.scope;
+    preferences.set(popup,{options,more});
+    return options.term?find({...options,scope,areas:scope==='selection'?area.current:undefined,
+      source:replacing?'input':options.source}):[];
+  }
+  function openCell(cell){
+    if(!jump(cell,focusInput)){
+      setMessage('현재 표시 범위에서 셀을 선택할 수 없습니다.');
+      return false;
+    }
+    setSelected(hitKey(cell));
+    return true;
+  }
+  function navigate(reverse=false){
+    const backward=(options.direction==='up')!==reverse;
+    const cell=nextMatch(matches(),activeCell(),options.order,backward);
+    if(cell)setMessage(openCell(cell)?(cell.sheetLabel?cell.sheetLabel+' · ':'')+extraAddress(cell):'현재 표시 범위에서 셀을 선택할 수 없습니다.');
     else setMessage('일치하는 셀이 없습니다.');
   }
-  function replaceMatches(all){
+  function findAll(){
     const cells=matches();
-    const editable=cells.filter(cell=>cell.editable);
+    resetResults();
+    setResults(cells);
+    setMessage(cells.length?cells.length.toLocaleString('ko-KR')+'개 셀을 찾았습니다.':'일치하는 셀이 없습니다.');
+  }
+  function replaceMatches(all){
+    const cells=matches(),editable=cells.filter(cell=>cell.editable);
     if(!editable.length){setMessage(cells.length?'바꿀 수 있는 셀이 없습니다.':'일치하는 셀이 없습니다.');return;}
-    const targets=all?editable:[editable.find(cell=>extraAddress(cell)===current.current)??next(editable)];
+    const active=activeCell();
+    const targets=all?editable:[editable.find(cell=>cell.sheet===active.sheet&&extraAddress(cell)===active.address)??
+      nextMatch(editable,active,options.order,options.direction==='up')];
     try{
-      const count=replace(targets,options,replacement);
+      const count=replace?.(targets,options,replacement);
       if(count===false){onClose();return;}
-      setResults(null);
-      setMessage(count.toLocaleString('ko-KR')+'개 셀을 바꿨습니다.');
-      if(!all)open(targets[0]);
+      resetResults();
+      setMessage((count??0).toLocaleString('ko-KR')+'개 셀을 바꿨습니다.');
+      if(!all)openCell(targets[0]);
     }catch(error){setMessage(error.message);}
   }
-  return <div className="sheet-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <form className="sheet-dialog lw-find-dialog" role="dialog" aria-modal="true" aria-label="찾기 및 바꾸기"
-      onSubmit={event=>{event.preventDefault();navigate();}} onKeyDown={event=>{
-        if(event.nativeEvent.isComposing)return;
-        if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
-        if(event.key==='Enter'&&event.shiftKey){event.preventDefault();navigate(true);}
-      }}>
-      <header><h3>찾기 및 바꾸기</h3></header>
-      {replace&&<div className="lw-find-modes" role="group" aria-label="검색 모드">
-        <button type="button" aria-pressed={mode==='find'} onClick={()=>{setMode('find');change({source:'values'});}}>찾기</button>
-        <button type="button" aria-pressed={mode==='replace'} onClick={()=>{setMode('replace');change({source:'input'});}}>바꾸기</button>
-      </div>}
-      <label>찾을 내용<input ref={field} autoFocus maxLength={255} value={options.term}
-        onFocus={event=>{if(event.target.value===lastSearch.get(popup)?.options.term)event.target.select();}}
-        onChange={event=>change({term:event.target.value})}/></label>
-      {mode==='replace'&&<label>바꿀 내용<input value={replacement} maxLength={1000} onChange={event=>setReplacement(event.target.value)}/></label>}
-      <div className="lw-find-options">
-        <label><input type="checkbox" checked={options.matchCase} onChange={event=>change({matchCase:event.target.checked})}/> 대/소문자 구분</label>
-        <label><input type="checkbox" checked={options.whole} onChange={event=>change({whole:event.target.checked})}/> 셀 내용 전체 일치</label>
-        {mode==='find'&&<label>찾는 위치 <select value={options.source} onChange={event=>change({source:event.target.value})}>
-          <option value="values">값</option><option value="input">수식과 입력값</option>
-        </select></label>}
+  function boundedPosition(x,y){
+    const rect=panel.current?.getBoundingClientRect();
+    if(!rect)return {x,y};
+    return {x:Math.max(8,Math.min(popup.innerWidth-rect.width-8,x)),
+      y:Math.max(8,Math.min(popup.innerHeight-rect.height-8,y))};
+  }
+  function beginDrag(event){
+    if(event.button!==0||event.target.closest('button'))return;
+    event.preventDefault();
+    focusInput();
+    const rect=panel.current.getBoundingClientRect();
+    drag.current={pointer:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top};
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function movePanel(event){
+    if(drag.current?.pointer!==event.pointerId)return;
+    setPosition(boundedPosition(event.clientX-drag.current.x,event.clientY-drag.current.y));
+  }
+
+  const sorted=useMemo(()=>{
+    if(!results||!sort)return results;
+    return [...results].sort((a,b)=>{
+      const order=sort.key==='address'?compareWorksheetSearchCells(a,b):
+        collator.compare(a[sort.key]??'',b[sort.key]??'');
+      return order*sort.direction;
+    });
+  },[results,sort]);
+  const start=Math.max(0,Math.floor((scrollTop-rowHeight)/rowHeight)-6);
+  const stop=Math.min(sorted?.length??0,start+30);
+  const tableRows=sorted?.slice(start,stop)??[];
+  function sortBy(key){
+    setSort(previous=>({key,direction:previous?.key===key?-previous.direction:1}));
+    setScrollTop(0);
+    if(resultsViewport.current)resultsViewport.current.scrollTop=0;
+  }
+
+  return <form ref={panel} className="lw-find-dialog" role="dialog" aria-label="찾기 및 바꾸기"
+    style={position?{left:position.x,top:position.y,right:'auto'}:undefined}
+    onSubmit={event=>{event.preventDefault();if(options.term)navigate();}}
+    onKeyDown={event=>{
+      if(event.nativeEvent.isComposing||event.keyCode===229)return;
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
+      if(event.key==='Enter'&&event.shiftKey&&options.term){event.preventDefault();navigate(true);}
+    }}>
+    <header onPointerDown={beginDrag} onPointerMove={movePanel} onLostPointerCapture={()=>{drag.current=null;}}>
+      <h3>찾기 및 바꾸기</h3><button type="button" aria-label="검색 창 닫기" onClick={onClose}>×</button>
+    </header>
+    <div className="lw-find-body">
+      <div className="lw-find-modes" role="tablist" aria-label="검색 모드">
+        <button type="button" role="tab" aria-selected={!replacing} onClick={()=>switchMode('find')}>찾기</button>
+        {replace&&<button type="button" role="tab" aria-selected={replacing} onClick={()=>switchMode('replace')}>바꾸기</button>}
       </div>
-      <div className="lw-find-results" aria-label="검색 결과">
-        {results?.slice(0,displayLimit).map(cell=><button key={extraAddress(cell)} type="button" onClick={()=>open(cell)}>
-          <strong>{extraAddress(cell)}</strong><span>{cell.text}</span>
-        </button>)}
+      <label className="lw-find-field">찾을 내용<input ref={field} maxLength={255} value={options.term}
+        onChange={event=>change({term:event.target.value})}/></label>
+      {replacing&&<label className="lw-find-field">바꿀 내용<input value={replacement} maxLength={1000}
+        onChange={event=>setReplacement(event.target.value)}/></label>}
+      <button className="lw-find-expand" type="button" aria-expanded={more}
+        onClick={()=>setMore(open=>!open)}>{more?'▾':'▸'} 검색 옵션</button>
+      {more&&<div className="lw-find-options">
+        <label>범위 <select aria-label="범위" value={replacing&&options.scope==='workbook'?'sheet':options.scope}
+          onChange={event=>change({scope:event.target.value})}>
+          <option value="sheet">시트</option>
+          <option value="selection" disabled={!selection().length}>선택 범위</option>
+          {allowWorkbook&&!replacing&&<option value="workbook">통합 문서</option>}
+        </select></label>
+        <label>검색 방향 <select aria-label="검색 방향" value={options.direction} onChange={event=>change({direction:event.target.value})}>
+          <option value="down">아래</option><option value="up">위</option>
+        </select></label>
+        <label>검색 순서 <select aria-label="검색 순서" value={options.order} onChange={event=>change({order:event.target.value})}>
+          <option value="rows">행 우선</option><option value="columns">열 우선</option>
+        </select></label>
+        {!replacing&&<label>찾는 내용 <select aria-label="찾는 내용" value={options.source} onChange={event=>change({source:event.target.value})}>
+          <option value="input">수식과 입력값</option><option value="values">표시값</option><option value="notes">메모</option>
+        </select></label>}
+        <label className="lw-find-check"><input type="checkbox" checked={options.matchCase}
+          onChange={event=>change({matchCase:event.target.checked})}/> 대/소문자 구분</label>
+        <label className="lw-find-check"><input type="checkbox" checked={options.whole}
+          onChange={event=>change({whole:event.target.checked})}/> 셀 내용 전체 일치</label>
+      </div>}
+      <div ref={resultsViewport} className="lw-find-results" onScroll={event=>setScrollTop(event.currentTarget.scrollTop)}>
+        {Boolean(sorted?.length)&&<table aria-label="검색 결과">
+          <thead><tr>{headers.map(([key,label])=><th key={key} scope="col"
+            aria-sort={sort?.key===key?(sort.direction===1?'ascending':'descending'):'none'}>
+            <button type="button" onClick={()=>sortBy(key)}>{label}{sort?.key===key?(sort.direction===1?' ↑':' ↓'):''}</button>
+          </th>)}</tr></thead>
+          <tbody>
+            {start>0&&<tr aria-hidden="true" style={{height:start*rowHeight}}><td colSpan={3}/></tr>}
+            {tableRows.map(cell=><tr key={hitKey(cell)} data-selected={selected===hitKey(cell)||undefined}
+              onClick={()=>openCell(cell)}>
+              <td>{cell.sheetLabel}</td>
+              <td><button type="button" onClick={event=>{event.stopPropagation();openCell(cell);}}
+                aria-label={[cell.sheetLabel,extraAddress(cell),cell.text].filter(Boolean).join(' ')}>
+                {extraAddress(cell)}</button></td>
+              <td title={cell.text}>{cell.text}</td>
+            </tr>)}
+            {stop<sorted.length&&<tr aria-hidden="true" style={{height:(sorted.length-stop)*rowHeight}}><td colSpan={3}/></tr>}
+          </tbody>
+        </table>}
       </div>
       <output role="status">{message}</output>
-      <footer>{mode==='replace'?<>
-        <button type="button" disabled={!options.term} onClick={()=>replaceMatches(false)}>바꾸기</button>
-        <button type="button" disabled={!options.term} onClick={()=>replaceMatches(true)}>모두 바꾸기</button>
-      </>:<button type="button" disabled={!options.term} onClick={()=>{
-        const cells=matches();setResults(cells);
-        setMessage(cells.length>displayLimit?cells.length.toLocaleString('ko-KR')+'개 중 '+displayLimit+'개를 표시합니다.':cells.length+'개 셀이 일치합니다.');
-      }}>모두 찾기</button>}
-        <button type="submit" className="primary" disabled={!options.term}>다음 찾기</button>
-        <button type="button" onClick={onClose}>닫기</button>
-      </footer>
-    </form>
-  </div>;
+    </div>
+    <footer>{replacing?<>
+      <button type="button" disabled={!options.term} onClick={()=>replaceMatches(true)}>모두 바꾸기</button>
+      <button type="button" disabled={!options.term} onClick={()=>replaceMatches(false)}>바꾸기</button>
+    </>:<button type="button" disabled={!options.term} onClick={findAll}>모두 찾기</button>}
+      <button type="submit" className="primary" disabled={!options.term}>다음 찾기</button>
+      <button type="button" onClick={onClose}>닫기</button>
+    </footer>
+  </form>;
 }
 
 export function WorkbookGoToDialog({initialAddress,jump,onClose}){
