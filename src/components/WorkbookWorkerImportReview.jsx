@@ -33,7 +33,7 @@ export default function WorkbookWorkerImportReview({review,refreshed,error,onApp
     {error&&<p role="alert" className="lw-worker-import-detail lw-direct-labor-error">{error}</p>}
     <div className="lw-worker-import-comparisons">
       {review.comparisons.length>0?<table>
-        <thead><tr><th scope="col">근로자와 항목</th><th scope="col">기존 값</th><th scope="col">엑셀 값</th></tr></thead>
+        <thead><tr><th scope="col">변경 항목</th><th scope="col">기존 값</th><th scope="col">엑셀 값</th></tr></thead>
         {review.comparisons.map(({id,name,maskedNumber,existing,fields},workerIndex)=><tbody key={id}>
           <tr className="lw-worker-import-person"><th colSpan={3} scope="rowgroup">
             {name}{maskedNumber&&<span>{maskedNumber}</span>}{!existing&&<span>신규 등록</span>}

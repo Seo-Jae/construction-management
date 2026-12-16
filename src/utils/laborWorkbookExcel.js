@@ -558,10 +558,14 @@ function readPayrollStatements(workbook){
   if(!rows.length)throw Error('일용노무비명세서에 등록할 근로자 인적사항이 없습니다.');
   return rows;
 }
-export async function readLaborInput(file,kind){
+export async function readLaborInput(file,kind,report){
   if(!['workers','units'].includes(kind))throw Error('이 화면에서는 업로드할 수 없습니다.');
   if(file.size>15*1024*1024)throw Error('15MB 이하의 파일을 업로드하세요.');
-  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(new Uint8Array(await file.arrayBuffer()));
+  const bytes=await file.arrayBuffer();
+  report?.(35,'엑셀 시트와 양식을 확인하고 있습니다.');
+  const workbook=new ExcelJS.Workbook();
+  await workbook.xlsx.load(new Uint8Array(bytes));
+  report?.(65,'엑셀에 입력된 정보를 읽고 있습니다.');
   const sheet=workbook.getWorksheet(kind==='workers'?'근로자':'물량');
   if(kind==='workers'){
     const offset=sheet?workerStatementOffset(sheet):null;

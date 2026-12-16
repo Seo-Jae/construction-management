@@ -137,24 +137,47 @@
 }
 .lw-direct-labor-dialog button:disabled {opacity:.55}
 .lw-direct-labor-dialog .lw-direct-labor-primary {background:#243b59;color:#fff;border-color:#243b59}
-.lw-direct-labor-dialog.lw-worker-import-review {width:min(790px,calc(100vw - 24px));height:min(550px,calc(100vh - 24px))}
-.lw-worker-import-counts {
-  flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;margin:0;background:#f3f6fa;
+.lw-direct-labor-dialog.lw-worker-import-review {
+  width:min(790px,calc(100vw - 24px));height:min(550px,calc(100vh - 24px));font-size:12px;line-height:1.4;
 }
-.lw-worker-import-counts > div {display:grid;gap:4px;padding:8px;border:1px solid #d0dce9;border-radius:4px;background:#fff}
-.lw-worker-import-counts dd {margin:0;font-size:16px;font-weight:700}
-.lw-worker-import-review .lw-worker-import-detail {padding:0 12px 8px;background:#f3f6fa;color:#485e76}
-.lw-worker-import-comparisons {flex:1;min-height:0;overflow:auto}
-.lw-worker-import-comparisons > p {padding:14px 12px}
-.lw-worker-import-comparisons table {width:100%;min-width:440px;border-collapse:collapse;text-align:left;table-layout:fixed}
-.lw-worker-import-comparisons thead {position:sticky;top:0;background:#e8eef5;z-index:1}
-.lw-worker-import-comparisons :is(th,td) {padding:7px 12px;border-bottom:1px solid #d7e2ee;overflow-wrap:anywhere;vertical-align:top}
-.lw-worker-import-person th {background:#f3f6fa;color:#243b59}
-.lw-worker-import-person span {margin-left:8px;color:#536b86;font-size:11px;font-weight:400}
-.lw-worker-import-review .lw-worker-import-comparisons label {display:flex;align-items:flex-start;gap:7px;cursor:pointer}
-.lw-worker-import-comparisons label + label {margin-top:5px}
-.lw-worker-import-comparisons input[type=radio] {margin:1px 0 0;flex:none;accent-color:#236f49}
-.lw-worker-import-review footer > span {margin-right:auto;color:#485e76}
+.lw-worker-import-review header,.lw-worker-import-review footer {padding:6px 12px}
+.lw-worker-import-review header button {width:24px;min-height:24px;padding:0}
+.lw-worker-import-counts {
+  flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 12px 0;
+  border:1px solid #bacada;border-radius:4px;background:#f6f8fb;overflow:hidden;
+}
+.lw-worker-import-counts > div {display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:6px 10px}
+.lw-worker-import-counts > div + div {border-inline-start:1px solid #bacada}
+.lw-worker-import-counts dt {color:#485e76}
+.lw-worker-import-counts dd {margin:0;font-size:13px;font-weight:700;white-space:nowrap}
+.lw-worker-import-review .lw-worker-import-detail {flex:none;margin:6px 12px 0;color:#485e76;font-size:11px}
+.lw-worker-import-review .lw-worker-import-detail[role="alert"] {
+  padding:5px 8px;border:1px solid #efcbc6;border-radius:4px;background:#fff4f2;color:#9b3228;
+}
+.lw-worker-import-comparisons {
+  flex:1;min-height:0;margin:9px 12px 10px;overflow:auto;border:1px solid #bacada;border-radius:4px;
+}
+.lw-worker-import-comparisons > p {margin:0;padding:12px}
+.lw-worker-import-comparisons table {
+  width:100%;min-width:350px;border-collapse:separate;border-spacing:0;text-align:left;table-layout:fixed;font:inherit;
+}
+.lw-worker-import-comparisons thead {position:sticky;top:0;background:#e7eef6;color:#243b59;z-index:1}
+.lw-worker-import-comparisons thead th {border-bottom:1px solid #bacada}
+.lw-worker-import-comparisons thead th:first-child {width:26%}
+.lw-worker-import-comparisons :is(th,td) {padding:5px 9px;overflow-wrap:anywhere;vertical-align:top}
+.lw-worker-import-comparisons :is(th,td) + :is(th,td) {border-inline-start:1px solid #d0dce9}
+.lw-worker-import-comparisons tbody tr:not(:last-child) :is(th,td) {border-bottom:1px solid #e0e8f0}
+.lw-worker-import-comparisons tbody:last-child tr:last-child :is(th,td) {border-bottom:1px solid #bacada}
+.lw-worker-import-comparisons tbody + tbody .lw-worker-import-person th {border-top:1px solid #bacada}
+.lw-worker-import-comparisons tbody th[scope="row"] {font-weight:500}
+.lw-worker-import-person th {background:#f0f5fa;color:#243b59;font-weight:600}
+.lw-worker-import-person span {margin-left:7px;color:#536b86;font-size:11px;font-weight:400}
+.lw-worker-import-review .lw-worker-import-comparisons label {display:flex;align-items:flex-start;gap:6px;cursor:pointer}
+.lw-worker-import-comparisons label + label {margin-top:3px}
+.lw-worker-import-review .lw-worker-import-comparisons input[type=radio] {
+  width:12px;height:12px;min-height:0;margin:2px 0 0;padding:0;flex:none;accent-color:#236f49;
+}
+.lw-worker-import-review footer > span {margin-right:auto;color:#485e76;font-size:11px}
 .lw-direct-labor-unassign {margin-right:auto}
 .lw-direct-labor-fields,.lw-related-labor-controls {display:grid;gap:10px;padding:12px}
 .lw-direct-labor-fields {align-content:start}

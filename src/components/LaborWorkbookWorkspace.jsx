@@ -258,6 +258,7 @@ function LaborWorkbookView(props) {
   const [buildingSetupOpen,setBuildingSetupOpen]=useState(false);
   const [workerTarget,setWorkerTarget]=useState(null);
   const [workerImport,setWorkerImport]=useState(null);
+  const [workerImportProgress,setWorkerImportProgress]=useState(null);
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
   const [paymentReview,setPaymentReview]=useState(null);
   const [constructionPrintAvailable,setConstructionPrintAvailable]=useState(false);
@@ -672,10 +673,39 @@ function LaborWorkbookView(props) {
     edit(next=>({...next,expenses:[...next.expenses,...additions],previousExpensesImportedFor:targetMonth}),{propagate:true});
     setToast(`전월 경비 ${additions.length}건을 불러왔습니다. 이번 달 금액을 입력해 주세요.`);
   }
+  function runWorkerImportProgress(detail,task){
+    return action(async()=>{
+      let percent=10;
+      const report=(position,message)=>{
+        percent=position;
+        setWorkerImportProgress({percent,detail:message});
+      };
+      flushSync(()=>report(percent,detail));
+      try{
+        // Allow the progress dialog to paint before parsing or applying changes.
+        await new Promise(resolve=>setTimeout(resolve,32));
+        if(popup.closed)return;
+        await task(report);
+        setWorkerImportProgress(null);
+      }catch(error){
+        setWorkerImportProgress({percent,detail:'근로자 엑셀을 처리하지 못했습니다.',error:error.message||String(error)});
+      }
+    });
+  }
   async function upload(event){
     const selected=event.target.files?.[0];
     event.target.value='';
-    if(!selected)return;
+    if(!selected||!editable)return;
+    if(viewId==='workers'){
+      await runWorkerImportProgress('근로자 엑셀 파일을 읽고 있습니다.',async report=>{
+        const imported=await readLaborInput(selected,'workers',report);
+        if(popup.closed)return;
+        report(85,'기존 근로자 정보와 비교하고 있습니다.');
+        const workers=stateRef.current.workers;
+        setWorkerImport({workers,imported,review:reviewWorkerImport(workers,imported),version:0});
+      });
+      return;
+    }
     await action(async()=>{
       if(viewId==='quantity'){
         const changes=await readWorkbookQuantities(selected,quantitySheet);
@@ -686,11 +716,6 @@ function LaborWorkbookView(props) {
         return;
       }
       const imported=await readLaborInput(selected,viewId);
-      if(viewId==='workers'){
-        const workers=stateRef.current.workers;
-        setWorkerImport({workers,imported,review:reviewWorkerImport(workers,imported),version:0});
-        return;
-      }
       edit(next=>{
         if(next.units.some(unit=>Object.values(unit.status||{}).some(value=>n(value)!==0)))
           throw Error('시공기록이 있어 물량을 교체할 수 없습니다. 물량DB에서 직접 수정하세요.');
@@ -701,19 +726,23 @@ function LaborWorkbookView(props) {
   }
   function applyWorkerImportReview(selected){
     if(!editable||!workerImport)return;
-    const workers=stateRef.current.workers;
-    if(workers!==workerImport.workers){
-      setWorkerImport({...workerImport,workers,review:reviewWorkerImport(workers,workerImport.imported),error:'',
-        version:workerImport.version+1});
-      return;
-    }
-    try{
-      edit(next=>{
-        next.workers=applyWorkerImport(next.workers,workerImport.review,selected);
-        return next;
-      },{propagate:true});
-      setWorkerImport(null);
-    }catch(error){setWorkerImport({...workerImport,error:error.message});}
+    return runWorkerImportProgress('선택한 근로자 정보를 확인하고 있습니다.',report=>{
+      const workers=stateRef.current.workers;
+      if(workers!==workerImport.workers){
+        setWorkerImport({...workerImport,workers,review:reviewWorkerImport(workers,workerImport.imported),error:'',
+          version:workerImport.version+1});
+        return;
+      }
+      try{
+        report(75,'선택한 근로자 정보를 문서에 반영하고 있습니다.');
+        edit(next=>{
+          next.workers=applyWorkerImport(next.workers,workerImport.review,selected);
+          return next;
+        },{propagate:true});
+        setWorkerImport(null);
+        setToast('근로자 정보를 반영했습니다. 문서 저장으로 확정하세요.');
+      }catch(error){setWorkerImport({...workerImport,error:error.message});}
+    });
   }
   function focusCurrentSheet(){
     const workspace=workspaceRef.current;
@@ -1034,6 +1063,7 @@ function LaborWorkbookView(props) {
     {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>setSaveProgress(null)}/>}
     {workerImport&&<WorkbookWorkerImportReview key={workerImport.version} review={workerImport.review} refreshed={workerImport.version>0} error={workerImport.error}
       onApply={applyWorkerImportReview} onClose={()=>setWorkerImport(null)}/>}
+    {workerImportProgress&&<WorkbookSaveProgress mode="upload" progress={workerImportProgress} onDismiss={()=>setWorkerImportProgress(null)}/>}
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {(loadError||error&&tab==='contract'&&!closePreview)&&<div className="lw-floating-error" role="alert">{loadError||error}</div>}
     {toast&&<div className="sheet-toast" role="status">{toast}</div>}
