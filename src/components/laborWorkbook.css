@@ -634,6 +634,20 @@
 .lw-map-detail-team > button:not(.lw-map-detail-manage) {flex-basis:100%}
 .lw-map-batch-actions {display:grid;gap:8px;padding:9px 12px;background:#eaf0f7;border-top:1px solid #d1dbe7}
 .lw-map-batch-buttons {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.lw-map-payment-history {min-width:0}
+.lw-map-payment-history h4 {margin:0 0 5px;font-size:11px}
+.lw-map-payment-history p,.lw-map-paid-note {margin:0;color:#52657d}
+.lw-map-payment-history .lw-map-paid-note,.lw-map-paid-note[role="status"] {color:#79511d}
+.lw-map-payment-history ul {
+  padding:0;margin:5px 0 0;max-height:132px;overflow:auto;scrollbar-width:thin;
+  list-style:none;border:1px solid #d1dbe7;border-radius:4px;background:#fff;
+}
+.lw-map-payment-history li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px 8px}
+.lw-map-payment-history li+li {border-top:1px solid #d1dbe7}
+.lw-map-payment-history li div {display:grid;align-content:start;gap:2px;overflow-wrap:anywhere}
+.lw-map-payment-history li div:last-child {justify-items:end;font-variant-numeric:tabular-nums}
+.lw-map-payment-history li span {color:#52657d}
+.lw-map-payment-history li button {min-height:21px;height:21px;padding-inline:5px}
 
 
 .lw-team-manager {

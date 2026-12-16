@@ -151,7 +151,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -565,13 +565,21 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const printPaymentKeys=useMemo(()=>printing?new Set(monthPaymentUnits
     .filter(entry=>entry.process===actual&&(!displayedBuildings.size||displayedBuildings.has(entry.unit.building)))
     .map(entry=>entry.key)):null,[printing,monthPaymentUnits,actual,displayedBuildings]);
-  const paymentSelection=useMemo(()=>{
+  const selectedPaymentKeys=useMemo(()=>{
     if(!selected)return new Set();
     const units=!selected.batch?[selected.unit]:
       picked.size?rows.filter(unit=>picked.has(unit.id)):batchCells.map(cell=>cell.unit);
     return new Set(units.map(unit=>constructionAssignmentKey(unit,actual)));
   },[selected,picked,rows,batchCells,actual]);
+  const paidKeys=paymentHistory.paidKeys;
+  const paymentSelection=useMemo(()=>new Set([...selectedPaymentKeys].filter(key=>!paidKeys.has(key))),[selectedPaymentKeys,paidKeys]);
+  const excludedCount=selectedPaymentKeys.size-paymentSelection.size;
+  const selectedHistory=selected&&!selected.batch
+    ?paymentHistory.byHousehold.get(constructionAssignmentKey(selected.unit,''))??EMPTY_ROWS:EMPTY_ROWS;
+  const singleEligible=selectable&&!excludedCount;
+  const batchEligible=selectable&&paymentSelection.size>0;
   function openSelectedPayments(expandDetails=false){
+    if(!paymentSelection.size)return;
     leaveMonthlyRoster();
     setPaymentRequest({month,expandDetails,keys:paymentSelection});
     setPaymentCollapsed(false);
@@ -860,25 +868,41 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
             </>}
           </dl>
           {paymentProcess&&<div className="lw-map-detail-team">
-            {!selected.batch&&<label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!selectable||!teamOptions.length}
+            {!selected.batch&&<label>시공팀 <select aria-label="시공팀" value={assigned} disabled={!singleEligible||!teamOptions.length}
               onChange={event=>{const team=event.target.value;if(onAssign([selected.unit],actual,team)&&team)openSelectedPayments();}}>
               <option value="">{teamOptions.length?'미지정':'등록된 팀 없음'}</option>
               {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
             </select></label>}
             {editable&&<button type="button" className="lw-map-detail-manage" aria-haspopup="dialog" onClick={()=>onManageTeams(paymentProcess)}>시공팀 관리</button>}
-            {!selected.batch&&selectable&&assigned&&
+            {!selected.batch&&singleEligible&&assigned&&
               <button type="button" onClick={()=>openSelectedPayments(true)}>이 세대 지급 작성</button>}
           </div>}
+          {!selected.batch&&<section className="lw-map-payment-history" aria-label="확정 지급 이력">
+            <h4>확정 지급 이력</h4>
+            {excludedCount>0&&<p className="lw-map-paid-note">이 세부 공정은 지급이 확정되었습니다.</p>}
+            {selectedHistory.length?<ul>{selectedHistory.map(record=><li key={record.month+'-'+record.id}>
+              <div>
+                <b>{record.stages.join(' · ')}</b>
+                <span><time dateTime={record.month}>{record.month.replace('-','년 ')}월</time> · {record.team}</span>
+              </div>
+              <div>
+                <b>{formatLaborPaymentAmount(record.amount)}</b>
+                <button type="button" aria-label={record.month+' 마감본 지급 내역 열기'}
+                  onClick={()=>onOpenArchivedPaymentSheet(record.month)}>{record.shared?'팀 일괄 지급':'지급 내역'}</button>
+              </div>
+            </li>)}</ul>:<p>마감본에 연결된 지급 이력이 없습니다.</p>}
+          </section>}
         </div>
         {selected.batch&&<footer className="lw-map-batch-actions">
-          {selectable&&<label>일괄 배정할 시공팀 <select aria-label="일괄 배정할 시공팀" value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
+          {excludedCount>0&&<p className="lw-map-paid-note" role="status">{householdLabel(selectedPaymentKeys.size)} 중 기지급 {householdLabel(excludedCount)} 제외</p>}
+          {batchEligible&&<label>일괄 배정할 시공팀 <select aria-label="일괄 배정할 시공팀" value={batchTeam} onChange={event=>setBatchTeam(event.target.value)}>
             <option value="">팀 선택</option>
             {teamOptions.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
             <option value="unassigned">배정 해제</option>
           </select></label>}
           <div className="lw-map-batch-buttons">
-            {selectable&&<button type="button" className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>}
-            {selectable&&[...paymentSelection].some(key=>assignments?.[key])&&
+            {batchEligible&&<button type="button" className="lw-batch-apply" disabled={!batchTeam} onClick={applyTeam}>일괄 적용</button>}
+            {batchEligible&&[...paymentSelection].some(key=>assignments?.[key])&&
               <button type="button" aria-label="선택 범위 지급 작성" onClick={()=>openSelectedPayments(true)}>지급 작성</button>}
           </div>
         </footer>}
@@ -891,7 +915,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     </aside>
     <WorkbookConstructionPayments key={month}
       popup={popup} month={month} process={actual} availableSelection={paymentSelection} selectionRequest={paymentSelectionRequest} resetRequest={paymentReset}
-      monthUnits={monthPaymentUnits} teams={teams} assignments={assignments} assignmentMonths={assignmentMonths} payments={payments}
+      monthUnits={monthPaymentUnits} closedPayments={history?undefined:paidKeys} teams={teams} assignments={assignments} assignmentMonths={assignmentMonths} payments={payments}
       editable={editable&&paymentReady&&!busy&&!printing&&!monthlyReview} documentDirty={documentDirty} collapsed={paymentCollapsed&&!printing}
       printSelection={printPaymentKeys} onToggle={()=>{
         if(!paymentCollapsed)setMonthlyFilter(null);

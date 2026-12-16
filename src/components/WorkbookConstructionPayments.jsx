@@ -128,7 +128,7 @@ function MonthlyPaymentRoster({groups,onInspect,inspection}){
   </div>;
 }
 
-export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,teams,assignments,assignmentMonths,payments,
+export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,closedPayments,teams,assignments,assignmentMonths,payments,
   editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onInspectMonthlyRoster,rosterInspection,onLeaveMonthlyRoster,onApply,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
@@ -162,7 +162,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
   const scopeProcess=printSelection?process:activeRange.process;
   const {lines,unassigned}=useMemo(()=>constructionPaymentScope(monthUnits,selection,{
     month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
-  },printSelection,scopeProcess),[monthUnits,selection,month,teams,assignments,assignmentMonths,payments,printSelection,scopeProcess]);
+  },printSelection,scopeProcess,closedPayments),[monthUnits,selection,month,teams,assignments,assignmentMonths,payments,printSelection,scopeProcess,closedPayments]);
   const unitOptions=[...new Set(['세대',...lines.flatMap(line=>[line.payment?.unit,...line.amounts.keys()]),'M2','M','EA','식','공수'].filter(Boolean))];
   useLayoutEffect(()=>{
     pendingDraft.current=hasChanges;
@@ -270,7 +270,7 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
   }
   function paymentNote(line,basis){
     return <small>{printSelection?process:line.processes.join(' · ')} · {line.payment?(basis.directAmount?'기존 총액':'기존 지급 내역'):'새 지급 내역'}
-      {line.members.length>1&&' '+line.members.length+'건 합산'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>;
+      {line.closed&&' · 이전 월 지급 이력 있음'}{line.members.length>1&&' '+line.members.length+'건 합산'}{line.outside>0&&' · 범위 밖 '+line.outside+'건 포함'}</small>;
   }
   function linkedHouseholds(line){
     return line.payment&&line.linkedHousehold&&!(printSelection&&line.outside>0)&&<small>
@@ -285,16 +285,17 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
     const grossValue=formatWon(draft?.amount??totals?.gross);
     const storedRate=Number(String(basis.rate).replaceAll(',',''));
     const rateValue=formatWon(draft?.rate===undefined&&basis.rate!==''&&Number.isFinite(storedRate)?Math.round(storedRate):basis.rate);
+    const canEdit=editable&&!line.closed;
     return {
-      unit:editable?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
+      unit:canEdit?<PaymentUnitInput label={label} unit={basis.unit} options={unitOptions} popup={popup}
         onChange={value=>changeField(line,'unit',value)}/>:<span>{basis.unit||'–'}</span>,
-      quantity:editable&&basis.manualQuantity?<input type="text" inputMode="decimal" autoComplete="off" aria-label={label+' 지급 수량'}
+      quantity:canEdit&&basis.manualQuantity?<input type="text" inputMode="decimal" autoComplete="off" aria-label={label+' 지급 수량'}
         value={basis.quantity??''} onChange={event=>changeField(line,'quantity',event.target.value)} placeholder="수량 입력"/>:
         <output aria-label={label+' 지급 수량'}>{typeof basis.quantity==='number'?quantity(basis.quantity):basis.quantity??'–'}</output>,
-      rate:editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
+      rate:canEdit?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 단가'}
         value={rateValue} onChange={event=>changeMoney(line,'rate',event)} placeholder="단가 입력"
         title={basis.directAmount?'금회금액을 지급 수량으로 나눈 원 단위 표시값':undefined}/>:<span>{rateValue||'–'}</span>,
-      amount:editable?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 금회금액'}
+      amount:canEdit?<input type="text" inputMode="numeric" autoComplete="off" aria-label={label+' 금회금액'}
         value={grossValue} onChange={event=>changeMoney(line,'amount',event)} placeholder="금회금액 입력"/>:
         <output aria-label={label+' 금회금액'}>{grossValue||'–'}</output>,
     };

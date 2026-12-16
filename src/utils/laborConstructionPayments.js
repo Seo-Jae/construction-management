@@ -8,6 +8,38 @@ const entered=value=>value!==''&&value!=null;
 
 export {constructionPaymentKeys};
 
+export function closedConstructionPayments(archives,month){
+  const paidKeys=new Set(),byHousehold=new Map();
+  for(const archive of archives.filter(entry=>entry.month<=month).sort((a,b)=>b.month.localeCompare(a.month))){
+    for(const payment of archive.payments??[]){
+      const keys=constructionPaymentKeys(payment);
+      if(!keys.length)continue;
+      let result;
+      try{result=paymentResult(payment);}catch{continue;}
+      if(result.gross<=0&&result.net<=0)continue;
+      const households=new Map();
+      for(const key of keys){
+        let parts;
+        try{parts=JSON.parse(key);}catch{continue;}
+        if(!Array.isArray(parts)||parts.length!==3||parts.some(part=>part==null||part===''))continue;
+        const [building,unit,stage]=parts;
+        const household=constructionAssignmentKey({building,unit},'');
+        if(!households.has(household))households.set(household,new Set());
+        households.get(household).add(stage);
+        paidKeys.add(key);
+      }
+      for(const [household,stages] of households){
+        if(!byHousehold.has(household))byHousehold.set(household,[]);
+        byHousehold.get(household).push({
+          month:archive.month,id:payment.id,team:payment.name,stages:[...stages],
+          amount:result.net,shared:keys.length>1,
+        });
+      }
+    }
+  }
+  return {paidKeys,byHousehold};
+}
+
 export function constructionPaymentUnits(source,links){
   return Object.entries(source?.rowsByProcess||{}).flatMap(([process,rows])=>{
     const code=constructionPaymentProcess(process,links);
@@ -46,7 +78,7 @@ export function setConstructionTeam(state,key,team,month){
 
 export function constructionPaymentScope(monthUnits,selection,{
   month,teams,payments,constructionTeams:assignments,constructionAssignmentMonths:assignmentMonths,
-},printSelection=null,process=null){
+},printSelection=null,process=null,closedPayments){
   const unitsByKey=new Map(monthUnits.map(entry=>[entry.key,entry]));
   const teamsById=new Map(teams.filter(team=>team.name?.trim()).map(team=>[team.id,team]));
   const existingByKey=new Map();
@@ -59,6 +91,7 @@ export function constructionPaymentScope(monthUnits,selection,{
   const assignedThisMonth=key=>Boolean(month&&assignmentMonths?.[key]===month);
   const visible=monthUnits.filter(({key,unit,process:siteProcess})=>(process==null||siteProcess===process)&&
     (!printSelection||printSelection.has(key))&&
+    (!closedPayments?.has(key)||existingByKey.has(key))&&
     (selection?selection.has(key):unit.status==='current'||assignedThisMonth(key)||existingByKey.has(key)));
   const visibleKeys=new Set(visible.map(entry=>entry.key));
   const groups=new Map();
@@ -68,8 +101,9 @@ export function constructionPaymentScope(monthUnits,selection,{
     const team=teamsById.get(payment?.team||assignments?.[entry.key]);
     if(!team||team.process!==entry.code){unassigned++;continue;}
     if(!selection&&!saved&&!assignedThisMonth(entry.key))continue;
-    const grouping=saved?.grouping??'team:'+team.id;
-    if(!groups.has(grouping))groups.set(grouping,{team,payments:new Map(),entries:[]});
+    const closed=Boolean(payment&&constructionPaymentKeys(payment).some(key=>closedPayments?.has(key)));
+    const grouping=closed?'closed:'+payment.id:saved?.grouping??'team:'+team.id;
+    if(!groups.has(grouping))groups.set(grouping,{team,payments:new Map(),entries:[],closed});
     const group=groups.get(grouping);
     if(payment)group.payments.set(payment.id,payment);
     group.entries.push(entry);
@@ -88,7 +122,7 @@ export function constructionPaymentScope(monthUnits,selection,{
     const processes=[...new Set((covered.length?covered:entries).map(entry=>entry.process))];
     const first=covered[0]?.unit;
     const linkedHousehold=first&&String(first.building).replace(/동$/,'')+'동 '+first.unit+'호';
-    return {id,team,payment,members,processes,linkedHousehold,...paymentCoverage(covered),
+    return {id,team,payment,members,processes,linkedHousehold,closed:group.closed,...paymentCoverage(covered),
       outside:payment?keys.filter(key=>!visibleKeys.has(key)).length:0,keys,
       outsideCompletionMonth:covered.filter(({unit})=>unit.status!=='current').length,
       incompleteCoverage:covered.length<keys.length,
@@ -211,8 +245,8 @@ export function constructionPaymentTotals(line,draft){
   return totalPayments(records);
 }
 
-export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates,process){
-  const {lines}=constructionPaymentScope(monthUnits,selection,state,null,process);
+export function applyConstructionPaymentAmounts(state,monthUnits,selection,updates,process,closedPayments){
+  const {lines}=constructionPaymentScope(monthUnits,selection,state,null,process,closedPayments);
   const byId=new Map(lines.map(line=>[line.id,line]));
   const patches=[],created=[];
   const used=new Set();
@@ -222,6 +256,7 @@ export function applyConstructionPaymentAmounts(state,monthUnits,selection,updat
     if(!line||line.signature!==signature||used.has(id)){
       throw Error('시공팀 배정 또는 지급 내역이 변경되었습니다. 입력값을 다시 확인해 주세요.');
     }
+    if(line.closed)throw Error('이전 월에 지급이 확정된 세대가 포함되어 있습니다. 지급 내역을 확인해 주세요.');
     used.add(id);
     const {payment,team,keys,processes}=line;
     const {records}=constructionPaymentTotals(line,draft);

@@ -26,7 +26,7 @@ import {useConstructionProcessLinks} from './useConstructionProcessLinks';
 import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
-import {applyConstructionPaymentAmounts,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
+import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,setConstructionTeam} from '../utils/laborConstructionPayments';
 import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
 import { supabase } from '../supabaseClient';
 import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
@@ -117,7 +117,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   const pendingConstructionAssignments=useRef(new Map());
   const stateRef=useRef(null),dirtyRef=useRef(false),revision=useRef(0),mounted=useRef(true),operation=useRef(false);
   useEffect(()=>{mounted.current=true;let cancelled=false;async function load(){try{
-    const [document,months,draftList]=await Promise.all([supabase.from('labor_workbooks').select('snapshot,revision').eq('project_name',projectName).maybeSingle(),supabase.from('labor_workbook_months').select('month,closed_at').eq('project_name',projectName).order('month',{ascending:false}),supabase.from('labor_workbook_drafts').select('month').eq('project_name',projectName)]);
+    const [document,months,draftList]=await Promise.all([supabase.from('labor_workbooks').select('snapshot,revision').eq('project_name',projectName).maybeSingle(),supabase.from('labor_workbook_months').select('month,closed_at,payments:snapshot->payments').eq('project_name',projectName).order('month',{ascending:false}),supabase.from('labor_workbook_drafts').select('month').eq('project_name',projectName)]);
     if(document.error)throw document.error;if(months.error)throw months.error;if(draftList.error)throw draftList.error;if(cancelled)return;
     let next=document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version);
     if(next.schema!==1)throw Error('지원하지 않는 노임 문서입니다.');
@@ -254,6 +254,7 @@ function LaborWorkbookView(props) {
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
   const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
+  const paymentHistory=useMemo(()=>closedConstructionPayments(archives,displayed?.month),[archives,displayed?.month]);
   function openPaymentReview(process=''){setPaymentReview({month:displayed.month,process});}
   const loginName=currentUserName?.trim();
   const hasSignatureChange=snapshot=>Boolean(loginName&&snapshot.author!==loginName);
@@ -551,7 +552,7 @@ function LaborWorkbookView(props) {
     const {data,error:failure}=await supabase.rpc('close_labor_workbook_month_v1',{p_project:projectName,p_expected_revision:revision.current,p_posting:costPosting(closing)});
     if(failure)throw failure;
     payrollCarryoverNeedsSave.current=false;
-    data.snapshot=recalculateWorkbook(readDraftExpenses(data.snapshot));stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString()},...list]);setClosePreview(false);
+    data.snapshot=recalculateWorkbook(readDraftExpenses(data.snapshot));stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;dirtySet(false);setUndo([]);setRedo([]);setArchives(list=>[{month:data.closed_month,closed_at:new Date().toISOString(),payments:closing.payments},...list]);setClosePreview(false);
     setCloseResult({month:data.closed_month,nextMonth:data.snapshot.month,
       summary:data.close_summary??{...monthCloseAmounts(closing),paymentAmount:splitTotals(closing).total}});
   }
@@ -621,6 +622,12 @@ function LaborWorkbookView(props) {
     focusAfterSheetChange.current=true;
     setSub(next);
   }
+  function openArchivedPaymentSheet(month){
+    action(async()=>{
+      await moveMonth(month);
+      openSubSheet('payments');
+    });
+  }
   function go(next,{keyboard=false}={}){
     if(busy||!confirmDiscardPayment())return false;
     if(next===tab&&!sub&&!teamManager){
@@ -663,7 +670,9 @@ function LaborWorkbookView(props) {
     if(!editable||!units.length||processLinks.status!=='ready')return false;
     const teamProcess=constructionPaymentProcess(process,processLinks.links);
     if(!teamProcess||team&&!current.teams.some(item=>item.id===team&&item.process===teamProcess))return false;
-    const keys=new Set(units.map(unit=>constructionAssignmentKey(unit,process)));
+    const requestedKeys=new Set(units.map(unit=>constructionAssignmentKey(unit,process)));
+    const keys=new Set([...requestedKeys].filter(key=>!paymentHistory.paidKeys.has(key)));
+    if(!keys.size)return false;
     if(current.payments.some(row=>row.team!==team&&constructionPaymentKeys(row).some(key=>keys.has(key)))){
       setError('이미 지급 행이 있는 세대의 배정은 해당 지급 행을 먼저 정리해 주세요. 선택한 세대는 모두 기존 배정을 유지합니다.');
       return false;
@@ -689,7 +698,8 @@ function LaborWorkbookView(props) {
       if(previous===team&&previousMonth===month)pending.delete(key);
       else pending.set(key,{previous,previousMonth,team,month,teamProcess,batchId,batch});
     }
-    setToast(`${keys.size}세대 시공팀 ${team?'지정':'해제'} · 문서 저장으로 확정`);
+    const excluded=requestedKeys.size-keys.size;
+    setToast(`${keys.size}세대 시공팀 ${team?'지정':'해제'}${excluded?` · 기지급 ${excluded}세대 제외`:''} · 문서 저장으로 확정`);
     return true;
   }
   function cancelConstructionAssignments({includeSingle=false}={}){
@@ -727,7 +737,7 @@ function LaborWorkbookView(props) {
   }
   function applyConstructionPayments({month,monthUnits,selection,updates,process}){
     if(!editable||processLinks.status!=='ready'||stateRef.current?.month!==month)throw Error('현재 작성월에서 노무지급 내역을 다시 열어 주세요.');
-    edit(next=>applyConstructionPaymentAmounts(next,monthUnits,selection,updates,process),{propagate:true});
+    edit(next=>applyConstructionPaymentAmounts(next,monthUnits,selection,updates,process,paymentHistory.paidKeys),{propagate:true});
     const pending=pendingConstructionAssignments.current;
     if(!pending.size)return;
     // A reflected payment also finalizes the rest of its batch, including units outside the pay period.
@@ -841,6 +851,7 @@ function LaborWorkbookView(props) {
         onProcessChange={setConstructionProcess} onManageTeams={openTeamManager}
         onOpenBuildingSetup={props.canCreateBuildingSetup?()=>setBuildingSetupOpen(true):undefined}
         onAssign={assignConstructionTeams} onCancelAssignments={cancelConstructionAssignments}
+        paymentHistory={paymentHistory} onOpenArchivedPaymentSheet={openArchivedPaymentSheet}
         onApplyPayments={applyConstructionPayments} popup={popup} zoom={sheetZoom}/>}
       {buildingSetupOpen&&<WorkbookBuildingSetup projectName={projectName} buildingConfigs={buildingConfigs}
         onClose={()=>setBuildingSetupOpen(false)} onSaved={props.onBuildingSetupSaved} onBeforeSave={validateBuildingChanges}/>}
