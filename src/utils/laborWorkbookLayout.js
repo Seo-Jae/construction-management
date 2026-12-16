@@ -9,6 +9,9 @@ export const LEDGER_PROGRESS_COLUMN_INDEX=20;
 // Residuals below half the worksheet's fourth decimal display as zero.
 export const LEDGER_BALANCE_ZERO_LIMIT=0.00005;
 export const LEDGER_ZERO_BALANCE_STYLE={fill:'#e5e7eb',color:'#64748b'};
+// Ignore floating-point noise at 100% without rounding a real overrun away.
+export const LEDGER_PROGRESS_EPSILON=1e-10;
+export const LEDGER_PROGRESS_OVERRUN_COLOR='#c62828';
 export const isLedgerBalanceColumn=key=>key==='remaining'||key==='remainingAmount';
 export const PAYROLL_FIRST_ROW=5;
 export function worksheetCellAddress(layout,column,row,key=column.keys[0]){

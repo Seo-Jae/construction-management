@@ -1,6 +1,7 @@
 import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradeWorkbookWorksheetLayouts} from './laborWorkbookCells.js';
 import {translateExpression,splitReference} from './workbookExpression.js';
-import {dayTone,workbookLayout,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE} from './laborWorkbookLayout.js';
+import {dayTone,workbookLayout,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
+  LEDGER_PROGRESS_OVERRUN_COLOR} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
@@ -338,10 +339,19 @@ export function createLaborWorkbook(state,project){
       ledgerReport.sheet.getCell(ref('ledger','progressRate',row)).numFmt='00.0%';
     }
     const argb=color=>'FF'+color.slice(1).toUpperCase();
+    const completedStyle={font:{color:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.color)}},
+      fill:{type:'pattern',pattern:'solid',fgColor:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.fill)}}};
     ledgerReport.sheet.addConditionalFormatting({ref:firstBalance+':'+ref('ledger','remainingAmount',lastLedgerRow),rules:[{
       type:'expression',formulae:[`AND(ISNUMBER(${firstBalance}),ABS(${firstBalance})<${LEDGER_BALANCE_ZERO_LIMIT})`],
-      style:{font:{color:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.color)}},
-        fill:{type:'pattern',pattern:'solid',fgColor:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.fill)}}},
+      style:completedStyle,
+    }]});
+    const firstProgress=ref('ledger','progressRate',5);
+    ledgerReport.sheet.addConditionalFormatting({ref:firstProgress+':'+ref('ledger','progressRate',lastLedgerRow),rules:[{
+      type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),ABS(${firstProgress}-1)<=${LEDGER_PROGRESS_EPSILON},FALSE)`],
+      style:completedStyle,
+    },{
+      type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),${firstProgress}>1+${LEDGER_PROGRESS_EPSILON},FALSE)`],
+      style:{font:{color:{argb:argb(LEDGER_PROGRESS_OVERRUN_COLOR)}}},
     }]});
   }
   const costSheet=views.cost.sheet,currentCostColumn=costSheet.getColumn(state.month).number,lastCostRow=views.cost.rows.length+4;

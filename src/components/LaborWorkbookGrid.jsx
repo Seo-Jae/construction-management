@@ -12,7 +12,9 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
-import {CLASSIFICATION_COLUMN_COUNT,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,isLedgerBalanceColumn,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,workbookLayout,worksheetCellAddress} from '../utils/laborWorkbookLayout';
+import {CLASSIFICATION_COLUMN_COUNT,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
+  LEDGER_PROGRESS_OVERRUN_COLOR,isLedgerBalanceColumn,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,
+  workbookLayout,worksheetCellAddress} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,ZoomDialog} from './WorkbookCommandTabs';
@@ -1039,6 +1041,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const value=c.numeric&&String(row[c.key]).startsWith('=')?n(row[c.key]):row[c.key]??'';
     const zeroLedgerBalance=id==='ledger'&&isLedgerBalanceColumn(c.key)&&
       typeof value==='number'&&Math.abs(value)<LEDGER_BALANCE_ZERO_LIMIT;
+    const itemProgress=c.key==='progressRate'&&!row._footer&&Number.isFinite(value);
+    const progressDelta=itemProgress?value-1:0;
+    const completedLedgerItem=itemProgress&&Math.abs(progressDelta)<=LEDGER_PROGRESS_EPSILON;
+    const progressOverrun=progressDelta>LEDGER_PROGRESS_EPSILON;
     const reportLabel=zeroLedgerBalance?'-':c.key==='progressRate'?(value===''?'-':ledgerPercent.format(value)):undefined;
     const label=showFormulas&&expression?expression:formulaAlert?(rateIssue?'단가 확인':formulaIssue.code):
       reportLabel??c.options?.find(o=>String(o.value)===String(row[c.key]))?.label??formatCell(value,{...(c.percent?{numberFormat:'percent'}:{}),...style,...(id==='process'&&c.numeric&&!c.percent?{decimals:0}: {})},c.numeric);
@@ -1076,7 +1082,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[extras.rangeClass(noteAddress,lastSheetRow),c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')}
       style={{...cellStyle(style,row[c.key]),...(teamColorCell&&{backgroundColor:row.color||'#fff'}),
         ...(id==='ledger'&&row._hasCurrentInput&&!style.fill&&{backgroundColor:'#fff0f0'}),
-        ...(zeroLedgerBalance&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
+        ...((zeroLedgerBalance||completedLedgerItem)&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
+        ...(progressOverrun&&{color:LEDGER_PROGRESS_OVERRUN_COLOR}),
         '--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}}
       title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>{if(onChooseRow&&!row._footer)onChooseRow(row);else startEdit(row,c);}}>
       {noteVisible&&notes.pinned(noteAddress,style.note)}

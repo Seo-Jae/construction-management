@@ -30,12 +30,13 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
     {...item,item_name:'완료 품목'},
     {...item,item_name:'진행 품목',execution_quantity:20},
     {...item,item_name:'숙소',execution_quantity:0,execution_labor:1000},
+    {...item,item_name:'초과 품목'},
   ],'v1');
-  const [completed,started,expense]=s.basis.map(row=>row.id);
+  const [completed,started,expense,overrun]=s.basis.map(row=>row.id);
   s.ledger={[completed]:{previous:10},[started]:{previous:2,current:3},
-    [expense]:{current:1,outsideCurrentAmount:1000}};
+    [expense]:{current:1,outsideCurrentAmount:1000},[overrun]:{previous:11}};
   const {rows}=workbookView(s,'ledger');
-  assert.deepEqual(rows.map(row=>row.progressRate),[1,.25,null,.5]);
+  assert.deepEqual(rows.map(row=>row.progressRate),[1,.25,null,1.1,.65]);
   assert.deepEqual(rows.slice(0,3).map(row=>row.remainingAmount),[0,300000,0]);
   const cells=sheetCells(s,'ledger');
   assert.equal(cells.addresses.get('U4').key,'progressRate');
@@ -50,12 +51,20 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
   assert.equal(sheet.getCell('U5').result,1);
   assert.equal(sheet.getCell('U6').result,.25);
   assert.equal(sheet.getCell('U7').result,'-');
+  assert.equal(sheet.getCell('U8').result,1.1);
   assert.equal(sheet.getCell('U5').numFmt,'00.0%');
   assert.match(sheet.getCell('U5').formula,/\(L5-T5\)\/L5/);
   assert.match(sheet.getCell('S5').numFmt,/;"-"$/);
-  const [balanceRule]=sheet.conditionalFormattings;
-  assert.equal(balanceRule.ref,'S5:T7');
+  const [balanceRule,progressRule]=sheet.conditionalFormattings;
+  assert.equal(balanceRule.ref,'S5:T8');
   assert.match(balanceRule.rules[0].formulae[0],/ISNUMBER\(S5\),ABS\(S5\)/);
+  assert.equal(progressRule.ref,'U5:U8');
+  const [completion,excess]=progressRule.rules;
+  assert.match(completion.formulae[0],/ISNUMBER\(U5\),ABS\(U5-1\)<=/);
+  assert.deepEqual(completion.style,balanceRule.rules[0].style);
+  assert.match(excess.formulae[0],/ISNUMBER\(U5\),U5>1\+/);
+  assert.equal(excess.style.font.color.argb,'FFC62828');
+  assert.equal(excess.style.fill??null,null);
 });
 test('original payroll tax rules, zero and manual overrides',()=>{const s=example();let r=payrollRows(s)[0];assert.equal(r.gross,200000);assert.equal(r.income,1350);assert.equal(r.resident,130);assert.equal(r.pension,0);assert.equal(r.employment,1600);s.payroll[0].income=0;assert.equal(payrollRows(s)[0].income,0);s.payroll[0].income='';assert.equal(payrollRows(s)[0].income,1350);s.payroll[0].rate=0;assert.equal(payrollRows(s)[0].gross,0);assert.ok(validateWorkbook(s,{closing:true}).some(x=>x.includes('일당')));});
 test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
