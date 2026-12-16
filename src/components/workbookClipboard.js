@@ -23,12 +23,13 @@ function pasteSource(win,text,html='',token='',native=null){
   if(text||html||native)lastCopy?.stop();
   return {text:text??'',html,...(native?.xml?{xml:native.xml}:{}),...(native?.binary?{binary:native.binary}:{})};
 }
-export function readWorkbookCopy(win,data){
-  const native=win.desktopWorkbookPaste?.take();
-  return pasteSource(win,data.getData('text/plain'),data.getData('text/html'),data.getData(clipboardType),native);
+export async function readWorkbookCopy(win,data){
+  const text=data.getData('text/plain'),html=data.getData('text/html'),token=data.getData(clipboardType);
+  const native=await win.desktopWorkbookPaste?.take();
+  return pasteSource(win,text,html,token,native);
 }
-export function takeDesktopPaste(win){
-  const native=win.desktopWorkbookPaste?.take();
+export async function takeDesktopPaste(win){
+  const native=await win.desktopWorkbookPaste?.take();
   if(!native)return null;
   return pasteSource(win,native.text,native.html,undefined,native);
 }
@@ -138,7 +139,7 @@ function externalNumberFormat(display,numberMask,numeric){
   if(!numeric&&!grouped&&!percent)return null;
   const numberFormat=percent||numberMask.includes('%')?'percent':
     grouped||numberMask.includes('#,##0')?'comma':/0\.0/.test(numberMask)?'number':null;
-  return numberFormat?{numberFormat,decimals:display.match(/\.(\d+)%?$/)?.[1].length??0}:null;
+  return numberFormat?{numberFormat,decimals:numberMask.match(/\.([0#]+)/)?.[1].length??display.match(/\.(\d+)%?$/)?.[1].length??0}:null;
 }
 
 function readExternalStyle(cell,declarations){
@@ -251,12 +252,19 @@ export function pasteGrid(source,option,height,width,addressAt,view){
   const text=clip?(valuesOnly?clip.values:clip.text):source.text;
   if(!clip&&!external&&!native&&!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
   const table=native?.values??external?.values??parseTsv(text??'');
-  const formats=clip?.formats??external?.formats??native?.formats;
-  if(mode==='formats'&&!formats?.some(row=>row.some(Boolean)))throw Error('복사한 데이터에 적용할 수 있는 셀 서식이 없습니다.');
   if(!clip&&!native&&valuesOnly&&table.some(row=>row.some(v=>v.trimStart().startsWith('='))))throw Error('복사한 데이터에 계산된 값이 없습니다. 원본에서 값으로 복사해 주세요.');
   const sourceHeight=table.length,sourceWidth=Math.max(1,...table.map(row=>row.length));
   const copiedBinary=binary?.height===sourceHeight&&binary.width===sourceWidth?binary:null;
   const binaryFormulas=new Map(copiedBinary?.formulas?.map(([r,c,formula])=>[r+':'+c,formula]));
+  const binaryMasks=new Map(copiedBinary?.numberMasks?.map(([r,c,mask])=>[r+':'+c,mask]));
+  if(mode==='formats'&&!binaryMasks.size&&![clip?.formats,external?.formats,native?.formats].some(grid=>grid?.some(row=>row.some(Boolean))))throw Error('복사한 데이터에 적용할 수 있는 셀 서식이 없습니다.');
+  function formatAt(r,c){
+    if(clip)return clip.formats?.[r]?.[c];
+    const htmlStyle=external?.formats[r]?.[c],xmlStyle=native?.formats[r]?.[c];
+    const numberMask=binaryMasks.get(r+':'+c);
+    const numberStyle=numberMask&&externalNumberFormat(table[r]?.[c]??'',numberMask,true);
+    return xmlStyle||numberStyle?{...htmlStyle,...xmlStyle,...numberStyle}:htmlStyle;
+  }
   const r1c1At=(r,c)=>native?.formulas[r]?.[c]??external?.formulas[r]?.[c];
   const blockHeight=transpose?sourceWidth:sourceHeight,blockWidth=transpose?sourceHeight:sourceWidth;
   const singleTarget=height===1&&width===1;
@@ -296,7 +304,7 @@ export function pasteGrid(source,option,height,width,addressAt,view){
         :shiftExpression(formula,address.row-original.row,address.column-original.column);
       else if(relativeFormula)value=excelR1C1ToA1(relativeFormula,address,transpose);
     }
-    let format=keepStyles?formats?.[sr]?.[sc]:undefined;
+    let format=keepStyles?formatAt(sr,sc):undefined;
     if(format&&['numbers','formulaNumbers'].includes(mode)){
       format=Object.fromEntries(numberFields.filter(key=>key in format).map(key=>[key,format[key]]));
     }

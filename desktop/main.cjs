@@ -363,12 +363,12 @@ else {
     configureSession();
     printPreviews = createPrintPreview({ preferences, setTaskbarIdentity, smoke });
     installNotifications();
-    ipcMain.on('desktop-workbook-paste', (event, includeText) => {
+    ipcMain.handle('desktop-workbook-paste', (event, includeText) => {
       const frame = event.senderFrame;
       const workPage = event.sender === pageView?.webContents || notificationWindows.has(event.sender);
       const trusted = workPage && frame && frame === event.sender.mainFrame &&
         frame.origin === new URL(home).origin && event.sender.isFocused();
-      event.returnValue = trusted && typeof includeText === 'boolean'
+      return trusted && typeof includeText === 'boolean'
         ? readWorkbookClipboard(clipboard, includeText)
         : null;
     });

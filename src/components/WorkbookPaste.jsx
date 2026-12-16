@@ -47,7 +47,7 @@ export function useWorkbookPaste(popup,apply,onError,focus){
 
   async function paste(mode='all',provided){
     try{
-      const data=provided??takeDesktopPaste(popup)??await readPasteSource(popup);
+      const data=provided?await provided:(await takeDesktopPaste(popup))??await readPasteSource(popup);
       if(!data){setPending({mode,apply});return;}
       apply(data,mode);
     }catch(error){onError(error.message);}
@@ -69,9 +69,9 @@ export function useWorkbookPaste(popup,apply,onError,focus){
       <h3>외부 엑셀 붙여넣기</h3>
       <p><strong>{label}</strong> 옵션을 적용하려면 아래 입력란에서 <kbd>Ctrl+V</kbd>를 누르세요.</p>
       <textarea autoFocus aria-label="엑셀에서 복사한 데이터" rows={2} value="" onChange={()=>{}}
-        data-workbook-paste-capture onPaste={event=>{
+        data-workbook-paste-capture onPaste={async event=>{
           event.preventDefault();event.stopPropagation();
-          try{pending.apply(readWorkbookCopy(popup,event.clipboardData),pending.mode);}
+          try{pending.apply(await readWorkbookCopy(popup,event.clipboardData),pending.mode);}
           catch(error){onError(error.message);}
           close();
         }}/>

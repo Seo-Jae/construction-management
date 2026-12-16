@@ -20,13 +20,9 @@ contextBridge.exposeInMainWorld('desktopWorkbookClose', {
 let pasteSnapshot;
 function collectPaste(event, includeText) {
   if (!event.isTrusted || !window.document.hasFocus() || !event.target?.closest?.('.lw-workspace')) return;
-  try {
-    pasteSnapshot = ipcRenderer.sendSync('desktop-workbook-paste', includeText);
-    const current = pasteSnapshot;
-    setTimeout(() => { if (pasteSnapshot === current) pasteSnapshot = null; }, 0);
-  } catch {
-    pasteSnapshot = null;
-  }
+  const current = ipcRenderer.invoke('desktop-workbook-paste', includeText).catch(() => null);
+  pasteSnapshot = current;
+  setTimeout(() => { if (pasteSnapshot === current) pasteSnapshot = null; }, 0);
 }
 window.addEventListener('paste', event => {
   const target = event.target;
