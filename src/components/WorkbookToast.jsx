@@ -3,11 +3,11 @@ import {createPortal} from 'react-dom';
 
 const ToastTarget=createContext(null);
 
-export function WorkbookToastRegion({children,centered=false}){
+export function WorkbookToastRegion({children,belowTitle=false}){
   const [target,setTarget]=useState(null);
   return <ToastTarget.Provider value={target}>
     {children}
-    <div ref={setTarget} className={'lw-toast-stack'+(centered?' lw-toast-stack-centered':'')}/>
+    <div ref={setTarget} className={'lw-toast-stack'+(belowTitle?' lw-toast-stack-below-title':'')}/>
   </ToastTarget.Provider>;
 }
 

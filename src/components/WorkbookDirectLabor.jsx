@@ -22,11 +22,13 @@ export function DirectLaborDialog({title,onClose,children,editor=false,className
   },[]);
   return <dialog className={'lw-direct-labor-dialog'+(editor?' lw-direct-labor-editor':'')+(className?' '+className:'')} ref={dialog} aria-labelledby={heading}
     onCancel={event=>{event.preventDefault();onClose();}}>
-    <header><h2 id={heading}>{title}</h2><button type="button" onClick={onClose} aria-label="닫기">×</button></header>
+    <header>
+      <h2 id={heading}>{title}</h2><button type="button" onClick={onClose} aria-label="닫기">×</button>
+      {warning&&<WorkbookToastRegion belowTitle>
+        <WorkbookToast tone="warning" role="alert" onDismiss={onDismissWarning}>{workbookWarningText(warning)}</WorkbookToast>
+      </WorkbookToastRegion>}
+    </header>
     {children}
-    {warning&&<WorkbookToastRegion centered>
-      <WorkbookToast tone="warning" role="alert" onDismiss={onDismissWarning}>{workbookWarningText(warning)}</WorkbookToast>
-    </WorkbookToastRegion>}
   </dialog>;
 }
 
