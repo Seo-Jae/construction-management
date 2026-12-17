@@ -1,7 +1,7 @@
 import { PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION } from './laborWorkbookLayout.js';
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
-import {hasTeamLaborLinks,reconcileTeamLabor} from './laborTeamLedger.js';
+import {hasTeamLaborLinks,reconcileTeamLabor,sameTeamPayrollCandidates,teamLedgerLinkAmount} from './laborTeamLedger.js';
 
 // The original XLSM's six business sheets, rewritten without executing VBA.
 // Historical payroll, people, teams and construction records are intentionally not seeded.
@@ -262,7 +262,7 @@ export function teamLaborReconciliation(state,payroll,directEntries){
   return reconcileTeamLabor(state.payments,rows,directEntries??currentDirectLabor(state,rows));
 }
 
-export function setTeamLedgerLinks(state,{id,expected,ledgerLinks,payrollLinks}){
+export function setTeamLedgerLinks(state,{id,expected,ledgerLinks,payrollLinks,confirmedPayrollId}){
   const payment=state.payments.find(row=>row.id===id);
   if(!payment||JSON.stringify(payment)!==JSON.stringify(expected)){
     throw Error('시공팀 지급 내역이 변경되었습니다. 연결 창을 다시 열어 주세요.');
@@ -276,15 +276,28 @@ export function setTeamLedgerLinks(state,{id,expected,ledgerLinks,payrollLinks})
       throw Error(item.item_name+': 노무비 실행단가가 있는 내역서 품목을 선택해 주세요.');
     }
   }
+  const confirmedLinks=confirmedPayrollId
+    ? confirmedTeamPayrollLinks(state,payment,ledgerLinks,confirmedPayrollId)
+    : payrollLinks;
   const nextPayment={...payment};
   if(ledgerLinks.length)nextPayment.ledgerLinks=ledgerLinks;
   else delete nextPayment.ledgerLinks;
-  if(payrollLinks.length)nextPayment.payrollLinks=payrollLinks;
+  if(confirmedLinks.length)nextPayment.payrollLinks=confirmedLinks;
   else delete nextPayment.payrollLinks;
   const next={...state,payments:state.payments.map(row=>row===payment?nextPayment:row)};
   const issue=teamLaborReconciliation(next).issues.find(message=>!combined.teamAllocation.issues.includes(message));
   if(issue)throw Error(issue);
   return next;
+}
+
+function confirmedTeamPayrollLinks(state,payment,ledgerLinks,payrollId){
+  const net=paymentResult(payment).net;
+  const links=ledgerLinks.map(link=>({payrollId,itemId:link.itemId,amount:teamLedgerLinkAmount(ledgerLinks,link,net)}));
+  const candidates=sameTeamPayrollCandidates({...payment,net},splitRows(state),state.payments,sum(links,'amount'));
+  if(!candidates.some(row=>row.id===payrollId&&row.canMatch)){
+    throw Error('명세서 행의 성명, 지급액 또는 연결액이 변경되었습니다. 연결할 행을 확인해 주세요.');
+  }
+  return links;
 }
 
 function monthCloseLaborLinkIssues(entries,ledger,outsideEntries,team){

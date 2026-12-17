@@ -1160,11 +1160,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const paymentReview=(c.key==='laborPaymentAmount'&&row._hasLaborPayments||
       c.key==='constructionPaymentAmount'&&row._hasConstructionPayments||
       c.key==='paymentGap'&&(row.paymentGap!==0||row._hasPaymentGap))&&onOpenLaborPayments&&!printing&&!showFormulas;
+    const jobPosting=id==='payroll'&&c.key==='process'&&!printing&&!showFormulas&&!formulaAlert?row._laborPosting:'';
+    const displayLabel=jobPosting?[label,jobPosting].filter(Boolean).join(' '):label;
     const compactLabel=costGroup;
     const textWidth=physical[pi].width-14-(Number(style.indent)||0)*8;
-    const displaySize=style.wrap||style.shrink===false?size:fittedSize(label,textWidth-(paymentReview?18:0),size,font,popup);
+    const displaySize=style.wrap||style.shrink===false?size:fittedSize(displayLabel,textWidth-(paymentReview?18:0),size,font,popup);
     const laborAction=editable?LABOR_COST_ASSIGNMENT_LABEL:'노무 원가 확인';
-    const laborPosting=row.directLabor&&({linked:'연결됨',outside:'별도 집행'}[row.directLabor.posting]||'미확인');
     const job=jobFills.size&&c.key==='process'?payrollJobName(row):'';
     const jobFill=job&&!style.fill?jobFills.get(job):undefined;
     const jobStart=job&&ri>0&&job!==payrollJobName(filtered[ri-1]);
@@ -1182,7 +1183,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         ...((zeroLedgerBalance||completedLedgerRow||completedLedgerItem)&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
         ...(progressOverrun&&{color:LEDGER_PROGRESS_OVERRUN_COLOR}),
         '--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}}
-      title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>{if(onChooseRow&&!row._footer)onChooseRow(row);else startEdit(row,c);}}>
+      title={String(displayLabel)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>{if(onChooseRow&&!row._footer)onChooseRow(row);else startEdit(row,c);}}>
       {noteVisible&&notes.pinned(noteAddress,style.note)}
       {!printing&&(extras.active
         ?<WorkbookSelectionMark bounds={extras.multiAreaAt(noteAddress,lastSheetRow)??extras.baseSelectionBounds} row={sheetRow}
@@ -1203,7 +1204,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         {!formulaAlert&&!laborControl&&!paymentReview&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
           flexShrink:style.wrap||compactLabel?1:0,overflow:compactLabel?'hidden':undefined,textOverflow:compactLabel?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
-          fontSize:displaySize}}>{label}</span>}
+          fontSize:displaySize}}>{label}{jobPosting&&<small className="lw-payroll-job-posting">{label?' ':''}{jobPosting}</small>}</span>}
         {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog" style={{fontSize:displaySize}}
           aria-label={(row.code||'전체 공종')+' '+c.label+' 상세 '+label}
           onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey)onOpenLaborPayments(row.code||'',c.key==='paymentGap');}}
@@ -1211,8 +1212,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
           <span>{label}</span><span aria-hidden="true">▼</span>
         </button>}
         {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
-          title={[label||laborAction,laborPosting].filter(Boolean).join(' · ')} aria-label={sheetRow+'행 '+laborAction} aria-description={laborPosting||undefined}>
-          <span>{label||'지정'}</span>{laborPosting&&<small>{laborPosting}</small>}</button>}
+          title={label||laborAction} aria-label={sheetRow+'행 '+laborAction}><span>{label||'지정'}</span></button>}
         {costGroup&&costGroupToggle(costGroup)}
       </div>}
 

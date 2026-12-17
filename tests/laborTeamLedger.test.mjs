@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {blankWorkbook,costPosting,ledgerRows,monthCloseAmounts,processRows,rollover,setTeamLedgerLinks,
-  splitTotals,syncBasis,teamLaborReconciliation,validateWorkbook} from '../src/utils/laborWorkbook.js';
+  splitRows,splitTotals,syncBasis,teamLaborReconciliation,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,recalculateWorkbook,removeWorkbookRows} from '../src/utils/laborWorkbookCells.js';
 import {laborAllocationBalances} from '../src/utils/laborAllocation.js';
+import {sameTeamPayrollCandidates} from '../src/utils/laborTeamLedger.js';
 import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
@@ -53,6 +54,11 @@ test('P04 phase payouts and their selected payroll rows post once in either writ
     assert.equal(laborAllocationBalances(state).get(itemId).linked,8_800_000,order);
     assert.equal(splitTotals(state).total,8_800_000,order);
     assert.equal(splitTotals(state).team,0,order);
+    const payrollView=workbookView(state,'payroll').rows;
+    assert.deepEqual(payrollView.slice(0,3).map(row=>row._laborPosting),['연결됨','연결됨','연결됨']);
+    const job=order==='payroll'?'직영':'합지(단열+석고)';
+    assert.equal(payrollView[0].process,job);
+    assert.equal(createLaborWorkbook(state,'검증 현장').getWorksheet('2.일용노무비명세서').getCell('B5').value,job);
     assert.equal(costPosting(state)[18],8_800_000,order);
     assert.deepEqual(validateWorkbook(state,{closing:true}),[],order);
     assert.equal(processRows(state).find(row=>row.code==='P20').currentAmount,8_800_000);
@@ -109,4 +115,39 @@ test('partial matches count only the unmatched portion from the team',()=>{
   const manual=patchWorkbookCells(state,'ledger',[{id:itemId,key:'current',value:'=7'}]);
   assert.equal(ledgerRows(manual)[0].currentAmount,14_000_000);
   assert.equal(laborAllocationBalances(manual).get(itemId).available,2_200_000);
+});
+
+test('same name and actual payout are both required for a suggested match',()=>{
+  const state=workbook(),[team,other]=state.payments;
+  withPayroll(state);
+  const [first,second]=state.workers;
+  first.name=' 합지팀 ';
+  second.name='합지팀';
+  state.payroll[1].rate=4_620_000;
+  state.split['pay-1']={meal:10_000};
+  state.payroll[2].rate=4_620_000;
+  const payment={...team,net:4_620_000};
+  const suggested=()=>sameTeamPayrollCandidates(payment,splitRows(state),state.payments,payment.net)
+    .map(({id,canMatch})=>[id,canMatch]);
+  assert.deepEqual(suggested(),[['pay-0',true]]);
+  other.payrollLinks=[{payrollId:'pay-0',itemId:state.basis[0].id,amount:100_000}];
+  assert.deepEqual(suggested(),[['pay-0',false]]);
+});
+
+test('confirming a payroll row shares each ledger allocation, and separate payout remains explicit',()=>{
+  const state=workbook();
+  withPayroll(state);
+  state.workers[0].name='합지팀';
+  const [first,second]=state.basis.map(item=>item.id),expected=state.payments[0];
+  const change={id:expected.id,expected,ledgerLinks:[
+    {itemId:first,amount:3_000_000},
+    {itemId:second,amount:1_620_000},
+  ],payrollLinks:[]};
+  const matched=recalculateWorkbook(setTeamLedgerLinks(state,{...change,confirmedPayrollId:'pay-0'}),{linkedItems:[first,second]});
+  assert.deepEqual(matched.payments[0].payrollLinks,change.ledgerLinks.map(link=>({...link,payrollId:'pay-0'})));
+  assert.deepEqual(ledgerRows(matched).map(item=>item.currentAmount),[3_000_000,1_620_000]);
+  assert.equal(splitTotals(matched).total,8_800_000);
+  assert.equal(splitTotals(setTeamLedgerLinks(state,change)).total,13_420_000);
+  state.workers[0].name='다른 이름';
+  assert.throws(()=>setTeamLedgerLinks(state,{...change,confirmedPayrollId:'pay-0'}),/성명, 지급액 또는 연결액이 변경/);
 });

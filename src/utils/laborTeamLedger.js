@@ -5,6 +5,27 @@ const EPSILON=0.000001;
 const add=(map,id,amount)=>map.set(id,(map.get(id)??0)+amount);
 const sumAmounts=map=>[...map.values()].reduce((total,amount)=>total+amount,0);
 export const hasTeamLaborLinks=payment=>payment.ledgerLinks!=null||payment.payrollLinks!=null;
+const normalizedName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+
+export function sameTeamPayrollCandidates(payment,payroll,payments,allocated){
+  const name=normalizedName(payment.name);
+  if(!name||!(allocated>0)||allocated-payment.net>EPSILON)return [];
+  const candidates=payroll.filter(row=>Math.abs(row.payout-payment.net)<=EPSILON&&normalizedName(row.name)===name);
+  if(!candidates.length)return [];
+
+  const ids=new Set(candidates.map(row=>row.id)),shared=new Map();
+  for(const other of payments){
+    if(other.id===payment.id)continue;
+    for(const link of other.payrollLinks??[]){
+      if(ids.has(link.payrollId))add(shared,link.payrollId,n(link.amount));
+    }
+  }
+  return candidates.map(row=>({...row,canMatch:allocated+(shared.get(row.id)??0)-row.payout<=EPSILON}));
+}
+
+export function teamLedgerLinkAmount(links,link,payout){
+  return links.length===1&&(link.amount==null||link.amount==='')?payout:n(link.amount);
+}
 
 export function reconcileTeamLabor(payments,payroll,directEntries){
   const entries=[],issues=[],unallocated=[],amounts=new Map(),payrollCoverage=new Map();
@@ -27,7 +48,7 @@ export function reconcileTeamLabor(payments,payroll,directEntries){
       const links=payment.ledgerLinks;
       for(const link of links){
         const {itemId}=link;
-        const amount=links.length===1&&(link.amount==null||link.amount==='')?payout:n(link.amount);
+        const amount=teamLedgerLinkAmount(links,link,payout);
         if(typeof itemId!=='string'||!itemId||linked.has(itemId)||amount<=0)throw Error('품목별 배분액을 확인해 주세요.');
         linked.set(itemId,amount);
       }

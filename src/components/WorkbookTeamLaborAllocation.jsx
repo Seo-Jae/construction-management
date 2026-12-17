@@ -4,7 +4,8 @@ import {DirectLaborDialog,useLaborLedgerWindow} from './WorkbookDirectLabor';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
 import {formatLaborPaymentAmount as won,monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
 import {laborAllocationBalances} from '../utils/laborAllocation';
-import {n,splitRows} from '../utils/laborWorkbook';
+import {sameTeamPayrollCandidates} from '../utils/laborTeamLedger';
+import {combinedLaborProcess,n,splitRows} from '../utils/laborWorkbook';
 import {PAYROLL_FIRST_ROW} from '../utils/laborWorkbookLayout';
 import {workbookWarningText} from '../utils/workbookWarning';
 
@@ -17,6 +18,7 @@ const inputAmount=value=>{
 function amount(value){
   try{return n(value);}catch{return 0;}
 }
+const payrollProcess=row=>combinedLaborProcess(row.directLabor)||row.process||row.job;
 
 export default function WorkbookTeamLaborAllocation({
   state,paymentIds,initialPayrollId,editable,owner,projectName,author,openLedgerWindow,onApply,onClose,
@@ -27,7 +29,8 @@ export default function WorkbookTeamLaborAllocation({
         const first=record.households[0];
         const scope=first&&String(first.building).replace(/동$/,'')+'동 '+String(first.unit).replace(/호$/,'')+'호'+
           (record.households.length>1?' 외 '+(record.households.length-1)+'세대':'');
-        return {...record,label:[record.name,phase.label,scope,won(record.net)].filter(Boolean).join(' · ')};
+        const trade=group.code+' '+group.label;
+        return {...record,label:[record.name,trade,phase.label===group.label?'':phase.label,scope,won(record.net)].filter(Boolean).join(' · ')};
       }))),[state.payments,paymentIds]);
   const payroll=useMemo(()=>splitRows(state).map((row,index)=>({...row,sheetRow:PAYROLL_FIRST_ROW+2*index}))
     .filter(row=>row.payout>0),[state]);
@@ -38,6 +41,7 @@ export default function WorkbookTeamLaborAllocation({
   const [draft,setDraft]=useState(null);
   const [error,setError]=useState('');
   const [payrollId,setPayrollId]=useState(initialPayrollId??'');
+  const [review,setReview]=useState(null);
   const {picker,open,close}=useLaborLedgerWindow(owner,openLedgerWindow);
   const record=payments.find(row=>row.id===paymentId);
   const payment=state.payments.find(row=>row.id===paymentId);
@@ -45,6 +49,7 @@ export default function WorkbookTeamLaborAllocation({
   const matches=draft?.matches??payment?.payrollLinks??[];
   const allocated=links.reduce((total,link)=>total+linkAmount(link),0);
   const shared=matches.reduce((total,link)=>total+amount(link.amount),0);
+  const candidates=review&&record?sameTeamPayrollCandidates(record,payroll,state.payments,allocated):[];
   const preview=useMemo(()=>draft&&payment?{...state,payments:state.payments.map(row=>row===payment?
     {...row,ledgerLinks:draft.links.length?draft.links:undefined,payrollLinks:draft.matches.length?draft.matches:undefined}:row)}:state,
   [state,payment,draft]);
@@ -70,7 +75,7 @@ export default function WorkbookTeamLaborAllocation({
   };
   const payrollName=id=>{
     const row=byPayrollId.get(id);
-    return row?row.sheetRow+'행 · '+row.name+' · '+won(row.payout):'명세서 행 확인 필요';
+    return row?[row.sheetRow+'행',row.name,payrollProcess(row),won(row.payout)].filter(Boolean).join(' · '):'명세서 행 확인 필요';
   };
   function chooseItem(item){
     close();
@@ -96,13 +101,30 @@ export default function WorkbookTeamLaborAllocation({
     event.preventDefault();
     if(!draft||!payment||!editable)return;
     try{
-      onApply({
+      const change={
         id:paymentId,expected:draft.expected,
         ledgerLinks:links.map(link=>({...link,amount:links.length===1&&(link.amount==null||link.amount==='')?null:n(link.amount)})),
         payrollLinks:matches.map(link=>({...link,amount:n(link.amount)})),
-      });
-      setDraft(null);
+      };
+      const shouldReview=!change.payrollLinks.length&&change.ledgerLinks.every(link=>link.amount===null||link.amount>0);
+      const possible=shouldReview?sameTeamPayrollCandidates(record,payroll,state.payments,allocated):[];
+      if(possible.length){
+        const available=possible.filter(row=>row.canMatch);
+        setReview({change,payrollId:available.length===1?available[0].id:'',error:''});
+        return;
+      }
+      apply(change);
     }catch(problem){setError(problem.message);}
+  }
+  function apply(change){
+    try{
+      onApply(change);
+      setReview(null);
+      setDraft(null);
+    }catch(problem){
+      if(review)setReview({...review,error:problem.message});
+      else setError(problem.message);
+    }
   }
 
   return <>
@@ -180,6 +202,33 @@ export default function WorkbookTeamLaborAllocation({
         </footer>
       </form>
     </DirectLaborDialog>
+    {review&&<DirectLaborDialog title="같은 지급 확인" onClose={()=>setReview(null)} className="lw-team-ledger-dialog lw-team-match-confirm">
+      <div className="lw-direct-labor-fields lw-team-match-fields">
+        <p>같은 달 명세서에 성명과 지급액이 일치하는 행이 있습니다. 같은 지급이면 해당 행을 연결해 주세요.</p>
+        <fieldset>
+          <legend className="lw-team-ledger-visually-hidden">연결할 일용노무비명세서 행</legend>
+          {candidates.map(row=><label key={row.id} data-selected={review.payrollId===row.id||undefined}>
+            <input type="radio" name="team-payroll-match" value={row.id} disabled={!row.canMatch}
+              checked={review.payrollId===row.id} onChange={()=>setReview({...review,payrollId:row.id,error:''})}/>
+            <span>
+              <strong>{row.name}</strong>
+              <small>{[row.sheetRow+'행',payrollProcess(row)].filter(Boolean).join(' · ')}</small>
+              {!row.canMatch&&<small>다른 시공팀에 연결되어 남은 연결액이 부족합니다.</small>}
+            </span>
+            <b>{won(row.payout)}</b>
+          </label>)}
+        </fieldset>
+        {!candidates.length&&<p role="status">명세서의 성명 또는 지급액이 변경되었습니다.</p>}
+        {review.error&&<p className="lw-direct-labor-error" role="alert">{workbookWarningText(review.error)}</p>}
+      </div>
+      <footer>
+        <button type="button" autoFocus onClick={()=>setReview(null)}>돌아가기</button>
+        <button type="button" onClick={()=>apply(review.change)}>별도 지급으로 반영</button>
+        <button type="button" className="lw-direct-labor-primary"
+          disabled={!candidates.some(row=>row.id===review.payrollId&&row.canMatch)}
+          onClick={()=>apply({...review.change,confirmedPayrollId:review.payrollId})}>연결하여 반영</button>
+      </footer>
+    </DirectLaborDialog>}
     {picker&&createPortal(<WorkbookLaborLedgerPicker popup={picker.popup} state={state} projectName={projectName}
       author={author} relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={close}/>,picker.container)}
   </>;

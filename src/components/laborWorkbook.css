@@ -96,7 +96,7 @@
   max-width:100%;overflow:hidden;white-space:nowrap;cursor:pointer;
 }
 .lw-template .lw-direct-labor-badge > span {min-width:0;overflow:hidden;text-overflow:ellipsis}
-.lw-template .lw-direct-labor-badge small {flex:none;margin-left:4px;padding-left:4px;border-left:1px solid #c5d3df;font-size:inherit;color:#4f647b}
+.lw-template-payroll .lw-payroll-job-posting {color:#34536f;font-size:.9em}
 .lw-template button.lw-direct-labor-badge:hover:not(:disabled) {background:#dcebf9;border-color:#769dc7}
 .lw-template button.lw-direct-labor-badge:focus-visible {outline:2px solid #2871ae;outline-offset:-2px}
 @media print {.lw-direct-labor-badge {display:none!important}}
@@ -151,6 +151,24 @@
 }
 .lw-direct-labor-dialog.lw-team-ledger-dialog header button {width:28px;min-width:28px;padding:0}
 .lw-team-ledger-visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lw-direct-labor-dialog.lw-team-ledger-dialog.lw-team-match-confirm {
+  width:min(460px,calc(100vw - 32px));height:min(305px,calc(100dvh - 32px));
+}
+.lw-team-match-fields {grid-template-columns:minmax(0,1fr);scrollbar-gutter:stable}
+.lw-team-match-fields p {margin:0}
+.lw-team-match-fields fieldset {min-width:0;margin:0;padding:0;border:0}
+.lw-direct-labor-dialog .lw-team-match-fields label {
+  grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 8px;border:1px solid #cbd8e7;
+}
+.lw-direct-labor-dialog .lw-team-match-fields label+label {border-top:0}
+.lw-team-match-fields label[data-selected] {background:#eef4fa}
+.lw-team-match-fields label span {min-width:0;overflow-wrap:anywhere}
+.lw-team-match-fields label small {display:block;font-size:11px;color:#536b86}
+.lw-team-match-fields label b {white-space:nowrap;font-variant-numeric:tabular-nums}
+.lw-direct-labor-dialog.lw-team-match-confirm input[type=radio] {
+  width:14px;height:14px;min-height:0;margin:0;padding:0;accent-color:#243b59;
+}
+.lw-direct-labor-dialog.lw-team-match-confirm footer {flex-wrap:wrap}
 .lw-payment-details .lw-payment-ledger-action {padding-top:3px}
 .lw-labor-ledger-posting {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
 .lw-labor-ledger-links {display:grid;gap:6px}

@@ -37,13 +37,20 @@ function ledgerWorksheetRows(state,template){
 }
 function payrollWorksheetRows(state,template){
   const rows=template?payrollTemplateRows(state):payrollRows(state);
+  const itemIds=template&&new Set(state.basis.map(row=>row.id));
+  const teamPayrollIds=template&&new Set(state.payments.flatMap(payment=>
+    (payment.payrollLinks??[]).filter(link=>link.amount>0&&itemIds.has(link.itemId)).map(link=>link.payrollId)));
   return rows.map(row=>{
     const {cost}=laborCostProcesses(row.directLabor);
     const laborAssignment=combinedLaborProcess(row.directLabor)||cost||'';
     const days=Object.fromEntries(Array.from({length:31},(_,i)=>['day'+i,row.days?.[i]??'']));
+    const assignment=row.directLabor;
+    const isLinked=template&&(teamPayrollIds.has(row.id)||
+      assignment?.posting==='linked'&&assignment.ledgerLinks?.some(link=>itemIds.has(link.itemId)));
+    const laborPosting=isLinked?'연결됨':assignment?.posting==='outside'?'별도 집행':assignment?'미확인':'';
     return {...row,...days,laborAssignment,...(cost&&{
       process:cost,originalProcess:row.process,_inputs:{...row._inputs,process:cost},
-    })};
+    }),...(template&&laborPosting&&{_laborPosting:laborPosting})};
   });
 }
 function splitWorksheetRows(state,template){
