@@ -376,6 +376,20 @@
 .lw-direct-labor-dialog textarea {resize:vertical}
 .lw-direct-labor-dialog p {margin:0;line-height:1.5}
 .lw-direct-labor-error {color:#a42828}
+.lw-template .lw-expense-ledger-cell {justify-content:space-between;gap:4px}
+.lw-template .lw-expense-ledger-action {flex:none;white-space:nowrap}
+.lw-direct-labor-dialog.lw-expense-ledger-dialog {
+  --lw-team-ledger-border:#cbd8e7;
+  width:min(500px,calc(100vw - 32px));height:min(280px,calc(100dvh - 32px));
+}
+.lw-expense-ledger-target {
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:7px 8px;border:1px solid #cbd8e7;border-radius:4px;
+}
+.lw-expense-ledger-target div {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.lw-expense-ledger-target button {flex:none}
+.lw-expense-ledger-fields .lw-team-ledger-totals {grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #cbd8e7;border-radius:4px}
+.lw-expense-ledger-remove {margin-right:auto}
 .lw-direct-labor-dialog.lw-labor-allocation {
   width:min(1120px,calc(100vw - 32px));height:min(600px,calc(100dvh - 32px));max-width:none;
 }

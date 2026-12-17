@@ -65,7 +65,7 @@ function fittedSize(text,width,size,font,popup){
   }
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
   // Household quantities are edited against live records outside the formula snapshot.
@@ -1148,6 +1148,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const lastSheetRow=sheetRow+(layout.pair?physicalEnd-physicalRow:0);
     const costGroup=c.key==='label'&&!printing&&row.id!==INDIRECT_COST_SECTION.total?costRowGroups?.controls.get(row.id):null;
     const deductionControl=id==='payroll'&&c.key==='settlementAdjustment'&&row.name&&!printing&&onOpenPayrollDeductions;
+    const expenseControl=id==='split'&&c.key==='process'&&row._source==='expenses'&&!row._placeholder&&
+      (row.ledgerItemId||editable&&row.payout>0)&&!showFormulas&&!printing&&onOpenExpenseLedger;
     const linkedDeduction=id==='split'&&row.settlementByCategory?.[c.key==='otherDeduction'?'other':c.key]>0;
     const laborControl=onOpenDirectLabor&&id==='payroll'&&c.key==='laborAssignment'&&!printing&&!row._placeholder&&(editable||value)?{
       type:'button', 'aria-haspopup':'dialog',
@@ -1203,11 +1205,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
-      {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')} style={cellContentStyle(style)}>
+      {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')+(expenseControl?' lw-expense-ledger-cell':'')} style={cellContentStyle(style)}>
         {formulaAlert&&<WorkbookFormulaAlert address={noteAddress} value={label} detail={formulaDetail} style={{fontSize:displaySize}}
           onOpen={()=>setError(noteAddress+' · '+formulaDetail+'\n이 편집은 취소됐습니다. 수식을 수정해 주세요.')}/>}
         {!formulaAlert&&!laborControl&&!paymentReview&&!deductionControl&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
-          flexShrink:style.wrap||compactLabel?1:0,overflow:compactLabel?'hidden':undefined,textOverflow:compactLabel?'ellipsis':undefined,
+          flexShrink:style.wrap||compactLabel||expenseControl?1:0,overflow:compactLabel||expenseControl?'hidden':undefined,
+          textOverflow:compactLabel||expenseControl?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
           fontSize:displaySize}}>{label}{jobPosting&&<small className="lw-payroll-job-posting">{label?' ':''}{jobPosting}</small>}</span>}
         {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog" style={{fontSize:displaySize}}
@@ -1218,6 +1221,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         </button>}
         {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
           title={label||laborAction} aria-label={sheetRow+'행 '+laborAction}><span>{label||'지정'}</span></button>}
+        {expenseControl&&<button type="button" className="lw-direct-labor-badge lw-expense-ledger-action"
+          aria-haspopup="dialog" aria-label={sheetRow+'행 '+label+' 경비 내역서 연결'}
+          onMouseDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
+          onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}
+          onClick={event=>{event.stopPropagation();onOpenExpenseLedger(row._sourceId);}}>
+          {row.ledgerItemId?'연결됨':'내역서 연결'}
+        </button>}
         {deductionControl&&<button type="button" className="lw-payroll-deduction-cell" data-deduction={value<0||undefined}
           aria-haspopup="dialog" aria-label={sheetRow+'행 공제 내역'} title="공제 내역" style={{fontSize:displaySize}}
           onClick={event=>{if(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)onOpenPayrollDeductions(row.id);}}

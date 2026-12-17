@@ -14,6 +14,7 @@ import {WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import {WorkbookLaborCover,WorkbookPayrollDeductions} from './WorkbookPayrollDeductions';
 import WorkbookTeamLaborAllocation from './WorkbookTeamLaborAllocation';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
+import WorkbookExpenseLedgerLink from './WorkbookExpenseLedgerLink';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
@@ -40,7 +41,7 @@ import {buildConstructionSource,readConstructionRecords,readConstructionSource} 
 import {packConstructionSource,restoreWorkbookConstruction} from '../utils/laborConstructionSnapshot';
 import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,payrollAllocationRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,teamLaborReconciliation,setTeamLedgerLinks,setPayrollDeductions,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,payrollAllocationRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,teamLaborReconciliation,setTeamLedgerLinks,setExpenseLedgerLink,setPayrollDeductions,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import {downloadLaborWorkbook,downloadLaborInput,readLaborInput,downloadWorkbookQuantities,readWorkbookQuantities} from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
@@ -1062,6 +1063,12 @@ function LaborWorkbookView(props) {
     applyLaborAssignments(changes);
     setToast(changes.length+'개 행의 노무비 배분을 반영했습니다.');
   }
+  function applyExpenseLedgerLink(change){
+    if(!editable)throw Error('작성 중인 문서에서 경비를 연결해 주세요.');
+    edit(next=>setExpenseLedgerLink(next,change),{propagate:true,linkedItems:[change.expectedItemId,change.itemId].filter(Boolean)});
+    closeLaborDialog();
+    setToast(change.itemId?'경비와 내역서 연결을 문서에 반영했습니다.':'내역서 연결을 해제했습니다.');
+  }
   function applyPayrollDeductions(id,expected,entries){
     if(!editable)throw Error('작성 중인 문서에서 공제 내역을 입력해 주세요.');
     edit(next=>setPayrollDeductions(next,id,expected,entries),{propagate:true});
@@ -1170,6 +1177,7 @@ function LaborWorkbookView(props) {
             previousExpenseMonth.replace('-','년 ')+'월 경비의 업체·송금 정보를 불러옵니다.':'전월에 저장된 문서가 없습니다.',
         }:undefined}
         onOpenLaborPayments={viewId==='process'?openPaymentReview:undefined}
+        onOpenExpenseLedger={viewId==='split'&&!busy?rowId=>setDirectLaborDialog({sheet:'expense-ledger',rowId}):undefined}
         onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'allocation',ids:[rowId]}):undefined}
         laborAllocationTarget={viewId==='payroll'?laborAllocationTarget:undefined}
         onOpenLaborAllocation={canManage&&!history?ids=>setDirectLaborDialog({sheet:'allocation',ids}):undefined}
@@ -1234,6 +1242,11 @@ function LaborWorkbookView(props) {
       state={displayed} ids={directLaborDialog.ids} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
       onApply={applyLaborAllocation} onUnassign={applyLaborAssignments} onClose={closeLaborDialog} onOpenTeamPayment={openPayrollTeamPayment}/>}
+    {displayed&&directLaborDialog?.sheet==='expense-ledger'&&displayed.expenses.filter(row=>row.id===directLaborDialog.rowId).map(expense=>
+      <WorkbookExpenseLedgerLink key={expense.id} state={displayed} expense={expense} owner={popup} projectName={projectName}
+        author={author} editable={editable}
+        openLedgerWindow={()=>openWorkbookPopup(popup,'expenseLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
+        onApply={applyExpenseLedgerLink} onClose={closeLaborDialog}/>)}
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}

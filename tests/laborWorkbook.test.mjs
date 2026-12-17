@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard,setExpenseLedgerLink} from '../src/utils/laborWorkbook.js';
 import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess,PROCESS_STANDARD_VERSION,upgradeStatementProcessRow} from '../src/config/laborStatementStandards.js';
 import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
-import {patchWorkbookCells,sheetCells,workbookMonths,removeUntouchedPayrollCarryover} from '../src/utils/laborWorkbookCells.js';
+import {patchWorkbookCells,recalculateWorkbook,sheetCells,workbookMonths,removeUntouchedPayrollCarryover} from '../src/utils/laborWorkbookCells.js';
 import {createLaborWorkbook,createLaborInput,readLaborInput} from '../src/utils/laborWorkbookExcel.js';
 import {workbookView,WORKER_COLUMNS} from '../src/utils/laborWorkbookViews.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
@@ -85,6 +85,62 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
 });
 test('original payroll tax rules, zero and manual overrides',()=>{const s=example();let r=payrollRows(s)[0];assert.equal(r.gross,200000);assert.equal(r.income,1350);assert.equal(r.resident,130);assert.equal(r.pension,0);assert.equal(r.employment,1600);s.payroll[0].income=0;assert.equal(payrollRows(s)[0].income,0);s.payroll[0].income='';assert.equal(payrollRows(s)[0].income,1350);s.payroll[0].rate=0;assert.equal(payrollRows(s)[0].gross,0);assert.ok(validateWorkbook(s,{closing:true}).some(x=>x.includes('일당')));});
 test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,team:0,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
+test('linked water joins the worker meal amount once and only the cumulative amount rolls forward',()=>{
+  let state=syncBasis(blankWorkbook('2025-11'),[
+    {...item,item_name:'소장',process:'P20',execution_labor:5_000_000},
+    {...item,item_name:'식대',process:'P20',execution_labor:1_248_000},
+  ],'v1');
+  const [salary,meal]=state.basis.map(row=>row.id);
+  state.workers=[{id:'manager',name:'검증 소장'},{id:'worker',name:'검증 근로자'}];
+  state.payroll=[
+    {id:'manager-pay',workerId:'manager',process:'P18',rate:5_567_000,days:[1],
+      directLabor:{costProcess:'P18',reason:'급여와 식대',posting:'linked',
+        ledgerLinks:[{itemId:salary,amount:5_000_000},{itemId:meal,amount:567_000}]}},
+    {id:'worker-pay',workerId:'worker',process:'P18',rate:4_170_000,days:[1],
+      directLabor:{costProcess:'P18',reason:'식대',posting:'linked',ledgerLinks:[{itemId:meal}]}},
+  ];
+  state.expenses=[{id:'water',category:'생수',amount:337_000}];
+  state=recalculateWorkbook(state,{linkedItems:[salary,meal]});
+  assert.equal(ledgerRows(state)[1].currentAmount,4_737_000);
+  const change={id:'water',expectedItemId:'',expectedAmount:337_000,itemId:meal};
+  const manual=structuredClone(state);
+  delete manual.ledger[meal].autoLaborCurrent;
+  const manualLinked=recalculateWorkbook(setExpenseLedgerLink(manual,change));
+  assert.equal(ledgerRows(manualLinked)[1].currentAmount,4_737_000);
+  assert.ok(monthCloseAmounts(manualLinked).laborLinkIssues.some(issue=>issue.includes('노무비와 경비 연결액')));
+
+  state=recalculateWorkbook(setExpenseLedgerLink(state,change));
+  assert.ok(Math.abs(ledgerRows(state)[1].currentAmount-5_074_000)<0.000001);
+  assert.equal(splitTotals(state).total,10_074_000);
+  assert.ok(Math.abs(costPosting(state)[19]-4_737_000)<0.000001);
+  assert.equal(costPosting(state)[27],337_000);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  const next=rollover(state);
+  assert.ok(Math.abs(ledgerRows(next)[1].previousAmount-5_074_000)<0.000001);
+  assert.equal(ledgerRows(next)[1].currentAmount,0);
+  assert.deepEqual(next.expenses,[]);
+  const resized=structuredClone(state);
+  resized.expenses[0].amount=350_000;
+  assert.ok(Math.abs(ledgerRows(recalculateWorkbook(resized))[1].currentAmount-5_087_000)<0.000001);
+  const unlinked=recalculateWorkbook(setExpenseLedgerLink(state,{...change,expectedItemId:meal,itemId:''}));
+  assert.equal(ledgerRows(unlinked)[1].currentAmount,4_737_000);
+  assert.throws(()=>setExpenseLedgerLink(state,change),/경비 내역이 변경되었습니다/);
+});
+test('an explicit external expense picks one unbudgeted item even if it has no unit rate',()=>{
+  let state=syncBasis(blankWorkbook('2025-11'),[
+    {...item,item_name:'숙소',process:'P20',execution_quantity:0,execution_labor:0},
+    {...item,item_name:'숙소 2',process:'P20',execution_quantity:0,execution_labor:0},
+  ],'v1');
+  const [first,second]=state.basis.map(row=>row.id);
+  state.expenses=[{id:'room',category:'숙소',amount:1_700_000}];
+  state=recalculateWorkbook(setExpenseLedgerLink(state,{id:'room',expectedItemId:'',expectedAmount:1_700_000,itemId:second}));
+  assert.deepEqual(ledgerRows(state).map(row=>row.currentAmount),[0,1_700_000]);
+  const {outsideEntries}=monthCloseAmounts(state);
+  assert.equal(outsideEntries.has(first),false);
+  assert.deepEqual(outsideEntries.get(second),{id:second,quantity:0,amount:1_700_000});
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  assert.equal(ledgerRows(rollover(state))[1].outsidePreviousAmount,1_700_000);
+});
 test('unlisted lifting labor posts once to P19 and retains a P02 reference across month close',()=>{
   const state=example();
   const assignment={costProcess:'P19',relatedProcess:'P02',reason:'당사 사유로 단열 양중 지원',posting:'outside'};

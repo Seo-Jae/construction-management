@@ -127,6 +127,7 @@ export function syncBasis(state, rows, version) {
   const ids=new Set(basis.map(row=>row.id));
   const linkedItems=new Set(state.payroll.flatMap(row=>row.directLabor?.ledgerLinks?.map(link=>link.itemId)??[]));
   for(const payment of state.payments)for(const link of payment.ledgerLinks??[])linkedItems.add(link.itemId);
+  for(const expense of state.expenses)if(expense.ledgerItemId)linkedItems.add(expense.ledgerItemId);
   const lost=state.basis.filter(row=>!ids.has(row.id)&&
     (linkedItems.has(row.id)||Object.values(state.ledger[row.id]||{}).some(value=>n(value)!==0)));
   if(lost.length)throw Error('기성 입력이 있는 '+lost.length+'개 품목이 변경되거나 삭제되었습니다. 해당 품목의 기성을 먼저 정리해 주세요.');
@@ -137,12 +138,17 @@ export function syncBasis(state, rows, version) {
 export const ledgerProgressRate=(budget,remainingAmount)=>budget?(budget-remainingAmount)/budget:null;
 
 export function ledgerRows(state) {
+  const expenseOutside=expenseLedgerLinks(state).outside;
   return state.basis.map(item=>{
     const input=state.ledger[item.id]||{}, rate=n(item.execution_labor), quantity=n(item.execution_quantity);
-    const previous=n(input.previous), current=n(input.current), cumulative=previous+current;
+    const linkedOutside=expenseOutside.get(item.id)??0;
+    const outsideCurrentAmount=n(input.outsideCurrentAmount)||linkedOutside;
+    const previous=n(input.previous), current=input.outsideCurrentAmount||rate<=0?n(input.current):
+      n(input.current)||linkedOutside/rate;
+    const cumulative=previous+current;
     const previousAmount=input.previousAmount==null?previous*rate:n(input.previousAmount);
     const outsidePreviousQuantity=n(input.outsidePreviousQuantity),outsidePreviousAmount=n(input.outsidePreviousAmount);
-    const outsideCurrentAmount=n(input.outsideCurrentAmount),currentAmount=outsideCurrentAmount||current*rate;
+    const currentAmount=outsideCurrentAmount||current*rate;
     const budget=trunc(quantity*rate);
     const remainingAmount=budget-previousAmount-currentAmount+outsidePreviousAmount+outsideCurrentAmount;
     return {...item,_hasCurrentInput:input.current!=null&&String(input.current).trim()!=='',quantity,rate,budget,previous,previousAmount,
@@ -373,9 +379,9 @@ function confirmedTeamPayrollLinks(state,payment,ledgerLinks,payrollId){
   return links;
 }
 
-function monthCloseLaborLinkIssues(entries,ledger,outsideEntries,team){
+function monthCloseLaborLinkIssues(entries,ledger,outsideEntries,team,expenses){
   const ledgerById=new Map(ledger.map(row=>[row.id,row]));
-  const totals=new Map(team.amounts),issues=[...team.issues,...team.unallocated];
+  const totals=new Map(team.amounts),issues=[...team.issues,...team.unallocated,...expenses.issues];
   for(const entry of entries){
     const {sheetRow,amount,outsideAmount,linkedItems}=entry;
     const rowLabel='일용노무비명세서 '+sheetRow+'행';
@@ -394,6 +400,11 @@ function monthCloseLaborLinkIssues(entries,ledger,outsideEntries,team){
     if(!row)issues.push('노무비에 삭제되거나 변경된 내역서 품목 연결이 있습니다.');
     else if(outsideEntries.has(itemId))issues.push(row.item_name+': 계약 외 경비에는 노무비를 연결할 수 없습니다.');
     else if(total-row.currentAmount>0.000001)issues.push(row.item_name+': 연결 노무비가 금회 기성을 초과합니다.');
+  }
+  for(const [itemId,amount] of expenses.contract){
+    const row=ledgerById.get(itemId);
+    if(amount+(totals.get(itemId)??0)-row.currentAmount>0.000001)
+      issues.push(row.item_name+': 노무비와 경비 연결액의 합계가 금회 기성을 초과합니다.');
   }
   return issues;
 }
@@ -503,18 +514,70 @@ const noExecutionBudget=row=>!row.quantity||(row.execution_amount==null||row.exe
 export function expenseCategory(label){
   return /^(지게차|숙소|생수|렌탈)(?:\s*(?:\d+|\([^()]+\)))?$/.exec(String(label??'').normalize('NFKC').trim())?.[1]??'';
 }
+function isOutsideExpenseItem(item){
+  return item.composition!=='복합'&&OUTSIDE_CONTRACT_CATEGORIES.includes(expenseCategory(item.item_name))&&
+    noExecutionBudget({...item,quantity:n(item.execution_quantity),rate:n(item.execution_labor)});
+}
+export function expenseLedgerLinkIssue(expense,item){
+  if(!item)return '변경되거나 삭제된 내역서 품목입니다. 품목을 다시 선택해 주세요.';
+  if(isOutsideExpenseItem(item))return expenseCategory(item.item_name)===expenseCategory(expense.category)?'':
+    '계약 외 경비 품목에는 같은 분류의 경비를 연결해 주세요.';
+  return n(item.execution_labor)>0?'':'노무 실행단가가 있는 품목을 선택해 주세요.';
+}
+export function expenseLedgerLinks(state){
+  const contract=new Map(),outside=new Map(),issues=[];
+  const linked=state.expenses.filter(row=>row.ledgerItemId);
+  if(!linked.length)return {contract,outside,issues};
+  const basis=new Map(state.basis.map(row=>[row.id,row]));
+  for(const expense of linked){
+    const id=expense.ledgerItemId,item=basis.get(id);
+    const issue=expenseLedgerLinkIssue(expense,item);
+    if(issue){issues.push('노임분할표 '+expense.category+' 경비: '+issue);continue;}
+    const amount=otherPayout(expense);
+    if(amount<=0)continue;
+    const totals=isOutsideExpenseItem(item)?outside:contract;
+    totals.set(id,(totals.get(id)??0)+amount);
+  }
+  for(const [id,amount] of outside){
+    const category=expenseCategory(basis.get(id).item_name);
+    if(state.basis.filter(item=>expenseCategory(item.item_name)===category).length!==1)continue;
+    const unlinked=state.expenses.filter(row=>!row.ledgerItemId&&expenseCategory(row.category)===category);
+    const remaining=unlinked.reduce((total,row)=>total+otherPayout(row),0);
+    if(remaining>0)outside.set(id,amount+remaining);
+  }
+  return {contract,outside,issues};
+}
+export function setExpenseLedgerLink(state,{id,expectedItemId,expectedAmount,itemId}){
+  const expense=state.expenses.find(row=>row.id===id);
+  if(!expense||(expense.ledgerItemId??'')!==expectedItemId||otherPayout(expense)!==expectedAmount)
+    throw Error('경비 내역이 변경되었습니다. 연결 창을 다시 열어 주세요.');
+  if(itemId){
+    if(expectedAmount<=0)throw Error('지급금액을 입력한 뒤 내역서를 연결해 주세요.');
+    const issue=expenseLedgerLinkIssue(expense,state.basis.find(row=>row.id===itemId));
+    if(issue)throw Error(issue);
+  }
+  return {...state,expenses:state.expenses.map(row=>{
+    if(row!==expense)return row;
+    const next={...row};
+    if(itemId)next.ledgerItemId=itemId;
+    else delete next.ledgerItemId;
+    return next;
+  })};
+}
 const ownsLaborCurrent=entry=>entry?.autoLaborCurrent!==undefined&&entry.current===entry.autoLaborCurrent;
 
 export function canFillLaborCurrent(state,row){
   const entry=state.ledger[row.id];
-  const outsideExpense=row.composition!=='복합'&&OUTSIDE_CONTRACT_CATEGORIES.includes(expenseCategory(row.item_name))&&noExecutionBudget(row);
+  const outsideExpense=isOutsideExpenseItem(row);
   const hasFormula=state.cellFormulas?.month===state.month&&state.cellFormulas.entries?.some(
     formula=>formula.sheet==='ledger'&&formula.row===row.id&&formula.key==='current');
   return row.rate>0&&!row.outsideCurrentAmount&&!outsideExpense&&!hasFormula&&(!row._hasCurrentInput||ownsLaborCurrent(entry));
 }
 
 export function syncLinkedLaborCurrent(state,linkedItems){
+  const {contract:expenses}=expenseLedgerLinks(state);
   const targets=new Set(linkedItems);
+  for(const id of expenses.keys())targets.add(id);
   for(const [id,entry] of Object.entries(state.ledger))if(ownsLaborCurrent(entry))targets.add(id);
   if(!targets.size)return false;
 
@@ -528,6 +591,10 @@ export function syncLinkedLaborCurrent(state,linkedItems){
     ...state.payroll.flatMap(row=>row.directLabor?.posting==='linked'?row.directLabor.ledgerLinks??[]:[]),
     ...state.payments.flatMap(row=>row.ledgerLinks??[]),
   ].map(link=>link.itemId));
+  for(const [id,amount] of expenses){
+    withLinks.add(id);
+    amounts.set(id,(amounts.get(id)??0)+amount);
+  }
   for(const {linkedItems:links} of directEntries){
     for(const {itemId,amount} of links){
       if(targets.has(itemId))amounts.set(itemId,(amounts.get(itemId)??0)+amount);
@@ -575,16 +642,27 @@ export function restoreExpenseCategories(state){
 }
 
 export function monthCloseAmounts(state,ledger=ledgerRows(state)){
+  const expenseLinks=expenseLedgerLinks(state);
   const expensesByCategory=new Map();
   for(const expense of state.expenses){
     const category=expenseCategory(expense.category);
-    if(OUTSIDE_CONTRACT_CATEGORIES.includes(category))
+    if(!expense.ledgerItemId&&OUTSIDE_CONTRACT_CATEGORIES.includes(category))
       expensesByCategory.set(category,(expensesByCategory.get(category)||0)+otherPayout(expense));
   }
-  const outsideExpenses=[],outsideEntries=new Map();
+  const outsideExpenses=[],outsideEntries=new Map(),explicitByCategory=new Map();
+  for(const row of ledger){
+    if(!expenseLinks.outside.has(row.id))continue;
+    const category=expenseCategory(row.item_name);
+    const item={id:row.id,quantity:row.current,amount:row.currentAmount};
+    const items=explicitByCategory.get(category)??[];
+    items.push(item);
+    explicitByCategory.set(category,items);
+    outsideEntries.set(row.id,item);
+  }
+  for(const [category,items] of explicitByCategory)outsideExpenses.push({category,amount:sum(items,'amount'),items});
   for(const [category,amount] of expensesByCategory){
     if(amount<=0)continue;
-    const rows=ledger.filter(row=>expenseCategory(row.item_name)===category);
+    const rows=ledger.filter(row=>!outsideEntries.has(row.id)&&expenseCategory(row.item_name)===category);
     if(!rows.length||rows.some(row=>row.composition==='복합'||!noExecutionBudget(row)))continue;
     const entered=rows.filter(row=>row.current!==0||row.outsideCurrentAmount!==0);
     if(entered.some(row=>row.current<0||row.currentAmount<0))continue;
@@ -613,7 +691,8 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
     directLaborAmount:state.monthClose?.directLaborAmount??sum(directEntries,'outsideAmount'),
     directEntries,
     teamAllocation,
-    laborLinkIssues:monthCloseLaborLinkIssues(directEntries,ledger,outsideEntries,teamAllocation),
+    laborLinkIssues:monthCloseLaborLinkIssues(directEntries,ledger,outsideEntries,teamAllocation,expenseLinks),
+    expenseLinks,
     outsideExpenses,
     outsideEntries,
   };
@@ -622,21 +701,24 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
 export function costPosting(state,{onUnclassified}={}) {
   const split=splitTotals(state);
   const posting={18:0,19:0,25:0,26:0,27:0,28:0};
-  let unclassified=0;
+  const mealItems=new Set(state.basis.filter(row=>row.item_name.replaceAll(' ','')==='식대').map(row=>row.id));
+  let unclassified=0,mealExpenses=0;
   for(const row of state.expenses){
     const payout=otherPayout(row);
     if(!payout)continue;
     const line=EXPENSE_COST_LINES[expenseCategory(row.category)];
     if(line)posting[line]+=payout;
     else unclassified++;
+    if(row.ledgerItemId?mealItems.has(row.ledgerItemId):line===27)mealExpenses+=payout;
   }
   if(unclassified){
     if(!onUnclassified)throw Error('경비의 분류를 지게차·숙소·생수·렌탈 중 선택해 주세요.');
     onUnclassified(unclassified);
   }
   const meal=ledgerRows(state).filter(r=>r.item_name.replaceAll(' ','')==='식대').reduce((v,r)=>v+r.currentAmount,0);
-  posting[19]=meal-posting[27];posting[18]=split.labor+split.team-split.adjustments-posting[19];
-  if(posting[19]<-0.000001)throw Error('금회 식대가 생수 경비보다 작습니다. 내역서의 식대를 확인하세요.');
+  const netMeal=meal-mealExpenses;
+  if(netMeal<-0.000001)throw Error('금회 식대가 식대에 반영할 경비보다 작습니다. 내역서의 식대를 확인하세요.');
+  posting[19]=Math.max(0,netMeal);posting[18]=split.labor+split.team-split.adjustments-posting[19];
   return posting;
 }
 export function costRows(state, months, archiveCosts={}, postingOptions) {

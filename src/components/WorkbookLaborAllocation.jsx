@@ -121,17 +121,12 @@ export default function WorkbookLaborAllocation({
   }
   function addItem(remainderWorker=null){
     const relatedProcess=sharedValue('relatedProcess')??active?.directLabor?.relatedProcess??'';
-    setError(open({relatedProcess,remainderWorker})?'':'내역서 연결 창을 열 수 없습니다. 팝업 허용 설정을 확인해 주세요.');
+    setError(open({relatedProcess,remainderWorker,workerId:active?.id})?'':'내역서 연결 창을 열 수 없습니다. 팝업 허용 설정을 확인해 주세요.');
   }
   function choose(item){
-    if(!picker.remainderWorker){
-      setItemIds(previous=>previous.includes(item.id)?previous:[...previous,item.id]);
-      close();
-      return;
-    }
-    const worker=workers.find(row=>row.id===picker.remainderWorker);
+    const worker=workers.find(row=>row.id===picker.workerId);
     if(!worker){close();return;}
-    const afterItemId=pendingItems.get(worker.id);
+    const afterItemId=picker.remainderWorker?pendingItems.get(worker.id):null;
     if(item.id===afterItemId){
       setError('남은 금액을 반영할 다른 내역서 품목을 선택해 주세요.');
       close();
@@ -140,7 +135,7 @@ export default function WorkbookLaborAllocation({
     const current=drafts.get(worker.id)??laborAllocationDraft(worker);
     const teamItems=teamItemsByWorker.get(worker.id);
     const {unallocated}=laborAllocationTotals(worker,current,teamItems);
-    if(unallocated>LABOR_ALLOCATION_EPSILON){
+    if(unallocated>LABOR_ALLOCATION_EPSILON&&(picker.remainderWorker||!current.amounts.has(item.id))){
       try{
         const amount=laborAllocationAmountWithRemainder(current,teamItems,item.id,unallocated);
         updateWorker(worker,value=>({...value,amounts:new Map(value.amounts).set(item.id,formatAllocationInput(amount))}));
@@ -149,13 +144,14 @@ export default function WorkbookLaborAllocation({
         close();
         return;
       }
-      setItemIds(previous=>{
-        const next=previous.filter(id=>id!==item.id);
-        const index=afterItemId==null?next.length:next.indexOf(afterItemId)+1;
-        next.splice(index,0,item.id);
-        return next;
-      });
     }
+    setItemIds(previous=>{
+      if(afterItemId==null)return previous.includes(item.id)?previous:[...previous,item.id];
+      const next=previous.filter(id=>id!==item.id);
+      const index=next.indexOf(afterItemId);
+      next.splice(index<0?next.length:index+1,0,item.id);
+      return next;
+    });
     discardPendingItem(worker.id);
     close();
   }

@@ -36,7 +36,7 @@ export function laborAllocationTotals(row,draft,teamItems){
 
 export function laborAllocationBalances(state,drafts=new Map()){
   const ledger=ledgerRows(state);
-  const {directEntries,outsideEntries,teamAllocation}=monthCloseAmounts(state,ledger);
+  const {directEntries,outsideEntries,teamAllocation,expenseLinks}=monthCloseAmounts(state,ledger);
   const entries=directEntries.filter(entry=>!drafts.has(entry.payrollId));
   for(const [payrollId,draft] of drafts)entries.push({payrollId,linkedItems:[...draft.amounts].map(
     ([itemId,value])=>({itemId,amount:allocationAmount(value)}))});
@@ -47,6 +47,7 @@ export function laborAllocationBalances(state,drafts=new Map()){
   for(const entry of entries){
     for(const {itemId,amount} of entry.linkedItems)add(itemId,amount);
   }
+  for(const [itemId,amount] of expenseLinks.contract)add(itemId,amount);
   return new Map(ledger.map(row=>{
     const linked=totals.get(row.id)??0;
     const outsideExpense=outsideEntries.has(row.id);
