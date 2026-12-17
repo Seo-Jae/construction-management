@@ -2,7 +2,7 @@ import {formulaEntries,sheetCells,canonicalCell,rawCell,upgradeWorkbookWorksheet
 import {translateExpression,splitReference} from './workbookExpression.js';
 import {extraAddress,extraInputValue,extraKey,worksheetExtraEntries} from './workbookExtras.js';
 import {parseInsertAddress} from './laborWorkbookInsert.js';
-import {dayTone,workbookLayout,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
+import {dayTone,workbookLayout,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_CURRENT_FILL,LEDGER_PROGRESS_EPSILON,
   LEDGER_PROGRESS_OVERRUN_COLOR} from './laborWorkbookLayout.js';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
@@ -366,15 +366,25 @@ export function createLaborWorkbook(state,project){
     const firstProgress=ref('ledger','progressRate',5);
     const laborBalance='$'+ref('ledger','remainingAmount',5);
     const balanceIsZero=`IF(ISNUMBER(${laborBalance}),ABS(${laborBalance})<${LEDGER_BALANCE_ZERO_LIMIT},FALSE)`;
+    const currentChecks=['current','currentAmount'].map(key=>{
+      const cell='$'+ref('ledger',key,5);
+      return `IF(ISNUMBER(${cell}),${cell}<>0,FALSE)`;
+    });
+    const hasCurrent=`OR(${currentChecks.join(',')})`;
+    const noCurrent=`NOT(${hasCurrent})`;
     ledgerReport.sheet.addConditionalFormatting({ref:firstItem+':'+ref('ledger','progressRate',lastLedgerRow),rules:[{
-      type:'expression',formulae:[balanceIsZero],style:completedStyle,
+      type:'expression',formulae:[hasCurrent],style:{
+        fill:{type:'pattern',pattern:'solid',bgColor:{argb:argb(LEDGER_CURRENT_FILL)}},
+      },
+    },{
+      type:'expression',formulae:[`AND(${noCurrent},${balanceIsZero})`],style:completedStyle,
     }]});
     ledgerReport.sheet.addConditionalFormatting({ref:firstBalance+':'+ref('ledger','remainingAmount',lastLedgerRow),rules:[{
-      type:'expression',formulae:[`AND(ISNUMBER(${firstBalance}),ABS(${firstBalance})<${LEDGER_BALANCE_ZERO_LIMIT})`],
+      type:'expression',formulae:[`AND(${noCurrent},ISNUMBER(${firstBalance}),ABS(${firstBalance})<${LEDGER_BALANCE_ZERO_LIMIT})`],
       style:completedStyle,
     }]});
     ledgerReport.sheet.addConditionalFormatting({ref:firstProgress+':'+ref('ledger','progressRate',lastLedgerRow),rules:[{
-      type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),ABS(${firstProgress}-1)<=${LEDGER_PROGRESS_EPSILON},FALSE)`],
+      type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),AND(${noCurrent},ABS(${firstProgress}-1)<=${LEDGER_PROGRESS_EPSILON}),FALSE)`],
       style:completedStyle,
     },{
       type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),AND(${firstProgress}>1+${LEDGER_PROGRESS_EPSILON},NOT(${balanceIsZero})),FALSE)`],

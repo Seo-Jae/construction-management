@@ -13,6 +13,7 @@ export const LEDGER_PROGRESS_COLUMN_INDEX=20;
 export const LEDGER_BALANCE_ZERO_LIMIT=0.00005;
 export const isZeroLedgerBalance=value=>typeof value==='number'&&Math.abs(value)<LEDGER_BALANCE_ZERO_LIMIT;
 export const LEDGER_ZERO_BALANCE_STYLE={fill:'#e5e7eb',color:'#64748b'};
+export const LEDGER_CURRENT_FILL='#fff0f0';
 // Ignore floating-point noise at 100% without rounding a real overrun away.
 export const LEDGER_PROGRESS_EPSILON=1e-10;
 export const LEDGER_PROGRESS_OVERRUN_COLOR='#c62828';

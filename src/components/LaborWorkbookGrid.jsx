@@ -12,7 +12,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
-import {CLASSIFICATION_COLUMN_COUNT,LEDGER_PROGRESS_COLUMN_INDEX,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
+import {CLASSIFICATION_COLUMN_COUNT,LEDGER_PROGRESS_COLUMN_INDEX,LEDGER_ZERO_BALANCE_STYLE,LEDGER_CURRENT_FILL,LEDGER_PROGRESS_EPSILON,
   LEDGER_PROGRESS_OVERRUN_COLOR,isLedgerBalanceColumn,isZeroLedgerBalance,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,
   workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
@@ -1127,11 +1127,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const expression=formulaIssue?.attemptedExpression??row._formulas?.[c.key];
     const {value,zeroLedgerBalance,text}=cellDisplay(row,c,style);
     const column=physical[pi].index;
+    const ledgerItem=id==='ledger'&&!row._footer&&column>=CLASSIFICATION_COLUMN_COUNT&&column<=LEDGER_PROGRESS_COLUMN_INDEX;
+    const currentLedgerRow=ledgerItem&&Boolean(row.current||row.currentAmount);
     const noLaborBalance=id==='ledger'&&!row._footer&&isZeroLedgerBalance(row.remainingAmount);
-    const completedLedgerRow=noLaborBalance&&column>=CLASSIFICATION_COLUMN_COUNT&&column<=LEDGER_PROGRESS_COLUMN_INDEX;
     const itemProgress=c.key==='progressRate'&&!row._footer&&Number.isFinite(value);
     const progressDelta=itemProgress?value-1:0;
     const completedLedgerItem=itemProgress&&Math.abs(progressDelta)<=LEDGER_PROGRESS_EPSILON;
+    const grayLedgerCell=!currentLedgerRow&&(zeroLedgerBalance||ledgerItem&&noLaborBalance||completedLedgerItem);
     const progressOverrun=!noLaborBalance&&progressDelta>LEDGER_PROGRESS_EPSILON;
     const label=showFormulas&&expression?expression:formulaAlert?(rateIssue?'단가 확인':formulaIssue.code):text;
     const font=style.font&&style.font!=='기본 글꼴'?style.font:page.settings.font;
@@ -1172,7 +1174,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const jobFill=job&&!style.fill?jobFills.get(job):undefined;
     const jobStart=job&&ri>0&&job!==payrollJobName(filtered[ri-1]);
     const currentCostMonth=id==='cost'&&c.key===month;
-    const redNegative=c.numeric&&!completedLedgerRow&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
+    const redNegative=c.numeric&&!grayLedgerCell&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
       Number(typeof value==='string'?value.replaceAll(',',''):value)<0&&!(showFormulas&&expression);
     return <td key={c.key} data-cost-current={currentCostMonth||undefined}
       data-payroll-job={jobFill?true:undefined} data-payroll-job-start={jobStart?true:undefined}
@@ -1181,8 +1183,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[extras.rangeClass(noteAddress,lastSheetRow),c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')}
       style={{...cellStyle(style,row[c.key]),...(teamColorCell&&{backgroundColor:row.color||'#fff'}),
         ...(jobFill&&{'--lw-payroll-job-fill':jobFill}),
-        ...(id==='ledger'&&row._hasCurrentInput&&!style.fill&&{backgroundColor:'#fff0f0'}),
-        ...((zeroLedgerBalance||completedLedgerRow||completedLedgerItem)&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
+        ...(currentLedgerRow&&{backgroundColor:LEDGER_CURRENT_FILL}),
+        ...(grayLedgerCell&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
         ...(progressOverrun&&{color:LEDGER_PROGRESS_OVERRUN_COLOR}),
         '--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}}
       title={String(displayLabel)+(linkedDeduction?'\n일용노무비명세서에서 공제 내역을 수정할 수 있습니다.':'')+(style.inserted?'\n삽입 항목 있음':'')}

@@ -31,11 +31,13 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
     {...item,item_name:'진행 품목',execution_quantity:20},
     {...item,item_name:'인써트 설치',execution_quantity:25314,execution_labor:0},
     {...item,item_name:'초과 품목'},
+    {...item,item_name:'금회 완료 품목'},
   ],'v1');
-  const [completed,started,,overrun]=s.basis.map(row=>row.id);
-  s.ledger={[completed]:{previous:10},[started]:{previous:2,current:3},[overrun]:{previous:11}};
+  const [completed,started,,overrun,completing]=s.basis.map(row=>row.id);
+  s.ledger={[completed]:{previous:10},[started]:{previous:2,current:3},[overrun]:{previous:11},
+    [completing]:{previous:4,current:6}};
   const {rows}=workbookView(s,'ledger');
-  assert.deepEqual(rows.map(row=>row.progressRate),[1,.25,null,1.1,.65]);
+  assert.deepEqual(rows.map(row=>row.progressRate),[1,.25,null,1.1,1,.72]);
   assert.deepEqual(rows.slice(0,3).map(row=>row.remainingAmount),[0,300000,0]);
   assert.equal(rows[2].remaining,25314);
   const cells=sheetCells(s,'ledger');
@@ -54,19 +56,29 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
   assert.equal(sheet.getCell('S7').result,25314);
   assert.equal(sheet.getCell('T7').result,0);
   assert.equal(sheet.getCell('U8').result,1.1);
+  assert.equal(sheet.getCell('O9').value,6);
+  assert.equal(sheet.getCell('P9').result,120000);
+  assert.equal(sheet.getCell('S9').result,0);
+  assert.equal(sheet.getCell('T9').result,0);
+  assert.equal(sheet.getCell('U9').result,1);
   assert.equal(sheet.getCell('U5').numFmt,'00.0%');
   assert.match(sheet.getCell('U5').formula,/\(L5-T5\)\/L5/);
   assert.match(sheet.getCell('S5').numFmt,/;"-"$/);
   const [rowRule,balanceRule,progressRule]=sheet.conditionalFormattings;
-  assert.equal(rowRule.ref,'G5:U8');
-  assert.match(rowRule.rules[0].formulae[0],/ISNUMBER\(\$T5\),ABS\(\$T5\)</);
-  assert.equal(balanceRule.ref,'S5:T8');
+  assert.equal(rowRule.ref,'G5:U9');
+  const [currentRow,completedRow]=rowRule.rules;
+  assert.equal(currentRow.formulae[0],'OR(IF(ISNUMBER($O5),$O5<>0,FALSE),IF(ISNUMBER($P5),$P5<>0,FALSE))');
+  assert.equal(currentRow.style.fill.bgColor.argb,'FFFFF0F0');
+  assert.match(completedRow.formulae[0],/ISNUMBER\(\$T5\),ABS\(\$T5\)</);
+  assert.equal(balanceRule.ref,'S5:T9');
   assert.match(balanceRule.rules[0].formulae[0],/ISNUMBER\(S5\),ABS\(S5\)/);
-  assert.equal(progressRule.ref,'U5:U8');
+  assert.equal(progressRule.ref,'U5:U9');
   const [completion,excess]=progressRule.rules;
-  assert.match(completion.formulae[0],/ISNUMBER\(U5\),ABS\(U5-1\)<=/);
+  assert.match(completion.formulae[0],/ISNUMBER\(U5\).*ABS\(U5-1\)<=/);
+  for(const rule of [completedRow,balanceRule.rules[0],completion])
+    assert.ok(rule.formulae[0].includes(`NOT(${currentRow.formulae[0]})`));
   assert.deepEqual(completion.style,balanceRule.rules[0].style);
-  assert.deepEqual(completion.style,rowRule.rules[0].style);
+  assert.deepEqual(completion.style,completedRow.style);
   assert.match(excess.formulae[0],/ISNUMBER\(U5\).*U5>1\+/);
   assert.equal(excess.style.font.color.argb,'FFC62828');
   assert.equal(excess.style.fill??null,null);
