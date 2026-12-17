@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,costStartMonth,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,visibleCostMonths,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
 import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
 import {QUANTITY_SHEET_NAME} from './laborWorkbookQuantities.js';
@@ -187,8 +187,7 @@ function formatReportCell(cell,meta){
 export function createLaborWorkbook(state,project){
   state=upgradeWorkbookWorksheetLayouts({...state});
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
-  const startMonth=costStartMonth(state);
-  const months=[...new Set([...Object.keys(state.costs),state.month])].filter(month=>month>=startMonth).sort(), views={};
+  const months=visibleCostMonths(state,[...new Set([...Object.keys(state.costs),state.month])]).sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','quantity','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
   formatPayrollReport(views.payroll,state);
   const payroll=views.payroll;

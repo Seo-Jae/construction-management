@@ -519,7 +519,7 @@ test('cost view begins at the first recorded month and preserves saved cell refe
   const state={...example(),month:'2025-07',costs:{'2025-01':{},'2025-07':{5:300000}}};
   const months=workbookMonths(state);
   const visibleMonths=(workbook,options)=>workbookView(workbook,'cost',workbookMonths(workbook),options)
-    .columns.filter(column=>months.includes(column.key)&&!column.beforeCostStart).map(column=>column.key);
+    .columns.filter(column=>months.includes(column.key)&&!column.hiddenCostMonth).map(column=>column.key);
   assert.deepEqual(visibleMonths(state),months.slice(6));
   assert.equal(costStartMonth({...state,costs:{},month:'2025-08'},['2025-07']), '2025-07');
   assert.equal(visibleMonths({...state,costs:{},month:'2025-08'},{firstCostMonth:'2025-07'})[0],'2025-07');
@@ -539,6 +539,35 @@ test('cost view begins at the first recorded month and preserves saved cell refe
   assert.equal(report.properties.outlineLevelRow,1);
   assert.deepEqual(Array.from({length:13},(_,index)=>report.getRow(index+5).outlineLevel),
     [0,1,1,1,1,1,1,1,1,1,1,1,0]);
+});
+test('cost columns across the year boundary appear one closing month at a time',()=>{
+  const december=example();
+  december.month='2025-12';
+  december.basis[0].execution_quantity=40;
+  const initialMonths=['2025-07','2025-08','2025-09','2025-10','2025-11','2025-12'];
+  december.costs=Object.fromEntries(initialMonths.slice(0,-1).map(month=>[month,{5:300000,18:20000}]));
+  december.costs['2025-12']={5:400000};
+  const costView=state=>workbookView(state,'cost',workbookMonths(state));
+  const displayedMonths=state=>costView(state).columns
+    .filter(column=>/^\d{4}-\d{2}$/.test(column.key)&&!column.hiddenCostMonth).map(column=>column.key);
+  assert.deepEqual(displayedMonths(december),initialMonths);
+
+  const january=rollover(december);
+  january.costs['2026-03']={};
+  assert.equal(january.month,'2026-01');
+  assert.deepEqual(displayedMonths(january),[...initialMonths,'2026-01']);
+  assert.equal(costView(january).rows.find(row=>row.id===18).total,300000);
+  assert.equal(sheetCells(january,'cost').addresses.get('W5').key,'total');
+  const report=createLaborWorkbook(january,'시험현장').getWorksheet('5.매입매출투입현황');
+  assert.deepEqual(report.getRow(4).values.filter(value=>/^\d{4}-\d{2}$/.test(value)),
+    [...initialMonths,'2026-01']);
+
+  january.payroll=structuredClone(december.payroll);
+  january.ledger[january.basis[0].id].current=10;
+  const february=rollover(january);
+  assert.equal(february.month,'2026-02');
+  assert.deepEqual(displayedMonths(february),[...initialMonths,'2026-01','2026-02']);
+  assert.equal(costView(february).rows.find(row=>row.id===18).total,500000);
 });
 test('reports display the author and preserve formulas using current or previous sheet labels',()=>{
   const state=example();

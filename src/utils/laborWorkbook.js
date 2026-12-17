@@ -22,10 +22,15 @@ export const trunc = (value, unit = 1) => {
 export const monthDays = month => new Date(Number(month.slice(0,4)), Number(month.slice(5)), 0).getDate();
 export const nextMonth = month => { const d = new Date(Number(month.slice(0,4)), Number(month.slice(5)), 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
 export const currentMonth = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
+const hasMonthlyCosts=rows=>Object.values(rows??{}).some(value=>value!==''&&value!=null);
 export function costStartMonth(state,savedMonths=[]){
-  const recorded=Object.entries(state.costs).flatMap(([month,rows])=>
-    Object.values(rows??{}).some(value=>value!==''&&value!=null)?[month]:[]);
+  const recorded=Object.entries(state.costs).flatMap(([month,rows])=>hasMonthlyCosts(rows)?[month]:[]);
   return [state.month,...savedMonths,...recorded].filter(month=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)).sort()[0]??state.month;
+}
+export function visibleCostMonths(state,months,startMonth=costStartMonth(state)){
+  const firstYearEnd=startMonth.slice(0,4)+'-12';
+  const endMonth=state.month>firstYearEnd?state.month:firstYearEnd;
+  return months.filter(month=>month>=startMonth&&(month<=endMonth||hasMonthlyCosts(state.costs[month])));
 }
 export const workbookSignatureLabel = ({author}) => `작성자 ${author||'–'}`;
 export const DEFAULT_RATES = {exempt:150000,income:0.027,minIncome:1000,resident:0.1,pension:0.045,health:0.0343,care:0.1152,employment:0.008,insuranceDays:8};

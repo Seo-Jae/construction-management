@@ -115,9 +115,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const readColumnWidth=index=>settings.columns[columnKey(index)]??layout.allPhysicalColumns[index]?.width;
   const pasteWidths=sizes=>setSizes('columns',sizes.map(([column,width])=>[columnKey(column),width]).filter(([key])=>key));
   const {hidden,hide,unhide}=useWorksheetVisibility(id);
-  // Keep the original column addresses for formulas saved before the first-month filter.
+  // Keep saved formula addresses while the cost month columns are hidden.
   const shownColumns=useMemo(()=>new Set(layout.physicalColumns.flatMap((column,index)=>
-    !column.columns[0].beforeCostStart&&!hidden.columns.has(column.keys[0])&&
+    !column.columns[0].hiddenCostMonth&&!hidden.columns.has(column.keys[0])&&
     (!printColumns||printColumns.has(column.keys[0]))?[index]:[])),[layout,hidden.columns,printColumns]);
   const physical=useMemo(()=>layout.physicalColumns.flatMap((group,index)=>shownColumns.has(index)
     ?[{...group,width:settings.columns[group.keys[0]]??group.width}]:[]),[layout,shownColumns,settings.columns]);

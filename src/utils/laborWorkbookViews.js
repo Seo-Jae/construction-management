@@ -3,7 +3,7 @@ import { PAYROLL_ASSIGNMENT_COLUMN } from './laborWorkbookLayout.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import {monthlyLaborPaymentGroups} from './laborPaymentReview.js';
 import {QUANTITY_SHEET_NAME,workbookQuantitySheet} from './laborWorkbookQuantities.js';
-import { workerDetails,ledgerRows,ledgerProgressRate,payrollRows,splitRows,laborCostProcesses,combinedLaborProcess,processRows,costRows,costStartMonth,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
+import { workerDetails,ledgerRows,ledgerProgressRate,payrollRows,splitRows,laborCostProcesses,combinedLaborProcess,processRows,costRows,visibleCostMonths,paymentResult,constructionRows,otherPayout,monthDays,sum } from './laborWorkbook.js';
 export const LABOR_WORKBOOK_TABS=[
   ['contract','계약·실행내역'],
   ['cost','매입매출투입현황'],
@@ -107,13 +107,14 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
   // Keep references from existing worksheet formulas readable after retiring the allocation sheet.
   if(view==='allocations')return {name:'복합공종 배분',columns:[col('item_name','품명',{readonly:true,width:180}),col('specification','규격',{readonly:true,width:260}),calc('rate','실행 노무비 단가','내역서 실행 노무비'),...['a','b','c'].flatMap(letter=>[col('process_'+letter,'공종 '+letter.toUpperCase(),{readonly:true,options:PROCESS_OPTIONS,width:170}),num('rate_'+letter,'배분 단가 '+letter.toUpperCase(),{canEdit:r=>Boolean(r['process_'+letter])})]),calc('balance','미배분 단가','실행노무비 − 배분단가 합계')],rows:ledgerRows(state).filter(r=>r.composition==='복합').map(r=>{const rates=state.allocations[r.id]||{};return {...r,rate_a:rates[r.process_a]??'',rate_b:rates[r.process_b]??'',rate_c:rates[r.process_c]??'',balance:r.rate-Number(rates[r.process_a]||0)-Number(rates[r.process_b]||0)-Number(rates[r.process_c]||0)};})};
   if(view==='cost'){
-    const startMonth=firstCostMonth??costStartMonth(state);
+    const visibleMonths=new Set(visibleCostMonths(state,months,firstCostMonth));
     let unclassifiedExpenses=0;
     const rows=costRows(state,months,{},template?{onUnclassified:count=>{unclassifiedExpenses=count;}}:undefined);
-    const columns=[col('group','구분',{readonly:true}),col('label','항목',{width:230}),num('initial','최초계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),num('changed','변경계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),...months.map(m=>num(m,m,{readonly:m!==state.month,canEdit:r=>![17,18,19,20,24,25,26,27,28,29,42,45,46,48,49].includes(r.id)})),calc('total','누계','월별 금액 합계'),calc('remaining','잔여기성','변경계약 − 누계')];
+    const monthColumns=months.map(month=>num(month,month,{readonly:month!==state.month,hiddenCostMonth:!visibleMonths.has(month),
+      canEdit:row=>![17,18,19,20,24,25,26,27,28,29,42,45,46,48,49].includes(row.id)}));
+    const columns=[col('group','구분',{readonly:true}),col('label','항목',{width:230}),num('initial','최초계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),num('changed','변경계약',{canEdit:r=>![17,20,24,29,42,45,46,48,49].includes(r.id)}),...monthColumns,calc('total','누계','월별 금액 합계'),calc('remaining','잔여기성','변경계약 − 누계')];
     return {name:'5.매입매출투입현황',columns:columns.map(column=>column.numeric?{...column,
-      defaultFormat:closedCostMonths?.has(column.key)?{...costAmountFormat,emptyText:'−'}:costAmountFormat,
-      beforeCostStart:/^\d{4}-\d{2}$/.test(column.key)&&column.key<startMonth}:column),rows,unclassifiedExpenses};
+      defaultFormat:closedCostMonths?.has(column.key)?{...costAmountFormat,emptyText:'−'}:costAmountFormat}:column),rows,unclassifiedExpenses};
   }
   if(view==='workers')return {name:'00.근로자DB',columns:WORKER_COLUMNS,rows:state.workers.map(workerDetails)};
   if(view==='quantity')return {name:QUANTITY_SHEET_NAME,...(state.quantitySheet??workbookQuantitySheet(state.systemConstruction))};

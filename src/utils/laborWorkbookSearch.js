@@ -13,7 +13,7 @@ export function findLaborWorkbookSheet(state,sheet,view,options,references){
   const extras=state.extraCells?.[sheet]??{};
   const hidden=state.sheetSettings?.[sheet]?.hidden;
   const hiddenRows=new Set(hidden?.rows??[]),hiddenColumns=new Set(hidden?.columns??[]);
-  const visible=layout.physicalColumns.filter(group=>!hiddenColumns.has(group.keys[0]));
+  const visible=layout.physicalColumns.filter(group=>!group.columns[0].hiddenCostMonth&&!hiddenColumns.has(group.keys[0]));
   const matches=[];
 
   for(const [index,row] of rows.entries()){
