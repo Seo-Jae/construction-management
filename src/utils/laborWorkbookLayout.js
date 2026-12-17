@@ -8,6 +8,7 @@ export const LEDGER_LAYOUT_VERSION=1;
 export const LEDGER_PROGRESS_COLUMN_INDEX=20;
 // Residuals below half the worksheet's fourth decimal display as zero.
 export const LEDGER_BALANCE_ZERO_LIMIT=0.00005;
+export const isZeroLedgerBalance=value=>typeof value==='number'&&Math.abs(value)<LEDGER_BALANCE_ZERO_LIMIT;
 export const LEDGER_ZERO_BALANCE_STYLE={fill:'#e5e7eb',color:'#64748b'};
 // Ignore floating-point noise at 100% without rounding a real overrun away.
 export const LEDGER_PROGRESS_EPSILON=1e-10;

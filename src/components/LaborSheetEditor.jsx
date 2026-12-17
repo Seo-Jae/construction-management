@@ -48,6 +48,16 @@ const rowGutter = 44;
 const defaultRowHeight = 28;
 const displayedFormula=value=>contractFormulaAddress(value,true);
 const storedFormula=value=>contractFormulaAddress(completeFormula(value),false);
+function classificationSummary(rows,previous){
+  const locations=rows.filter((row,index)=>row.location&&!previous[index].location).length;
+  const processes=rows.filter((row,index)=>row.composition&&!previous[index].composition).length;
+  const review=rows.filter(row=>row.item_name&&standardIssues(row,{complete:true}).length).length;
+  return [
+    locations&&'공사위치 자동 분류 '+locations+'행',
+    processes&&'공종 자동 분류 '+processes+'행',
+    review&&'확인 필요 '+review+'행',
+  ].filter(Boolean).join(' · ');
+}
 export function useLaborContractDraft(initialRows,initialSnapshot){
   const [rows,setRows]=useState(()=>initialSnapshot?.rows||(initialRows.length?initialRows:Array.from({length:30},emptyRow)));
   const [extraCells,setExtraCells]=useState(()=>initialSnapshot?.extraCells||EMPTY_EXTRAS);
@@ -95,6 +105,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const visibleColumns=useMemo(()=>COLUMNS.flatMap(([key,label],c)=>c>=firstGroupColumn&&
     !hidden.columns.has(c)&&(!printColumns||printColumns.has(c))?[{key,label,c}]:[]),[firstGroupColumn,hidden.columns,printColumns]);
   const firstColumn=visibleColumns[0]?.c??firstGroupColumn,lastColumn=visibleColumns.at(-1)?.c??firstColumn;
+  const reviewColumn=visibleColumns.find(({key})=>key==='item_name')?.key??visibleColumns[0]?.key;
   const visibleRows=useMemo(()=>{
     const filters=Object.entries(columnFilters).map(([key,values])=>[key,new Set(values)]);
     return evaluated.rows.flatMap((row,r)=>(!paginated||printRows||pageBreaks.has(r)||COLUMNS.some(([key])=>String(rows[r]?.[key]??'').trim()!==''||rows[r]?._cells?.[key]?.note||rows[r]?._cells?.[key]?.formula))&&!hidden.rows.has(r)&&(!printRows||printRows.has(r))&&
@@ -432,11 +443,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       commitRows(classified,EMPTY_EXTRAS);
       skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');extras.clearFocus();
       setAnchor({r:0,c:firstColumn});setEnd({r:0,c:firstColumn});setTop(0);viewport.current.scrollTop=0;viewport.current.scrollLeft=0;
-      const autoCount=classified.filter((row,index)=>row!==parsed.rows[index]).length;
-      const unclassified=classified.filter(row=>row.item_name&&!row.composition).length;
-      const locations=classified.filter(row=>row.item_name&&!row.location).length;
-      setToast(classified.length+'개 품목 불러옴'+(autoCount?' · 공종 자동 분류 '+autoCount+'행':'')+
-        (unclassified?' · 공종 확인 '+unclassified+'행':'')+(locations?' · 공사위치 미지정 '+locations+'행':''));
+      const summary=classificationSummary(classified,parsed.rows);
+      setToast(classified.length+'개 품목 불러옴'+(summary?' · '+summary:''));
     }catch(error){
       failed=true;
       setUploadProgress(current=>({percent:current?.percent??0,detail:'파일과 양식을 확인해 주세요.',error:error.message||String(error)}));
@@ -495,7 +503,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   function change(next,nextExtras=extraRef.current) {
     if(!canManage || busy) return;
     next=normalizeStandardRows(next);
-    const violations=next.flatMap((row,r)=>standardIssues(row).map(issue=>rowNumber(r)+'행: '+issue.message));
+    const violations=next.flatMap((row,r)=>standardIssues(row,{allowUnrecognizedLocation:true})
+      .map(issue=>rowNumber(r)+'행: '+issue.message));
     if(violations.length){setErrors(violations.slice(0,10));return false;}
     commitRows(next,nextExtras);
     return true;
@@ -880,12 +889,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   function selectCompositeProcess(code){
     change(rows.map((row,index)=>index===end.r?toggleCompositeProcess(row,code):row));
   }
-  function classifyProcesses(){
+  function classifyRows(){
     const next=classifyStatementRows(rows,initialRows);
-    const count=next.filter((row,index)=>row!==rows[index]).length;
-    const unresolved=next.filter(row=>row.item_name&&!row.composition).length;
-    if(count&&!change(next))return;
-    setToast('공종 자동 분류 '+count+'행'+(unresolved?' · 공종 확인 '+unresolved+'행':''));
+    if(next.some((row,index)=>row!==rows[index])&&!change(next))return;
+    setToast(classificationSummary(next,rows)||'자동 분류할 항목이 없습니다.');
   }
   function finishClose() {
     // React state/effect cleanup may run after window.close(). Bypass the stale
@@ -1063,7 +1070,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
         <div className="sheet-title-actions">
           <button disabled={busy} onClick={downloadTemplate}>양식 다운로드</button>
           <button disabled={!canManage||busy||Boolean(editing)} onClick={chooseUploadFile}>엑셀 업로드</button>
-          <button disabled={!canManage||busy||Boolean(editing)} onClick={classifyProcesses}>공종 자동 분류</button>
+          <button disabled={!canManage||busy||Boolean(editing)} onClick={classifyRows}>공사위치·공종 자동 분류</button>
           <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload}/>
           {historyButton}{monthControls}
         </div>
@@ -1119,7 +1126,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
             {extras.headerCells}</tr>)}
         </thead><tbody>
           {start>0&&<tr className="pad"><td colSpan={visibleColumns.length+1} style={{height:offsets[start]}}/></tr>}
-          {visibleRows.slice(start,stop).map(r=>{const row=rows[r];return <tr key={r} aria-rowindex={rowNumber(r)} data-page-break={pageBreaks.has(r)||undefined} style={{'--sheet-row-height':(settings.rows[r]??defaultRowHeight)+'px'}}><th className="row-number lw-command-heading" data-heading-selected={pickedRows(r)||undefined} onClick={event=>selectHeader(event,'rows',r)} onContextMenu={event=>selectHeader(event,'rows',r)}>{rowNumber(r)}<SizeHandle axis="rows" label={rowNumber(r)+'행'} size={settings.rows[r]??defaultRowHeight} scale={scale} onSize={size=>setSize('rows',[r],size)}/></th>
+          {visibleRows.slice(start,stop).map(r=>{
+            const row=rows[r];
+            const review=!printing&&row.item_name?standardIssues(row,{complete:true}):[];
+            return <tr key={r} aria-rowindex={rowNumber(r)} data-page-break={pageBreaks.has(r)||undefined} style={{'--sheet-row-height':(settings.rows[r]??defaultRowHeight)+'px'}}><th className="row-number lw-command-heading" data-heading-selected={pickedRows(r)||undefined} onClick={event=>selectHeader(event,'rows',r)} onContextMenu={event=>selectHeader(event,'rows',r)}>{rowNumber(r)}<SizeHandle axis="rows" label={rowNumber(r)+'행'} size={settings.rows[r]??defaultRowHeight} scale={scale} onSize={size=>setSize('rows',[r],size)}/></th>
             {visibleColumns.map(({key,c},column)=>{
               const address=cellAddress(r,c);
               const crossClass=extras.rangeClass(address);
@@ -1135,8 +1145,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
               const cellText=showFormulas&&(isAmount(c)||isFormula(row[key]))?formulaBarValue(r,c):formatted;
               const style=cellStyle(meta,value);
               const noteVisible=!printing&&Boolean(meta?.note)&&notes.isVisible(address,meta.noteVisible);
-              return <td key={key} role="gridcell" aria-selected={selected} aria-readonly={isAmount(c)||undefined} data-formula-alert={formulaAlert&&!edit||undefined} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined}
-                style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formulaProblem?workbookWarningText(value):formatted,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):''].filter(Boolean).join(' · ')}
+               const showReview=key===reviewColumn&&review.length>0&&!edit;
+               const fieldIssues=showReview?review:review.filter(issue=>issue.key===key);
+               return <td key={key} role="gridcell" aria-selected={selected} aria-readonly={isAmount(c)||undefined} data-formula-alert={formulaAlert&&!edit||undefined} data-classification-issue={fieldIssues.length>0||undefined} data-fill-row={visibleRowIndex.get(r)} data-fill-column={column} data-selection-anchor={anchor.r===r&&anchor.c===c||undefined} data-note-address={address} data-note-text={meta?.note||undefined} data-note-visible={noteVisible||undefined}
+                 style={{...style,fontSize:style.fontSize?style.fontSize+'pt':undefined}} title={[formulaProblem?workbookWarningText(value):formatted,row._cells?.[key]?.inserted?'삽입 항목 있음':'',STANDARD_FIELDS[key]?.items.find(item=>item.code===row[key])?.label,isFormula(row[key])?displayedFormula(row[key]):'',...fieldIssues.map(issue=>issue.message)].filter(Boolean).join(' · ')}
                 className={[crossClass,row._cells?.[key]?.note?'has-note':'',row._cells?.[key]?.inserted?'lw-has-insert':'',formulaProblem?'formula-error':'',STANDARD_FIELDS[key]?'standard-cell':'',c>=9&&c<=18?'number':'',isAmount(c)?'calculated':'',selected?'selected':'',active?'active':''].join(' ')}
                 onContextMenu={event=>openCellMenu(event,r,c,selected)}
                 onMouseDown={event=>{if(edit||event.button!==0)return;if(paint&&canManage&&!busy){change(rows.map((row,i)=>i===r?{...row,_cells:{...row._cells,[key]:{...row._cells?.[key],...paint}}}:row));setPaint(null);}extras.clearFocus();setPickerSearch('');setHeaderAxis(null);event.preventDefault();if(editing)commitEdit();if(!event.shiftKey)setAnchor({r,c});setEnd({r,c});dragging.current=true;viewport.current.focus({preventScroll:true});}}
@@ -1151,9 +1163,11 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
                     onChange={event=>edit?setEditing({...editing,value:event.target.value}):beginEdit(event.target.value)}
                     onBlur={()=>{composing.current=false;if(edit&&!skipBlur.current)commitEdit();skipBlur.current=false;}}
                     onKeyDown={edit?editKeyDown:undefined}/>}
-                {!edit&&<span className="sheet-cell-content" style={cellContentStyle(meta)}>{formulaAlert
+                 {!edit&&<span className={'sheet-cell-content'+(showReview?' sheet-cell-with-review':'')} style={cellContentStyle(meta)}>{formulaAlert
                     ?<WorkbookFormulaAlert address={address} value={cellText} detail={detail} onOpen={()=>setErrors([address+' · '+detail])}/>
-                    :<span className="sheet-cell-text" data-shrink={meta?.shrink} data-wrap={!!meta?.wrap} style={{...formattedTextStyle(meta),maxWidth:meta?.wrap?'100%':undefined,flexShrink:meta?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span>}</span>}
+                     :<span className="sheet-cell-text" data-shrink={meta?.shrink} data-wrap={!!meta?.wrap} style={{...formattedTextStyle(meta),maxWidth:meta?.wrap?'100%':undefined,flexShrink:showReview||meta?.wrap?1:0,wordBreak:'break-word',whiteSpace:meta?.wrap||meta?.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3'}}>{cellText}</span>}
+                   {showReview&&<span className="sheet-classification-review">확인 필요</span>}
+                 </span>}
                 {noteVisible&&notes.pinned(address,meta.note)}
                 {!printing&&(multiArea
                   ?<span className="lw-multi-selection-mark"><WorkbookSelectionMark bounds={multiArea} row={rowNumber(r)} column={c}/></span>

@@ -79,6 +79,11 @@ export function constructionTeamIdsInUse(state){
   for(const payment of state.payments)ids.add(payment.team);
   return ids;
 }
+const basisItemKey=row=>JSON.stringify([row.item_name,row.specification,row.unit]);
+const basisAmountInputs=[
+  'contract_quantity','contract_material','contract_labor','contract_expense',
+  'execution_quantity','execution_material','execution_labor','execution_expense',
+];
 export function contractBasis(rows) {
   const counts = new Map();
   return rows.map(row=>{
@@ -88,8 +93,40 @@ export function contractBasis(rows) {
   });
 }
 export function syncBasis(state, rows, version) {
-  const basis=contractBasis(rows), ids=new Set(basis.map(row=>row.id));
-  const lost=state.basis.filter(row=>!ids.has(row.id)&&Object.values(state.ledger[row.id]||{}).some(value=>n(value)!==0));
+  const incoming=contractBasis(rows);
+  const previousByPositionKey=new Map(contractBasis(state.basis).map((row,index)=>[row.id,state.basis[index]]));
+  const previousByItem=new Map();
+  for(const row of state.basis){
+    const key=basisItemKey(row);
+    previousByItem.set(key,previousByItem.has(key)?null:row);
+  }
+  const incomingCounts=new Map();
+  for(const row of incoming){
+    const key=basisItemKey(row);
+    incomingCounts.set(key,(incomingCounts.get(key)??0)+1);
+  }
+  const previousIds=new Set([...state.basis.map(row=>row.id),...Object.keys(state.ledger)]);
+  const occupiedIds=new Set([...previousIds,...incoming.map(row=>row.id)]);
+  const basis=incoming.map(row=>{
+    const exact=previousByPositionKey.get(row.id);
+    if(exact)return {...row,id:exact.id};
+    const key=basisItemKey(row),previous=previousByItem.get(key);
+    // A location-only correction can keep its ledger and payment links when the item is unique.
+    if(previous&&incomingCounts.get(key)===1&&basisAmountInputs.every(field=>n(previous[field])===n(row[field]))){
+      return {...row,id:previous.id};
+    }
+    if(!previousIds.has(row.id))return row;
+    const base=row.id.slice(0,row.id.lastIndexOf('#'));
+    let occurrence=1;
+    while(occupiedIds.has(base+'#'+occurrence))occurrence++;
+    const id=base+'#'+occurrence;
+    occupiedIds.add(id);
+    return {...row,id};
+  });
+  const ids=new Set(basis.map(row=>row.id));
+  const linkedItems=new Set(state.payroll.flatMap(row=>row.directLabor?.ledgerLinks?.map(link=>link.itemId)??[]));
+  const lost=state.basis.filter(row=>!ids.has(row.id)&&
+    (linkedItems.has(row.id)||Object.values(state.ledger[row.id]||{}).some(value=>n(value)!==0)));
   if(lost.length)throw Error('기성 입력이 있는 '+lost.length+'개 품목이 변경되거나 삭제되었습니다. 해당 품목의 기성을 먼저 정리해 주세요.');
   const contractTotal=basis.reduce((total,row)=>total+(row.contract_amount==null?n(row.contract_quantity)*(n(row.contract_material)+n(row.contract_labor)+n(row.contract_expense)):n(row.contract_amount)),0);
   const costPlan={initial:{5:contractTotal,...state.costPlan?.initial},changed:{...state.costPlan?.changed,5:contractTotal}};

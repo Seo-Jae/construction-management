@@ -164,7 +164,8 @@ export async function readStatementWorkbook(buffer, projectName, { forEditor = f
       } catch (error) { errors.push(rowNumber + '행 ' + COLUMNS.find(([name])=>name===key)[1] + ': ' + error.message); }
     }
     for (const key of Object.keys(STANDARD_FIELDS)) row[key] = canonicalStandard(key, row[key]);
-    errors.push(...standardIssues(row).map(issue => rowNumber + '행: ' + issue.message));
+    errors.push(...standardIssues(row,{allowUnrecognizedLocation:forEditor})
+      .map(issue => rowNumber + '행: ' + issue.message));
     row=currentStandard?{...row,processStandardVersion:PROCESS_STANDARD_VERSION}:upgradeStatementProcessRow(row);
     for (const key of (forEditor?['item_name','unit']:['location','item_name','unit'])) if (!row[key]) errors.push(rowNumber + '행: ' + COLUMNS.find(([k]) => k === key)[1] + ' 필수');
     const composite = [row.process_a, row.process_b, row.process_c].filter(Boolean);

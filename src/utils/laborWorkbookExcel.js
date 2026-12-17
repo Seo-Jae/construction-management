@@ -343,16 +343,22 @@ export function createLaborWorkbook(state,project){
     // Excel reads the background channel for conditional fills.
     const completedStyle={font:{color:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.color)}},
       fill:{type:'pattern',pattern:'solid',bgColor:{argb:argb(LEDGER_ZERO_BALANCE_STYLE.fill)}}};
+    const firstItem=ref('ledger','item_name',5);
+    const firstProgress=ref('ledger','progressRate',5);
+    const laborBalance='$'+ref('ledger','remainingAmount',5);
+    const balanceIsZero=`IF(ISNUMBER(${laborBalance}),ABS(${laborBalance})<${LEDGER_BALANCE_ZERO_LIMIT},FALSE)`;
+    ledgerReport.sheet.addConditionalFormatting({ref:firstItem+':'+ref('ledger','progressRate',lastLedgerRow),rules:[{
+      type:'expression',formulae:[balanceIsZero],style:completedStyle,
+    }]});
     ledgerReport.sheet.addConditionalFormatting({ref:firstBalance+':'+ref('ledger','remainingAmount',lastLedgerRow),rules:[{
       type:'expression',formulae:[`AND(ISNUMBER(${firstBalance}),ABS(${firstBalance})<${LEDGER_BALANCE_ZERO_LIMIT})`],
       style:completedStyle,
     }]});
-    const firstProgress=ref('ledger','progressRate',5);
     ledgerReport.sheet.addConditionalFormatting({ref:firstProgress+':'+ref('ledger','progressRate',lastLedgerRow),rules:[{
       type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),ABS(${firstProgress}-1)<=${LEDGER_PROGRESS_EPSILON},FALSE)`],
       style:completedStyle,
     },{
-      type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),${firstProgress}>1+${LEDGER_PROGRESS_EPSILON},FALSE)`],
+      type:'expression',formulae:[`IF(ISNUMBER(${firstProgress}),AND(${firstProgress}>1+${LEDGER_PROGRESS_EPSILON},NOT(${balanceIsZero})),FALSE)`],
       style:{font:{color:{argb:argb(LEDGER_PROGRESS_OVERRUN_COLOR)}}},
     }]});
   }

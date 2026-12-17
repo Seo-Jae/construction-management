@@ -12,8 +12,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
-import {CLASSIFICATION_COLUMN_COUNT,LEDGER_BALANCE_ZERO_LIMIT,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
-  LEDGER_PROGRESS_OVERRUN_COLOR,isLedgerBalanceColumn,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,
+import {CLASSIFICATION_COLUMN_COUNT,LEDGER_PROGRESS_COLUMN_INDEX,LEDGER_ZERO_BALANCE_STYLE,LEDGER_PROGRESS_EPSILON,
+  LEDGER_PROGRESS_OVERRUN_COLOR,isLedgerBalanceColumn,isZeroLedgerBalance,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,
   workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
@@ -1112,8 +1112,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   function cellDisplay(row,c,style){
     const value=c.numeric&&String(row[c.key]).startsWith('=')?n(row[c.key]):row[c.key]??'';
-    const zeroLedgerBalance=id==='ledger'&&isLedgerBalanceColumn(c.key)&&
-      typeof value==='number'&&Math.abs(value)<LEDGER_BALANCE_ZERO_LIMIT;
+    const zeroLedgerBalance=id==='ledger'&&isLedgerBalanceColumn(c.key)&&isZeroLedgerBalance(value);
     const reportLabel=zeroLedgerBalance?'-':c.key==='progressRate'?(value===''?'-':ledgerPercent.format(value)):undefined;
     const text=reportLabel??c.options?.find(o=>String(o.value)===String(row[c.key]))?.label??
       formatCell(value,{...(c.percent?{numberFormat:'percent'}:{}),...style,...(id==='process'&&c.numeric&&!c.percent?{decimals:0}:{})},c.numeric);
@@ -1127,10 +1126,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const formulaAlert=!showFormulas&&!printing&&(formulaIssue||rateIssue);
     const expression=formulaIssue?.attemptedExpression??row._formulas?.[c.key];
     const {value,zeroLedgerBalance,text}=cellDisplay(row,c,style);
+    const column=physical[pi].index;
+    const noLaborBalance=id==='ledger'&&!row._footer&&isZeroLedgerBalance(row.remainingAmount);
+    const completedLedgerRow=noLaborBalance&&column>=CLASSIFICATION_COLUMN_COUNT&&column<=LEDGER_PROGRESS_COLUMN_INDEX;
     const itemProgress=c.key==='progressRate'&&!row._footer&&Number.isFinite(value);
     const progressDelta=itemProgress?value-1:0;
     const completedLedgerItem=itemProgress&&Math.abs(progressDelta)<=LEDGER_PROGRESS_EPSILON;
-    const progressOverrun=progressDelta>LEDGER_PROGRESS_EPSILON;
+    const progressOverrun=!noLaborBalance&&progressDelta>LEDGER_PROGRESS_EPSILON;
     const label=showFormulas&&expression?expression:formulaAlert?(rateIssue?'단가 확인':formulaIssue.code):text;
     const font=style.font&&style.font!=='기본 글꼴'?style.font:page.settings.font;
     const size=(style.fontSize||(teamManager?9:11))*4/3,rowSize=settings.rows[row.id]??layout.rowHeight;
@@ -1167,7 +1169,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const jobFill=job&&!style.fill?jobFills.get(job):undefined;
     const jobStart=job&&ri>0&&job!==payrollJobName(filtered[ri-1]);
     const currentCostMonth=id==='cost'&&c.key===month;
-    const redNegative=c.numeric&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
+    const redNegative=c.numeric&&!completedLedgerRow&&(id==='process'||style.numberFormat==='accounting'&&style.negativeStyle==='red-minus')&&
       Number(typeof value==='string'?value.replaceAll(',',''):value)<0&&!(showFormulas&&expression);
     return <td key={c.key} data-cost-current={currentCostMonth||undefined}
       data-payroll-job={jobFill?true:undefined} data-payroll-job-start={jobStart?true:undefined}
@@ -1177,7 +1179,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       style={{...cellStyle(style,row[c.key]),...(teamColorCell&&{backgroundColor:row.color||'#fff'}),
         ...(jobFill&&{'--lw-payroll-job-fill':jobFill}),
         ...(id==='ledger'&&row._hasCurrentInput&&!style.fill&&{backgroundColor:'#fff0f0'}),
-        ...((zeroLedgerBalance||completedLedgerItem)&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
+        ...((zeroLedgerBalance||completedLedgerRow||completedLedgerItem)&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
         ...(progressOverrun&&{color:LEDGER_PROGRESS_OVERRUN_COLOR}),
         '--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}}
       title={String(label)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>{if(onChooseRow&&!row._footer)onChooseRow(row);else startEdit(row,c);}}>

@@ -72,6 +72,16 @@ const draft=restoreSheetSnapshot({schema:1,rows:result.rows,zoom:80});assert.equ
 await assert.rejects(()=>readStatementWorkbook(prepared,project),/공사위치/);
 let review=await createStatementWorkbook(project,result.rows);assert.ok((await readStatementWorkbook(await review.xlsx.writeBuffer(),project)).errors.some(e=>e.includes('공사위치')));
 const classified=result.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));review=await createStatementWorkbook(project,classified);assert.deepEqual((await readStatementWorkbook(await review.xlsx.writeBuffer(),project)).errors,[]);
+const unusual=await createStatementWorkbook(project,[{...classified[0],location:'별관 외부'}]);
+const unusualBytes=await unusual.xlsx.writeBuffer();
+const unusualDraft=await readStatementWorkbook(unusualBytes,project,{forEditor:true});
+assert.deepEqual(unusualDraft.errors,[]);
+assert.equal(unusualDraft.rows[0].location,'별관 외부');
+assert.equal(restoreSheetSnapshot({schema:1,rows:unusualDraft.rows}).rows[0].location,'별관 외부');
+assert.ok((await readStatementWorkbook(unusualBytes,project)).errors.some(error=>error.includes('공사위치')));
+const edited={...unusualDraft.rows[0],location:'L04'};
+const reopened=restoreSheetSnapshot(JSON.parse(JSON.stringify({schema:1,rows:[edited],zoom:80})));
+assert.equal(classifyStatementRows(reopened.rows,classified)[0].location,'L04');
 fill(6);result=await read();assert.equal(result.rows.length,2);assert.deepEqual(result.errors,[]); // Location/process will distinguish identical items later.
 const duplicated=result.rows.map(row=>({...row,location:'L01',composition:'단독',process:'P01'}));review=await createStatementWorkbook(project,duplicated);const repeated=await readStatementWorkbook(await review.xlsx.writeBuffer(),project);assert.deepEqual(repeated.errors,[]);assert.equal(repeated.rows.length,2);assert.equal(repeated.totals.contract,750);assert.equal(repeated.totals.execution,600);
 sheet.getCell('D5').value='-1';assert.ok((await read()).errors.length);sheet.getCell('D5').value=2.5;

@@ -29,15 +29,15 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
   const s=syncBasis(blankWorkbook('2025-11'),[
     {...item,item_name:'완료 품목'},
     {...item,item_name:'진행 품목',execution_quantity:20},
-    {...item,item_name:'숙소',execution_quantity:0,execution_labor:1000},
+    {...item,item_name:'인써트 설치',execution_quantity:25314,execution_labor:0},
     {...item,item_name:'초과 품목'},
   ],'v1');
-  const [completed,started,expense,overrun]=s.basis.map(row=>row.id);
-  s.ledger={[completed]:{previous:10},[started]:{previous:2,current:3},
-    [expense]:{current:1,outsideCurrentAmount:1000},[overrun]:{previous:11}};
+  const [completed,started,,overrun]=s.basis.map(row=>row.id);
+  s.ledger={[completed]:{previous:10},[started]:{previous:2,current:3},[overrun]:{previous:11}};
   const {rows}=workbookView(s,'ledger');
   assert.deepEqual(rows.map(row=>row.progressRate),[1,.25,null,1.1,.65]);
   assert.deepEqual(rows.slice(0,3).map(row=>row.remainingAmount),[0,300000,0]);
+  assert.equal(rows[2].remaining,25314);
   const cells=sheetCells(s,'ledger');
   assert.equal(cells.addresses.get('U4').key,'progressRate');
   assert.equal(cells.addresses.get('U4').column.readonly,true);
@@ -51,18 +51,23 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
   assert.equal(sheet.getCell('U5').result,1);
   assert.equal(sheet.getCell('U6').result,.25);
   assert.equal(sheet.getCell('U7').result,'-');
+  assert.equal(sheet.getCell('S7').result,25314);
+  assert.equal(sheet.getCell('T7').result,0);
   assert.equal(sheet.getCell('U8').result,1.1);
   assert.equal(sheet.getCell('U5').numFmt,'00.0%');
   assert.match(sheet.getCell('U5').formula,/\(L5-T5\)\/L5/);
   assert.match(sheet.getCell('S5').numFmt,/;"-"$/);
-  const [balanceRule,progressRule]=sheet.conditionalFormattings;
+  const [rowRule,balanceRule,progressRule]=sheet.conditionalFormattings;
+  assert.equal(rowRule.ref,'G5:U8');
+  assert.match(rowRule.rules[0].formulae[0],/ISNUMBER\(\$T5\),ABS\(\$T5\)</);
   assert.equal(balanceRule.ref,'S5:T8');
   assert.match(balanceRule.rules[0].formulae[0],/ISNUMBER\(S5\),ABS\(S5\)/);
   assert.equal(progressRule.ref,'U5:U8');
   const [completion,excess]=progressRule.rules;
   assert.match(completion.formulae[0],/ISNUMBER\(U5\),ABS\(U5-1\)<=/);
   assert.deepEqual(completion.style,balanceRule.rules[0].style);
-  assert.match(excess.formulae[0],/ISNUMBER\(U5\),U5>1\+/);
+  assert.deepEqual(completion.style,rowRule.rules[0].style);
+  assert.match(excess.formulae[0],/ISNUMBER\(U5\).*U5>1\+/);
   assert.equal(excess.style.font.color.argb,'FFC62828');
   assert.equal(excess.style.fill??null,null);
 });
@@ -393,12 +398,32 @@ test('initial classification uses confirmed matches and known item families whil
     {item_name:'단열재 붙이기',location:'L03'},{item_name:'판재',specification:'가공'},manual];
   const result=classifyStatementRows(input,[known]);
   assert.deepEqual(result.map(row=>[row.composition,row.process,row.process_a,row.process_b,row.location]),[
-    ['복합','','P02','P03',''],['단독','P05','','','L01'],['단독','P02','','','L03'],
+    ['복합','','P02','P03','L04'],['단독','P05','','','L01'],['단독','P02','','','L03'],
     [undefined,undefined,undefined,undefined,undefined],['단독','P20',undefined,undefined,'L02'],
   ]);
   assert.equal(result[4],manual);
-  const conflict=classifyStatementRows([input[0]],[known,{...known,composition:'단독',process:'P08',process_a:'',process_b:''}]);
+  const conflict=classifyStatementRows([input[0]],[known,{...known,location:'L03',composition:'단독',process:'P08',process_a:'',process_b:''}]);
   assert.equal(conflict[0],input[0]);
+});
+
+test('location inference uses explicit standard labels or a unique verified item match',()=>{
+  const standard={...item,location:'L04',processStandardVersion:PROCESS_STANDARD_VERSION};
+  const blank={...standard,location:''};
+  const [confirmed,ambiguous,fresh,conflictingHints,changed,invalid]=classifyStatementRows([
+    blank,{...blank,specification:'달라진 규격'},
+    {...blank,item_name:'단열재 붙이기',specification:'PF보드 <지하주차장>'},
+    {...blank,item_name:'[공용부] 경량벽체',specification:'PF보드 <지하주차장>'},
+    {...standard,location:'L05'},
+    {...standard,location:'외부 별관'},
+  ],[standard]);
+  assert.equal(confirmed.location,'L04');
+  assert.equal(ambiguous.location,'');
+  assert.equal(fresh.location,'L03');
+  assert.equal(conflictingHints.location,'');
+  assert.equal(changed.location,'L05');
+  assert.equal(invalid.location,'외부 별관');
+  assert.deepEqual(standardIssues(ambiguous,{complete:true}).map(issue=>issue.key),['location']);
+  assert.deepEqual(standardIssues(changed,{complete:true}),[]);
 });
 
 test('standalone insulation, gypsum, laminated gypsum and lightweight walls use distinct company codes',()=>{
@@ -590,6 +615,22 @@ test('reports display the author and preserve formulas using current or previous
   assert.equal([...secondDay.formula.matchAll(/'5\.매입매출투입현황'!E5/g)].length,2);
 });
 test('sync never drops entered progress when a source item identity changes',()=>{const s=example();assert.throws(()=>syncBasis(s,[{...item,item_name:'다른 품목'}],'v2'),/기성 입력/);const s2=syncBasis(s,[{...item,execution_labor:25000}],'v2');assert.equal(s2.ledger[s.basis[0].id].current,10);assert.equal(s2.basisVersion,'v2');});
+test('sync preserves the ledger and labor links after a unique item location correction',()=>{
+  const state=example();
+  const id=state.basis[0].id;
+  state.payroll[0].directLabor={costProcess:'P18',relatedProcess:'P01',reason:'분류 수정 확인',
+    posting:'linked',ledgerLinks:[{itemId:id,amount:200000}]};
+  const corrected={...item,location:'L02'};
+  const next=syncBasis(state,[corrected],'v2');
+  assert.equal(next.basis[0].id,id);
+  assert.equal(ledgerRows(next)[0].location,'L02');
+  assert.equal(ledgerRows(next)[0].currentAmount,200000);
+  assert.equal(directLaborRecords(next)[0].linkedItems[0].itemId,id);
+  const withAnotherLocation=syncBasis(next,[item,corrected],'v3');
+  assert.ok(withAnotherLocation.basis[0].id!==id);
+  assert.deepEqual(ledgerRows(withAnotherLocation).map(row=>row.currentAmount),[0,200000]);
+  assert.deepEqual(syncBasis(withAnotherLocation,[item,corrected],'v4').basis,withAnotherLocation.basis);
+});
 test('all sheets open for a fresh empty month',()=>{const s=blankWorkbook();for(const id of ['ledger','payroll','split','expenses','adjustments','process','allocations','cost','workers','units','specialFloors','teams','payments','construction:P01'])assert.ok(workbookView(s,id).columns.length);});
 test('Excel report round trip preserves formulas, totals, numeric and text values',async()=>{const s=example();const workbook=createLaborWorkbook(s,'시험현장');const bytes=await workbook.xlsx.writeBuffer();const read=new ExcelJS.Workbook();await read.xlsx.load(bytes);assert.equal(read.getWorksheet('1.내역서').getCell('P5').result,200000);assert.ok(read.getWorksheet('1.내역서').getCell('P5').formula);assert.equal(read.getWorksheet('3.노임분할표').getCell('I5').result,200000);assert.equal(read.getWorksheet('00.근로자DB').getCell('I5').value,'001-000');assert.equal(read.getWorksheet('5.매입매출투입현황').getCell('E18').result,200000);assert.ok(read.worksheets.every(w=>!/^([A-D]\.|골구도_Setup)/.test(w.name)));});
 async function uploadWorkerSheet(workbook){

@@ -25,7 +25,7 @@ export function restoreSheetSnapshot(snapshot) {
     return next;
   })).map(row=>snapshot.processStandardVersion===PROCESS_STANDARD_VERSION?
     {...row,processStandardVersion:PROCESS_STANDARD_VERSION}:upgradeStatementProcessRow(row));
-  if(rows.some(row=>standardIssues(row).length))throw Error('저장 문서에 기준표 밖의 값이 있습니다.');
+  if(rows.some(row=>standardIssues(row,{allowUnrecognizedLocation:true}).length))throw Error('저장 문서에 기준표 밖의 값이 있습니다.');
   const extraCells={};
   for(const [key,entry] of Object.entries(snapshot.extraCells??{})){
     let location;

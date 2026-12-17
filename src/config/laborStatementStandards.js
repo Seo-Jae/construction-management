@@ -53,6 +53,9 @@ export function toggleCompositeProcess(row,code){
 
 const classificationText=value=>String(value??'').normalize('NFKC').toUpperCase().replace(/\s+/g,'');
 const knownProcessCodes=new Set(PROCESS_STANDARDS.map(item=>item.code));
+const knownLocationCodes=new Set(LOCATION_STANDARDS.map(item=>item.code));
+const locationLabels=new Map(LOCATION_STANDARDS.filter(item=>item.code!=='L06')
+  .map(({code,label})=>[classificationText(label),code]));
 const isLaminatedGypsum=(item,spec)=>/^(?:합지(?:석고|공사|판|보드|\(단열\+석고\)|$)|석고합지)/.test(item)||
   /^단열재붙이기/.test(item)&&/(?=.*(?:단열(?!무|없음)|우레탄|EPS|PF보드))(?=.*(?:석고|GB\d))/.test(spec);
 const isLightweightWall=item=>/경량벽체|경량칸막이|경량골조|경량석고|건식벽체/.test(item);
@@ -98,7 +101,7 @@ export function upgradeStatementProcessRow(row){
 }
 
 export function classifyStatementRows(rows,referenceRows=[]){
-  const exact=new Map(),byName=new Map();
+  const exact=new Map(),byName=new Map(),locationsByItem=new Map();
   const keyOf=row=>JSON.stringify([row.item_name,row.specification,row.unit].map(classificationText));
   function remember(index,key,codes){
     if(!index.has(key))index.set(key,codes);
@@ -106,21 +109,38 @@ export function classifyStatementRows(rows,referenceRows=[]){
   }
   for(const source of referenceRows){
     const row=upgradeStatementProcessRow(source);
+    if(!row.item_name)continue;
+    if(knownLocationCodes.has(row.location))remember(locationsByItem,keyOf(row),[row.location]);
     const codes=codeLists(row);
     const complete=row.composition==='단독'?codes.length===1:row.composition==='복합'&&codes.length>=2;
-    if(!row.item_name||!complete||codes.some(code=>!knownProcessCodes.has(code))
+    if(!complete||codes.some(code=>!knownProcessCodes.has(code))
       ||new Set(codes).size!==codes.length)continue;
     remember(exact,keyOf(row),codes);
     remember(byName,classificationText(row.item_name),codes);
   }
-  return rows.map(row=>{
-    if(!row.item_name)return row;
+  function classifyLocation(row,reference){
+    if(row.location||reference===null)return row;
+    const locations=new Set(reference);
+    for(const value of [row.item_name,row.specification]){
+      const text=String(value??'').normalize('NFKC');
+      const labels=[text,...Array.from(text.matchAll(/\[([^\]]+)\]|\(([^)]+)\)|<([^>]+)>/g),match=>match[1]??match[2]??match[3])];
+      for(const label of labels){
+        const location=locationLabels.get(classificationText(label));
+        if(location)locations.add(location);
+      }
+    }
+    return locations.size===1?{...row,location:locations.values().next().value}:row;
+  }
+  return rows.map(source=>{
+    if(!source.item_name)return source;
+    const key=keyOf(source);
+    const row=classifyLocation(source,locationsByItem.get(key));
     const explicit=codeLists(row);
     if(row.composition||explicit.length){
       return !row.composition&&explicit.length&&explicit.every(code=>knownProcessCodes.has(code))&&
         (row.process||explicit.length>1)?withProcessCodes(row,explicit):row;
     }
-    const key=keyOf(row),name=classificationText(row.item_name),spec=classificationText(row.specification);
+    const name=classificationText(row.item_name),spec=classificationText(row.specification);
     if(isLaminatedGypsum(name,spec))return withProcessCodes(row,['P04']);
     if(isLightweightWall(name))return withProcessCodes(row,['P05']);
     if(/^단열재붙이기/.test(name))return withProcessCodes(row,['P02']);
@@ -137,11 +157,13 @@ export function classifyStatementRows(rows,referenceRows=[]){
   });
 }
 
-export function standardIssues(row,{complete=false}={}) {
+export function standardIssues(row,{complete=false,allowUnrecognizedLocation=false}={}) {
   const issues=[];
   for(const [key,field] of Object.entries(STANDARD_FIELDS)) {
     const value=String(row[key]??'').trim();
-    if(value&&!field.items.some(item=>item.code===value))issues.push({key,message:field.title+' 기준표에 없는 값입니다: '+value});
+    if(value&&!(allowUnrecognizedLocation&&key==='location')&&!field.items.some(item=>item.code===value)){
+      issues.push({key,message:field.title+' 기준표에 없는 값입니다: '+value});
+    }
   }
   const codes=COMPOSITE_PROCESS_FIELDS.map(key=>row[key]).filter(Boolean);
   if(row.composition==='단독'&&codes.length)issues.push({key:'composition',message:'단독은 공종 열만 입력할 수 있습니다. 복합공종을 비워 주세요.'});
