@@ -4,6 +4,7 @@ import {WorkbookViewProvider} from './WorkbookViewState';
 import {WorkbookSearchProvider} from './WorkbookSearchContext';
 import {findLaborWorkbookSheet} from '../utils/laborWorkbookSearch';
 import {WorkbookZoom} from './WorkbookDimensions';
+import {isTextClipboardTarget} from './workbookClipboard';
 import WorkbookSheetTabs from './WorkbookSheetTabs';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookWarning from './WorkbookWarning';
@@ -1063,7 +1064,16 @@ function LaborWorkbookView(props) {
   })[tab];
   return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings}
     clipboardScope={displayed?{workbook:stateRef,month:displayed.month}:undefined} onNewWindow={state&&!busy?openNewWindow:null}
-    onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
+    onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace"
+      onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}
+      onContextMenuCapture={event=>{
+        const target=event.target;
+        // Chromium dispatches a second context menu when the keyboard menu key is released.
+        if(event.button===-1&&target.closest?.('.lw-grid-scroll,.sheet-scroll,.lw-worksheet-menu-popup')&&!isTextClipboardTarget(target)){
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>
     <WorkbookSearchProvider popup={popup} activeSheet={viewId} tabs={searchTabs} findInSheet={findInSheet} activateSheet={go} focusSheet={focusCurrentSheet}>
     <WorkbookToastRegion>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>

@@ -1,7 +1,7 @@
 import {useWorkbookPaste} from './WorkbookPaste';
 import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
 import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv,pastedColumnWidths} from './workbookClipboard';
-import {WorksheetMenu} from './WorkbookDimensions';
+import {WorksheetMenu,isWorksheetMenuKey} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookFindDialog,WorkbookGoToDialog} from './WorkbookFindDialog';
 import {useWorkbookSearch} from './WorkbookSearchContext';
@@ -732,11 +732,13 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(event.key==='Escape'){
       event.preventDefault();setSelectionMode(null);focus();return true;
     }
-    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){
+    if(isWorksheetMenuKey(event)){
+      event.preventDefault();
+      if(event.repeat)return true;
       const address=extraAddress(multi.target);
       const cell=viewport.current?.querySelector('[data-extra-address="'+address+'"],[data-note-address="'+address+'"]');
       const rect=(cell??viewport.current).getBoundingClientRect();
-      event.preventDefault();setPasteOptions({x:rect.left,y:rect.bottom});return true;
+      setPasteOptions({x:rect.left,y:rect.bottom});return true;
     }
     if(delta){
       event.preventDefault();
@@ -896,9 +898,11 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(command&&event.key==='1'&&!event.altKey&&!event.shiftKey){event.preventDefault();if(editable)setShowFormat(true);return true;}
     if(command&&['z','y'].includes(event.key.toLowerCase()))return false;
     if(command&&['c','v','s'].includes(event.key.toLowerCase()))return true;
-    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){
+    if(isWorksheetMenuKey(event)){
+      event.preventDefault();
+      if(event.repeat)return true;
       const rect=editor.current?.closest('td')?.getBoundingClientRect()??viewport.current.getBoundingClientRect();
-      event.preventDefault();setPasteOptions({x:rect.left,y:rect.bottom});return true;
+      setPasteOptions({x:rect.left,y:rect.bottom});return true;
     }
     if(event.key==='F4'){
       event.preventDefault();
@@ -1316,8 +1320,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       {label:'복사',accessKey:'C',shortcut:'Ctrl+C',run:copySelection},
       {label:'붙여넣기',run:()=>applyPasteOption(),shortcut:'Ctrl+V',disabled:!editable},
       {label:'선택하여 붙여넣기…',run:openPasteOptions,accessKey:'S',disabled:!editable},
-      {label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable},
-      {label:'셀 서식…',accessKey:'F',run:()=>setShowFormat(true),disabled:!editable}],
+      {label:'내용 지우기',accessKey:'N',shortcut:'Delete',run:clear,disabled:!editable},
+      {label:'셀 서식…',accessKey:'F',shortcut:'Ctrl+1',run:()=>setShowFormat(true),disabled:!editable}],
     pasteModes:applyPasteOption
   }} onClose={()=>setPasteOptions(false)} returnFocus={restoreFocus}/>,
     formatDialog:<>{multiEditor}{showFormat&&current&&<WorkbookCellFormat meta={currentMeta} value={reader(current.row,current.column)}

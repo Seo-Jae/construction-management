@@ -28,7 +28,7 @@ import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark}
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt,headerMenuActions,HeaderFormatToolbar,PasteOptions,QuickAnalysis} from './WorkbookCellMenu';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
-import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
+import {DimensionEditor,SizeHandle,WorkbookZoom,WorksheetMenu,isWorksheetMenuKey,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import LaborStandardsPanel from './LaborStandardsPanel';
@@ -778,8 +778,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     if(ctrl&&!event.shiftKey&&!event.altKey&&event.key==='1'&&canInsert){event.preventDefault();setShowFormat(true);return;}
     const shortcutFormat=worksheetFormatShortcut(event,insertionMeta);
     if(canInsert&&shortcutFormat){event.preventDefault();format(shortcutFormat);return;}
-    if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
-      openCellMenu(event,end.r,end.c,true);
+    if(isWorksheetMenuKey(event)){
+      event.preventDefault();
+      if(!event.repeat)openCellMenu(event,end.r,end.c,true);
       return;
     }
     if(event.key==='Escape')setPaint(null);
@@ -1192,7 +1193,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     {analysisValues&&<QuickAnalysis values={analysisValues} onClose={()=>setAnalysisValues(null)}/>}
     {page.showSetup&&<WorkbookPageSetup settings={page.settings} update={page.update} onClose={()=>page.setShowSetup(false)} onPrint={printSheet}/>}
     {showFormat&&<WorkbookCellFormat meta={insertionMeta} value={evaluated.rows[end.r]?.[COLUMNS[end.c][0]]}
-      multipleRows={range.r0!==range.r1} multipleColumns={range.c0!==range.c1} onClose={()=>setShowFormat(false)} onSave={patch=>{
+      multipleRows={range.r0!==range.r1} multipleColumns={range.c0!==range.c1} onClose={()=>{setShowFormat(false);viewport.current?.focus({preventScroll:true});}} onSave={patch=>{
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);viewport.current?.focus({preventScroll:true});
     }}/>}

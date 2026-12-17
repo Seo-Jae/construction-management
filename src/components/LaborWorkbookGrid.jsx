@@ -31,7 +31,7 @@ import {adjacentFillEnd,useWorkbookFill,WorkbookSelectAll,WorkbookSelectionMark}
 import {eachFillCell} from '../utils/workbookFill';
 import WorkbookCellFormat,{cellMenuActions,cellMenuAt,headerMenuActions,HeaderFormatToolbar,PasteOptions,QuickAnalysis} from './WorkbookCellMenu';
 import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes,parseInsertAddress} from '../utils/laborWorkbookInsert';
-import {DimensionEditor,SizeHandle,WorksheetMenu,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
+import {DimensionEditor,SizeHandle,WorksheetMenu,isWorksheetMenuKey,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
 
 const rawValue=(row,key)=>row?._formulas?.[key]??row?._inputs?.[key]??row?.[key]??'';
 const widths=new Map(),measureContexts=new WeakMap();
@@ -1464,8 +1464,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
           e.key==='ArrowDown'&&rowIndex.get(active.id)===filtered.length-1&&(!layout.pair||physical[letter].keys.length===1||offset%2===1)?excelColumn(physical[letter].index)+(lastDataRow+1):'';
         if(next&&extras.enter(next)){e.preventDefault();return;}
       }
-      if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){
-        openCellMenu(e,selected,col,true);
+      if(isWorksheetMenuKey(e)){
+        e.preventDefault();
+        if(!e.repeat)openCellMenu(e,selected,col,true);
         return;
       }
       if(e.key!=='Enter')lastEnter.current=null;
@@ -1579,7 +1580,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {analysisValues&&<QuickAnalysis values={analysisValues} onClose={()=>setAnalysisValues(null)}/>}
     {page.showSetup&&<WorkbookPageSetup settings={page.settings} update={page.update} onClose={()=>page.setShowSetup(false)} onPrint={printSheet}/>}
     {showFormat&&<WorkbookCellFormat meta={meta} value={selected?.[active?.key]}
-      multipleRows={selectionArea?.[0]!==selectionArea?.[1]} multipleColumns={selectionArea?.[2]!==selectionArea?.[3]} onClose={()=>setShowFormat(false)} onSave={patch=>{
+      multipleRows={selectionArea?.[0]!==selectionArea?.[1]} multipleColumns={selectionArea?.[2]!==selectionArea?.[3]} onClose={()=>{setShowFormat(false);focusGridCell();}} onSave={patch=>{
       if(Object.keys(patch).length)format(patch);
       setShowFormat(false);container.current?.focus({preventScroll:true});
     }}/>}

@@ -1,5 +1,6 @@
 import PastePalette from './PastePalette';
 import {useWorksheetSetting} from './WorkbookViewState';
+import {isTextClipboardTarget} from './workbookClipboard';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -92,6 +93,10 @@ export function SizeHandle({axis,label,size,scale,onSize}){
     onDoubleClick={()=>onSize(null)}/>;
 }
 
+export function isWorksheetMenuKey(event){
+  return event.key==='ContextMenu'||event.code==='ContextMenu'||event.shiftKey&&event.key==='F10';
+}
+
 export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const element=useRef(null);
   const [top,setTop]=useState(menu.y),[query,setQuery]=useState('');
@@ -99,8 +104,13 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const canOpenPaste=Boolean(menu.pasteModes&&menu.actions.some(action=>action.label==='붙여넣기'&&!action.disabled));
   const canPaste=canOpenPaste&&actions.some(action=>action.label==='붙여넣기'&&!action.disabled);
   const special=menu.actions.find(action=>action.label==='선택하여 붙여넣기…'&&!action.disabled)?.run;
-  function runPaste(mode){onClose();returnFocus();menu.pasteModes(mode);}
-  function openSpecial(){onClose();returnFocus();special();}
+  function finish(action){
+    onClose();
+    returnFocus();
+    action?.();
+  }
+  const runPaste=mode=>finish(()=>menu.pasteModes(mode));
+  const openSpecial=()=>finish(special);
   useLayoutEffect(()=>{
     const root=element.current,pane=root.querySelector('.lw-header-menu');
     const offset=menu.toolbar?root.firstElementChild.offsetHeight+5:0;
@@ -130,73 +140,75 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   },[popup,menu.x,menu.y,canOpenPaste]);
   useLayoutEffect(()=>{
     const root=element.current;
-    if(!canPaste||!root)return;
+    function invoke(event,run){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if(!event.repeat)run();
+    }
     const route=event=>{
-      if(event.isComposing||event.keyCode===229||event.target.closest?.('input:not(.lw-ime-ready):not(.lw-extra-ime-ready),textarea,select,.lw-color-popup,[contenteditable]'))return;
-      const letter=/^Key[A-Z]$/.test(event.code)?event.code.slice(3):event.key.toUpperCase();
+      const target=event.target;
+      if(!target?.nodeType)return;
+      const inside=root.contains(target);
+      if(!inside&&target!==popup.document.body&&!target.closest?.('.sheet-scroll,.lw-grid-scroll'))return;
+      if(event.isComposing||target.closest?.('.lw-color-popup'))return;
+      const search=target.matches?.('.lw-menu-search input');
+      const textInput=isTextClipboardTarget(target);
+      const physicalLetter=/^Key[A-Z]$/.test(event.code);
+      if(event.keyCode===229&&(textInput||!physicalLetter&&!isWorksheetMenuKey(event)))return;
+      const letter=physicalLetter?event.code.slice(3):event.key.toUpperCase();
       const command=event.ctrlKey||event.metaKey;
-      if(command&&letter==='V'&&!(event.shiftKey&&event.altKey)){
-        if(event.altKey&&!special)return;
-        event.preventDefault();event.stopImmediatePropagation();
-        if(event.altKey)openSpecial();
-        else runPaste(event.shiftKey?'values':'all');
+      if(event.key==='Escape'||isWorksheetMenuKey(event)){
+        invoke(event,()=>finish());
         return;
       }
-      if(command||!/^[A-Z]$/.test(letter))return;
-      const palette=root.querySelector('.lw-paste-palette');
-      const button=palette?.querySelector(letter==='S'?'[data-menu-key="S"]':'[data-paste-key="'+letter+'"]');
-      if(button){
-        event.preventDefault();event.stopImmediatePropagation();
-        if(!event.repeat){button.focus({preventScroll:true});button.click();}
-      }else if(!root.contains(event.target)&&event.key.length===1){
-        event.preventDefault();event.stopImmediatePropagation();root.focus({preventScroll:true});
+      if(canPaste&&!textInput&&command&&letter==='V'&&!(event.shiftKey&&event.altKey)){
+        if(!event.altKey||special)invoke(event,event.altKey?openSpecial:()=>runPaste(event.shiftKey?'values':'all'));
+        return;
+      }
+      const shortcut=command&&!event.altKey&&!event.shiftKey?{X:'Ctrl+X',C:'Ctrl+C',V:'Ctrl+V','1':'Ctrl+1'}[letter]:
+        !command&&!event.altKey&&!event.shiftKey?event.key==='Backspace'?'Delete':event.key:null;
+      const action=!textInput&&shortcut&&actions.find(item=>!item.disabled&&item.shortcut===shortcut);
+      if(action){invoke(event,()=>finish(action.run));return;}
+      if(!command&&(!textInput||search&&event.altKey)&&/^[A-Z]$/.test(letter)){
+        const palette=canPaste&&root.querySelector('.lw-paste-palette');
+        const quick=palette&&palette.querySelector(letter==='S'?'[data-menu-key="S"]':'[data-paste-key="'+letter+'"]');
+        const buttons=quick?[quick]:[...root.querySelectorAll('[data-menu-key="'+letter+'"]:not(:disabled)')];
+        if(buttons.length){
+          invoke(event,()=>{
+            const active=buttons.indexOf(popup.document.activeElement);
+            const button=buttons[(active+1)%buttons.length];
+            button.focus({preventScroll:true});
+            if(buttons.length===1)button.click();
+          });
+          return;
+        }
+      }
+      if(command||event.altKey||textInput&&!search)return;
+      const arrow=['ArrowDown','ArrowUp'].includes(event.key);
+      const navigation=arrow||!search&&['Home','End'].includes(event.key);
+      if(navigation||search&&event.key==='Enter'){
+        const buttons=[...root.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+        if(!navigation){
+          if(buttons.length===1)invoke(event,()=>buttons[0].click());
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const index=buttons.indexOf(popup.document.activeElement);
+        const backward=event.key==='ArrowUp';
+        const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+          index<0?(backward?buttons.length-1:0):(index+(backward?-1:1)+buttons.length)%buttons.length;
+        buttons[next]?.focus();
+      }else if(!inside&&!textInput&&(physicalLetter||event.key.length===1)){
+        invoke(event,()=>root.focus({preventScroll:true}));
       }
     };
     popup.addEventListener('keydown',route,true);
     return ()=>popup.removeEventListener('keydown',route,true);
-  },[popup,menu.x,menu.y,canPaste,special,menu.pasteModes,onClose,returnFocus]);
-  function keyCommand(event){
-    if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return false;
-    const search=event.target.matches?.('.lw-menu-search input');
-    if((event.ctrlKey||event.metaKey)&&!search){
-      const shortcut={x:'Ctrl+X',c:'Ctrl+C',v:'Ctrl+V'}[event.key.toLowerCase()];
-      const action=shortcut&&actions.find(action=>!action.disabled&&action.shortcut===shortcut);
-      if(!action)return false;
-      event.preventDefault();event.stopPropagation();onClose();returnFocus();action.run();
-      return true;
-    }
-    if(search&&!event.altKey||event.ctrlKey||event.metaKey||event.key.length!==1)return false;
-    const buttons=[...element.current.querySelectorAll('[data-menu-key]:not(:disabled)')]
-      .filter(button=>button.dataset.menuKey===event.key.toUpperCase());
-    if(!buttons.length)return false;
-    event.preventDefault();event.stopPropagation();
-    if(buttons.length===1)buttons[0].click();
-    else buttons[(buttons.indexOf(popup.document.activeElement)+1)%buttons.length].focus();
-    return true;
-  }
+  });
   const menuHost=canOpenPaste?(popup.document.querySelector('.lw-workspace')??popup.document.body):popup.document.body;
   return createPortal(<div ref={element} tabIndex={-1} data-workbook-paste-menu={canPaste||undefined}
-    className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}
-    onKeyDown={event=>{
-      if(event.key==='Escape'){event.stopPropagation();onClose();returnFocus();return;}
-      if(keyCommand(event))return;
-      const search=event.target.matches?.('.lw-menu-search input');
-      if(search&&event.key==='Enter'){
-        const buttons=element.current.querySelectorAll('[role="menuitem"]:not(:disabled)');
-        if(buttons.length===1){event.preventDefault();buttons[0].click();}
-        return;
-      }
-      if((search&&!['ArrowDown','ArrowUp'].includes(event.key))||
-        (!search&&!['ArrowUp','ArrowDown','Home','End'].includes(event.key)))return;
-      if(!search&&!event.target.closest?.('[role="menu"]'))return;
-      event.preventDefault();
-      event.stopPropagation();
-      const buttons=[...element.current.querySelectorAll('[role="menuitem"]:not(:disabled)')];
-      const index=buttons.indexOf(popup.document.activeElement);
-      const next=event.key==='Home'||search&&event.key==='ArrowDown'?0:event.key==='End'||search?buttons.length-1:
-        (index+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length;
-      buttons[next]?.focus();
-    }}>
+    className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}>
     {menu.toolbar}
     <div className="lw-header-menu" role="menu" aria-label={menu.label}>
       {menu.searchable&&<div className="lw-menu-search"><input aria-label="메뉴 검색" placeholder="메뉴 검색"
@@ -207,7 +219,7 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
         type="button" role="menuitem" disabled={disabled} title={description||shortcut} data-divider={divider||undefined}
         data-menu-key={accessKey} aria-label={label} aria-keyshortcuts={accessKey?'Alt+'+accessKey:undefined}
         autoFocus={index===actions.findIndex(action=>!action.disabled)}
-        onClick={()=>{onClose();returnFocus();run();}}>
+        onClick={()=>finish(run)}>
         {menu.toolbar&&<span className="lw-header-menu-icon" aria-hidden="true">{icon}</span>}
         <span>{accessKey&&label.endsWith('…')?label.slice(0,-1):label}{accessKey&&<>(<u>{accessKey}</u>){label.endsWith('…')?'…':''}</>}</span>{submenu&&<span aria-hidden="true">›</span>}{shortcut&&!accessKey&&<kbd>{shortcut}</kbd>}
       </button>)}
