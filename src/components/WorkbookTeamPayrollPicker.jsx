@@ -12,13 +12,14 @@ function parseAmount(value){
 export default function WorkbookTeamPayrollPicker({
   popup,projectName,month,payment,rows,jobFilter,allocated,currentAmounts,initialPayrollId,onApply,onClose,
 }){
-  const initialRow=!currentAmounts.size&&rows.find(row=>row.id===initialPayrollId&&row.available>0);
+  const initialRow=!currentAmounts.size&&rows.find(row=>row.id===initialPayrollId&&row.limit>0);
   const [filtered,setFiltered]=useState(Boolean(jobFilter.label)&&(!initialRow||jobFilter.matches(initialRow)));
   const [selected,setSelected]=useState(()=>new Map(initialRow?
-    [[initialRow.id,inputAmount(initialRow.available)]]:[...currentAmounts].map(([id,amount])=>[id,inputAmount(amount)])));
+    [[initialRow.id,inputAmount(Math.abs(initialRow.limit-allocated)<=EPSILON?initialRow.limit:initialRow.available||initialRow.limit)]]:
+    [...currentAmounts].map(([id,amount])=>[id,inputAmount(amount)])));
   const [error,setError]=useState('');
   const visible=useMemo(()=>filtered?rows.filter(jobFilter.matches):rows,[filtered,rows,jobFilter]);
-  const selectable=useMemo(()=>visible.filter(row=>row.available>0),[visible]);
+  const selectable=useMemo(()=>visible.filter(row=>row.limit>0),[visible]);
   const selectAll=useRef(null);
   const selectedCount=selectable.filter(row=>selected.has(row.id)).length;
   const allSelected=selectable.length>0&&selectedCount===selectable.length;
@@ -27,14 +28,14 @@ export default function WorkbookTeamPayrollPicker({
   let total=0;
   for(const [id,value] of selected){
     const amount=parseAmount(value),row=byId.get(id);
-    if(!(amount>0)||!row||amount-row.available>EPSILON)invalid.add(id);
+    if(!(amount>0)||!row||amount-row.limit>EPSILON)invalid.add(id);
     else amounts.set(id,amount);
     if(amount>0)total+=amount;
   }
   const difference=payment.net-total;
   const excess=total-allocated>EPSILON;
   const hidden=selected.size-visible.filter(row=>selected.has(row.id)).length;
-  const issue=error||(invalid.size?'각 행의 배분액을 0원보다 크고 배분 가능액 이하로 입력해 주세요.':
+  const issue=error||(invalid.size?'각 행의 배분액을 0원보다 크고 배분 한도 이하로 입력해 주세요.':
     excess?'명세서 배분액이 내역서 품목 배분액을 초과합니다.':'');
 
   useLayoutEffect(()=>{
@@ -63,9 +64,12 @@ export default function WorkbookTeamPayrollPicker({
   function chooseAll(checked){
     setSelected(current=>{
       const next=new Map(current);
-      for(const {id,available} of selectable){
+      const newRows=selectable.filter(row=>!current.has(row.id));
+      const grossTotal=[...amounts.values()].reduce((sum,amount)=>sum+amount,0)+newRows.reduce((sum,row)=>sum+row.limit,0);
+      const exactGross=Math.abs(grossTotal-allocated)<=EPSILON;
+      for(const {id,available,limit} of selectable){
         if(!checked)next.delete(id);
-        else if(!next.has(id))next.set(id,inputAmount(available));
+        else if(!next.has(id))next.set(id,inputAmount(exactGross?limit:available||limit));
       }
       return next;
     });
@@ -107,15 +111,15 @@ export default function WorkbookTeamPayrollPicker({
                 title="현재 목록의 선택 가능한 행을 모두 선택하거나 해제합니다." checked={allSelected}
                 disabled={!selectable.length} onChange={event=>chooseAll(event.target.checked)}/></th>
               <th scope="col">명세서 행</th><th scope="col">성명</th><th scope="col">직종</th>
-              <th scope="col">공제 전 지급액</th><th scope="col">배분 가능액</th><th scope="col">배분액</th>
+              <th scope="col">공제 전 지급액</th><th scope="col">실지급액</th><th scope="col">배분 한도</th><th scope="col">배분액</th>
             </tr></thead>
             <tbody>{visible.map(row=>{
               const checked=selected.has(row.id),name=row.sheetRow+'행 '+row.name;
               return <tr key={row.id} data-selected={checked||undefined}>
-                <td><input type="checkbox" aria-label={name+' 선택'} checked={checked} disabled={!checked&&row.available<=0}
-                  onChange={event=>choose(row.id,event.target.checked?row.available:null)}/></td>
+                <td><input type="checkbox" aria-label={name+' 선택'} checked={checked} disabled={!checked&&row.limit<=0}
+                  onChange={event=>choose(row.id,event.target.checked?row.available||row.limit:null)}/></td>
                 <td>{row.sheetRow}행</td><td>{row.name}</td><td>{row.jobLabel||'–'}</td>
-                <td>{won(row.payout)}</td><td>{won(row.available)}</td>
+                <td>{won(row.payout)}</td><td>{won(row.netPayout)}</td><td>{won(row.limit)}</td>
                 <td>{checked?<input type="text" inputMode="decimal" aria-label={name+' 배분액'} aria-invalid={invalid.has(row.id)||undefined}
                   value={selected.get(row.id)} onChange={event=>choose(row.id,event.target.value)}/>:'–'}</td>
               </tr>;

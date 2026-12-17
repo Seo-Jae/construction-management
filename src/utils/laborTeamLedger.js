@@ -7,6 +7,7 @@ const EPSILON=0.000001;
 const add=(map,id,amount)=>map.set(id,(map.get(id)??0)+amount);
 const sumAmounts=map=>[...map.values()].reduce((total,amount)=>total+amount,0);
 export const hasTeamLaborLinks=payment=>payment.ledgerLinks!=null||payment.payrollLinks!=null;
+export const teamPayrollNetAmount=row=>row.netPayout??row.payout;
 const normalizedName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
 
 export function teamPayrollJobFilter(process,phase){
@@ -67,7 +68,8 @@ export function distributeTeamPayrollLinks(ledgerLinks,selected,currentLinks,dir
 export function sameTeamPayrollCandidates(payment,payroll,payments,allocated){
   const name=normalizedName(payment.name);
   if(!name||!(allocated>0)||allocated-payment.net>EPSILON)return [];
-  const candidates=payroll.filter(row=>Math.abs(payrollAllocationAmount(row)-payment.net)<=EPSILON&&normalizedName(row.name)===name);
+  const candidates=payroll.filter(row=>normalizedName(row.name)===name&&
+    [teamPayrollNetAmount(row),payrollAllocationAmount(row)].some(amount=>Math.abs(amount-payment.net)<=EPSILON));
   if(!candidates.length)return [];
 
   const ids=new Set(candidates.map(row=>row.id)),shared=new Map();
@@ -86,12 +88,14 @@ export function teamLedgerLinkAmount(links,link,payout){
 
 export function reconcileTeamLabor(payments,payroll,directEntries){
   const entries=[],issues=[],unallocated=[],amounts=new Map(),payrollCoverage=new Map();
-  const payrollItems=new Map();
-  const result={entries,issues,unallocated,amounts,payrollCoverage,payrollItems,standalone:0};
+  const payrollItems=new Map(),netPayrollDeductions=new Map();
+  const result={entries,issues,unallocated,amounts,payrollCoverage,payrollItems,netPayrollDeductions,standalone:0};
   const linkedPayments=payments.filter(hasTeamLaborLinks);
   if(!linkedPayments.length)return result;
 
-  const byWorker=new Map(payroll.map((row,index)=>[row.id,{payout:payrollAllocationAmount(row),sheetRow:PAYROLL_FIRST_ROW+2*index}]));
+  const byWorker=new Map(payroll.map((row,index)=>[row.id,{
+    payout:payrollAllocationAmount(row),net:teamPayrollNetAmount(row),sheetRow:PAYROLL_FIRST_ROW+2*index,
+  }]));
   const directByPayroll=new Map(directEntries.map(entry=>[entry.payrollId,entry]));
   for(const payment of linkedPayments){
     const label=payment.name||'시공팀 지급';
@@ -150,9 +154,12 @@ export function reconcileTeamLabor(payments,payroll,directEntries){
     }
     const matched=sumAmounts(items);
     const coverage=matched-overlap;
+    const covered=sumAmounts(directAmounts)+(direct?.outsideAmount??0)+coverage;
     payrollCoverage.set(payrollId,coverage);
-    if(matched-worker.payout>EPSILON||sumAmounts(directAmounts)+(direct?.outsideAmount??0)+coverage-worker.payout>EPSILON){
+    if(matched-worker.payout>EPSILON||covered-worker.payout>EPSILON){
       issues.push('일용노무비명세서 '+worker.sheetRow+'행: 같은 지급의 품목이나 연결액이 지급액과 맞지 않습니다.');
+    }else if(worker.payout-worker.net>EPSILON&&Math.abs(covered-worker.net)<=EPSILON){
+      netPayrollDeductions.set(payrollId,worker.payout-worker.net);
     }
   }
   return result;

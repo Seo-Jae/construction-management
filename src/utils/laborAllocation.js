@@ -29,7 +29,9 @@ export function laborAllocationTotals(row,draft,teamItems){
   const direct=[...draft.amounts.values()].reduce((total,value)=>total+allocationAmount(value),0);
   const linked=direct+teamCoverage(draft.amounts,teamItems);
   const outside=draft.outside?Math.max(0,row.payout-direct):0;
-  return {linked,outside,unallocated:row.payout-linked-outside};
+  const covered=linked+outside;
+  const expected=teamItems?.size&&Math.abs(covered-row.netPayout)<=LABOR_ALLOCATION_EPSILON?row.netPayout:row.payout;
+  return {linked,outside,unallocated:expected-covered};
 }
 
 export function laborAllocationBalances(state,drafts=new Map()){
@@ -97,7 +99,7 @@ export function laborAllocationPosting(row,draft,teamItems){
   if(draft.outside&&shared>LABOR_ALLOCATION_EPSILON){
     throw Error('이미 시공팀 지급에 연결된 금액이 있습니다. 남은 금액은 내역서 품목에 배분해 주세요.');
   }
-  if(!draft.outside&&row.payout-total-shared>LABOR_ALLOCATION_EPSILON){
+  if(!draft.outside&&laborAllocationTotals(row,draft,teamItems).unallocated>LABOR_ALLOCATION_EPSILON){
     throw Object.assign(Error('지급액과 배분액이 일치하지 않습니다.'),{code:LABOR_ALLOCATION_SHORTFALL});
   }
   if(ledgerLinks.length){

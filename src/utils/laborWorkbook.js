@@ -380,11 +380,12 @@ function monthCloseLaborLinkIssues(entries,ledger,outsideEntries,team){
     const {sheetRow,amount,outsideAmount,linkedItems}=entry;
     const rowLabel='일용노무비명세서 '+sheetRow+'행';
     const teamCoverage=team.payrollCoverage.get(entry.payrollId)??0;
+    const expected=amount-(team.netPayrollDeductions.get(entry.payrollId)??0);
     if(!outsideAmount&&!linkedItems.length&&!teamCoverage){
       issues.push(rowLabel+'의 내역서 연결 또는 별도 집행을 확인하세요.');
       continue;
     }
-    if(linkedItems.some(item=>!(item.amount>0))||Math.abs(sum(linkedItems,'amount')+outsideAmount+teamCoverage-amount)>0.000001)
+    if(linkedItems.some(item=>!(item.amount>0))||Math.abs(sum(linkedItems,'amount')+outsideAmount+teamCoverage-expected)>0.000001)
       issues.push(rowLabel+'의 연결 금액과 별도 집행액의 합계가 지급액과 일치해야 합니다.');
     for(const item of linkedItems)totals.set(item.itemId,(totals.get(item.itemId)||0)+item.amount);
   }
@@ -602,10 +603,13 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
   }
   const directEntries=currentDirectLabor(state);
   const teamAllocation=teamLaborReconciliation(state,undefined,directEntries);
+  const settlementDeduction=state.payroll.reduce((total,row)=>total+sum(row.settlementDeductions??[],'amount'),0);
+  const netTeamDeduction=[...teamAllocation.netPayrollDeductions.values()].reduce((total,amount)=>total+amount,0);
   return {
     contractAmount:sum(ledger.filter(row=>!outsideEntries.has(row.id)),'currentAmount'),
     outsideAmount:sum(outsideExpenses,'amount'),
-    settlementDeduction:state.payroll.reduce((total,row)=>total+sum(row.settlementDeductions??[],'amount'),0),
+    settlementDeduction,
+    settlementDeductionInClaim:settlementDeduction-netTeamDeduction,
     directLaborAmount:state.monthClose?.directLaborAmount??sum(directEntries,'outsideAmount'),
     directEntries,
     teamAllocation,
@@ -699,11 +703,11 @@ export function validateWorkbook(state,{closing=false}={}) {
   if(!closing)attempt(()=>{errors.push(...teamLaborReconciliation(state).issues);});
   if(closing)attempt(()=>{
     const ledger=ledgerRows(state),split=splitTotals(state);
-    const {contractAmount,outsideAmount,directLaborAmount,laborLinkIssues,settlementDeduction}=monthCloseAmounts(state,ledger);
+    const {contractAmount,outsideAmount,directLaborAmount,laborLinkIssues,settlementDeductionInClaim}=monthCloseAmounts(state,ledger);
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.some(row=>n(row.amount))&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
     errors.push(...laborLinkIssues);
-    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total-settlementDeduction)>0.000001)errors.push(MONTH_CLOSE_PAYMENT_MISMATCH);
+    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total-settlementDeductionInClaim)>0.000001)errors.push(MONTH_CLOSE_PAYMENT_MISMATCH);
     for(const row of ledger){
       if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
       if(row.outsidePreviousQuantity<0||row.outsidePreviousQuantity>row.previous+0.00001||

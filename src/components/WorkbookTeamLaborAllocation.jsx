@@ -52,7 +52,10 @@ export default function WorkbookTeamLaborAllocation({
   const pickerRows=useMemo(()=>{
     if(!choosingPayroll)return [];
     const elsewhere=teamPayrollLinkTotals(otherMatches);
-    return payroll.map(row=>({...row,jobLabel:payrollProcess(row),available:Math.max(0,row.payout-(elsewhere.get(row.id)??0))}));
+    return payroll.map(row=>{
+      const linked=elsewhere.get(row.id)??0;
+      return {...row,jobLabel:payrollProcess(row),available:Math.max(0,row.netPayout-linked),limit:Math.max(0,row.payout-linked)};
+    });
   },[choosingPayroll,otherMatches,payroll]);
   const candidates=review&&record?sameTeamPayrollCandidates(record,payroll,state.payments,allocated):[];
   const preview=useMemo(()=>draft&&payment?{...state,payments:state.payments.map(row=>row===payment?
@@ -80,7 +83,7 @@ export default function WorkbookTeamLaborAllocation({
   };
   const payrollName=id=>{
     const row=byPayrollId.get(id);
-    return row?[row.sheetRow+'행',row.name,payrollProcess(row),won(row.payout)].filter(Boolean).join(' · '):'명세서 행 확인 필요';
+    return row?[row.sheetRow+'행',row.name,payrollProcess(row),won(row.netPayout)].filter(Boolean).join(' · '):'명세서 행 확인 필요';
   };
   function chooseItems(items){
     const additions=items.filter(item=>!linkedItemIds.has(item.id)).map(item=>({itemId:item.id,amount:''}));
@@ -218,7 +221,7 @@ export default function WorkbookTeamLaborAllocation({
     </DirectLaborDialog>
     {review&&<DirectLaborDialog title="같은 지급 확인" onClose={()=>setReview(null)} className="lw-team-ledger-dialog lw-team-match-confirm">
       <div className="lw-direct-labor-fields lw-team-match-fields">
-        <p>같은 달 명세서에 성명과 공제 전 지급액이 일치하는 행이 있습니다. 같은 지급이면 해당 행을 연결해 주세요.</p>
+        <p>같은 달 명세서에 성명과 지급액이 일치하는 행이 있습니다. 같은 지급이면 해당 행을 연결해 주세요.</p>
         <fieldset>
           <legend className="lw-team-ledger-visually-hidden">연결할 일용노무비명세서 행</legend>
           {candidates.map(row=><label key={row.id} data-selected={review.payrollId===row.id||undefined}>
@@ -229,7 +232,7 @@ export default function WorkbookTeamLaborAllocation({
               <small>{[row.sheetRow+'행',payrollProcess(row)].filter(Boolean).join(' · ')}</small>
               {!row.canMatch&&<small>다른 시공팀에 연결되어 남은 연결액이 부족합니다.</small>}
             </span>
-            <b>{won(row.payout)}</b>
+            <b>{won(record.net)}</b>
           </label>)}
         </fieldset>
         {!candidates.length&&<p role="status">명세서의 성명 또는 지급액이 변경되었습니다.</p>}

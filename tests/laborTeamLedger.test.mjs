@@ -82,6 +82,37 @@ test('a saved parking deduction appears as other withholding in both sheets with
   assert.equal(ledgerRows(next)[0].previousAmount,gross);
 });
 
+test('a net team payment covers payroll after deductions without counting the deduction again at close',()=>{
+  let state=workbook();
+  const itemId=state.basis[1].id;
+  const grossAmounts=[6_987_000,1_425_600,1_551_000];
+  const netAmounts=[6_987_000,1_425_600,1_461_000];
+  const teamAmount=9_873_600;
+  state.payments=[{...state.payments[1],amount:teamAmount}];
+  state.workers=grossAmounts.map((_,index)=>({id:'worker-'+index,name:'검증 근로자 '+index}));
+  state.payroll=grossAmounts.map((rate,index)=>({id:'pay-'+index,workerId:'worker-'+index,process:'P04',rate,days:[1]}));
+  state.payroll[2].settlementDeductions=[{reason:'주차비',amount:90_000}];
+  state.payroll[2].directLabor={costProcess:'P18',relatedProcess:'P04',reason:'합지 시공',posting:'linked',
+    ledgerLinks:[{itemId,amount:1_461_000}]};
+  const [payment]=state.payments;
+  const payrollLinks=netAmounts.map((amount,index)=>({payrollId:'pay-'+index,itemId,amount}));
+  state=setTeamLedgerLinks(state,{id:payment.id,expected:payment,ledgerLinks:[{itemId,amount:null}],payrollLinks});
+  recalculateWorkbook(state,{linkedItems:new Set([itemId])});
+  assert.equal(splitRows(state)[2].payout,1_461_000);
+  assert.equal(splitTotals(state).total,teamAmount);
+  assert.equal(ledgerRows(state)[1].currentAmount,teamAmount);
+  assert.equal(monthCloseAmounts(state).settlementDeduction,90_000);
+  assert.equal(monthCloseAmounts(state).settlementDeductionInClaim,0);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  assert.equal(ledgerRows(rollover(state))[1].previousAmount,teamAmount);
+
+  const shortTeam=structuredClone(state);
+  shortTeam.payments[0].payrollLinks[2].amount-=10_000;
+  shortTeam.payroll[2].directLabor.ledgerLinks[0].amount-=10_000;
+  assert.equal(monthCloseAmounts(shortTeam).settlementDeductionInClaim,90_000);
+  assert.notDeepEqual(validateWorkbook(shortTeam,{closing:true}),[]);
+});
+
 test('the four categories coexist with saved split deductions and are subtracted once',()=>{
   let state=workbook();
   state.payments=[];
