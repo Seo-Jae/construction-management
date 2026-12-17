@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {formatLaborPaymentAmount as won,formatLaborPaymentInput as inputAmount} from '../utils/laborPaymentReview';
 import {n} from '../utils/laborWorkbook';
 import {workbookWarningText} from '../utils/workbookWarning';
@@ -18,6 +18,10 @@ export default function WorkbookTeamPayrollPicker({
     [[initialRow.id,inputAmount(initialRow.available)]]:[...currentAmounts].map(([id,amount])=>[id,inputAmount(amount)])));
   const [error,setError]=useState('');
   const visible=useMemo(()=>filtered?rows.filter(jobFilter.matches):rows,[filtered,rows,jobFilter]);
+  const selectable=useMemo(()=>visible.filter(row=>row.available>0),[visible]);
+  const selectAll=useRef(null);
+  const selectedCount=selectable.filter(row=>selected.has(row.id)).length;
+  const allSelected=selectable.length>0&&selectedCount===selectable.length;
   const byId=useMemo(()=>new Map(rows.map(row=>[row.id,row])),[rows]);
   const amounts=new Map(),invalid=new Set();
   let total=0;
@@ -32,6 +36,10 @@ export default function WorkbookTeamPayrollPicker({
   const hidden=selected.size-visible.filter(row=>selected.has(row.id)).length;
   const issue=error||(invalid.size?'각 행의 배분액을 0원보다 크고 배분 가능액 이하로 입력해 주세요.':
     excess?'명세서 배분액이 내역서 품목 배분액을 초과합니다.':'');
+
+  useLayoutEffect(()=>{
+    selectAll.current.indeterminate=selectedCount>0&&!allSelected;
+  },[selectedCount,allSelected]);
 
   useEffect(()=>{
     function dismiss(event){
@@ -48,6 +56,17 @@ export default function WorkbookTeamPayrollPicker({
       const next=new Map(current);
       if(value===null)next.delete(id);
       else next.set(id,inputAmount(value));
+      return next;
+    });
+    setError('');
+  }
+  function chooseAll(checked){
+    setSelected(current=>{
+      const next=new Map(current);
+      for(const {id,available} of selectable){
+        if(!checked)next.delete(id);
+        else if(!next.has(id))next.set(id,inputAmount(available));
+      }
       return next;
     });
     setError('');
@@ -84,7 +103,10 @@ export default function WorkbookTeamPayrollPicker({
         <div className="lw-team-payroll-list">
           <table aria-label="일용노무비명세서 지급 인원">
             <thead><tr>
-              <th scope="col">선택</th><th scope="col">명세서 행</th><th scope="col">성명</th><th scope="col">직종</th>
+              <th scope="col"><input type="checkbox" ref={selectAll} aria-label="전체 선택"
+                title="현재 목록의 선택 가능한 행을 모두 선택하거나 해제합니다." checked={allSelected}
+                disabled={!selectable.length} onChange={event=>chooseAll(event.target.checked)}/></th>
+              <th scope="col">명세서 행</th><th scope="col">성명</th><th scope="col">직종</th>
               <th scope="col">명세서 지급액</th><th scope="col">배분 가능액</th><th scope="col">배분액</th>
             </tr></thead>
             <tbody>{visible.map(row=>{

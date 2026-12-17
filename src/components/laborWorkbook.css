@@ -114,8 +114,12 @@
 .lw-team-ledger-dialog form {overflow:hidden}
 .lw-direct-labor-fields.lw-team-ledger-fields {
   --lw-team-ledger-border:#cbd8e7;
-  grid-template-columns:minmax(0,1fr);gap:8px;overflow-x:hidden;scrollbar-gutter:stable both-edges;
+  display:flex;flex-direction:column;gap:8px;overflow-x:hidden;scrollbar-gutter:stable both-edges;
 }
+.lw-team-ledger-fields > * {flex:none}
+.lw-team-ledger-fields > .lw-team-ledger-payroll-section {display:flex;flex-direction:column;flex:0 1 auto}
+.lw-team-ledger-payroll-section:has(.lw-team-ledger-payroll-scroll) {min-height:132px}
+.lw-team-ledger-payroll-section > :not(.lw-team-ledger-payroll-scroll) {flex:none}
 .lw-team-ledger-section {
   min-width:0;border:1px solid var(--lw-team-ledger-border);border-radius:4px;overflow:hidden;
 }
@@ -142,6 +146,8 @@
 .lw-team-ledger-totals div:last-child {border-inline-end:0}
 .lw-team-ledger-totals dd {margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .lw-team-ledger-table-scroll {max-width:100%;overflow-x:auto}
+.lw-team-ledger-payroll-scroll {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.lw-team-ledger-payroll-scroll:focus-visible {outline:2px solid #2871ae;outline-offset:-2px}
 .lw-team-ledger-fields table {width:100%;border-collapse:collapse;table-layout:fixed;font:inherit;font-variant-numeric:tabular-nums}
 .lw-team-ledger-items {min-width:620px}
 .lw-team-ledger-matches {min-width:430px}

@@ -179,9 +179,10 @@ export default function WorkbookTeamLaborAllocation({
               {!links.length&&<p className="lw-team-ledger-empty">지급액을 반영할 내역서 품목을 선택해 주세요.</p>}
             </div>:!links.length&&<p className="lw-team-ledger-empty">연결된 내역서 품목이 없습니다.</p>}
           </section>
-          <section className="lw-team-ledger-section" aria-label="명세서 인원별 배분">
+          <section className="lw-team-ledger-section lw-team-ledger-payroll-section" aria-label="명세서 인원별 배분">
             <h3 className="lw-team-ledger-section-title">명세서 인원별 배분</h3>
-            {matches.length>0&&<div className="lw-team-ledger-table-scroll">
+            {matches.length>0&&<div className="lw-team-ledger-table-scroll lw-team-ledger-payroll-scroll"
+              role="region" aria-label="명세서 연결 목록" tabIndex={0}>
               <table className="lw-team-ledger-matches" aria-label="명세서 인원별 연결 내역">
                 <colgroup><col/><col className="lw-team-ledger-match-item-column"/><col className="lw-team-ledger-money-column"/>
                   {editable&&<col className="lw-team-ledger-action-column"/>}
