@@ -86,13 +86,13 @@ export function teamLedgerLinkAmount(links,link,payout){
 
 export function reconcileTeamLabor(payments,payroll,directEntries){
   const entries=[],issues=[],unallocated=[],amounts=new Map(),payrollCoverage=new Map();
-  const result={entries,issues,unallocated,amounts,payrollCoverage,standalone:0};
+  const payrollItems=new Map();
+  const result={entries,issues,unallocated,amounts,payrollCoverage,payrollItems,standalone:0};
   const linkedPayments=payments.filter(hasTeamLaborLinks);
   if(!linkedPayments.length)return result;
 
   const byWorker=new Map(payroll.map((row,index)=>[row.id,{payout:payrollAllocationAmount(row),sheetRow:PAYROLL_FIRST_ROW+2*index}]));
   const directByPayroll=new Map(directEntries.map(entry=>[entry.payrollId,entry]));
-  const matchesByPayroll=new Map();
   for(const payment of linkedPayments){
     const label=payment.name||'시공팀 지급';
     const linked=new Map(),seen=new Map(),matchedByItem=new Map();
@@ -133,13 +133,13 @@ export function reconcileTeamLabor(payments,payroll,directEntries){
     if(payout-allocated>EPSILON)unallocated.push(label+': 내역서에 배분할 지급액이 남아 있습니다.');
     for(const [itemId,amount] of linked)add(amounts,itemId,amount);
     for(const [payrollId,items] of seen){
-      const totals=matchesByPayroll.get(payrollId)??new Map();
+      const totals=payrollItems.get(payrollId)??new Map();
       for(const [itemId,amount] of items)add(totals,itemId,amount);
-      matchesByPayroll.set(payrollId,totals);
+      payrollItems.set(payrollId,totals);
     }
   }
 
-  for(const [payrollId,items] of matchesByPayroll){
+  for(const [payrollId,items] of payrollItems){
     const worker=byWorker.get(payrollId),direct=directByPayroll.get(payrollId);
     const directAmounts=new Map(direct?.linkedItems.map(({itemId,amount})=>[itemId,amount]));
     let overlap=0;

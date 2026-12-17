@@ -10,7 +10,7 @@ import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookWarning from './WorkbookWarning';
 import WorkbookToast,{WorkbookToastRegion} from './WorkbookToast';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
-import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
+import {WorkbookRelatedLabor} from './WorkbookDirectLabor';
 import {WorkbookLaborCover,WorkbookPayrollDeductions} from './WorkbookPayrollDeductions';
 import WorkbookTeamLaborAllocation from './WorkbookTeamLaborAllocation';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
@@ -1170,7 +1170,7 @@ function LaborWorkbookView(props) {
             previousExpenseMonth.replace('-','년 ')+'월 경비의 업체·송금 정보를 불러옵니다.':'전월에 저장된 문서가 없습니다.',
         }:undefined}
         onOpenLaborPayments={viewId==='process'?openPaymentReview:undefined}
-        onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'payroll',rowId}):undefined}
+        onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'allocation',ids:[rowId]}):undefined}
         laborAllocationTarget={viewId==='payroll'?laborAllocationTarget:undefined}
         onOpenLaborAllocation={canManage&&!history?ids=>setDirectLaborDialog({sheet:'allocation',ids}):undefined}
         onOpenPayrollDeductions={!busy?rowId=>setDirectLaborDialog({sheet:'deductions',rowId}):undefined}
@@ -1221,11 +1221,6 @@ function LaborWorkbookView(props) {
     {toast&&<WorkbookToast tone="success" onDismiss={()=>setToast('')}>{toast}</WorkbookToast>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}
-    {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={'direct:'+displayed.month}
-      rows={payrollAllocationRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
-      openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
-      initialRowId={directLaborDialog.rowId} onClose={closeLaborDialog} onOpenTeamPayment={openPayrollTeamPayment}
-      onApply={(id,assignment)=>applyLaborAssignments([{id,assignment}])}/>}
     {displayed&&directLaborDialog?.sheet==='deductions'&&<WorkbookPayrollDeductions key={'deductions:'+displayed.month}
       state={displayed} initialRowId={directLaborDialog.rowId} editable={editable} onApply={applyPayrollDeductions} onClose={closeLaborDialog}/>}
     {displayed&&directLaborDialog?.sheet==='cover'&&<WorkbookLaborCover state={displayed} projectName={projectName} onClose={closeLaborDialog}/>}
@@ -1235,10 +1230,10 @@ function LaborWorkbookView(props) {
       openLedgerWindow={()=>openWorkbookPopup(popup,'teamLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
       openPayrollWindow={()=>openWorkbookPopup(popup,'teamPayrollPicker-'+uid(),projectName+' · 명세서 인원 선택',{width:880,height:600})}
       onApply={applyTeamPaymentLinks} onClose={()=>setTeamLaborDialog(null)}/>}
-    {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={'batch:'+displayed.month}
+    {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={'allocation:'+displayed.month}
       state={displayed} ids={directLaborDialog.ids} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
-      onApply={applyLaborAllocation} onClose={closeLaborDialog}/>}
+      onApply={applyLaborAllocation} onUnassign={applyLaborAssignments} onClose={closeLaborDialog} onOpenTeamPayment={openPayrollTeamPayment}/>}
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
     {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}

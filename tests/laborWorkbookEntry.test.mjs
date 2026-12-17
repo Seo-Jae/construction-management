@@ -5,7 +5,9 @@ import {blankWorkbook,ledgerRows,monthCloseAmounts,payrollRows,processRows,rollo
 import {patchWorkbookCells,recalculateWorkbook} from '../src/utils/laborWorkbookCells.js';
 import {payrollTemplateRows,splitTemplateRows,patchSplitTemplate,searchPayrollWorkers,insertPayrollWorkers,previousExpenseRows} from '../src/utils/laborWorkbookEntry.js';
 import {formatCell} from '../src/utils/laborSheetFormatting.js';
-import {laborAllocationBalances,laborAllocationDraft,laborAllocationPosting,laborAllocationTotals,fillLaborAllocationBalances} from '../src/utils/laborAllocation.js';
+import {LABOR_ALLOCATION_SHORTFALL,laborAllocationBalances,laborAllocationDraft,laborAllocationPosting,
+ laborAllocationTotals,fillLaborAllocationBalances,laborAllocationAmountWithRemainder} from '../src/utils/laborAllocation.js';
+import {reconcileTeamLabor} from '../src/utils/laborTeamLedger.js';
 
 test('payroll worker search accepts Hangul initials and keeps ordinary field matches',()=>{
  const workers=[
@@ -111,6 +113,48 @@ test('linked labor fills an unentered finish item once and tracks edits until a 
  patchWorkbookCells(state,'payroll',[{id:'a',key:'rate',value:4_620_000}]);
  assert.equal(ledgerRows(state)[0].currentAmount,0);
  assert.equal(state.ledger[mockup].autoLaborCurrent,undefined);
+});
+
+test('requires the entire payroll payout to be allocated and saves the salary and meal as independent items',()=>{
+ const state=syncBasis(blankWorkbook('2025-11'),[
+   {item_name:'소장',process:'P20',unit:'개월',execution_quantity:1,execution_labor:5_000_000},
+   {item_name:'식대',process:'P20',unit:'개월',execution_quantity:1,execution_labor:567_000},
+ ],'test');
+ const [salary,meal]=state.basis.map(row=>row.id);
+ state.workers=[{id:'w',name:'가상 소장'}];
+ const classification={costProcess:'P18',relatedProcess:'P20',reason:'급여 및 식대'};
+ state.payroll=[{id:'p',workerId:'w',days:[1],rate:5_567_000,
+   directLabor:{...classification,posting:'linked',ledgerLinks:[{itemId:salary,amount:null}]}}];
+ recalculateWorkbook(state,{linkedItems:[salary]});
+ assert.equal(ledgerRows(state)[0].currentAmount,5_567_000);
+ const row=splitRows(state)[0], draft={amounts:new Map([[salary,'5,000,000']]),outside:false};
+ const {unallocated}=laborAllocationTotals(row,draft);
+ assert.equal(unallocated,567_000);
+ assert.throws(()=>laborAllocationPosting(row,draft),{code:LABOR_ALLOCATION_SHORTFALL});
+ draft.amounts.set(meal,laborAllocationAmountWithRemainder(draft,null,meal,unallocated));
+ const assignment={...classification,...laborAllocationPosting(row,draft)};
+ assert.deepEqual(assignment.ledgerLinks,[{itemId:salary,amount:5_000_000},{itemId:meal,amount:567_000}]);
+ state.payroll[0].directLabor=assignment;
+ recalculateWorkbook(state,{linkedItems:[salary,meal]});
+ assert.deepEqual(ledgerRows(state).map(row=>row.currentAmount),[5_000_000,567_000]);
+ assert.equal(splitTotals(state).total,5_567_000);
+ assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+});
+
+test('counts a matched team allocation toward the payroll payout once',()=>{
+ const row={id:'p',payout:5_567_000};
+ const draft={amounts:new Map([['salary',2_000_000]]),outside:false};
+ const payment={id:'team-pay',team:'team',amount:5_000_000,ledgerLinks:[{itemId:'salary',amount:null}],
+   payrollLinks:[{payrollId:'p',itemId:'salary',amount:5_000_000}]};
+ const teamItems=reconcileTeamLabor([payment],[row],[]).payrollItems.get(row.id);
+ assert.equal(laborAllocationTotals(row,draft,teamItems).linked,5_000_000);
+ assert.throws(()=>laborAllocationPosting(row,draft,teamItems),{code:LABOR_ALLOCATION_SHORTFALL});
+ assert.equal(laborAllocationAmountWithRemainder(draft,teamItems,'salary',567_000),5_567_000);
+ draft.amounts.set('meal',567_000);
+ assert.equal(laborAllocationTotals(row,draft,teamItems).unallocated,0);
+ assert.deepEqual(laborAllocationPosting(row,draft,teamItems).ledgerLinks,[
+   {itemId:'salary',amount:2_000_000},{itemId:'meal',amount:567_000},
+ ]);
 });
 
 test('allocation uses entered balances first and can fill a blank priced item after them',()=>{

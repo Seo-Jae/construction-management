@@ -105,7 +105,6 @@
   box-sizing:border-box;border:1px solid #bbc7d5;border-radius:8px;color:#243447;background:#fff;
   font-size:12px;box-shadow:0 12px 44px #15243940;
 }
-.lw-direct-labor-dialog.lw-direct-labor-editor {width:min(680px,calc(100vw - 32px));height:min(530px,calc(100dvh - 32px))}
 .lw-direct-labor-dialog :where(table,input[type=text]) {font:inherit}
 .lw-direct-labor-dialog.lw-team-ledger-dialog {
   width:min(1120px,calc(100vw - 32px));height:min(812px,calc(100dvh - 24px));max-width:none;max-height:none;overflow:hidden;
@@ -206,13 +205,6 @@
 }
 .lw-direct-labor-dialog.lw-team-match-confirm footer {flex-wrap:wrap}
 .lw-payment-details .lw-payment-ledger-action {padding-top:3px}
-.lw-labor-ledger-posting {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
-.lw-labor-ledger-links {display:grid;gap:6px}
-.lw-labor-ledger-links > div {display:grid;grid-template-columns:minmax(0,1fr) minmax(62px,100px) auto auto;align-items:center;gap:5px}
-.lw-labor-ledger-link-description > :is(span,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lw-labor-ledger-link-description small {margin-top:2px;color:#536b86}
-.lw-labor-ledger-links input[type=text] {min-width:0;text-align:right}
-.lw-direct-labor-dialog .lw-labor-ledger-links > label {display:flex;align-items:center;gap:5px}
 .lw-labor-ledger-picker-filter {
   display:inline-flex;align-items:center;gap:5px;min-height:25px;padding:0 7px;
   box-sizing:border-box;border:1px solid #c8dfd1;border-radius:4px;
@@ -382,7 +374,6 @@
 .lw-direct-labor-dialog label {display:grid;gap:4px;min-width:0}
 .lw-direct-labor-dialog :is(select,textarea) {width:100%}
 .lw-direct-labor-dialog textarea {resize:vertical}
-.lw-direct-labor-process-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .lw-direct-labor-dialog p {margin:0;line-height:1.5}
 .lw-direct-labor-error {color:#a42828}
 .lw-direct-labor-dialog.lw-labor-allocation {
@@ -402,6 +393,7 @@
   display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid #cdd9e6;border-radius:4px;
 }
 .lw-labor-allocation h3 {margin:0;padding:7px 8px;color:#243b59;background:#edf3f9;font-size:12px}
+.lw-labor-allocation-body section > h3,.lw-labor-allocation-toolbar {border-bottom:1px solid #cdd9e6}
 .lw-labor-allocation-toolbar {
   display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 5px;background:#edf3f9;
 }
@@ -412,6 +404,7 @@
 .lw-labor-allocation-scroll :is(th,td) {
   padding:5px 6px;border-bottom:1px solid #dae3eb;text-align:right;font-variant-numeric:tabular-nums;
 }
+.lw-labor-allocation-scroll :is(th,td):not(:last-child) {border-inline-end:1px solid #dae3eb}
 .lw-labor-allocation-scroll th:first-child {text-align:left;overflow-wrap:anywhere}
 .lw-labor-allocation-scroll thead th {position:sticky;top:0;z-index:1;background:#f2f6fa;white-space:nowrap}
 .lw-labor-allocation-scroll td {white-space:nowrap}
@@ -440,7 +433,29 @@
   display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:5px 7px;border-top:1px solid #d2dce7;font-size:11px;
 }
 .lw-workspace .lw-labor-allocation-outside input[type=checkbox] {min-height:0;margin:0;padding:0;accent-color:#217346}
+.lw-labor-allocation-team {flex:none;padding:5px 7px;border-top:1px solid #cdd9e6}
 .lw-direct-labor-dialog .lw-labor-allocation-empty {padding:12px;color:#536477}
+.lw-labor-allocation-remainder {background:#fff8e8;color:#634518}
+.lw-labor-allocation-remainder th button {margin-inline-start:6px}
+.lw-labor-allocation-remainder td[colspan] {text-align:left}
+.lw-labor-allocation-remainder .lw-labor-allocation-remove-remainder {
+  min-width:22px;min-height:22px;margin-inline-start:4px;padding:0 3px;
+}
+.lw-direct-labor-dialog.lw-labor-allocation-confirm {
+  width:min(400px,calc(100vw - 28px));height:min(248px,calc(100dvh - 28px));overflow:hidden;
+}
+.lw-labor-allocation-confirm-body {
+  flex:1;min-height:0;display:grid;align-content:start;gap:6px;padding:12px;overflow:auto;
+}
+.lw-labor-allocation-confirm-body dl {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:2px 0 0;
+  border:1px solid #cdd9e6;border-radius:4px;background:#f3f6fa;
+}
+.lw-labor-allocation-confirm-body dl div {padding:6px;text-align:center;overflow-wrap:anywhere}
+.lw-labor-allocation-confirm-body dl div + div {border-inline-start:1px solid #cdd9e6}
+.lw-labor-allocation-confirm-body dl div:last-child {background:#fff2d6;color:#714814}
+.lw-labor-allocation-confirm-body dd {margin:3px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+.lw-labor-allocation-confirm-note {font-size:11px;color:#75461a}
 @media (max-width:780px) {
   .lw-labor-allocation-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
   .lw-labor-allocation-fields label:last-child {grid-column:1/-1}
