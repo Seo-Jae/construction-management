@@ -131,17 +131,18 @@ export default function WorkbookTeamLaborAllocation({
     <DirectLaborDialog title="시공팀 지급 · 내역서 연결" onClose={onClose} className="lw-team-ledger-dialog">
       <form onSubmit={submit}>
         <div className="lw-direct-labor-fields lw-team-ledger-fields">
-          {record?<><label>시공팀 지급건
-            <select value={paymentId} onChange={choosePayment}>{payments.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select>
-          </label>
-          <dl className="lw-team-ledger-totals">
-            <div><dt>지급액</dt><dd>{won(record.net)}</dd></div><div><dt>배분액</dt><dd>{won(allocated)}</dd></div>
-            <div><dt>미배분액</dt><dd>{won(record.net-allocated)}</dd></div><div><dt>명세서와 같은 지급</dt><dd>{won(shared)}</dd></div>
-          </dl>
-          <section aria-label="내역서 품목별 배분">
-            <div className="lw-team-ledger-section"><h3>내역서 품목</h3>
-              {editable&&<button type="button" onClick={()=>setError(open({relatedProcess:payment.process})?'':'내역서 연결 창을 열 수 없습니다.')}>품목 추가</button>}
-            </div>
+          {record?<><div className="lw-team-ledger-section">
+            <label className="lw-team-ledger-payment">
+              <span className="lw-team-ledger-section-title">시공팀 지급건</span>
+              <select value={paymentId} onChange={choosePayment}>{payments.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select>
+            </label>
+            <dl className="lw-team-ledger-totals">
+              <div><dt>지급액</dt><dd>{won(record.net)}</dd></div><div><dt>배분액</dt><dd>{won(allocated)}</dd></div>
+              <div><dt>미배분액</dt><dd>{won(record.net-allocated)}</dd></div><div><dt>명세서와 같은 지급</dt><dd>{won(shared)}</dd></div>
+            </dl>
+          </div>
+          <section className="lw-team-ledger-section" aria-label="내역서 품목별 배분">
+            <h3 className="lw-team-ledger-section-title">내역서 품목</h3>
             <div className="lw-team-ledger-table-scroll">
               <table className="lw-team-ledger-items" aria-label="품목별 금회기성과 차액">
                 <colgroup><col/><col className="lw-team-ledger-money-column" span={4}/>
@@ -162,18 +163,13 @@ export default function WorkbookTeamLaborAllocation({
                 })}</tbody>
               </table>
             </div>
-            {!links.length&&<p>{editable?'지급액을 반영할 내역서 품목을 선택해 주세요.':'연결된 내역서 품목이 없습니다.'}</p>}
+            {!links.length&&<p className="lw-team-ledger-empty">{editable?'지급액을 반영할 내역서 품목을 선택해 주세요.':'연결된 내역서 품목이 없습니다.'}</p>}
+            {editable&&<div className="lw-team-ledger-actions">
+              <button type="button" onClick={()=>setError(open({relatedProcess:payment.process})?'':'내역서 연결 창을 열 수 없습니다.')}>품목 추가</button>
+            </div>}
           </section>
-          <section aria-label="명세서와 같은 지급">
-            <div className="lw-team-ledger-section"><h3>명세서와 같은 지급</h3>
-              {editable&&<div className="lw-team-ledger-match-controls">
-                <select aria-label="같은 지급의 명세서 행" value={payrollId} onChange={event=>setPayrollId(event.target.value)}>
-                  <option value="">명세서 행 선택</option>{payroll.map(row=><option key={row.id} value={row.id}>{payrollName(row.id)}</option>)}
-                </select>
-                <button type="button" disabled={!links.length||!payrollId} onClick={appendMatch}>연결</button>
-              </div>}
-            </div>
-            {editable&&<p className="lw-team-ledger-guide">일용노무비명세서에도 같은 지급건이 있을 때만 연결하세요.</p>}
+          <section className="lw-team-ledger-section" aria-label="명세서와 같은 지급">
+            <h3 className="lw-team-ledger-section-title">명세서와 같은 지급</h3>
             {matches.length>0&&<div className="lw-team-ledger-table-scroll">
               <table className="lw-team-ledger-matches" aria-label="같은 지급으로 연결한 명세서 행">
                 <colgroup><col/><col className="lw-team-ledger-match-item-column"/><col className="lw-team-ledger-money-column"/>
@@ -192,6 +188,15 @@ export default function WorkbookTeamLaborAllocation({
                 </tr>)}</tbody>
               </table>
             </div>}
+            {editable?<div className="lw-team-ledger-actions">
+              <p className="lw-team-ledger-guide">일용노무비명세서에도 같은 지급건이 있을 때만 연결하세요.</p>
+              <div className="lw-team-ledger-match-controls">
+                <select aria-label="같은 지급의 명세서 행" value={payrollId} onChange={event=>setPayrollId(event.target.value)}>
+                  <option value="">명세서 행 선택</option>{payroll.map(row=><option key={row.id} value={row.id}>{payrollName(row.id)}</option>)}
+                </select>
+                <button type="button" disabled={!links.length||!payrollId} onClick={appendMatch}>연결</button>
+              </div>
+            </div>:!matches.length&&<p className="lw-team-ledger-empty">연결된 명세서 행이 없습니다.</p>}
           </section>
           </>:<p>연결할 시공팀 지급 내역이 없습니다.</p>}
           {error&&<p className="lw-direct-labor-error" role="alert">{workbookWarningText(error)}</p>}

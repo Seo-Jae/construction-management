@@ -112,18 +112,33 @@
   font-family:var(--lw-ui-font,'맑은 고딕',Arial,sans-serif);font-size:12px;line-height:1.4;
 }
 .lw-team-ledger-dialog form {overflow:hidden}
-.lw-team-ledger-fields {grid-template-columns:minmax(0,1fr);overflow-x:hidden;scrollbar-gutter:stable}
-.lw-team-ledger-fields section {min-width:0}
-.lw-team-ledger-section {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.lw-team-ledger-section h3 {min-width:0;margin:0;font:inherit;font-weight:600}
-.lw-team-ledger-match-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;width:260px;max-width:65%}
-.lw-team-ledger-fields .lw-team-ledger-guide {margin:0 0 6px;color:#536b86;font-size:11px}
+.lw-direct-labor-fields.lw-team-ledger-fields {
+  --lw-team-ledger-border:#cbd8e7;
+  grid-template-columns:minmax(0,1fr);gap:8px;overflow-x:hidden;scrollbar-gutter:stable both-edges;
+}
+.lw-team-ledger-section {
+  min-width:0;border:1px solid var(--lw-team-ledger-border);border-radius:4px;overflow:hidden;
+}
+.lw-team-ledger-section > * + * {border-top:1px solid var(--lw-team-ledger-border)}
+.lw-team-ledger-section-title {margin:0;padding:5px 8px;background:#f3f6fa;font:inherit;font-weight:600}
+.lw-direct-labor-dialog .lw-team-ledger-payment {grid-template-columns:minmax(0,1fr);gap:0}
+.lw-team-ledger-payment .lw-team-ledger-section-title {border-bottom:1px solid var(--lw-team-ledger-border)}
+.lw-team-ledger-dialog .lw-team-ledger-payment select {width:calc(100% - 16px);margin:6px 8px}
+.lw-team-ledger-actions {padding:6px 8px}
+.lw-team-ledger-match-controls {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;width:min(520px,100%);
+}
+.lw-team-ledger-guide {margin:0 0 5px;color:#536b86;font-size:11px}
+.lw-team-ledger-empty {margin:0;padding:6px 8px;color:#536b86;text-align:center}
 .lw-payment-ledger-action {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;color:#405870;font-size:11px}
 .lw-payment-ledger-action button {flex:none;white-space:nowrap}
-.lw-team-ledger-totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border:1px solid #cbd8e7;background:#eef4fa}
-.lw-team-ledger-totals div {min-width:0;padding:6px 8px;border-right:1px solid #cbd8e7;overflow-wrap:anywhere}
-.lw-team-ledger-totals div:last-child {border:0}
-.lw-team-ledger-totals dd {margin:3px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+.lw-team-ledger-totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;background:#eef4fa;text-align:center}
+.lw-team-ledger-totals div {
+  display:flex;flex-direction:column;justify-content:space-between;gap:3px;
+  min-width:0;padding:6px 8px;border-inline-end:1px solid var(--lw-team-ledger-border);overflow-wrap:anywhere;
+}
+.lw-team-ledger-totals div:last-child {border-inline-end:0}
+.lw-team-ledger-totals dd {margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .lw-team-ledger-table-scroll {max-width:100%;overflow-x:auto}
 .lw-team-ledger-fields table {width:100%;border-collapse:collapse;table-layout:fixed;font:inherit;font-variant-numeric:tabular-nums}
 .lw-team-ledger-items {min-width:620px}
@@ -132,12 +147,14 @@
 .lw-team-ledger-action-column {width:60px}
 .lw-team-ledger-match-item-column {width:42%}
 .lw-team-ledger-fields :is(th,td) {
-  padding:4px 6px;border:1px solid #cbd8e7;text-align:right;vertical-align:middle;
+  padding:4px 6px;border-inline-end:1px solid var(--lw-team-ledger-border);text-align:center;vertical-align:middle;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+.lw-team-ledger-fields :is(th,td):last-child {border-inline-end:0}
 .lw-team-ledger-fields th {background:#eef4fa;font-weight:600}
-.lw-team-ledger-fields :is(th,td):first-child,.lw-team-ledger-matches :is(th,td):nth-child(2) {
-  text-align:left;white-space:normal;overflow-wrap:anywhere;
+.lw-team-ledger-fields td {border-top:1px solid var(--lw-team-ledger-border)}
+.lw-team-ledger-fields td:first-child,.lw-team-ledger-matches td:nth-child(2) {
+  white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
 }
 .lw-team-ledger-fields td small {display:block;color:#536b86;font-size:11px}
 .lw-direct-labor-dialog.lw-team-ledger-dialog :is(button,input,select) {
@@ -145,7 +162,8 @@
 }
 .lw-team-ledger-dialog :is(select,input) {width:100%;min-width:0}
 .lw-team-ledger-dialog select {text-overflow:ellipsis}
-.lw-team-ledger-dialog td input {text-align:right}
+.lw-team-ledger-dialog td input {text-align:center}
+.lw-team-ledger-dialog td select {text-align-last:center}
 .lw-direct-labor-dialog.lw-team-ledger-dialog button {
   display:inline-flex;flex:none;align-items:center;justify-content:center;min-width:44px;padding:0 8px;white-space:nowrap;
 }
