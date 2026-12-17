@@ -120,45 +120,56 @@ export default function WorkbookTeamLaborAllocation({
             <div className="lw-team-ledger-section"><h3>내역서 품목</h3>
               {editable&&<button type="button" onClick={()=>setError(open({relatedProcess:payment.process})?'':'내역서 연결 창을 열 수 없습니다.')}>품목 추가</button>}
             </div>
-            <table aria-label="품목별 금회기성과 차액">
-              <thead><tr><th scope="col">품목</th><th scope="col">금회기성</th><th scope="col">전체 배분액</th><th scope="col">차액</th><th scope="col">팀 배분액</th>{editable&&<th scope="col"><span className="lw-team-ledger-visually-hidden">제거</span></th>}</tr></thead>
-              <tbody>{links.map((link,index)=>{
-                const item=balances.get(link.itemId),name=itemName(link.itemId);
-                const balance=item?.automaticCurrent?item.linked:item?.currentAmount;
-                return <tr key={link.itemId}>
-                  <td title={name}>{name}{draft&&item?.automaticCurrent&&balance!==item.currentAmount&&<small>자동 반영 예정</small>}</td>
-                  <td>{balance==null?'–':won(balance)}</td><td>{item?won(item.linked):'–'}</td><td>{item?won(balance-item.linked):'–'}</td>
-                  <td>{editable?<input type="text" inputMode="decimal" aria-label={name+' 팀 배분액'} value={inputAmount(link.amount)}
-                    placeholder={links.length===1?'전액':'금액 입력'} onChange={event=>change(links.map((part,i)=>i===index?{...part,amount:inputAmount(event.target.value)}:part))}/>:won(linkAmount(link))}</td>
-                  {editable&&<td><button type="button" aria-label={name+' 제거'}
-                    onClick={()=>change(links.filter(part=>part.itemId!==link.itemId),matches.filter(part=>part.itemId!==link.itemId))}>제거</button></td>}
-                </tr>;
-              })}</tbody>
-            </table>
+            <div className="lw-team-ledger-table-scroll">
+              <table className="lw-team-ledger-items" aria-label="품목별 금회기성과 차액">
+                <colgroup><col/><col className="lw-team-ledger-money-column" span={4}/>
+                  {editable&&<col className="lw-team-ledger-action-column"/>}
+                </colgroup>
+                <thead><tr><th scope="col">품목</th><th scope="col">금회기성</th><th scope="col">전체 배분액</th><th scope="col">차액</th><th scope="col">팀 배분액</th>{editable&&<th scope="col"><span className="lw-team-ledger-visually-hidden">제거</span></th>}</tr></thead>
+                <tbody>{links.map((link,index)=>{
+                  const item=balances.get(link.itemId),name=itemName(link.itemId);
+                  const balance=item?.automaticCurrent?item.linked:item?.currentAmount;
+                  return <tr key={link.itemId}>
+                    <td title={name}>{name}{draft&&item?.automaticCurrent&&balance!==item.currentAmount&&<small>자동 반영 예정</small>}</td>
+                    <td>{balance==null?'–':won(balance)}</td><td>{item?won(item.linked):'–'}</td><td>{item?won(balance-item.linked):'–'}</td>
+                    <td>{editable?<input type="text" inputMode="decimal" aria-label={name+' 팀 배분액'} value={inputAmount(link.amount)}
+                      placeholder={links.length===1?'전액':'금액 입력'} onChange={event=>change(links.map((part,i)=>i===index?{...part,amount:inputAmount(event.target.value)}:part))}/>:won(linkAmount(link))}</td>
+                    {editable&&<td><button type="button" aria-label={name+' 제거'}
+                      onClick={()=>change(links.filter(part=>part.itemId!==link.itemId),matches.filter(part=>part.itemId!==link.itemId))}>제거</button></td>}
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
             {!links.length&&<p>{editable?'지급액을 반영할 내역서 품목을 선택해 주세요.':'연결된 내역서 품목이 없습니다.'}</p>}
           </section>
           <section aria-label="명세서와 같은 지급">
             <div className="lw-team-ledger-section"><h3>명세서와 같은 지급</h3>
-              {editable&&<div>
+              {editable&&<div className="lw-team-ledger-match-controls">
                 <select aria-label="같은 지급의 명세서 행" value={payrollId} onChange={event=>setPayrollId(event.target.value)}>
                   <option value="">명세서 행 선택</option>{payroll.map(row=><option key={row.id} value={row.id}>{payrollName(row.id)}</option>)}
                 </select>
                 <button type="button" disabled={!links.length||!payrollId} onClick={appendMatch}>연결</button>
               </div>}
             </div>
-            {matches.length>0&&<table aria-label="같은 지급으로 연결한 명세서 행">
-              <thead><tr><th scope="col">명세서</th><th scope="col">품목</th><th scope="col">연결액</th>{editable&&<th scope="col"><span className="lw-team-ledger-visually-hidden">해제</span></th>}</tr></thead>
-              <tbody>{matches.map((match,index)=><tr key={match.payrollId+':'+index}>
-                <td>{payrollName(match.payrollId)}</td>
-                <td>{editable?<select aria-label={payrollName(match.payrollId)+' 연결 품목'} value={match.itemId}
-                  onChange={event=>change(links,matches.map((part,i)=>i===index?{...part,itemId:event.target.value}:part))}>
-                  {links.map(link=><option key={link.itemId} value={link.itemId}>{itemName(link.itemId)}</option>)}
-                </select>:itemName(match.itemId)}</td>
-                <td>{editable?<input type="text" inputMode="decimal" aria-label={payrollName(match.payrollId)+' 연결액'}
-                  value={inputAmount(match.amount)} onChange={event=>change(links,matches.map((part,i)=>i===index?{...part,amount:inputAmount(event.target.value)}:part))}/>:won(amount(match.amount))}</td>
-                {editable&&<td><button type="button" onClick={()=>change(links,matches.filter((_,i)=>i!==index))}>해제</button></td>}
-              </tr>)}</tbody>
-            </table>}
+            {editable&&<p className="lw-team-ledger-guide">일용노무비명세서에도 같은 지급건이 있을 때만 연결하세요.</p>}
+            {matches.length>0&&<div className="lw-team-ledger-table-scroll">
+              <table className="lw-team-ledger-matches" aria-label="같은 지급으로 연결한 명세서 행">
+                <colgroup><col/><col className="lw-team-ledger-match-item-column"/><col className="lw-team-ledger-money-column"/>
+                  {editable&&<col className="lw-team-ledger-action-column"/>}
+                </colgroup>
+                <thead><tr><th scope="col">명세서</th><th scope="col">품목</th><th scope="col">연결액</th>{editable&&<th scope="col"><span className="lw-team-ledger-visually-hidden">해제</span></th>}</tr></thead>
+                <tbody>{matches.map((match,index)=><tr key={match.payrollId+':'+index}>
+                  <td>{payrollName(match.payrollId)}</td>
+                  <td>{editable?<select aria-label={payrollName(match.payrollId)+' 연결 품목'} value={match.itemId}
+                    onChange={event=>change(links,matches.map((part,i)=>i===index?{...part,itemId:event.target.value}:part))}>
+                    {links.map(link=><option key={link.itemId} value={link.itemId}>{itemName(link.itemId)}</option>)}
+                  </select>:itemName(match.itemId)}</td>
+                  <td>{editable?<input type="text" inputMode="decimal" aria-label={payrollName(match.payrollId)+' 연결액'}
+                    value={inputAmount(match.amount)} onChange={event=>change(links,matches.map((part,i)=>i===index?{...part,amount:inputAmount(event.target.value)}:part))}/>:won(amount(match.amount))}</td>
+                  {editable&&<td><button type="button" onClick={()=>change(links,matches.filter((_,i)=>i!==index))}>해제</button></td>}
+                </tr>)}</tbody>
+              </table>
+            </div>}
           </section>
           </>:<p>연결할 시공팀 지급 내역이 없습니다.</p>}
           {error&&<p className="lw-direct-labor-error" role="alert">{workbookWarningText(error)}</p>}
