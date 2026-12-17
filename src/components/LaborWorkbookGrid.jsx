@@ -65,7 +65,7 @@ function fittedSize(text,width,size,font,popup){
   }
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
   // Household quantities are edited against live records outside the formula snapshot.
@@ -101,7 +101,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const scale=zoom/100;
   const rowOutlineScale=Math.max(scale,.6);
   const rowOutlineWidth=ROW_OUTLINE_WIDTH/rowOutlineScale;
-  const gutter=teamManager?0:44+(showRowOutline?rowOutlineWidth:0);
+  const gutter=teamManager?0:(rowHeadingAction?64:44)+(showRowOutline?rowOutlineWidth:0);
   const titleGutter=showRowOutline?gutter:44;
   const printColumns=paginated?printArea?.columns:null;
   const printRows=paginated?printArea?.rows:null;
@@ -1078,7 +1078,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         <WorkbookOutlineToggle label="간접비 6~16행" collapsed={!indirectExpanded}
           onChange={setIndirectCollapsed} disabled={Boolean(editing)}/>
       </span>}
-      {label}<SizeHandle axis="rows" label={label+'행'} size={size} scale={scale} onSize={value=>setSize('rows',[row.id],value)}/>
+      {rowHeadingAction?rowHeadingAction(row,label):label}<SizeHandle axis="rows" label={label+'행'} size={size} scale={scale} onSize={value=>setSize('rows',[row.id],value)}/>
     </th>;
   }
   function setCostGroupExpanded(section,expanded){

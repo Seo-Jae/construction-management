@@ -41,6 +41,7 @@ export default function WorkbookTeamLaborAllocation({
   const record=payments.find(row=>row.id===paymentId);
   const payment=state.payments.find(row=>row.id===paymentId);
   const links=draft?.links??payment?.ledgerLinks??[];
+  const linkedItemIds=new Set(links.map(link=>link.itemId));
   const matches=draft?.matches??payment?.payrollLinks??[];
   const allocated=links.reduce((total,link)=>total+linkAmount(link),0);
   const shared=matches.reduce((total,link)=>total+amount(link.amount),0);
@@ -81,13 +82,10 @@ export default function WorkbookTeamLaborAllocation({
     const row=byPayrollId.get(id);
     return row?[row.sheetRow+'행',row.name,payrollProcess(row),won(row.payout)].filter(Boolean).join(' · '):'명세서 행 확인 필요';
   };
-  function chooseItem(item){
+  function chooseItems(items){
+    const additions=items.filter(item=>!linkedItemIds.has(item.id)).map(item=>({itemId:item.id,amount:''}));
+    if(additions.length)change([...links.map(link=>({...link,amount:linkAmount(link)})),...additions]);
     close();
-    if(links.some(link=>link.itemId===item.id)){
-      setError('같은 품목이 이미 연결되어 있습니다.');
-      return;
-    }
-    change([...links.map(link=>({...link,amount:linkAmount(link)})),{itemId:item.id,amount:''}]);
   }
   function paymentChange(payrollLinks){
     return {
@@ -154,17 +152,20 @@ export default function WorkbookTeamLaborAllocation({
           </div>
           <section className="lw-team-ledger-section" aria-label="내역서 품목별 배분">
             <h3 className="lw-team-ledger-section-title">내역서 품목</h3>
-            <div className="lw-team-ledger-table-scroll">
-              <table className="lw-team-ledger-items" aria-label="품목별 금회기성과 차액">
-                <colgroup><col/><col className="lw-team-ledger-money-column" span={4}/>
+            <div className="lw-team-ledger-table-scroll" role="region" aria-label="연결한 내역서 품목 목록" tabIndex={links.length?0:undefined}>
+              <table className="lw-team-ledger-items" aria-label="품목별 잔여기성, 금회기성과 차액">
+                <colgroup><col/><col className="lw-team-ledger-money-column" span={5}/>
                   {editable&&<col className="lw-team-ledger-action-column"/>}
                 </colgroup>
-                <thead><tr><th scope="col">품목</th><th scope="col">금회기성</th><th scope="col">전체 배분액</th><th scope="col">차액</th><th scope="col">팀 배분액</th>{editable&&<th scope="col"><span className="lw-team-ledger-visually-hidden">제거</span></th>}</tr></thead>
+                <thead><tr><th scope="col">품목</th><th scope="col">잔여기성</th><th scope="col">금회기성</th><th scope="col">전체 배분액</th><th scope="col">차액</th><th scope="col">팀 배분액</th>{editable&&<th scope="col"><span className="lw-team-ledger-visually-hidden">제거</span></th>}</tr></thead>
                 <tbody>{links.map((link,index)=>{
                   const item=balances.get(link.itemId),name=itemName(link.itemId);
                   const balance=item?.automaticCurrent?item.linked:item?.currentAmount;
+                  const remaining=item?item.remainingAmount+item.currentAmount-balance:null;
                   return <tr key={link.itemId}>
-                    <td title={name}>{name}{draft&&item?.automaticCurrent&&balance!==item.currentAmount&&<small>자동 반영 예정</small>}</td>
+                    <td title={name}><span className="lw-team-ledger-item-name">{name}</span>
+                      {draft&&item?.automaticCurrent&&balance!==item.currentAmount&&<small>자동 반영 예정</small>}</td>
+                    <td data-negative={remaining<0||undefined}>{remaining==null?'–':won(remaining)}</td>
                     <td>{balance==null?'–':won(balance)}</td><td>{item?won(item.linked):'–'}</td><td>{item?won(balance-item.linked):'–'}</td>
                     <td>{editable?<input type="text" inputMode="decimal" aria-label={name+' 팀 배분액'} value={inputAmount(link.amount)}
                       placeholder={links.length===1?'전액':'금액 입력'} onChange={event=>change(links.map((part,i)=>i===index?{...part,amount:inputAmount(event.target.value)}:part))}/>:won(linkAmount(link))}</td>
@@ -175,13 +176,13 @@ export default function WorkbookTeamLaborAllocation({
               </table>
             </div>
             {editable?<div className="lw-team-ledger-actions lw-team-ledger-item-actions">
-              <button type="button" onClick={()=>setError(open({relatedProcess:payment.process})?'':'내역서 연결 창을 열 수 없습니다.')}>품목 추가</button>
+              <button type="button" aria-haspopup="dialog" onClick={()=>setError(open({relatedProcess:payment.process})?'':'내역서 연결 창을 열 수 없습니다.')}>품목 추가</button>
               {!links.length&&<p className="lw-team-ledger-empty">지급액을 반영할 내역서 품목을 선택해 주세요.</p>}
             </div>:!links.length&&<p className="lw-team-ledger-empty">연결된 내역서 품목이 없습니다.</p>}
           </section>
-          <section className="lw-team-ledger-section lw-team-ledger-payroll-section" aria-label="명세서 인원별 배분">
+          <section className="lw-team-ledger-section" aria-label="명세서 인원별 배분">
             <h3 className="lw-team-ledger-section-title">명세서 인원별 배분</h3>
-            {matches.length>0&&<div className="lw-team-ledger-table-scroll lw-team-ledger-payroll-scroll"
+            {matches.length>0&&<div className="lw-team-ledger-table-scroll"
               role="region" aria-label="명세서 연결 목록" tabIndex={0}>
               <table className="lw-team-ledger-matches" aria-label="명세서 인원별 연결 내역">
                 <colgroup><col/><col className="lw-team-ledger-match-item-column"/><col className="lw-team-ledger-money-column"/>
@@ -200,7 +201,7 @@ export default function WorkbookTeamLaborAllocation({
                 </tr>)}</tbody>
               </table>
             </div>}
-            {editable?<div className="lw-team-ledger-actions">
+            {editable?<div className="lw-team-ledger-actions lw-team-ledger-payroll-actions">
               <button type="button" aria-haspopup="dialog" disabled={!canChoosePayroll} onClick={openPayrollPicker}>명세서 인원 선택</button>
               <p className="lw-team-ledger-guide">{canChoosePayroll?'팀 지급액을 나눠 받은 명세서 인원과 금액을 선택하세요.':
                 '내역서 품목과 배분액을 먼저 확인해 주세요.'}</p>
@@ -248,6 +249,6 @@ export default function WorkbookTeamLaborAllocation({
         currentAmounts={teamPayrollLinkTotals(matches.map(link=>({...link,amount:amount(link.amount)})).filter(link=>link.amount>0))}
         onApply={choosePayroll} onClose={close}/>:
       <WorkbookLaborLedgerPicker popup={picker.popup} state={state} projectName={projectName}
-        author={author} relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={close}/>,picker.container)}
+        author={author} relatedProcess={picker.relatedProcess} onChooseItems={chooseItems} linkedItemIds={linkedItemIds} onClose={close}/>,picker.container)}
   </>;
 }
