@@ -1,5 +1,5 @@
 import {useId,useState} from 'react';
-import {pasteGroups,pasteKeys} from './PastePalette';
+import {pasteOperations,pasteSpecialChoices} from './PastePalette';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import {FONTS,FONT_SIZES} from '../utils/laborSheetFormatting';
 
@@ -126,12 +126,18 @@ export function HeaderFormatToolbar({meta={},onFormat}){
 
 export function PasteOptions({onClose,onPaste}){
   const group=useId();
-  const [mode,setMode]=useState('all'),[transpose,setTranspose]=useState(false);
-  const options=pasteGroups.flatMap(group=>group[1]).filter(([value])=>!['transpose','link'].includes(value));
+  const [mode,setMode]=useState('all'),[operation,setOperation]=useState('none');
+  const [transpose,setTranspose]=useState(false),[skipBlanks,setSkipBlanks]=useState(false);
+  const linkEnabled=operation==='none'&&!transpose;
   function confirm(event){
     event.preventDefault();
-    onPaste(transpose?{mode,transpose}:mode);
+    onPaste({mode,operation,transpose,skipBlanks});
   }
+  const picks=(options,value,onChange,name)=>options.map(([choice,label,key,disabled])=>
+    <label key={choice} title={disabled?'이 시트에서 지원하지 않는 Excel 서식입니다.':undefined}>
+      <input type="radio" name={group+name} checked={value===choice} disabled={disabled} data-paste-key={key}
+        autoFocus={choice==='all'} onChange={()=>onChange(choice)}/>{label} ({key})
+    </label>);
   return <div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <form className="sheet-dialog lw-paste-dialog" role="dialog" aria-modal="true" aria-label="선택하여 붙여넣기" data-workbook-paste-dialog
       onSubmit={confirm} onKeyDown={event=>{
@@ -141,23 +147,25 @@ export function PasteOptions({onClose,onPaste}){
         if(event.key==='Enter'&&event.target.tagName!=='BUTTON'){confirm(event);return;}
         const key=/^Key[A-Z]$/.test(event.code)?event.code.slice(3):event.key.toUpperCase();
         if(key==='E'){event.preventDefault();setTranspose(value=>!value);return;}
-        if(key==='L'&&!transpose){event.preventDefault();onPaste('link');return;}
-        const choice=options.find(([value])=>pasteKeys[value]===key);
-        if(choice){
-          event.preventDefault();
-          setMode(choice[0]);
-          event.currentTarget.querySelector('[data-paste-key="'+key+'"]')?.focus();
-        }
+        if(key==='B'){event.preventDefault();setSkipBlanks(value=>!value);return;}
+        if(key==='L'&&linkEnabled){event.preventDefault();onPaste('link');return;}
+        if(!/^[A-Z]$/.test(key))return;
+        const choice=event.currentTarget.querySelector('[data-paste-key="'+key+'"]:not(:disabled)');
+        if(choice){event.preventDefault();choice.focus();choice.click();}
       }}>
       <h3>선택하여 붙여넣기</h3>
-      <div className="lw-paste-choices">{options.map(([value,label])=>
-        <label key={value}><input type="radio" name={group} autoFocus={value==='all'}
-          checked={mode===value} data-paste-key={pasteKeys[value]} onChange={()=>setMode(value)}/>
-          {label} ({pasteKeys[value]})
-        </label>)}</div>
-      <label><input type="checkbox" checked={transpose} onChange={event=>setTranspose(event.target.checked)}/> 행/열 바꿈 (E)</label>
+      <fieldset><legend>붙여넣기</legend><div className="lw-paste-choices">
+        {picks(pasteSpecialChoices,mode,setMode,'mode')}
+      </div></fieldset>
+      <fieldset><legend>연산</legend><div className="lw-paste-choices">
+        {picks(pasteOperations,operation,setOperation,'operation')}
+      </div></fieldset>
+      <div className="lw-paste-flags">
+        <label><input type="checkbox" checked={skipBlanks} onChange={event=>setSkipBlanks(event.target.checked)}/> 내용 있는 셀만 붙여넣기 (B)</label>
+        <label><input type="checkbox" checked={transpose} onChange={event=>setTranspose(event.target.checked)}/> 행/열 바꿈 (E)</label>
+      </div>
       <footer>
-        <button type="button" data-workbook-paste-trigger disabled={transpose} onClick={()=>onPaste('link')}>연결하여 붙여넣기 (L)</button>
+        <button type="button" data-workbook-paste-trigger disabled={!linkEnabled} onClick={()=>onPaste('link')}>연결하여 붙여넣기 (L)</button>
         <button type="button" onClick={onClose}>취소</button>
         <button type="submit" data-workbook-paste-trigger>확인</button>
       </footer>

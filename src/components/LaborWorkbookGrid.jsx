@@ -1,5 +1,5 @@
 import {useWorkbookPaste} from './WorkbookPaste';
-import {writeWorkbookCopy,rememberCopy,pasteGrid,isTextClipboardTarget} from './workbookClipboard';
+import {writeWorkbookCopy,rememberCopy,pasteGrid,pastedColumnWidths,isTextClipboardTarget} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetMemory,useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
@@ -108,7 +108,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const page=useWorksheetPageSettings({sheet:id,popup,viewport:container,root:sheetRoot,storageKey:'labor-page:'+projectName+':'+id,printing,printOptions});
   const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting(id,'formulaBar',true);
-  const {settings,setSize}=useWorkbookDimensions(popup,projectName,id);
+  const {settings,setSize,setSizes}=useWorkbookDimensions(popup,projectName,id);
+  const columnKey=index=>layout.allPhysicalColumns[index]?.keys[0];
+  const readColumnWidth=index=>settings.columns[columnKey(index)]??layout.allPhysicalColumns[index]?.width;
+  const pasteWidths=sizes=>setSizes('columns',sizes.map(([column,width])=>[columnKey(column),width]).filter(([key])=>key));
   const {hidden,hide,unhide}=useWorksheetVisibility(id);
   // Keep the original column addresses for formulas saved before the first-month filter.
   const shownColumns=useMemo(()=>new Set(layout.physicalColumns.flatMap((column,index)=>
@@ -234,7 +237,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   },layout.firstRow-1),[filtered,layout.firstRow,sourceRowIndex,lineCount,physical,formats,id]);
   const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
   const extras=useWorksheetExtras({viewport:container,popup,geometry:worksheetExtraGeometry(layout,rows),formulaReferences,memory:memory?.extras,
-    searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchAreas,onUndo,
+    searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchAreas,onUndo,readColumnWidth,onPasteWidths:pasteWidths,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
     baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,
@@ -675,7 +678,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function rememberSelection(text,values){
     const bounds=pairedRange()??selection();
     const sourceAt=(r,c)=>gridAddress(bounds[0]+r,bounds[2]+c);
-    rememberCopy(container.current,text,values,readBaseFormat,sourceAt(0,0),sourceAt);
+    rememberCopy(container.current,text,values,readBaseFormat,sourceAt(0,0),sourceAt,readColumnWidth);
   }
   async function copySelection(){
     try{
@@ -709,7 +712,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         column:column<columnCount?base.column:layout.allPhysicalColumns.length+column-columnCount,
       };
     };
-    const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current);
+    const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current,extras.readPasteCell);
     if(top+block.length>rowCount||left+block[0].length>columnCount){
       extras.writePasteBlock(block,addressAt);
       return;
@@ -724,7 +727,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         styles.push({key,value:{...formats[key],...format}});
       }
     }));
-    if(changes.length||styles.length)applyChanges(changes,undefined,styles);
+    if((!changes.length&&!styles.length)||applyChanges(changes,undefined,styles))pasteWidths(pastedColumnWidths([{block,addressAt}]));
   }
   const {paste:pasteSelection,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,applyPaste,setError,focusGridCell);
   function removeSelectedRow(){
@@ -1583,7 +1586,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     {extras.formatDialog}
     {extras.sheetDialog}
     {showPasteOptions&&<PasteOptions onClose={()=>{setShowPasteOptions(false);focusGridCell();}} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
-    {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,label:headerMenu.label+' 메뉴',actions:headerActions(),
+    {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:headerMenu.shared?extras.applyPasteOption:pasteSelection,label:headerMenu.label+' 메뉴',actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={meta} onFormat={editable&&range.length?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>container.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);container.current?.focus({preventScroll:true});}}/>}
   </div>;

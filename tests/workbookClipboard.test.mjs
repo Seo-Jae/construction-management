@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clipboardTsv,pasteGrid,readWorkbookCopy,rememberCopy} from '../src/components/workbookClipboard.js';
+import {clipboardTsv,pasteGrid,pastedColumnWidths,readWorkbookCopy,rememberCopy} from '../src/components/workbookClipboard.js';
 import {excelR1C1ToA1} from '../src/components/excelClipboard.js';
 import {parseTsv} from '../src/utils/laborSheetGrid.js';
 
@@ -45,6 +45,49 @@ test('ordinary and selective paste distinguish formulas, calculated values, and 
   assert.equal(paste('values')[0][0].format,undefined);
   assert.deepEqual(paste('formats')[1][1],{value:undefined,format:fmt});
   assert.deepEqual(paste('numbers')[1][1],{value:'40',format:{numberFormat:'comma',decimals:2}});
+});
+
+test('Paste Special transfers the requested notes, borders, or source widths',()=>{
+  const format={fill:'#223344',border:'all',borderTop:'1px solid #112233',borderDiagonalUp:'1px solid #554433'};
+  const source=clip([['=A2*2','4']],[['30','4']],[[format,{}]]);
+  source.clip.notes=[[{note:'작업 구간',noteVisible:true}]];
+  source.clip.widths=[125,92];
+  const addressAt=point(5,9);
+  const paste=mode=>pasteGrid(source,mode,1,1,addressAt);
+  assert.deepEqual(paste('valuesFormats')[0][0],{value:'30',format});
+  assert.deepEqual(paste('noBorders')[0][0],{
+    value:'=I5*2',format:{fill:'#223344',note:'작업 구간',noteVisible:true},
+  });
+  assert.deepEqual(paste('notes')[0][0],{value:undefined,format:{note:'작업 구간',noteVisible:true}});
+  const widths=paste('widths');
+  assert.deepEqual(output(widths),[[undefined,undefined]]);
+  assert.deepEqual(pastedColumnWidths([{block:widths,addressAt}]),[[9,125],[10,92]]);
+  const withWidths=paste('withWidths');
+  assert.equal(withWidths[0][0].value,'=I5*2');
+  assert.deepEqual(pastedColumnWidths([{block:withWidths,addressAt}]),[[9,125],[10,92]]);
+});
+
+test('skip blanks preserves empty targets while still pasting formulas that return empty text',()=>{
+  const source=clip([['10','','=""']],[['10','','']],[[{}, {bold:true}, {italic:true}]]);
+  const paste=options=>pasteGrid(source,options,1,1,point(5,9));
+  assert.deepEqual(paste({mode:'values',skipBlanks:true})[0],[
+    {value:'10',format:undefined},{value:undefined,format:undefined},{value:'',format:undefined},
+  ]);
+  assert.deepEqual(paste({mode:'all',skipBlanks:true})[0],[{
+    value:'10',format:{},
+  },{value:undefined,format:undefined},{value:'=""',format:{italic:true}}]);
+});
+
+test('Paste Special arithmetic uses source values and keeps destination formulas in formula modes',()=>{
+  const source=clip([['=A2+2','4']],[['4','4']]);
+  const addressAt=point(5,9);
+  const destination=()=>({value:12,input:'=A1*3'});
+  const paste=(operation,mode='values')=>pasteGrid(source,{mode,operation},1,1,addressAt,undefined,destination);
+  assert.deepEqual(output(paste('add')),[['16','16']]);
+  assert.deepEqual(output(paste('subtract')),[['8','8']]);
+  assert.deepEqual(output(paste('multiply')),[['48','48']]);
+  assert.deepEqual(output(paste('divide')),[['3','3']]);
+  assert.deepEqual(output(paste('add','formulas')),[['=(A1*3)+(I5+2)','=(A1*3)+4']]);
 });
 
 test('transpose matches Windows Excel for relative refs, internal mixed refs and external anchors',()=>{

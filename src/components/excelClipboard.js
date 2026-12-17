@@ -62,12 +62,21 @@ export function excelClipboardTable(xml,window){
   if(book?.localName!=='Workbook'||book.namespaceURI!==spreadsheet)return null;
   const table=child(child(book,'Worksheet'),'Table');
   if(!table)return null;
-  const values=[],formulas=[],formatsByCell=[];
+  const values=[],formulas=[],formatsByCell=[],notes=[],widths=[];
   const styles=new Map(Array.from(child(book,'Styles')?.children??[]).map(node=>[attribute(node,'ID'),styleFromXml(node)]));
   let row=0,width=Number(attribute(table,'ExpandedColumnCount'))||0;
+  let columnSpec=0;
   const declaredRows=Number(attribute(table,'ExpandedRowCount'))||0;
   if(width>maxColumn||declaredRows>clipboardRows||width*declaredRows>clipboardRows)return null;
   for(const line of table.children){
+    if(line.localName==='Column'){
+      columnSpec=Math.max(columnSpec,Number(attribute(line,'Index'))-1||0);
+      const last=Math.min(maxColumn,columnSpec+Math.max(0,Number(attribute(line,'Span'))||0)+1);
+      const pixels=Number(attribute(line,'Width'))*4/3;
+      if(Number.isFinite(pixels)&&pixels>0)for(let c=columnSpec;c<last;c++)widths[c]=pixels;
+      columnSpec=last;
+      continue;
+    }
     if(line.localName!=='Row')continue;
     row=Math.max(row,Number(attribute(line,'Index'))-1||0);
     if(row>=clipboardRows)return null;
@@ -83,6 +92,9 @@ export function excelClipboardTable(xml,window){
       values[row][column]=data?.textContent??'';
       formulas[row][column]=attribute(cell,'Formula');
       formatsByCell[row][column]=styles.get(attribute(cell,'StyleID'));
+      const comment=child(cell,'Comment');
+      const note=child(comment,'Data')?.textContent;
+      if(note)(notes[row]??=[])[column]={note,noteVisible:attribute(comment,'ShowAlways')==='1'};
       column+=Math.max(0,Number(attribute(cell,'MergeAcross'))||0)+1;
     }
     width=Math.max(width,column);
@@ -95,7 +107,7 @@ export function excelClipboardTable(xml,window){
     values[i]??=[];
     values[i].length=width;
   }
-  return {values,formulas,formats:formatsByCell};
+  return {values,formulas,formats:formatsByCell,notes,widths};
 }
 
 export function excelR1C1ToA1(formula,address,transpose=false){

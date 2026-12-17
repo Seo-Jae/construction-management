@@ -1,6 +1,6 @@
 import {useWorkbookPaste} from './WorkbookPaste';
 import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
-import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv,pastedColumnWidths} from './workbookClipboard';
 import {WorksheetMenu} from './WorkbookDimensions';
 import {useFormulaPicking} from './useFormulaPicking';
 import {WorkbookFindDialog,WorkbookGoToDialog} from './WorkbookFindDialog';
@@ -38,7 +38,7 @@ function printExtraOffsets(area,prefix,used){
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visibleRows,pageColumnOffsets,pageRowOffsets,sectionRows,baseRowSpan,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,growColumns=false,compact=false,expandBaseBounds,
   headings,firstSheetRow=1,lastBaseRow=geometry.lastRow,revealBaseRow,
-  searchSheet,getSearchAddress,getSearchAreas,onUndo,
+  searchSheet,getSearchAddress,getSearchAreas,onUndo,readColumnWidth,onPasteWidths,
   cells=EMPTY_EXTRAS,formulaReferences,onUpdate,onClearRange,onClearRanges,onFormatRange,onFormatRanges,onWriteRange,onWriteRanges,onPasteError,readBaseInput,displayBaseInput,displayBaseValue,canEditBase,onEditBase,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice,memory}){
   const [active,setActive]=useState(()=>memory?.active??null),[draft,setDraft]=useState(null);
   const [window,setWindow]=useState(()=>memory?.window??{x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
@@ -1026,7 +1026,8 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       const raw=selectedRows.map(row=>selectedColumns.map(column=>rawAt(row,column)));
       const values=selectedRows.map(row=>selectedColumns.map(column=>row<geometry.firstRow?rawAt(row,column):reader(row,column)??''));
       const text=clipboardTsv(raw);
-      rememberCopy(viewport.current,text,clipboardTsv(values),(row,column)=>formatAt({row,column}),sourceAt(0,0),sourceAt);
+      rememberCopy(viewport.current,text,clipboardTsv(values),(row,column)=>formatAt({row,column}),sourceAt(0,0),sourceAt,
+        column=>readColumnWidth?.(column)??(column>=geometry.columnCount?WIDTH:undefined));
       writeWorkbookCopy(popup,event.clipboardData,text);
       return true;
     }catch(error){
@@ -1038,12 +1039,16 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(editable)nativePaste(event);
     return true;
   }
+  function readPasteCell({row,column}){
+    const point=normalizePosition({row,column});
+    return {input:rawAt(point.row,point.column),value:reader(point.row,point.column)};
+  }
   function pasteBlock(source,mode){
     if(!editable||!(position||multi))return;
     const targets=(pickedAreas??[bounds]).map(([top,bottom,left,right])=>{
       const addressAt=(r,c)=>({row:top+r,column:left+c});
       const height=bottom-top+1,width=right-left+1;
-      const block=pasteGrid(source,mode,height,width,addressAt,viewport.current);
+      const block=pasteGrid(source,mode,height,width,addressAt,viewport.current,readPasteCell);
       if(pickedAreas?.length>1&&(height>1||width>1)&&(block.length!==height||block[0]?.length!==width)){
         throw Error(multiActionError);
       }
@@ -1079,9 +1084,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       }
     }
     const nextExtras=changes.length?updateExtraCells(cells,changes):cells;
-    if(onWriteRanges&&base.length)return onWriteRanges(base,nextExtras);
-    if(base.length)return onWriteRange(base[0].bounds,base[0].read,nextExtras);
-    return accept(changes);
+    const applied=base.length?(onWriteRanges?onWriteRanges(base,nextExtras):onWriteRange(base[0].bounds,base[0].read,nextExtras)):
+      (!changes.length||accept(changes));
+    if(applied!==false)onPasteWidths?.(pastedColumnWidths(targets));
+    return applied;
   }
   const {paste:applyPasteOption,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,pasteBlock,onPasteError,restoreFocus);
   function closeMultiDraft(apply,fillSelection=false){
@@ -1301,9 +1307,10 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     replace:editable?replaceCells:undefined,undo:onUndo};
 
   return {pasteCapture,pasteDialog:pasteOptions===true?<PasteOptions onClose={()=>{setPasteOptions(false);focus();}} onPaste={mode=>{setPasteOptions(false);applyPasteOption(mode);focus();}}/>:pasteOptions&&<WorksheetMenu popup={popup} menu={{...pasteOptions,label:'셀 메뉴',searchable:true,
-    actions:[{label:'잘라내기',accessKey:'T',run:cutSelection,disabled:!editable},
-      {label:'복사',accessKey:'C',run:copySelection},
-      {label:'붙여넣기',run:()=>applyPasteOption(),disabled:!editable},
+    actions:[{label:'잘라내기',accessKey:'T',shortcut:'Ctrl+X',run:cutSelection,disabled:!editable},
+      {label:'복사',accessKey:'C',shortcut:'Ctrl+C',run:copySelection},
+      {label:'붙여넣기',run:()=>applyPasteOption(),shortcut:'Ctrl+V',disabled:!editable},
+      {label:'선택하여 붙여넣기…',run:openPasteOptions,accessKey:'S',disabled:!editable},
       {label:'내용 지우기',accessKey:'N',run:clear,disabled:!editable},
       {label:'셀 서식…',accessKey:'F',run:()=>setShowFormat(true),disabled:!editable}],
     pasteModes:applyPasteOption
@@ -1320,7 +1327,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
         find={options=>findCells(options).sort((a,b)=>compareWorksheetSearchCells(a,b,options.order))}
         jump={(cell,done)=>{if(!jumpToPoint(cell))return false;popup.requestAnimationFrame(done);return true;}}
         selection={findSelection} replace={editable?replaceCells:undefined} onUndo={onUndo} onClose={closeSheetDialog}/>,
-    jumpToRange,openSheetDialog,fillSelection,
+    jumpToRange,openSheetDialog,fillSelection,readPasteCell,
     autoSum:multi?undefined:autoSum,copySelection,cutSelection,applyPasteOption,openPasteOptions,openFormat,openMenu,multiPointerDown,multiAreaAt,multiActive:Boolean(multi),ranges:pickedAreas,visitPickedExtraValues,pickHeader,pickedHeader,headerAxis:multi?.axis,
     extendClick,extendDrag,crossBoundary,rangeClass,baseSelectionBounds:!multi&&rangeEnd?bounds:null,headerCells:extrasFor(0,'header'),active:current,editing:Boolean(editedCell),value:activeValue,meta:currentMeta,canEdit:editable,
     enter:value=>{const target=parseInsertAddress(value);return Boolean(target&&(selectHeading(target,target.row===firstSheetRow)||select(target)));},

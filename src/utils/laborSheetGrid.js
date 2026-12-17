@@ -26,7 +26,7 @@ export function pasteCells(rows, start, matrix) {
   const next=rows.map(row=>({...row}));
   while(next.length<start.r+matrix.length) next.push(emptyRow());
   matrix.forEach((row,r)=>row.forEach((value,c)=>{
-    if (!isAmount(start.c+c)) next[start.r+r][COLUMNS[start.c+c][0]]=value;
+    if (value!==undefined&&!isAmount(start.c+c)) next[start.r+r][COLUMNS[start.c+c][0]]=value;
   }));
   const normalized=normalizeStandardRows(next);
   const errors=normalized.flatMap((row,r)=>r>=start.r&&r<start.r+matrix.length?standardIssues(row).map(issue=>(r+CONTRACT_FIRST_DATA_ROW)+'행: '+issue.message):[]);

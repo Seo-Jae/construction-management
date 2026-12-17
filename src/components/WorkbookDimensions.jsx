@@ -19,10 +19,11 @@ export function useWorkbookDimensions(popup,projectName,view){
   const [settings,setSettings]=useWorksheetSetting(view,'dimensions',()=>readDimensions(popup,key));
   const current=useRef(settings);
   current.current=settings;
-  function setSize(axis,ids,value){
+  function setSizes(axis,sizes){
+    if(!sizes.length)return;
     const [min,max]=limits[axis];
     const next={...current.current,[axis]:{...current.current[axis]}};
-    for(const id of ids){
+    for(const [id,value] of sizes){
       if(value===null)delete next[axis][id];
       else next[axis][id]=Math.round(Math.max(min,Math.min(max,value)));
     }
@@ -30,7 +31,8 @@ export function useWorkbookDimensions(popup,projectName,view){
     setSettings(next);
     try{popup.localStorage.setItem(key,JSON.stringify(next));}catch{/* Keep the current view usable. */}
   }
-  return {settings,setSize};
+  const setSize=(axis,ids,value)=>setSizes(axis,ids.map(id=>[id,value]));
+  return {settings,setSize,setSizes};
 }
 
 export function useWorksheetVisibility(sheet){
@@ -94,6 +96,11 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   const element=useRef(null);
   const [top,setTop]=useState(menu.y),[query,setQuery]=useState('');
   const actions=menu.actions.filter(action=>action.label.replace(/\s/g,'').includes(query.trim().replace(/\s/g,'')));
+  const canOpenPaste=Boolean(menu.pasteModes&&menu.actions.some(action=>action.label==='붙여넣기'&&!action.disabled));
+  const canPaste=canOpenPaste&&actions.some(action=>action.label==='붙여넣기'&&!action.disabled);
+  const special=menu.actions.find(action=>action.label==='선택하여 붙여넣기…'&&!action.disabled)?.run;
+  function runPaste(mode){onClose();returnFocus();menu.pasteModes(mode);}
+  function openSpecial(){onClose();returnFocus();special();}
   useLayoutEffect(()=>{
     const root=element.current,pane=root.querySelector('.lw-header-menu');
     const offset=menu.toolbar?root.firstElementChild.offsetHeight+5:0;
@@ -119,26 +126,35 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
   },[popup,onClose]);
   const left=Math.max(4,Math.min(menu.x,popup.innerWidth-(menu.toolbar?252:menu.compact?180:204)));
   useLayoutEffect(()=>{
+    if(canOpenPaste)element.current?.focus({preventScroll:true});
+  },[popup,menu.x,menu.y,canOpenPaste]);
+  useLayoutEffect(()=>{
     const root=element.current;
-    if(!menu.pasteModes||!root)return;
-    root.focus({preventScroll:true});
+    if(!canPaste||!root)return;
     const route=event=>{
-      if(event.ctrlKey||event.metaKey||event.isComposing||event.target.closest?.('.lw-menu-search input,select,.lw-color-popup'))return;
+      if(event.isComposing||event.keyCode===229||event.target.closest?.('input:not(.lw-ime-ready):not(.lw-extra-ime-ready),textarea,select,.lw-color-popup,[contenteditable]'))return;
       const letter=/^Key[A-Z]$/.test(event.code)?event.code.slice(3):event.key.toUpperCase();
+      const command=event.ctrlKey||event.metaKey;
+      if(command&&letter==='V'&&!(event.shiftKey&&event.altKey)){
+        if(event.altKey&&!special)return;
+        event.preventDefault();event.stopImmediatePropagation();
+        if(event.altKey)openSpecial();
+        else runPaste(event.shiftKey?'values':'all');
+        return;
+      }
+      if(command||!/^[A-Z]$/.test(letter))return;
       const palette=root.querySelector('.lw-paste-palette');
-      const opener=palette?.querySelector('[data-menu-key="S"]');
-      if(!opener)return;
-      const opened=opener.getAttribute('aria-expanded')==='true';
-      const button=letter==='S'?opener:opened?palette.querySelector('[data-paste-key="'+(/^[A-Z]$/.test(letter)?letter:'')+'"]'):null;
+      const button=palette?.querySelector(letter==='S'?'[data-menu-key="S"]':'[data-paste-key="'+letter+'"]');
       if(button){
-        event.preventDefault();event.stopImmediatePropagation();button.focus({preventScroll:true});button.click();
+        event.preventDefault();event.stopImmediatePropagation();
+        if(!event.repeat){button.focus({preventScroll:true});button.click();}
       }else if(!root.contains(event.target)&&event.key.length===1){
         event.preventDefault();event.stopImmediatePropagation();root.focus({preventScroll:true});
       }
     };
     popup.addEventListener('keydown',route,true);
     return ()=>popup.removeEventListener('keydown',route,true);
-  },[popup,menu.x,menu.y,Boolean(menu.pasteModes)]);
+  },[popup,menu.x,menu.y,canPaste,special,menu.pasteModes,onClose,returnFocus]);
   function keyCommand(event){
     if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return false;
     const search=event.target.matches?.('.lw-menu-search input');
@@ -158,7 +174,9 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
     else buttons[(buttons.indexOf(popup.document.activeElement)+1)%buttons.length].focus();
     return true;
   }
-  return createPortal(<div ref={element} tabIndex={-1} className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}
+  const menuHost=canOpenPaste?(popup.document.querySelector('.lw-workspace')??popup.document.body):popup.document.body;
+  return createPortal(<div ref={element} tabIndex={-1} data-workbook-paste-menu={canPaste||undefined}
+    className={'lw-worksheet-menu-popup'+(menu.toolbar?' lw-header-popup':'')+(menu.compact?' lw-sheet-tab-popup':'')} style={{left,top}}
     onKeyDown={event=>{
       if(event.key==='Escape'){event.stopPropagation();onClose();returnFocus();return;}
       if(keyCommand(event))return;
@@ -184,7 +202,8 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
       {menu.searchable&&<div className="lw-menu-search"><input aria-label="메뉴 검색" placeholder="메뉴 검색"
         value={query} onChange={event=>setQuery(event.target.value)}/></div>}
       {!actions.length&&<span className="lw-menu-empty">일치하는 명령이 없습니다.</span>}
-      {actions.map(({label,run,disabled,shortcut,divider,icon,description,accessKey,submenu},index)=>menu.pasteModes&&!disabled&&label==='붙여넣기'?<PastePalette key={label} leftward={left+410>popup.innerWidth} apply={mode=>{onClose();returnFocus();menu.pasteModes(mode);}}/>:menu.pasteModes&&label==='선택하여 붙여넣기…'?null:<button key={label}
+      {actions.map(({label,run,disabled,shortcut,divider,icon,description,accessKey,submenu},index)=>canPaste&&label==='붙여넣기'?<PastePalette key={label} leftward={left+430>popup.innerWidth}
+        apply={runPaste} openSpecial={special?openSpecial:undefined}/>:canPaste&&label==='선택하여 붙여넣기…'?null:<button key={label}
         type="button" role="menuitem" disabled={disabled} title={description||shortcut} data-divider={divider||undefined}
         data-menu-key={accessKey} aria-label={label} aria-keyshortcuts={accessKey?'Alt+'+accessKey:undefined}
         autoFocus={index===actions.findIndex(action=>!action.disabled)}
@@ -193,7 +212,7 @@ export function WorksheetMenu({popup,menu,onClose,returnFocus}){
         <span>{accessKey&&label.endsWith('…')?label.slice(0,-1):label}{accessKey&&<>(<u>{accessKey}</u>){label.endsWith('…')?'…':''}</>}</span>{submenu&&<span aria-hidden="true">›</span>}{shortcut&&!accessKey&&<kbd>{shortcut}</kbd>}
       </button>)}
     </div>
-  </div>,popup.document.body);
+  </div>,menuHost);
 }
 
 export function DimensionEditor({target,onClose,onSave}){

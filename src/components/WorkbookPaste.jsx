@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import {readPasteSource,readWorkbookCopy,takeDesktopPaste} from './workbookClipboard';
-import {pasteGroups} from './PastePalette';
+import {pasteLabel} from './PastePalette';
 
 export function useWorkbookPaste(popup,apply,onError,focus){
   const [pending,setPending]=useState(null);
@@ -46,12 +46,12 @@ export function useWorkbookPaste(popup,apply,onError,focus){
   }
 
   async function paste(mode='all',provided){
+    focus();
     try{
       const data=provided?await provided:(await takeDesktopPaste(popup))??await readPasteSource(popup);
       if(!data){setPending({mode,apply});return;}
       apply(data,mode);
     }catch(error){onError(error.message);}
-    focus();
   }
 
   function close(){
@@ -59,7 +59,7 @@ export function useWorkbookPaste(popup,apply,onError,focus){
     focus();
   }
 
-  const label=pending&&pasteGroups.flatMap(group=>group[1]).find(([mode])=>mode===(pending.mode?.mode??pending.mode))?.[1];
+  const label=pending&&pasteLabel(pending.mode);
   const capture=pending&&<div className="sheet-dialog-backdrop" onClick={event=>{if(event.target===event.currentTarget)close();}}>
     <div className="sheet-dialog" role="dialog" aria-modal="true" aria-label="외부 엑셀 붙여넣기"
       onKeyDown={event=>{

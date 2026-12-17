@@ -1,5 +1,5 @@
 import {useWorkbookPaste} from './WorkbookPaste';
-import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv} from './workbookClipboard';
+import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv,pastedColumnWidths} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
 import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
@@ -135,8 +135,10 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const [analysisValues,setAnalysisValues]=useState(null);
   const printOptions=useMemo(()=>({fixedRows:Boolean(guides.breakPositions?.rows)}),[guides.breakPositions]);
   const page=useWorksheetPageSettings({sheet:'contract',popup,viewport,root:sheetRoot,storageKey:'labor-page:'+projectName+':contract',printing,printOptions});
-  const {settings,setSize}=useWorkbookDimensions(popup,projectName,'contract');
+  const {settings,setSize,setSizes}=useWorkbookDimensions(popup,projectName,'contract');
   const widths=useMemo(()=>defaultWidths.map((width,index)=>settings.columns[index]??width),[settings.columns]);
+  const readColumnWidth=column=>widths[column];
+  const pasteWidths=sizes=>setSizes('columns',sizes.filter(([column])=>column<COLUMNS.length));
   const offsets=useMemo(()=>rowOffsets(visibleRows,r=>settings.rows[r]??defaultRowHeight),[visibleRows,settings.rows]);
   const scale=zoom/100;
   const start=paginated?0:Math.max(0,rowAtOffset(offsets,top/scale)-5);
@@ -162,7 +164,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
     searchSheet:'contract',getSearchAddress:()=>cellAddress(end.r,end.c),
-    getSearchAreas:()=>hasSelection?[currentPhysicalRange()]:[],onUndo:undoAvailable,
+    getSearchAreas:()=>hasSelection?[currentPhysicalRange()]:[],onUndo:undoAvailable,readColumnWidth,onPasteWidths:pasteWidths,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets:offsets,
     baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
     headings:[titleCell,...headingRows.flat()],lastBaseRow,revealBaseRow:row=>{
@@ -707,7 +709,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   }
   function rememberContractCopy(){
     const text=clipboardText();
-    rememberCopy(viewport.current,text,clipboardText(true),readBaseFormat,{row:rowNumber(range.r0),column:range.c0});
+    rememberCopy(viewport.current,text,clipboardText(true),readBaseFormat,{row:rowNumber(range.r0),column:range.c0},
+      undefined,readColumnWidth);
     return text;
   }
   async function copySelection(){
@@ -726,15 +729,19 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     if(!canManage||busy||!hasSelection)return;
     const {r0,r1,c0,c1}=range;
     const addressAt=(r,c)=>({row:rowNumber(r0+r),column:c0+c});
-    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,addressAt,viewport.current);
+    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,addressAt,viewport.current,extras.readPasteCell);
     if(c0+block[0].length>COLUMNS.length){
       extras.writePasteBlock(block,addressAt);
       return;
     }
-    if(!block.some(line=>line.some(({value,format},i)=>format||(value!==undefined&&!isAmount(c0+i)))))return;
+    const sizes=pastedColumnWidths([{block,addressAt}]);
+    if(!block.some(line=>line.some(({value,format},i)=>format||(value!==undefined&&!isAmount(c0+i))))){
+      pasteWidths(sizes);
+      return;
+    }
     const storesValues=block.some(line=>line.some(cell=>cell.value!==undefined));
     const updated=!storesValues?rows:pasteCells(rows,{r:r0,c:c0},
-      block.map(line=>line.map(({value})=>storedFormula(value))));
+      block.map(line=>line.map(({value})=>value===undefined?undefined:storedFormula(value))));
     const next=updated.map((row,r)=>{
       const line=block[r-r0];
       if(!line?.some(cell=>cell.format))return row;
@@ -745,7 +752,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       });
       return {...row,_cells:cells};
     });
-    change(next);
+    if(change(next))pasteWidths(sizes);
   }
   const {paste:pasteSelection,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,applyPaste,
     message=>setErrors([message]),()=>viewport.current?.focus({preventScroll:true}));
@@ -1193,8 +1200,9 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     {extras.pasteDialog}
     {extras.formatDialog}
     {extras.sheetDialog}
-    {showPasteOptions&&<PasteOptions onClose={()=>setShowPasteOptions(false)} onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
-    {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:pasteSelection,actions:headerActions(),
+    {showPasteOptions&&<PasteOptions onClose={()=>{setShowPasteOptions(false);viewport.current?.focus({preventScroll:true});}}
+      onPaste={values=>{setShowPasteOptions(false);pasteSelection(values);}}/>}
+    {headerMenu&&<WorksheetMenu popup={popup} menu={{...headerMenu,pasteModes:headerMenu.shared?extras.applyPasteOption:pasteSelection,actions:headerActions(),
       toolbar:<HeaderFormatToolbar meta={insertionMeta} onFormat={canInsert?format:null}/>}} onClose={()=>setHeaderMenu(null)} returnFocus={()=>viewport.current?.focus({preventScroll:true})}/>}
     {dimension&&<DimensionEditor target={dimension} onClose={()=>setDimension(null)} onSave={size=>{setSize(dimension.axis,dimension.ids,size);setDimension(null);viewport.current?.focus({preventScroll:true});}}/>}
     {closing&&createPortal(<dialog ref={closeDialog} className="lw-close-dialog"

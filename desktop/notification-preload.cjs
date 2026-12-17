@@ -32,8 +32,19 @@ window.addEventListener('click', event => {
   if (event.target?.closest?.('[data-workbook-paste-trigger]')) collectPaste(event, true);
 }, true);
 window.addEventListener('keydown', event => {
-  if (event.isComposing || event.ctrlKey || event.metaKey || !event.target?.closest?.('[data-workbook-paste-dialog]')) return;
-  if ((event.key === 'Enter' && event.target.tagName !== 'BUTTON') || event.code === 'KeyL') collectPaste(event, true);
+  if (event.isComposing || event.keyCode === 229 || event.repeat) return;
+  const target = event.target;
+  if (target?.closest?.('[data-workbook-paste-dialog]')) {
+    if (!event.ctrlKey && !event.metaKey && ((event.key === 'Enter' && target.tagName !== 'BUTTON') || event.code === 'KeyL')) collectPaste(event, true);
+    return;
+  }
+  const menu = target?.closest?.('[data-workbook-paste-menu]');
+  if (!menu || target.closest('input,textarea,select,[contenteditable]')) return;
+  const key = /^Key[A-Z]$/.test(event.code) ? event.code.slice(3) : event.key.toUpperCase();
+  const command = event.ctrlKey || event.metaKey;
+  if (command ? key === 'V' && !event.altKey : /^[A-Z]$/.test(key) && menu.querySelector('[data-paste-key="'+key+'"]:not(:disabled)')) {
+    collectPaste(event, true);
+  }
 }, true);
 contextBridge.exposeInMainWorld('desktopWorkbookPaste', {
   take() {

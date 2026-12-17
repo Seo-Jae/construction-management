@@ -1,4 +1,5 @@
 import {copyFormat,FONTS,FONT_SIZES} from '../utils/laborSheetFormatting.js';
+import {BORDER_FIELDS} from '../utils/workbookCellFormat.js';
 import {excelColumn} from '../utils/laborWorkbookLayout.js';
 import {parseTsv} from '../utils/laborSheetGrid.js';
 import {parseInsertAddress} from '../utils/laborWorkbookInsert.js';
@@ -62,7 +63,7 @@ export async function readPasteSource(win){
     return clip&&!clip.needsConfirmation?{clip}:null;
   }
 }
-export function rememberCopy(view,text,values,readFormat,start,sourceAt){
+export function rememberCopy(view,text,values,readFormat,start,sourceAt,readWidth){
   const win=view.ownerDocument.defaultView;
   lastCopy?.stop();
   const edges=new Map();
@@ -107,18 +108,24 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   }
   function key(e){
     if(e.key!=='Escape')return;
-    stop();
     const target=e.target;
+    if(target.closest?.('.lw-worksheet-menu-popup,[role="dialog"]'))return;
+    stop();
     const grid=target.closest?.('.sheet-scroll,.lw-grid-scroll');
     if(!grid||isTextClipboardTarget(target))return;
     // Let the worksheet restore focus while the copied range's outline is cleared.
     e.preventDefault();
   }
-  const formats=origin&&readFormat?parseTsv(text).map((row,i)=>row.map((_,j)=>{
-    const address=sourceAt?.(i,j)??{row:origin.row+i,column:origin.column+j};
-    return copyFormat(readFormat(address.row,address.column)??{});
-  })):null;
-  const clip={text,values,origin,sourceAt,view,formats,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
+  const matrix=origin&&(readFormat||readWidth)?parseTsv(text):null;
+  const position=(row,column)=>sourceAt?.(row,column)??{row:origin.row+row,column:origin.column+column};
+  const notes=[];
+  const formats=readFormat&&matrix?.map((row,r)=>row.map((_,c)=>{
+    const point=position(r,c),meta=readFormat(point.row,point.column)??{};
+    if(meta.note)(notes[r]??=[])[c]={note:meta.note,noteVisible:Boolean(meta.noteVisible)};
+    return copyFormat(meta);
+  }));
+  const widths=readWidth&&matrix?.[0]?.map((_,i)=>readWidth(position(0,i).column));
+  const clip={text,values,origin,sourceAt,view,formats,notes,widths,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
   clips.set(win,clip);
   lastCopy=clip;
   win.addEventListener('blur',requireClipboardCheck);
@@ -126,6 +133,7 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt){
   win.addEventListener('keydown',key,true);win.addEventListener('pagehide',stop);
 }
 const numberFields=['numberFormat','decimals','thousands','symbol','negativeStyle','dateStyle','timeStyle','customMask'];
+const borderFields=new Set(['border',...BORDER_FIELDS]);
 const groupedNumber=/^[+-]?\d{1,3}(,\d{3})+(?:\.\d+)?$/;
 const percentNumber=/^[+-]?(?:\d+\.?\d*|\.\d+)%$/;
 const textNumberMask=/^['"]?@['"]?$/;
@@ -186,6 +194,13 @@ function externalTable(view,html){
   template.innerHTML=html;
   const rows=[...(template.content.querySelector('table')?.rows??[])];
   if(!rows.length)return null;
+  const widths=[];
+  for(const column of rows[0].closest('table').querySelectorAll(':scope > col, :scope > colgroup > col')){
+    const width=column.style.width||column.getAttribute('width')||'';
+    const size=!/%/.test(width)&&parseFloat(width)*(/pt$/i.test(width)?4/3:1);
+    const span=Math.min(column.span,16_384-widths.length);
+    for(let i=0;i<span;i++)widths.push(Number.isFinite(size)&&size>0?size:undefined);
+  }
   const values=[],formats=[],formulas=[];
   const classStyles=new Map();
   let defaultStyle='';
@@ -232,7 +247,7 @@ function externalTable(view,html){
       c+=cell.colSpan;
     }
   });
-  return {values,formats,formulas};
+  return {values,formats,formulas,widths};
 }
 
 function transposeFormula(value,origin,address,fromSource,atDestination){
@@ -247,11 +262,36 @@ function transposeFormula(value,origin,address,fromSource,atDestination){
   });
 }
 
-export function pasteGrid(source,option,height,width,addressAt,view){
-  const transpose=option==='transpose'||option?.transpose===true;
+const arithmeticOperators={add:'+',subtract:'-',multiply:'*',divide:'/'};
+const numberValue=value=>{
+  if(typeof value==='boolean')return Number(value);
+  const text=String(value??'').trim();
+  if(groupedNumber.test(text))return Number(text.replaceAll(',',''));
+  if(percentNumber.test(text))return Number(text.slice(0,-1))/100;
+  return Number(text);
+};
+
+function pasteArithmetic(operator,source,destination,sourceValue,valuesOnly){
+  const left=numberValue(destination.value),right=numberValue(sourceValue);
+  if(!Number.isFinite(right)||!Number.isFinite(left))return source;
+  const leftFormula=String(valuesOnly?'':destination.input??'');
+  const rightFormula=String(valuesOnly?'':source??'');
+  if(leftFormula.startsWith('=')||rightFormula.startsWith('=')){
+    const operand=(formula,value)=>formula.startsWith('=')?'('+formula.slice(1)+')':String(value);
+    return '='+operand(leftFormula,left)+operator+operand(rightFormula,right);
+  }
+  if(operator==='/'&&right===0)return '=#DIV/0!';
+  const calculated=operator==='+'?left+right:operator==='-'?left-right:operator==='*'?left*right:left/right;
+  return Number.isFinite(calculated)?String(Number(calculated.toPrecision(15))):'=#NUM!';
+}
+
+export function pasteGrid(source,option,height,width,addressAt,view,readDestination){
   const mode=option==='transpose'?'all':option?.mode??option;
+  const transpose=mode!=='widths'&&(option==='transpose'||option?.transpose===true);
+  const operator=arithmeticOperators[option?.operation];
+  const pasteWidths=mode==='widths'||mode==='withWidths';
   const {clip,xml,binary}=source;
-  const valuesOnly=['values','numbers'].includes(mode);
+  const valuesOnly=['values','numbers','valuesFormats'].includes(mode);
   if(mode==='link'&&(!clip?.origin||clip.view!==view))throw Error('연결하여 붙여넣기는 같은 시트에서 복사한 셀을 선택하세요.');
   const external=source.html?externalTable(view,source.html):null;
   const native=xml?excelClipboardTable(xml,view.ownerDocument.defaultView):null;
@@ -263,6 +303,8 @@ export function pasteGrid(source,option,height,width,addressAt,view){
   const copiedBinary=binary?.height===sourceHeight&&binary.width===sourceWidth?binary:null;
   const binaryFormulas=new Map(copiedBinary?.formulas?.map(([r,c,formula])=>[r+':'+c,formula]));
   const binaryMasks=new Map(copiedBinary?.numberMasks?.map(([r,c,mask])=>[r+':'+c,mask]));
+  const widthAt=c=>clip?.widths?.[c]??native?.widths?.[c]??external?.widths?.[c];
+  if(mode==='widths'&&!Array.from({length:sourceWidth},(_,c)=>widthAt(c)).some(Boolean))throw Error('복사한 데이터에 원본 열 너비가 없습니다.');
   if(mode==='formats'&&!binaryMasks.size&&![clip?.formats,external?.formats,native?.formats].some(grid=>grid?.some(row=>row.some(Boolean))))throw Error('복사한 데이터에 적용할 수 있는 셀 서식이 없습니다.');
   function formatAt(r,c){
     if(clip)return clip.formats?.[r]?.[c];
@@ -277,7 +319,10 @@ export function pasteGrid(source,option,height,width,addressAt,view){
   // Excel repeats only complete blocks. Otherwise, paste one block at the selection's start.
   const repeated=!singleTarget&&height%blockHeight===0&&width%blockWidth===0;
   const rows=repeated?height:blockHeight,columns=repeated?width:blockWidth;
-  const keepStyles=['all','formats','numbers','formulaNumbers'].includes(mode);
+  const keepStyles=['all','formats','numbers','formulaNumbers','valuesFormats','sourceTheme','noBorders','withWidths'].includes(mode);
+  const pasteNotes=['all','notes','sourceTheme','noBorders','withWidths'].includes(mode);
+  const values=operator&&clip?parseTsv(clip.values):table;
+  const inputs=valuesOnly&&clip&&option?.skipBlanks?parseTsv(clip.text):table;
   const sourceAt=(r,c)=>{
     if(clip?.origin)return clip.sourceAt?.(r,c)??{row:clip.origin.row+r,column:clip.origin.column+c};
     if(copiedBinary)return {row:copiedBinary.row+r,column:copiedBinary.column+c};
@@ -299,22 +344,32 @@ export function pasteGrid(source,option,height,width,addressAt,view){
     const sr=transpose?dc:dr,sc=transpose?dr:dc;
     let value=native?.values[sr]?.[sc]??table[sr]?.[sc]??'';
     const original=sourceAt(sr,sc),address=addressAt(r,c);
+    const input=inputs[sr]?.[sc];
+    const formula=binaryFormulas.get(sr+':'+sc)??(clip&&input?.startsWith('=')?input:null);
+    const relativeFormula=r1c1At(sr,sc);
+    const blank=value===''&&!formula&&!relativeFormula;
+    const columnWidth=pasteWidths&&r===0?widthAt(sc):undefined;
+    if(option?.skipBlanks&&blank&&mode!=='widths')return {value:undefined,format:undefined,...(columnWidth?{columnWidth}:{})};
     if(mode==='link')value='=$'+excelColumn(original.column)+'$'+original.row;
-    else if(mode==='formats')value=undefined;
+    else if(mode==='formats'||mode==='widths'||mode==='notes')value=undefined;
     else if(!valuesOnly){
-      const binaryFormula=binaryFormulas.get(sr+':'+sc);
-      const formula=binaryFormula??(clip&&value.startsWith('=')?value:null);
-      const relativeFormula=r1c1At(sr,sc);
       if(formula&&original&&address)value=transpose
         ?transposeFormula(formula,original,address,fromSource,(tr,tc)=>addressAt(r-dr+tr,c-dc+tc))
         :shiftExpression(formula,address.row-original.row,address.column-original.column);
       else if(relativeFormula)value=excelR1C1ToA1(relativeFormula,address,transpose);
     }
+    if(operator&&readDestination&&value!==undefined&&mode!=='link'){
+      value=pasteArithmetic(operator,value,readDestination(address)??{},values[sr]?.[sc]??'',valuesOnly);
+    }
     let format=keepStyles?formatAt(sr,sc):undefined;
     if(format&&['numbers','formulaNumbers'].includes(mode)){
       format=Object.fromEntries(numberFields.filter(key=>key in format).map(key=>[key,format[key]]));
+    }else if(format&&mode==='noBorders'){
+      format=Object.fromEntries(Object.entries(format).filter(([key])=>!borderFields.has(key)));
     }
-    return {value,format};
+    const note=pasteNotes&&(clip?.notes?.[sr]?.[sc]??native?.notes?.[sr]?.[sc]);
+    if(note)format={...format,...note};
+    return {value,format,...(columnWidth?{columnWidth}:{})};
   }));
 }
 export function clipboardTsv(matrix){
@@ -322,4 +377,12 @@ export function clipboardTsv(matrix){
     const text=String(value??'');
     return /[\t\r\n"]/.test(text)?'"'+text.replaceAll('"','""')+'"':text;
   }).join('\t')).join('\n');
+}
+
+export function pastedColumnWidths(targets){
+  const widths=new Map();
+  for(const {block,addressAt} of targets)block[0]?.forEach(({columnWidth},index)=>{
+    if(columnWidth)widths.set(addressAt(0,index).column,columnWidth);
+  });
+  return [...widths];
 }
