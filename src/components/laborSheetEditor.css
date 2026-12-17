@@ -60,6 +60,10 @@
   width:min(420px,calc(100vw - 28px));pointer-events:none;
 }
 .lw-toast-stack:empty {display:none}
+.lw-direct-labor-dialog > .lw-toast-stack-centered {
+  position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  width:min(420px,calc(100% - 32px));
+}
 .lw-toast {
   display:flex;align-items:center;gap:8px;box-sizing:border-box;block-size:66px;padding:7px 8px 7px 12px;
   border:1px solid #c5d2e0;border-radius:6px;background:#f7f9fc;color:#203652;

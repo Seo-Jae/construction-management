@@ -441,7 +441,6 @@
 }
 .lw-workspace .lw-labor-allocation-outside input[type=checkbox] {min-height:0;margin:0;padding:0;accent-color:#217346}
 .lw-direct-labor-dialog .lw-labor-allocation-empty {padding:12px;color:#536477}
-.lw-direct-labor-dialog .lw-labor-allocation-error {padding:0 10px 6px}
 @media (max-width:780px) {
   .lw-labor-allocation-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
   .lw-labor-allocation-fields label:last-child {grid-column:1/-1}

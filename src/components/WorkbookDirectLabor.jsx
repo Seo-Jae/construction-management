@@ -3,6 +3,7 @@ import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
+import WorkbookToast,{WorkbookToastRegion} from './WorkbookToast';
 import {DIRECT_LABOR_CODES,LABOR_COST_ASSIGNMENT_LABEL,directLaborAssignmentIssue,n} from '../utils/laborWorkbook';
 import {PROCESS_OPTIONS} from '../utils/laborWorkbookViews';
 import {formatSelectionNumber} from '../utils/workbookSelectionSummary';
@@ -12,7 +13,7 @@ const emptyAssignment={costProcess:'',relatedProcess:'',reason:''};
 const processName=code=>PROCESS_OPTIONS.find(option=>option.value===code)?.label??'—';
 const won=value=>formatSelectionNumber(value)+'원';
 
-export function DirectLaborDialog({title,onClose,children,editor=false,className=''}){
+export function DirectLaborDialog({title,onClose,children,editor=false,className='',warning,onDismissWarning}){
   const dialog=useRef(null),heading=useId();
   useLayoutEffect(()=>{
     const modal=dialog.current;
@@ -23,6 +24,9 @@ export function DirectLaborDialog({title,onClose,children,editor=false,className
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header><h2 id={heading}>{title}</h2><button type="button" onClick={onClose} aria-label="닫기">×</button></header>
     {children}
+    {warning&&<WorkbookToastRegion centered>
+      <WorkbookToast tone="warning" role="alert" onDismiss={onDismissWarning}>{workbookWarningText(warning)}</WorkbookToast>
+    </WorkbookToastRegion>}
   </dialog>;
 }
 
@@ -89,23 +93,26 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
   function removeLink(index){
     const next=links.filter((_,position)=>position!==index);
     setDraft({...draft,posting:next.length?'linked':'',ledgerLinks:next,outsideRemainder:next.length?draft.outsideRemainder:false});
+    setError('');
   }
   function apply(event){
     event.preventDefault();
-    const issue=directLaborAssignmentIssue(draft);
-    if(issue){setError(issue);return;}
-    const {ledgerLinks,outsideRemainder,...assignment}=draft;
-    const links=draft.posting==='linked'?ledgerLinks.map(link=>({
-      itemId:link.itemId,amount:link.amount==null||String(link.amount).trim()===''?null:n(link.amount),
-    })):null;
-    applyAssignment({...assignment,reason:draft.reason.trim(),...(links&&{ledgerLinks:links,outsideRemainder:Boolean(outsideRemainder)})});
+    try{
+      const issue=directLaborAssignmentIssue(draft);
+      if(issue){setError(issue);return;}
+      const {ledgerLinks,outsideRemainder,...assignment}=draft;
+      const links=draft.posting==='linked'?ledgerLinks.map(link=>({
+        itemId:link.itemId,amount:link.amount==null||String(link.amount).trim()===''?null:n(link.amount),
+      })):null;
+      onApply(row.id,{...assignment,reason:draft.reason.trim(),...(links&&{ledgerLinks:links,outsideRemainder:Boolean(outsideRemainder)})});
+    }catch(problem){setError(problem.message);}
   }
-  function applyAssignment(assignment){
-    try{onApply(row.id,assignment);}
+  function unassign(){
+    try{onApply(row.id,null);}
     catch(error){setError(error.message);}
   }
   return <>
-  <DirectLaborDialog title={LABOR_COST_ASSIGNMENT_LABEL} onClose={onClose} editor>
+  <DirectLaborDialog title={LABOR_COST_ASSIGNMENT_LABEL} onClose={onClose} editor warning={error} onDismissWarning={()=>setError('')}>
     <form onSubmit={apply}>
       <div className="lw-direct-labor-fields">
         {rows.length>0?<><label>명세서 행
@@ -170,10 +177,9 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
             <textarea value={draft.reason} rows={3} disabled={!editable} onChange={event=>change('reason',event.target.value)}/>
           </label>
         </>}</>:<p>일용노무비명세서에 근로자와 지급 내역을 입력해 주세요.</p>}
-        {error&&<p className="lw-direct-labor-error" role="alert">{workbookWarningText(error)}</p>}
       </div>
       <footer>
-        {editable&&row?.directLabor&&<button className="lw-direct-labor-unassign" type="button" onClick={()=>applyAssignment(null)}>지정 해제</button>}
+        {editable&&row?.directLabor&&<button className="lw-direct-labor-unassign" type="button" onClick={unassign}>지정 해제</button>}
         <button type="button" onClick={onClose}>{editable?'취소':'닫기'}</button>
         {editable&&<button className="lw-direct-labor-primary" disabled={!row} type="submit">명세서에 반영</button>}
       </footer>
