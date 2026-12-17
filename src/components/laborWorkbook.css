@@ -106,6 +106,26 @@
   font-size:12px;box-shadow:0 12px 44px #15243940;
 }
 .lw-direct-labor-dialog.lw-direct-labor-editor {width:min(680px,calc(100vw - 32px));height:min(530px,calc(100dvh - 32px))}
+.lw-direct-labor-dialog.lw-team-ledger-dialog {width:min(880px,calc(100vw - 32px));height:min(560px,calc(100dvh - 32px))}
+.lw-team-ledger-fields section {min-width:0}
+.lw-team-ledger-section {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.lw-team-ledger-section h3 {margin:0;font-size:12px}
+.lw-team-ledger-section > div,.lw-payment-ledger-action {display:flex;align-items:center;gap:6px}
+.lw-payment-ledger-action {justify-content:flex-end;color:#405870;font-size:11px}
+.lw-team-ledger-totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border:1px solid #cbd8e7;background:#eef4fa}
+.lw-team-ledger-totals div {padding:6px 8px;border-right:1px solid #cbd8e7}
+.lw-team-ledger-totals div:last-child {border:0}
+.lw-team-ledger-totals dd {margin:3px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+.lw-team-ledger-fields table {width:100%;border-collapse:collapse;table-layout:auto}
+.lw-team-ledger-fields :is(th,td) {padding:5px 7px;border:1px solid #cbd8e7;text-align:right}
+.lw-team-ledger-fields th {background:#eef4fa;white-space:nowrap}
+.lw-team-ledger-fields :is(th,td):first-child {text-align:left}
+.lw-team-ledger-fields td small {display:block;color:#536b86}
+.lw-team-ledger-fields td :is(select,input) {width:100%;min-width:0}
+.lw-team-ledger-fields td input {width:94px;text-align:right;padding:4px;border:1px solid #bccbdb;border-radius:3px}
+.lw-team-ledger-fields td button {white-space:nowrap}
+.lw-team-ledger-visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lw-payment-details .lw-payment-ledger-action {padding-top:3px}
 .lw-labor-ledger-posting {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
 .lw-labor-ledger-links {display:grid;gap:6px}
 .lw-labor-ledger-links > div {display:grid;grid-template-columns:minmax(0,1fr) minmax(62px,100px) auto auto;align-items:center;gap:5px}

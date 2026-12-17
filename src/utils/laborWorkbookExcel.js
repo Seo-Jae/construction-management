@@ -225,6 +225,7 @@ export function createLaborWorkbook(state,project){
   }
   views.split.sheet.getColumn('process').width=23;
   for(const [i,item] of views.split.rows.entries()){
+    if(item._source==='teamPayment')continue;
     const r=i+5;
     for(const key of ['name','english','phone','residentId','bank','holder','account']){
       formula('split',key,r,cross('payroll',key==='name'?'workerId':key,r),item[key]);

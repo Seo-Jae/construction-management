@@ -1,4 +1,4 @@
-import {canFillLaborCurrent,ledgerRows,monthCloseAmounts,n} from './laborWorkbook.js';
+import {canFillLaborCurrent,ledgerRows,monthCloseAmounts,n,teamLaborReconciliation} from './laborWorkbook.js';
 
 const EPSILON=0.000001;
 export function laborAllocationDraft(row){
@@ -23,17 +23,16 @@ export function laborAllocationTotals(row,draft){
 
 export function laborAllocationBalances(state,drafts=new Map()){
   const ledger=ledgerRows(state);
-  const {directEntries,outsideEntries}=monthCloseAmounts(state,ledger);
-  const totals=new Map();
+  const {directEntries,outsideEntries,teamAllocation}=monthCloseAmounts(state,ledger);
+  const entries=directEntries.filter(entry=>!drafts.has(entry.payrollId));
+  for(const [payrollId,draft] of drafts)entries.push({payrollId,linkedItems:[...draft.amounts].map(
+    ([itemId,value])=>({itemId,amount:allocationAmount(value)}))});
+  const totals=new Map((drafts.size?teamLaborReconciliation(state,undefined,entries):teamAllocation).amounts);
   function add(itemId,amount){
     totals.set(itemId,(totals.get(itemId)??0)+amount);
   }
-  for(const entry of directEntries){
-    if(drafts.has(entry.payrollId))continue;
+  for(const entry of entries){
     for(const {itemId,amount} of entry.linkedItems)add(itemId,amount);
-  }
-  for(const draft of drafts.values()){
-    for(const [itemId,value] of draft.amounts)add(itemId,allocationAmount(value));
   }
   return new Map(ledger.map(row=>{
     const linked=totals.get(row.id)??0;

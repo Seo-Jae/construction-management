@@ -1,4 +1,4 @@
-import {payrollTemplateRows,splitTemplateRows} from './laborWorkbookEntry.js';
+import {payrollTemplateRows,splitTemplateRows,splitTeamPaymentRows} from './laborWorkbookEntry.js';
 import { PAYROLL_ASSIGNMENT_COLUMN } from './laborWorkbookLayout.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
 import {monthlyLaborPaymentGroups} from './laborPaymentReview.js';
@@ -47,7 +47,7 @@ function payrollWorksheetRows(state,template){
   });
 }
 function splitWorksheetRows(state,template){
-  const rows=(template?splitTemplateRows(state):splitRows(state)).map(row=>{
+  const rows=(template?splitTemplateRows(state):[...splitRows(state),...splitTeamPaymentRows(state)]).map(row=>{
     const process=combinedLaborProcess(row.directLabor);
     return process?{...row,process}:row;
   });

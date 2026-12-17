@@ -11,6 +11,7 @@ import WorkbookWarning from './WorkbookWarning';
 import WorkbookToast,{WorkbookToastRegion} from './WorkbookToast';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
+import WorkbookTeamLaborAllocation from './WorkbookTeamLaborAllocation';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
@@ -38,7 +39,7 @@ import {buildConstructionSource,readConstructionRecords,readConstructionSource} 
 import {packConstructionSource,restoreWorkbookConstruction} from '../utils/laborConstructionSnapshot';
 import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,teamLaborReconciliation,setTeamLedgerLinks,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import {downloadLaborWorkbook,downloadLaborInput,readLaborInput,downloadWorkbookQuantities,readWorkbookQuantities} from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
@@ -270,6 +271,7 @@ function LaborWorkbookView(props) {
   const [workerImportProgress,setWorkerImportProgress]=useState(null);
   const [cellFeedback,setCellFeedback]=useState(null);
   const [directLaborDialog,setDirectLaborDialog]=useState(null);
+  const [teamLaborDialog,setTeamLaborDialog]=useState(null);
   const [paymentReview,setPaymentReview]=useState(null);
   const [constructionPrintAvailable,setConstructionPrintAvailable]=useState(false);
   const [monthlyRosterTarget,setMonthlyRosterTarget]=useState(null);
@@ -1014,9 +1016,22 @@ function LaborWorkbookView(props) {
   }
   const payrollTotals=useMemo(()=>viewId==='payroll'&&view?payrollSummary(displayed):null,[view,viewId,displayed]);
   const processSubtotal=viewId==='process'?view?.rows.at(-1):null;
+  function openPayrollTeamPayment(payrollId){
+    const paymentIds=displayed.payments.filter(payment=>history||!constructionPaymentKeys(payment)
+      .some(key=>paymentHistory.paidKeys.has(key))).map(row=>row.id);
+    setTeamLaborDialog({paymentIds,payrollId});
+  }
+  function applyTeamPaymentLinks(change){
+    if(!editable||teamLaborDialog?.readOnly)throw Error('현재 작성월에서 시공팀 지급 내역을 연결해 주세요.');
+    const linkedItems=new Set([...(change.expected?.ledgerLinks??[]),...change.ledgerLinks].map(link=>link.itemId));
+    edit(next=>setTeamLedgerLinks(next,change),{propagate:true,linkedItems});
+    setTeamLaborDialog(null);
+    setToast('시공팀 지급과 내역서 연결을 문서에 반영했습니다.');
+  }
   function applyLaborAssignments(changes){
     if(!editable)throw Error('작성 중인 문서에서 원가를 지정해 주세요.');
     const linkedItems=new Set();
+    const previousIssues=teamLaborReconciliation(stateRef.current).issues;
     edit(next=>{
       const payroll=new Map(next.payroll.map(row=>[row.id,row]));
       const payouts=changes.some(change=>change.payout!==undefined)
@@ -1036,6 +1051,8 @@ function LaborWorkbookView(props) {
         if(assignment)row.directLabor=assignment;
         else delete row.directLabor;
       }
+      const issue=teamLaborReconciliation(next).issues.find(message=>!previousIssues.includes(message));
+      if(issue)throw Error(issue);
       return next;
     },{propagate:true,linkedItems});
     closeLaborDialog();
@@ -1118,7 +1135,8 @@ function LaborWorkbookView(props) {
         onOpenBuildingSetup={props.canCreateBuildingSetup?()=>setBuildingSetupOpen(true):undefined}
         onAssign={assignConstructionTeams} onCancelAssignments={cancelConstructionAssignments}
         paymentHistory={paymentHistory} onOpenArchivedPaymentSheet={openArchivedPaymentSheet}
-        onApplyPayments={applyConstructionPayments} onCancelPayments={cancelConstructionPayments} popup={popup} zoom={sheetZoom}/>}
+        onApplyPayments={applyConstructionPayments} onCancelPayments={cancelConstructionPayments}
+        onOpenPaymentLedger={setTeamLaborDialog} popup={popup} zoom={sheetZoom}/>}
       {buildingSetupOpen&&<WorkbookBuildingSetup projectName={projectName} buildingConfigs={buildingConfigs}
         onClose={()=>setBuildingSetupOpen(false)} onSaved={props.onBuildingSetupSaved} onBeforeSave={validateBuildingChanges}/>}
       {view?.unclassifiedExpenses>0&&<WorkbookToast key={'expenses:'+view.unclassifiedExpenses} tone="warning"
@@ -1192,12 +1210,17 @@ function LaborWorkbookView(props) {
     {toast&&<WorkbookToast tone="success" onDismiss={()=>setToast('')}>{toast}</WorkbookToast>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}
-    {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={displayed.month}
+    {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={'direct:'+displayed.month}
       rows={splitRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
-      initialRowId={directLaborDialog.rowId} onClose={closeLaborDialog}
+      initialRowId={directLaborDialog.rowId} onClose={closeLaborDialog} onOpenTeamPayment={openPayrollTeamPayment}
       onApply={(id,assignment)=>applyLaborAssignments([{id,assignment}])}/>}
-    {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={displayed.month}
+    {displayed&&teamLaborDialog&&<WorkbookTeamLaborAllocation key={'team:'+displayed.month} state={displayed}
+      paymentIds={teamLaborDialog.paymentIds} initialPayrollId={teamLaborDialog.payrollId}
+      projectName={projectName} author={author} owner={popup} editable={editable&&!teamLaborDialog.readOnly}
+      openLedgerWindow={()=>openWorkbookPopup(popup,'teamLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
+      onApply={applyTeamPaymentLinks} onClose={()=>setTeamLaborDialog(null)}/>}
+    {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={'batch:'+displayed.month}
       state={displayed} ids={directLaborDialog.ids} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
       onApply={applyLaborAllocation} onClose={closeLaborDialog}/>}

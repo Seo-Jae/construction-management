@@ -129,7 +129,7 @@ function MonthlyPaymentRoster({groups,onInspect,inspection}){
 }
 
 export default function WorkbookConstructionPayments({popup,month,process,availableSelection,selectionRequest,resetRequest,monthUnits,closedPayments,teams,assignments,assignmentMonths,payments,
-  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onInspectMonthlyRoster,rosterInspection,onLeaveMonthlyRoster,onApply,onCancelPayments,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
+  editable,documentDirty,collapsed,onToggle,onOpenSheet,monthlyRoster,onInspectMonthlyRoster,rosterInspection,onLeaveMonthlyRoster,onApply,onCancelPayments,onOpenPaymentLedger,pendingDraft,printSelection,onCancelDraft,onInspectPayment}){
   const title=useId(),content=useId();
   const [scopeChoice,setScopeChoice]=useState({mode:'month',request:null});
   const [draftContext,setDraftContext]=useState(null);
@@ -373,6 +373,13 @@ export default function WorkbookConstructionPayments({popup,month,process,availa
                   <dt>{label}</dt><dd className={key==='unit'?undefined:'lw-payment-number'}>{fields[key]}</dd>
                 </div>)}
               </dl>
+              {line.payment&&totals?.net>0&&<div className="lw-payment-ledger-action">
+                {line.members.some(({payment})=>payment.ledgerLinks?.length)&&<span>내역서 연결됨</span>}
+                <button type="button" disabled={hasChanges} title={hasChanges?'입력 중인 지급액을 문서에 반영해 주세요.':undefined}
+                  onClick={()=>onOpenPaymentLedger?.({paymentIds:line.members.map(({payment})=>payment.id),readOnly:line.closed})}>
+                  {editable&&!line.closed?'내역서 연결':'내역서 연결 내역'}
+                </button>
+              </div>}
             </>}
           </div>
         </li>;

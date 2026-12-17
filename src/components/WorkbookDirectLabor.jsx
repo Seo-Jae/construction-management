@@ -14,7 +14,11 @@ const won=value=>formatSelectionNumber(value)+'원';
 
 export function DirectLaborDialog({title,onClose,children,editor=false,className=''}){
   const dialog=useRef(null),heading=useId();
-  useLayoutEffect(()=>{if(!dialog.current.open)dialog.current.showModal();},[]);
+  useLayoutEffect(()=>{
+    const modal=dialog.current;
+    if(!modal.open)modal.showModal();
+    return ()=>{if(modal.open)modal.close();};
+  },[]);
   return <dialog className={'lw-direct-labor-dialog'+(editor?' lw-direct-labor-editor':'')+(className?' '+className:'')} ref={dialog} aria-labelledby={heading}
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header><h2 id={heading}>{title}</h2><button type="button" onClick={onClose} aria-label="닫기">×</button></header>
@@ -47,7 +51,7 @@ export function useLaborLedgerWindow(owner,openLedgerWindow){
   return {picker,open,close:()=>setPicker(null)};
 }
 
-export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLedgerWindow,initialRowId,editable,owner,onApply,onClose}){
+export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLedgerWindow,initialRowId,editable,owner,onOpenTeamPayment,onApply,onClose}){
   const [rowId,setRowId]=useState(initialRowId??rows[0]?.id??'');
   const row=rows.find(item=>item.id===rowId);
   const [draft,setDraft]=useState(row?.directLabor??emptyAssignment);
@@ -113,6 +117,10 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
         </label>
         {row&&<>
           <p>이 행의 노임분할표 지급액 <strong>{won(row.payout)}</strong>을 반영합니다.</p>
+          {onOpenTeamPayment&&row.payout>0&&state.payments.some(payment=>payment.team)&&<div className="lw-payment-ledger-action">
+            {state.payments.some(payment=>payment.payrollLinks?.some(link=>link.payrollId===row.id))&&<span>시공팀 지급과 연결됨</span>}
+            <button type="button" onClick={()=>onOpenTeamPayment(row.id)}>같은 시공팀 지급건 연결</button>
+          </div>}
           <div className="lw-direct-labor-process-fields">
             <label>원가 공종
               <select value={draft.costProcess} disabled={!editable} onChange={event=>change('costProcess',event.target.value)}>

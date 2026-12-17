@@ -72,7 +72,7 @@ test('ledger progress weighs executed labor cost and exports the one-decimal U c
   assert.equal(excess.style.fill??null,null);
 });
 test('original payroll tax rules, zero and manual overrides',()=>{const s=example();let r=payrollRows(s)[0];assert.equal(r.gross,200000);assert.equal(r.income,1350);assert.equal(r.resident,130);assert.equal(r.pension,0);assert.equal(r.employment,1600);s.payroll[0].income=0;assert.equal(payrollRows(s)[0].income,0);s.payroll[0].income='';assert.equal(payrollRows(s)[0].income,1350);s.payroll[0].rate=0;assert.equal(payrollRows(s)[0].gross,0);assert.ok(validateWorkbook(s,{closing:true}).some(x=>x.includes('일당')));});
-test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
+test('split links gross pay and separate split deductions, not net payroll',()=>{const s=example();s.split.p1={lodging:1000,meal:2000,construction:3000};s.expenses=[{category:'지게차',amount:10000,meal:1000}];s.adjustments=[{amount:2000}];assert.deepEqual(splitTotals(s),{labor:194000,team:0,expenses:9000,adjustments:2000,total:201000,gross:200000});s.payroll[0].rate=210000;assert.equal(splitTotals(s).total,211000);});
 test('unlisted lifting labor posts once to P19 and retains a P02 reference across month close',()=>{
   const state=example();
   const assignment={costProcess:'P19',relatedProcess:'P02',reason:'당사 사유로 단열 양중 지원',posting:'outside'};

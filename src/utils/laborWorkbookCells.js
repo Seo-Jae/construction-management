@@ -32,6 +32,9 @@ export function removeUntouchedPayrollCarryover(state,previous){
 export function removeWorkbookRows(state,sheet,ids){
   if(!ids.size)return state;
   state[sheet]=state[sheet].filter(row=>!ids.has(String(row.id)));
+  if(sheet==='payroll')for(const payment of state.payments){
+    if(payment.payrollLinks)payment.payrollLinks=payment.payrollLinks.filter(link=>!ids.has(String(link.payrollId)));
+  }
   if(state.cellFormulas)state.cellFormulas.entries=formulaEntries(state).filter(cell=>cell.sheet!==sheet||!ids.has(String(cell.row)));
   return state;
 }

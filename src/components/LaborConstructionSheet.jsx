@@ -153,7 +153,7 @@ function MapOutline({occupancy,row,start,end}) {
   </svg>;
 }
 
-export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onCancelPayments,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenQuantitySheet,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
+export default function LaborConstructionSheet({projectName,buildingConfigs,month,author,history,source,sourceReady,loadSource,popup,zoom,teams,assignments,assignmentMonths,payments,editable,documentDirty,onAssign,onCancelAssignments,onApplyPayments,onCancelPayments,onOpenPaymentLedger,onManageTeams,onProcessChange,processPreferences,processLinks,canConnectProcess,selectionTarget,pendingPayment,onOpenQuantitySheet,onOpenPaymentSheet,paymentHistory,onOpenArchivedPaymentSheet,monthlyPayments=EMPTY_ROWS,monthlyRosterTarget,onPrintAvailable,onOpenBuildingSetup}){
   const [printing,setPrinting]=useState(false);
   const needsBuildingSetup=!history&&Object.keys(buildingConfigs).length===0;
   const viewport=useRef(null),sheetRoot=useRef(null),printContent=useRef(null);
@@ -948,7 +948,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       }}
       onOpenSheet={onOpenPaymentSheet} monthlyRoster={showMonthlyRoster?monthlyPayments:null}
       onInspectMonthlyRoster={inspectMonthlyRoster} rosterInspection={monthlyReview}
-      onLeaveMonthlyRoster={leaveMonthlyRoster} onApply={onApplyPayments} onCancelPayments={cancelPayments} pendingDraft={pendingPayment}
+      onLeaveMonthlyRoster={leaveMonthlyRoster} onApply={onApplyPayments} onCancelPayments={cancelPayments}
+      onOpenPaymentLedger={onOpenPaymentLedger} pendingDraft={pendingPayment}
       onCancelDraft={()=>cancelMapEdits(true)} onInspectPayment={inspectPayment}/>
     </div>
     {month&&monthlyRosterTarget&&createPortal(<button type="button" className="lw-monthly-roster-toggle" aria-pressed={showMonthlyRoster}

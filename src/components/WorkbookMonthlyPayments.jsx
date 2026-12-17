@@ -103,7 +103,8 @@ export default function WorkbookMonthlyPayments({popup,month,groups,reportRows=[
               <thead><tr><th scope="col">집계 품목</th><th scope="col">금월 집행액</th></tr></thead>
               <tbody>{row.currentDetails.map(detail=><tr key={detail.id}>
                 <td>{detail.label}{detail.description&&<small>{detail.description}</small>}
-                  {detail.linkedAmount>0&&<small>명세서 연결액 {money(detail.linkedAmount)}</small>}</td>
+                  {detail.linkedAmount>0&&<small>명세서 연결액 {money(detail.linkedAmount)}</small>}
+                  {detail.teamLinkedAmount>0&&<small>시공팀 연결액 {money(detail.teamLinkedAmount)}</small>}</td>
                 <td>{money(detail.amount)}</td>
               </tr>)}</tbody>
             </table>

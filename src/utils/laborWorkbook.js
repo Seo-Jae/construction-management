@@ -1,6 +1,7 @@
 import { PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION } from './laborWorkbookLayout.js';
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
+import {hasTeamLaborLinks,reconcileTeamLabor} from './laborTeamLedger.js';
 
 // The original XLSM's six business sheets, rewritten without executing VBA.
 // Historical payroll, people, teams and construction records are intentionally not seeded.
@@ -125,6 +126,7 @@ export function syncBasis(state, rows, version) {
   });
   const ids=new Set(basis.map(row=>row.id));
   const linkedItems=new Set(state.payroll.flatMap(row=>row.directLabor?.ledgerLinks?.map(link=>link.itemId)??[]));
+  for(const payment of state.payments)for(const link of payment.ledgerLinks??[])linkedItems.add(link.itemId);
   const lost=state.basis.filter(row=>!ids.has(row.id)&&
     (linkedItems.has(row.id)||Object.values(state.ledger[row.id]||{}).some(value=>n(value)!==0)));
   if(lost.length)throw Error('기성 입력이 있는 '+lost.length+'개 품목이 변경되거나 삭제되었습니다. 해당 품목의 기성을 먼저 정리해 주세요.');
@@ -206,7 +208,8 @@ export function splitRows(state) {
 export const otherPayout = row => n(row.amount)-n(row.lodging)-n(row.meal)-n(row.construction);
 export function splitTotals(state) {
   const rows=splitRows(state), labor=sum(rows,'payout'), expenses=state.expenses.reduce((v,r)=>v+otherPayout(r),0),adjustments=state.adjustments.reduce((v,r)=>v+otherPayout(r),0);
-  return {labor,expenses,adjustments,total:labor+expenses-adjustments,gross:sum(rows,'amount')};
+  const team=teamLaborReconciliation(state,rows).standalone;
+  return {labor,team,expenses,adjustments,total:labor+team+expenses-adjustments,gross:sum(rows,'amount')};
 }
 const processLabels=new Map(PROCESS_STANDARDS.map(process=>[process.code,process.label]));
 export const DIRECT_LABOR_CODES=['P18','P19'];
@@ -238,9 +241,9 @@ export function laborLedgerMatches(row,process){
   if(!process)return true;
   return row.composition==='복합'?[row.process_a,row.process_b,row.process_c].includes(process):row.process===process;
 }
-export function currentDirectLabor(state){
+export function currentDirectLabor(state,payroll){
   if(!state.payroll.some(row=>row.directLabor))return [];
-  return splitRows(state).flatMap(({id,directLabor,payout},index)=>{
+  return (payroll??splitRows(state)).flatMap(({id,directLabor,payout},index)=>{
     if(!directLabor||directLaborAssignmentIssue(directLabor)||!(payout>0))return [];
     const {costProcess,relatedProcess,reason,posting,ledgerLinks=[],outsideRemainder}=directLabor;
     const linkedItems=posting==='linked'?ledgerLinks.map(({itemId,amount})=>({
@@ -253,23 +256,55 @@ export function currentDirectLabor(state){
   });
 }
 
-function monthCloseLaborLinkIssues(entries,ledger,outsideEntries){
+export function teamLaborReconciliation(state,payroll,directEntries){
+  if(!state.payments.some(hasTeamLaborLinks))return reconcileTeamLabor([],[],[]);
+  const rows=payroll??splitRows(state);
+  return reconcileTeamLabor(state.payments,rows,directEntries??currentDirectLabor(state,rows));
+}
+
+export function setTeamLedgerLinks(state,{id,expected,ledgerLinks,payrollLinks}){
+  const payment=state.payments.find(row=>row.id===id);
+  if(!payment||JSON.stringify(payment)!==JSON.stringify(expected)){
+    throw Error('시공팀 지급 내역이 변경되었습니다. 연결 창을 다시 열어 주세요.');
+  }
+  const combined=monthCloseAmounts(state);
+  const ledgerById=new Map(ledgerRows(state).map(row=>[row.id,row]));
+  for(const {itemId} of ledgerLinks){
+    const item=ledgerById.get(itemId);
+    if(!item)throw Error('변경되거나 삭제된 내역서 품목입니다. 품목을 다시 선택해 주세요.');
+    if(item.rate<=0||combined.outsideEntries.has(itemId)||item.outsideCurrentAmount){
+      throw Error(item.item_name+': 노무비 실행단가가 있는 내역서 품목을 선택해 주세요.');
+    }
+  }
+  const nextPayment={...payment};
+  if(ledgerLinks.length)nextPayment.ledgerLinks=ledgerLinks;
+  else delete nextPayment.ledgerLinks;
+  if(payrollLinks.length)nextPayment.payrollLinks=payrollLinks;
+  else delete nextPayment.payrollLinks;
+  const next={...state,payments:state.payments.map(row=>row===payment?nextPayment:row)};
+  const issue=teamLaborReconciliation(next).issues.find(message=>!combined.teamAllocation.issues.includes(message));
+  if(issue)throw Error(issue);
+  return next;
+}
+
+function monthCloseLaborLinkIssues(entries,ledger,outsideEntries,team){
   const ledgerById=new Map(ledger.map(row=>[row.id,row]));
-  const totals=new Map(),issues=[];
+  const totals=new Map(team.amounts),issues=[...team.issues,...team.unallocated];
   for(const entry of entries){
     const {sheetRow,amount,outsideAmount,linkedItems}=entry;
     const rowLabel='일용노무비명세서 '+sheetRow+'행';
-    if(!outsideAmount&&!linkedItems.length){
+    const teamCoverage=team.payrollCoverage.get(entry.payrollId)??0;
+    if(!outsideAmount&&!linkedItems.length&&!teamCoverage){
       issues.push(rowLabel+'의 내역서 연결 또는 별도 집행을 확인하세요.');
       continue;
     }
-    if(linkedItems.some(item=>!(item.amount>0))||Math.abs(sum(linkedItems,'amount')+outsideAmount-amount)>0.000001)
+    if(linkedItems.some(item=>!(item.amount>0))||Math.abs(sum(linkedItems,'amount')+outsideAmount+teamCoverage-amount)>0.000001)
       issues.push(rowLabel+'의 연결 금액과 별도 집행액의 합계가 지급액과 일치해야 합니다.');
     for(const item of linkedItems)totals.set(item.itemId,(totals.get(item.itemId)||0)+item.amount);
   }
   for(const [itemId,total] of totals){
     const row=ledgerById.get(itemId);
-    if(!row)issues.push('일용노무비명세서에 삭제되거나 변경된 내역서 품목 연결이 있습니다.');
+    if(!row)issues.push('노무비에 삭제되거나 변경된 내역서 품목 연결이 있습니다.');
     else if(outsideEntries.has(itemId))issues.push(row.item_name+': 계약 외 경비에는 노무비를 연결할 수 없습니다.');
     else if(total-row.currentAmount>0.000001)issues.push(row.item_name+': 연결 노무비가 금회 기성을 초과합니다.');
   }
@@ -284,7 +319,7 @@ export function laborCostAttribution(state,ledger=ledgerRows(state),summary=mont
   const records=[...(state.directLaborCarry??[]),...(state.monthClose?.directLaborEntries??summary.directEntries)].map(entry=>({
     ...entry,recognizedAmount:n(entry.outsideAmount??(entry.linkedItems?0:entry.amount)),
   }));
-  return {records,outsideEntries:summary.outsideEntries};
+  return {records,outsideEntries:summary.outsideEntries,teamAmounts:summary.teamAllocation.amounts};
 }
 export function processExecutionEntries(state,ledger=ledgerRows(state),attribution=laborCostAttribution(state,ledger)) {
   return ledger.map(row=>{
@@ -331,7 +366,7 @@ export function processRows(state) {
     if(entry.currentAmount){
       const links=linkedByItem.get(entry.id)??[];
       group.currentDetails.push({id:entry.id,label:entry.itemName,description,amount:entry.currentAmount,
-        linkedAmount:sum(links,'amount'),links});
+        linkedAmount:sum(links,'amount'),teamLinkedAmount:attribution.teamAmounts.get(entry.id)??0,links});
     }
     if(entry.outsideCurrentAmount)outside.currentDetails.push({id:entry.id,label:entry.itemName,description,amount:entry.outsideCurrentAmount});
   }
@@ -386,7 +421,9 @@ const ownsLaborCurrent=entry=>entry?.autoLaborCurrent!==undefined&&entry.current
 export function canFillLaborCurrent(state,row){
   const entry=state.ledger[row.id];
   const outsideExpense=row.composition!=='복합'&&OUTSIDE_CONTRACT_CATEGORIES.includes(expenseCategory(row.item_name))&&noExecutionBudget(row);
-  return row.rate>0&&!row.outsideCurrentAmount&&!outsideExpense&&(!row._hasCurrentInput||ownsLaborCurrent(entry));
+  const hasFormula=state.cellFormulas?.month===state.month&&state.cellFormulas.entries?.some(
+    formula=>formula.sheet==='ledger'&&formula.row===row.id&&formula.key==='current');
+  return row.rate>0&&!row.outsideCurrentAmount&&!outsideExpense&&!hasFormula&&(!row._hasCurrentInput||ownsLaborCurrent(entry));
 }
 
 export function syncLinkedLaborCurrent(state,linkedItems){
@@ -394,16 +431,20 @@ export function syncLinkedLaborCurrent(state,linkedItems){
   for(const [id,entry] of Object.entries(state.ledger))if(ownsLaborCurrent(entry))targets.add(id);
   if(!targets.size)return false;
 
-  const withLinks=new Set();
-  const payroll=state.payroll.filter(row=>{
-    if(row.directLabor?.posting!=='linked'||!Array.isArray(row.directLabor.ledgerLinks))return false;
-    const itemIds=row.directLabor.ledgerLinks.flatMap(link=>targets.has(link?.itemId)?[link.itemId]:[]);
-    for(const id of itemIds)withLinks.add(id);
-    return itemIds.length>0;
-  });
-  const amounts=new Map();
-  if(payroll.length)for(const {linkedItems:links} of currentDirectLabor({...state,payroll})){
-    for(const {itemId,amount} of links)amounts.set(itemId,(amounts.get(itemId)??0)+amount);
+  const hasTeamPayments=state.payments.some(hasTeamLaborLinks);
+  const payroll=hasTeamPayments?splitRows(state):undefined;
+  const workingState=hasTeamPayments?state:{...state,payroll:state.payroll.filter(row=>
+    row.directLabor?.posting==='linked'&&row.directLabor.ledgerLinks?.some(link=>targets.has(link.itemId)))};
+  const directEntries=currentDirectLabor(workingState,payroll);
+  const {amounts}=teamLaborReconciliation(state,payroll,directEntries);
+  const withLinks=new Set([
+    ...state.payroll.flatMap(row=>row.directLabor?.posting==='linked'?row.directLabor.ledgerLinks??[]:[]),
+    ...state.payments.flatMap(row=>row.ledgerLinks??[]),
+  ].map(link=>link.itemId));
+  for(const {linkedItems:links} of directEntries){
+    for(const {itemId,amount} of links){
+      if(targets.has(itemId))amounts.set(itemId,(amounts.get(itemId)??0)+amount);
+    }
   }
 
   let changed=false;
@@ -474,12 +515,14 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
     outsideExpenses.push({category,amount,items});
   }
   const directEntries=currentDirectLabor(state);
+  const teamAllocation=teamLaborReconciliation(state,undefined,directEntries);
   return {
     contractAmount:sum(ledger.filter(row=>!outsideEntries.has(row.id)),'currentAmount'),
     outsideAmount:sum(outsideExpenses,'amount'),
     directLaborAmount:state.monthClose?.directLaborAmount??sum(directEntries,'outsideAmount'),
     directEntries,
-    laborLinkIssues:monthCloseLaborLinkIssues(directEntries,ledger,outsideEntries),
+    teamAllocation,
+    laborLinkIssues:monthCloseLaborLinkIssues(directEntries,ledger,outsideEntries,teamAllocation),
     outsideExpenses,
     outsideEntries,
   };
@@ -501,7 +544,7 @@ export function costPosting(state,{onUnclassified}={}) {
     onUnclassified(unclassified);
   }
   const meal=ledgerRows(state).filter(r=>r.item_name.replaceAll(' ','')==='식대').reduce((v,r)=>v+r.currentAmount,0);
-  posting[19]=meal-posting[27];posting[18]=split.labor-split.adjustments-posting[19];
+  posting[19]=meal-posting[27];posting[18]=split.labor+split.team-split.adjustments-posting[19];
   if(posting[19]<-0.000001)throw Error('금회 식대가 생수 경비보다 작습니다. 내역서의 식대를 확인하세요.');
   return posting;
 }
@@ -562,6 +605,7 @@ export function validateWorkbook(state,{closing=false}={}) {
     if(paymentResult(row).net<0)throw Error('노무지급액이 음수입니다.');
   });
   const unitIds=new Set();for(const unit of state.units)attempt(()=>{if(!unit.building||!unit.unit)throw Error('물량DB에 동과 호를 입력하세요.');const key=unit.building+'|'+unit.unit;if(unitIds.has(key))throw Error('동·호가 중복되었습니다: '+key);unitIds.add(key);for(const code of processes){if(n(unit.quantities?.[code])<0)throw Error('세대 물량은 0 이상이어야 합니다.');if(![0,1,2].includes(n(unit.status?.[code])))throw Error('시공상태가 올바르지 않습니다.');const team=unit.teams?.[code];if(team&&!state.teams.some(t=>t.id===team&&t.process===code))throw Error('세대에 등록되지 않은 시공팀이 지정되었습니다.');}});
+  if(!closing)attempt(()=>{errors.push(...teamLaborReconciliation(state).issues);});
   if(closing)attempt(()=>{
     const ledger=ledgerRows(state),split=splitTotals(state);
     const {contractAmount,outsideAmount,directLaborAmount,laborLinkIssues}=monthCloseAmounts(state,ledger);
