@@ -125,10 +125,15 @@
 .lw-team-ledger-payment .lw-team-ledger-section-title {border-bottom:1px solid var(--lw-team-ledger-border)}
 .lw-team-ledger-dialog .lw-team-ledger-payment select {width:calc(100% - 16px);margin:6px 8px}
 .lw-team-ledger-actions {padding:6px 8px}
+.lw-team-ledger-item-actions {
+  display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(0,1fr);align-items:center;gap:8px;
+}
+.lw-team-ledger-item-actions button {justify-self:start}
+.lw-team-ledger-item-actions .lw-team-ledger-empty {padding:0;overflow-wrap:anywhere}
 .lw-team-ledger-match-controls {
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;width:min(520px,100%);
 }
-.lw-team-ledger-guide {margin:0 0 5px;color:#536b86;font-size:11px}
+.lw-team-ledger-actions .lw-team-ledger-guide {margin:5px 0 0;color:#536b86;font-size:11px}
 .lw-team-ledger-empty {margin:0;padding:6px 8px;color:#536b86;text-align:center}
 .lw-payment-ledger-action {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;color:#405870;font-size:11px}
 .lw-payment-ledger-action button {flex:none;white-space:nowrap}
