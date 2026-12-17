@@ -188,12 +188,13 @@ try {
                 baseFill = $cell.Interior.Color
             }
         }
-        $payrollColumns = @('공수 합계','총 노임','소득세','주민세','국민연금','건강보험','장기요양','고용보험','공제합계','수령액')
+        $payrollColumns = @('공수 합계','공제 내역','총액','소득세','주민세','국민연금','건강보험','장기요양','고용보험','공제합계','수령액')
         $results.report = [ordered]@{
             progressStyles = $progressStyles
             ledger = ReadColumns $ledger 5 @('노무비 예산','금회 금액','누계 수량','누계 금액','잔여 수량','잔여 금액')
             attendance = ReadColumns $payroll 2 @('1일','2일','3일','공수 합계')
             payroll = ReadColumns $payroll 5 $payrollColumns
+            split = ReadCells ($report.Worksheets.Item('3.노임분할표')) @('I5','J5','K5','L5','M5','N5')
             aggregate = ReadCells $payroll @('B3','E3')
             current = [ordered]@{
                 value=$current.Value2; formula=$current.Formula; numberFormat=$current.NumberFormat

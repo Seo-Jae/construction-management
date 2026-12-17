@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {
-  blankWorkbook, ledgerRows, monthDays, paymentResult, payrollRows, payrollSummary, syncBasis, trunc, validateWorkbook,
+  blankWorkbook, ledgerRows, monthDays, paymentResult, payrollRows, payrollSummary, splitRows, syncBasis, trunc, validateWorkbook,
 } from '../src/utils/laborWorkbook.js';
 import {amountFor} from '../src/utils/laborStatementExcel.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
@@ -42,10 +42,15 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
     };
     state.workers = [{id: 'worker1', name: '가상 근로자 A'}, {id: 'worker2', name: '가상 근로자 B'}];
     state.payroll = [
-      {id: 'row1', workerId: 'worker1', process: 'P01', rate: 205003, days: [4.25, 2.125, 1.625], meal: 1500, construction: 1000},
+      {id: 'row1', workerId: 'worker1', process: 'P01', rate: 205003, days: [4.25, 2.125, 1.625], meal: 1500, construction: 1000,
+        settlementDeductions:[
+          {category:'lodging',reason:'숙소비',amount:1000},{category:'meal',reason:'식대',amount:2000},
+          {category:'construction',reason:'시공',amount:3000},{reason:'주차비',amount:30000},
+        ]},
       {id: 'row2', workerId: 'worker1', process: 'P02', rate: 198000, days: [.5]},
       {id: 'row3', workerId: 'worker2', process: 'P01', rate: 181000, days: [.5], income: 0},
     ];
+    state.split.row1={meal:1500};
     state.extraCells={ledger:{
       [JSON.stringify(['right',basisId+':0',0])]:{value:'25'},
       [JSON.stringify(['right',basisId+':0',1])]:{value:'=V4+M4'},
@@ -89,12 +94,14 @@ test('Windows Excel reproduces the familiar workbook calculations and exported r
       '누계 금액': ledger.cumulativeAmount, '잔여 수량': ledger.remaining, '잔여 금액': ledger.remainingAmount,
     });
     assert.deepEqual(excel.report.payroll, {
-      '공수 합계': pay.workDays, '총 노임': pay.gross, '소득세': pay.income, '주민세': pay.resident,
+      '공수 합계': pay.workDays, '공제 내역': pay.settlementAdjustment, '총액': pay.statementTotal, '소득세': pay.income, '주민세': pay.resident,
       '국민연금': pay.pension, '건강보험': pay.health, '장기요양': pay.care, '고용보험': pay.employment,
       '공제합계': pay.deduction, '수령액': pay.net,
     });
+    const split=splitRows(state)[0];
+    assert.deepEqual(excel.report.split,{I5:split.amount,J5:split.lodging,K5:split.meal,L5:split.construction,M5:split.otherDeduction,N5:split.payout});
     assert.deepEqual(excel.report.attendance, {'1일':2,'2일':1,'3일':1,'공수 합계':summary.totalAttendance});
-    assert.deepEqual(excel.report.aggregate, {B3:summary.workDays,E3:summary.gross});
+    assert.deepEqual(excel.report.aggregate, {B3:summary.workDays,E3:summary.statementTotal});
     const progressStyles=excel.report.progressStyles;
     for(const address of ['S6','T6','U6']){
       assert.equal(progressStyles[address].fill,0xebe7e5);

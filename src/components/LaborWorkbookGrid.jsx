@@ -1145,6 +1145,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const noteVisible=!printing&&Boolean(style.note)&&notes.isVisible(noteAddress,style.noteVisible);
     const lastSheetRow=sheetRow+(layout.pair?physicalEnd-physicalRow:0);
     const costGroup=c.key==='label'&&!printing&&row.id!==INDIRECT_COST_SECTION.total?costRowGroups?.controls.get(row.id):null;
+    const deductionControl=id==='payroll'&&c.key==='settlementAdjustment'&&row.name&&!printing&&onOpenPayrollDeductions;
+    const linkedDeduction=id==='split'&&row.settlementByCategory?.[c.key==='otherDeduction'?'other':c.key]>0;
     const laborControl=onOpenDirectLabor&&id==='payroll'&&c.key==='laborAssignment'&&!printing&&!row._placeholder&&(editable||value)?{
       type:'button', 'aria-haspopup':'dialog',
       onMouseDown:event=>{if(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)event.stopPropagation();},
@@ -1183,7 +1185,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         ...((zeroLedgerBalance||completedLedgerRow||completedLedgerItem)&&{backgroundColor:LEDGER_ZERO_BALANCE_STYLE.fill,color:LEDGER_ZERO_BALANCE_STYLE.color}),
         ...(progressOverrun&&{color:LEDGER_PROGRESS_OVERRUN_COLOR}),
         '--lw-content-row-height':rowSize+'px',height:rowSize*(layout.pair&&physical[pi].keys.length===1?2:1)}}
-      title={String(displayLabel)+(style.inserted?'\n삽입 항목 있음':'')} onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>{if(onChooseRow&&!row._footer)onChooseRow(row);else startEdit(row,c);}}>
+      title={String(displayLabel)+(linkedDeduction?'\n일용노무비명세서에서 공제 내역을 수정할 수 있습니다.':'')+(style.inserted?'\n삽입 항목 있음':'')}
+      onContextMenu={e=>openCellMenu(e,row,c,isSelected)} onMouseDown={e=>{if(!isEditing&&e.button===0){lastEnter.current=null;e.preventDefault();if(editing&&String(editing.value).startsWith('=')){const input=popup.document.activeElement,start=input?.selectionStart??editing.value.length,end=input?.selectionEnd??start,ref=worksheetCellAddress(layout,physical[pi],rows.findIndex(r=>r.id===row.id),c.key);setEditing({...editing,value:editing.value.slice(0,start)+ref+editing.value.slice(end)});return;}if(editing)commit();container.current?.focus({preventScroll:true});select(row,c,e);if(!paint&&!e.shiftKey)onCellAction?.(row,c);}}} onMouseEnter={e=>{if(e.buttons===1&&!editing&&active&&!container.current.dataset.filling&&!extras.extendDrag(e,baseAnchorAddress))select(row,c,{shiftKey:true});}} onDoubleClick={()=>{if(onChooseRow&&!row._footer)onChooseRow(row);else startEdit(row,c);}}>
       {noteVisible&&notes.pinned(noteAddress,style.note)}
       {!printing&&(extras.active
         ?<WorkbookSelectionMark bounds={extras.multiAreaAt(noteAddress,lastSheetRow)??extras.baseSelectionBounds} row={sheetRow}
@@ -1201,7 +1204,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')} style={cellContentStyle(style)}>
         {formulaAlert&&<WorkbookFormulaAlert address={noteAddress} value={label} detail={formulaDetail} style={{fontSize:displaySize}}
           onOpen={()=>setError(noteAddress+' · '+formulaDetail+'\n이 편집은 취소됐습니다. 수식을 수정해 주세요.')}/>}
-        {!formulaAlert&&!laborControl&&!paymentReview&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
+        {!formulaAlert&&!laborControl&&!paymentReview&&!deductionControl&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
           flexShrink:style.wrap||compactLabel?1:0,overflow:compactLabel?'hidden':undefined,textOverflow:compactLabel?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
           fontSize:displaySize}}>{label}{jobPosting&&<small className="lw-payroll-job-posting">{label?' ':''}{jobPosting}</small>}</span>}
@@ -1213,6 +1216,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         </button>}
         {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
           title={label||laborAction} aria-label={sheetRow+'행 '+laborAction}><span>{label||'지정'}</span></button>}
+        {deductionControl&&<button type="button" className="lw-payroll-deduction-cell" data-deduction={value<0||undefined}
+          aria-haspopup="dialog" aria-label={sheetRow+'행 공제 내역'} title="공제 내역" style={{fontSize:displaySize}}
+          onClick={event=>{if(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)onOpenPayrollDeductions(row.id);}}
+          onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>
+          {label||'-'}
+        </button>}
         {costGroup&&costGroupToggle(costGroup)}
       </div>}
 
@@ -1385,8 +1394,6 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       {onOpenLaborAllocation&&<button type="button" aria-haspopup="dialog" disabled={!laborAllocationIds.length}
         title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'근로자가 입력된 행 번호나 셀을 선택하세요.'}
         onClick={()=>onOpenLaborAllocation(laborAllocationIds)}>선택 인원 원가 지정{laborAllocationIds.length>0&&' ('+laborAllocationIds.length+'명)'}</button>}
-      <button type="button" aria-haspopup="dialog" disabled={!onOpenPayrollDeductions}
-        onClick={()=>onOpenPayrollDeductions(active?.id)}>공제 내역</button>
     </>,laborAllocationTarget)}
     {!teamManager&&<WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={value=>value.includes(':')?extras.jumpToRange(value):jumpToAddress(value)} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
@@ -1528,7 +1535,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
           </th>{physical.map(p=><th key={p.index} className="lw-command-heading" data-worksheet-column={p.index}
             data-heading-selected={(extras.multiActive?extras.pickedHeader('columns',p.index):p.keys.some(key=>columnIndex.get(key)>=range[2]&&columnIndex.get(key)<=range[3]))||undefined} onClick={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)} onContextMenu={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)}>{excelColumn(p.index)}<SizeHandle axis="columns" label={excelColumn(p.index)+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}{extras.extrasFor(0,'letters')}</tr>}
           {!teamManager&&<tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:firstHeaderRow-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length} {...extras.headingProps(titleCell)}><div className="lw-sheet-title-content"><h2>{titleCell.label}</h2><div><span>현장명 : {projectName}</span>
-            {payrollTotals&&<span className="lw-payroll-document-totals"><span>총 공수 <b>{formatPayrollTotal(payrollTotals.workDays)}</b></span><span>총 노임 <b>{formatPayrollTotal(payrollTotals.gross)}원</b></span></span>}
+            {payrollTotals&&<span className="lw-payroll-document-totals"><span>총 공수 <b>{formatPayrollTotal(payrollTotals.workDays)}</b></span><span>총액 <b>{formatPayrollTotal(payrollTotals.statementTotal)}원</b></span></span>}
             <span>{month} · {workbookSignatureLabel({author})}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td>{extras.headerCells}</tr>}
           {headingRows.map((cells,i)=><tr key={i} className="lw-header">{!teamManager&&<th className="lw-row-number">{firstHeaderRow+i}</th>}{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={c.tone} {...extras.headingProps(c)}>
             {teamManager?<div className="lw-team-column-heading"><span>{c.label}</span><button type="button" className="lw-team-filter-button"

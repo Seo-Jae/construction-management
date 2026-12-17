@@ -1,4 +1,4 @@
-import { PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION } from './laborWorkbookLayout.js';
+import { PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION,SPLIT_LAYOUT_VERSION } from './laborWorkbookLayout.js';
 import { evaluateNumericExpression } from './laborWorkbookFormula.js';
 import { PROCESS_STANDARDS, PROCESS_STANDARD_VERSION, upgradeStatementProcessRow } from '../config/laborStatementStandards.js';
 import {hasTeamLaborLinks,reconcileTeamLabor,sameTeamPayrollCandidates,teamLedgerLinkAmount} from './laborTeamLedger.js';
@@ -43,7 +43,7 @@ export const COST_LINES = [
 export const COST_COMPUTED = new Set([17,20,24,29,42,45,46,48,49]);
 export const COST_POSTED = new Set([18,19,25,26,27,28]);
 export function blankWorkbook(month = currentMonth()) {
-  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processReportLayoutVersion:PROCESS_REPORT_LAYOUT_VERSION,ledgerLayoutVersion:LEDGER_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
+  return {schema:1,payrollLayoutVersion:PAYROLL_LAYOUT_VERSION,processReportLayoutVersion:PROCESS_REPORT_LAYOUT_VERSION,ledgerLayoutVersion:LEDGER_LAYOUT_VERSION,splitLayoutVersion:SPLIT_LAYOUT_VERSION,processStandardVersion:PROCESS_STANDARD_VERSION,month,basis:[],basisVersion:null,workers:[],payroll:[],split:{},expenses:[],adjustments:[],ledger:{},allocations:{},units:[],specialFloors:[],teams:[],payments:[],costs:{},costPlan:{initial:{},changed:{}},costLabels:{},rates:{...DEFAULT_RATES},formats:{},zoom:100,author:'',approver:''};
 }
 
 function isLaminatedSource(key){
@@ -165,6 +165,19 @@ export function payrollWorkDays(row,daysInMonth){
   for(let i=0;i<count;i++)days+=n(row.days[i]);
   return days;
 }
+export const PAYROLL_DEDUCTION_CATEGORIES={
+  lodging:'숙박 공제',meal:'식대 공제',construction:'시공 공제',other:'기타 공제',
+};
+export const payrollDeductionCategory=entry=>entry.category??'other';
+function payrollDeductionsByCategory(entries){
+  const amounts={lodging:0,meal:0,construction:0,other:0};
+  for(const entry of entries??[]){
+    const key=payrollDeductionCategory(entry);
+    if(Object.hasOwn(amounts,key))amounts[key]+=n(entry.amount);
+    else throw Error('공제 분류를 확인해 주세요.');
+  }
+  return amounts;
+}
 export function payrollRows(state) {
   const people=new Map(state.workers.map(row=>[row.id,row]));
   const rates=state.rates,daysInMonth=monthDays(state.month);
@@ -172,6 +185,8 @@ export function payrollRows(state) {
     const worker=workerDetails(people.get(row.workerId)||{});
     const days=payrollWorkDays(row,daysInMonth);
     const rate=n(row.rate), gross=days*rate;
+    const settlementByCategory=payrollDeductionsByCategory(row.settlementDeductions);
+    const settlementDeduction=Object.values(settlementByCategory).reduce((total,amount)=>total+amount,0);
     const incomeRaw=trunc(Math.max(0,rate-n(rates.exempt))*days*n(rates.income),10);
     const autoIncome=incomeRaw>n(rates.minIncome)?incomeRaw:0;
     const value=(key,auto)=>row[key]===''||row[key]==null?auto:n(row[key]);
@@ -180,14 +195,17 @@ export function payrollRows(state) {
     const health=value('health',days>=n(rates.insuranceDays)?trunc(gross*n(rates.health),10):0);
     const care=value('care',trunc(health*n(rates.care),10)),employment=value('employment',trunc(gross*n(rates.employment),10));
     const deduction=income+resident+pension+health+care+employment+n(row.meal)+n(row.construction);
-    return {...worker,...row,_inputs:row,process:processLabels.get(row.process)||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,income,resident,pension,health,care,employment,deduction,net:gross-deduction};
+    return {...worker,...row,_inputs:row,process:processLabels.get(row.process)||row.process||'',name:worker.name||'',english:worker.english||'',phone:worker.phone||'',bank:worker.bank||'',account:worker.account||'',holder:worker.holder||'',holderEnglish:worker.holderEnglish||'',residentId:worker.residentId||'',nationality:worker.nationality||'',visa:worker.visa||'',workDays:days,gross,
+      settlementByCategory,settlementDeduction,settlementAdjustment:settlementDeduction?-settlementDeduction:0,statementTotal:gross-settlementDeduction,
+      income,resident,pension,health,care,employment,deduction,net:gross-deduction};
   });
 }
 export function payrollSummary(state) {
   const workersByDay=Array.from({length:monthDays(state.month)},()=>new Set());
-  let workDays=0,gross=0;
+  let workDays=0,gross=0,settlementDeduction=0;
   for(const row of state.payroll){
     const rate=n(row.rate);
+    settlementDeduction+=sum(row.settlementDeductions??[],'amount');
     for(let i=0;i<workersByDay.length;i++){
       const days=n(row.days?.[i]);
       workDays+=days;
@@ -197,14 +215,16 @@ export function payrollSummary(state) {
   }
   const attendance=workersByDay.map(workers=>workers.size);
   const totalAttendance=attendance.reduce((total,count)=>total+count,0);
-  return {workDays,gross,attendance,totalAttendance};
+  return {workDays,gross,attendance,totalAttendance,statementTotal:gross-settlementDeduction};
 }
 export function splitRows(state) {
   return payrollRows(state).map(row=>{
     const input=state.split[row.id]||{};
+    const {settlementByCategory,settlementDeduction}=row;
+    const deduction=key=>settlementByCategory[key]?n(input[key])+settlementByCategory[key]:input[key];
     const payoutBeforeDeduction=row.gross-n(input.lodging)-n(input.meal)-n(input.construction);
-    const settlementDeduction=sum(row.settlementDeductions??[],'amount');
-    return {...row,...input,_inputs:undefined,amount:row.gross,payoutBeforeDeduction,settlementDeduction,
+    return {...row,...input,_inputs:undefined,amount:row.gross,payoutBeforeDeduction,settlementDeduction,settlementByCategory,
+      lodging:deduction('lodging'),meal:deduction('meal'),construction:deduction('construction'),otherDeduction:settlementByCategory.other,
       payout:payoutBeforeDeduction-settlementDeduction};
   });
 }
@@ -218,10 +238,12 @@ function readSettlementDeductions(entries){
   return entries.map(entry=>{
     const reason=typeof entry?.reason==='string'?entry.reason.trim():'';
     if(!reason)throw Error('공제 사유를 입력해 주세요.');
+    const category=payrollDeductionCategory(entry);
+    if(!Object.hasOwn(PAYROLL_DEDUCTION_CATEGORIES,category))throw Error('공제 분류를 확인해 주세요.');
     const raw=entry.amount;
     const amount=typeof raw==='number'||typeof raw==='string'&&/^[\d,]+$/.test(raw.trim())?n(raw):NaN;
     if(!Number.isSafeInteger(amount)||amount<=0)throw Error('공제액은 1원 이상의 정수로 입력해 주세요.');
-    return {reason,amount};
+    return {category,reason,amount};
   });
 }
 export function setPayrollDeductions(state,id,expected,entries){
@@ -244,8 +266,8 @@ export const LABOR_COVER_AMOUNTS=[
 export function laborDeductionCover(state){
   const rows=splitRows(state);
   const team=teamLaborReconciliation(state,rows).standalone;
-  const details=rows.flatMap((row,index)=>(row.settlementDeductions??[]).map(({reason,amount})=>({
-    payrollId:row.id,sheetRow:PAYROLL_FIRST_ROW+index*2,name:row.name,reason,amount,
+  const details=rows.flatMap((row,index)=>(row.settlementDeductions??[]).map(entry=>({
+    payrollId:row.id,sheetRow:PAYROLL_FIRST_ROW+index*2,name:row.name,category:payrollDeductionCategory(entry),reason:entry.reason,amount:entry.amount,
   })));
   return {
     gross:sum(rows,'amount')+team,

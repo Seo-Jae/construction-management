@@ -8,13 +8,14 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,sum,payrollSummary,laborDeductionCover,LABOR_COVER_AMOUNTS,COST_POSTED,visibleCostMonths,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,sum,payrollSummary,PAYROLL_DEDUCTION_CATEGORIES,COST_POSTED,visibleCostMonths,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
 import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
 import {QUANTITY_SHEET_NAME} from './laborWorkbookQuantities.js';
 
 const letter=value=>{let s='';for(let x=value;x>0;x=Math.floor((x-1)/26))s=String.fromCharCode(65+(x-1)%26)+s;return s;};
 const ORIGINAL_PAYROLL_JOB_HEADER='원본 직종';
+const PAYROLL_DEDUCTION_KEYS=Object.keys(PAYROLL_DEDUCTION_CATEGORIES);
 function sheetFor(workbook,name,columns,rows,title){
   const sheet=workbook.addWorksheet(name,{views:[{state:'frozen',ySplit:4}]});
   sheet.columns=columns.map(c=>({key:c.key,width:Math.max(9,(c.width||120)/7)}));
@@ -25,32 +26,6 @@ function sheetFor(workbook,name,columns,rows,title){
   sheet.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:4'};
   sheet.autoFilter={from:{row:4,column:1},to:{row:Math.max(4,rows.length+4),column:columns.length}};
   return sheet;
-}
-function addLaborCoverSheet(workbook,state,project){
-  const cover=laborDeductionCover(state);
-  const sheet=sheetFor(workbook,'노임현황 갑지',[
-    {key:'sheetRow',label:'명세서 행',width:118},{key:'name',label:'성명',width:135},
-    {key:'reason',label:'공제 사유',width:240},{key:'amount',label:'공제액 (원)',width:128,numeric:true},
-  ],cover.details,`${project} · ${state.month} · 노임현황 갑지`);
-  sheet.getRow(2).values=LABOR_COVER_AMOUNTS.map(([,label])=>label);
-  sheet.getRow(2).height=20;
-  sheet.getRow(3).height=21;
-  for(let column=1;column<=LABOR_COVER_AMOUNTS.length;column++){
-    for(const row of [2,3]){
-      const cell=sheet.getCell(row,column);
-      cell.font={name:'맑은 고딕',size:10,bold:true,color:{argb:'FF17334E'}};
-      cell.alignment={horizontal:'center',vertical:'middle'};
-      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEDF2F7'}};
-      if(row===3)cell.numFmt='#,##0.####';
-    }
-  }
-  const payrollRows=new Map(cover.details.map(entry=>[entry.payrollId,entry.sheetRow]));
-  const lastRow=cover.details.length+4;
-  sheet.pageSetup.printArea='A1:D'+lastRow;
-  return {sheet,cover,deductionRef:id=>{
-    const row=payrollRows.get(id);
-    return row?`SUMIF('${sheet.name}'!$A$5:$A$${lastRow},${row},'${sheet.name}'!$D$5:$D$${lastRow})`:'';
-  }};
 }
 function downloadBytes(bytes,name,document){
   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -104,7 +79,7 @@ function formatPayrollReport(view,state){
   for(const {keys} of allPhysicalColumns.slice(physicalColumns.length)){
     for(const key of keys)sheet.getColumn(key).hidden=true;
   }
-  const {workDays,gross,attendance,totalAttendance}=payrollSummary(state);
+  const {workDays,statementTotal,attendance,totalAttendance}=payrollSummary(state);
   for(const column of columns){
     const cell=sheet.getCell(2,sheet.getColumn(column.key).number);
     cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE5E7EB'}};
@@ -125,8 +100,8 @@ function formatPayrollReport(view,state){
   };
   sheet.getCell('A3').value='총 공수';
   setTotal(sheet.getCell('B3'),'SUM('+range('workDays')+')',workDays);
-  sheet.getCell('D3').value='총 노임';
-  setTotal(sheet.getCell('E3'),'SUM('+range('gross')+')',gross);
+  sheet.getCell('D3').value='총액';
+  setTotal(sheet.getCell('E3'),'SUM('+range('gross')+')',statementTotal);
   // Use one hidden number per worker so same-name and repeated entries count correctly.
   const workerColumn=sheet.getColumn(columns.length+1);
   workerColumn.hidden=true;
@@ -215,7 +190,6 @@ export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=visibleCostMonths(state,[...new Set([...Object.keys(state.costs),state.month])]).sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','quantity','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
-  const {sheet:coverSheet,cover,deductionRef}=addLaborCoverSheet(workbook,state,project);
   formatPayrollReport(views.payroll,state);
   const payroll=views.payroll;
   const originalJobColumn=payroll.columns.length+2;
@@ -240,10 +214,18 @@ export function createLaborWorkbook(state,project){
   }
   const rates=workbook.addWorksheet('계산기준');rates.state='hidden';Object.entries(state.rates).forEach(([key,value],i)=>{rates.getCell(i+1,1).value=key;rates.getCell(i+1,2).value=n(value);});
   const rateRef=k=>`'계산기준'!$B$${Object.keys(state.rates).indexOf(k)+1}`;
+  const deductionColumn=key=>PAYROLL_DEDUCTION_KEYS.indexOf(key)+4;
+  const deductionAddress=(key,row)=>`$${letter(deductionColumn(key))}$${row}`;
+  const deductionRef=(key,row)=>`'계산기준'!${deductionAddress(key,row)}`;
+  for(const key of PAYROLL_DEDUCTION_KEYS)rates.getCell(4,deductionColumn(key)).value=PAYROLL_DEDUCTION_CATEGORIES[key];
   for(const [i,item] of views.payroll.rows.entries()){
     const r=i+5,c=k=>ref('payroll',k,r),raw=state.payroll[i];
+    for(const key of PAYROLL_DEDUCTION_KEYS)rates.getCell(r,deductionColumn(key)).value=item.settlementByCategory[key];
+    const earned=`(${c('workDays')}*${c('rate')})`;
     const income=`ROUNDDOWN(MAX(0,${c('rate')}-${rateRef('exempt')})*${c('workDays')}*${rateRef('income')},-1)`;
-    const fs={workDays:`SUM(${c('day0')}:${c('day'+(monthDays(state.month)-1))})`,gross:`${c('workDays')}*${c('rate')}`,income:`IF(${income}>${rateRef('minIncome')},${income},0)`,resident:`ROUNDDOWN(${c('income')}*${rateRef('resident')},-1)`,pension:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${c('gross')}*${rateRef('pension')},-1),0)`,health:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${c('gross')}*${rateRef('health')},-1),0)`,care:`ROUNDDOWN(${c('health')}*${rateRef('care')},-1)`,employment:`ROUNDDOWN(${c('gross')}*${rateRef('employment')},-1)`,deduction:`SUM(${c('income')}:${c('construction')})`,net:`${c('gross')}-${c('deduction')}`};
+    const fs={workDays:`SUM(${c('day0')}:${c('day'+(monthDays(state.month)-1))})`,
+      settlementAdjustment:`-SUM(${deductionRef('lodging',r)}:${deductionAddress('other',r)})`,gross:`${earned}+${c('settlementAdjustment')}`,
+      income:`IF(${income}>${rateRef('minIncome')},${income},0)`,resident:`ROUNDDOWN(${c('income')}*${rateRef('resident')},-1)`,pension:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${earned}*${rateRef('pension')},-1),0)`,health:`IF(${c('workDays')}>=${rateRef('insuranceDays')},ROUNDDOWN(${earned}*${rateRef('health')},-1),0)`,care:`ROUNDDOWN(${c('health')}*${rateRef('care')},-1)`,employment:`ROUNDDOWN(${earned}*${rateRef('employment')},-1)`,deduction:`SUM(${c('income')}:${c('construction')})`,net:`${earned}-${c('deduction')}`};
     for(const [key,f] of Object.entries(fs))if(!['income','resident','pension','health','care','employment'].includes(key)||raw[key]===''||raw[key]==null)formula('payroll',key,r,f,item[key]);
     for(const column of views.payroll.columns.filter(c=>c.numeric&&!c.readonly)){const value=column.key.startsWith('day')?raw.days?.[Number(column.key.slice(3))]:raw[column.key];if(typeof value==='string'&&value.startsWith('='))formula('payroll',column.key,r,value.slice(1),n(value));}
     payroll.sheet.getCell(c('workerId')).value=item.name;
@@ -261,9 +243,14 @@ export function createLaborWorkbook(state,project){
     const job=payroll.rows[i]?.originalProcess===undefined
       ?cross('payroll','process',r):`'${payroll.name}'!${letter(originalJobColumn)}${r}`;
     formula('split','process',r,`IF(ISNUMBER(FIND("(",${assignment})),${assignment},${job})`,item.process);
-    formula('split','amount',r,cross('payroll','gross',r),item.amount);
-    const deduction=deductionRef(item.id);
-    formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})${deduction?'-'+deduction:''}`,item.payout);
+    formula('split','amount',r,`${cross('payroll','gross',r)}-${cross('payroll','settlementAdjustment',r)}`,item.amount);
+    for(const key of ['lodging','meal','construction']){
+      if(item.settlementByCategory[key]){
+        formula('split',key,r,`${n(state.split[item.id]?.[key])}+${deductionRef(key,r)}`,item[key]);
+      }
+    }
+    formula('split','otherDeduction',r,deductionRef('other',r),item.otherDeduction);
+    formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','otherDeduction',r)})`,item.payout);
   }
   for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
   const processSources=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true},
@@ -291,8 +278,8 @@ export function createLaborWorkbook(state,project){
       const r=index+5;
       const splitRow=entry.month===state.month?splitRowById.get(entry.payrollId):null;
       if(splitRow){
-        const deduction=deductionRef(entry.payrollId);
-        directSheet.getCell('E'+r).value={formula:cross('split','payout',splitRow)+(deduction?'+'+deduction:''),result:entry.amount};
+        const expression=`${cross('split','payout',splitRow)}-${cross('payroll','settlementAdjustment',splitRow)}`;
+        directSheet.getCell('E'+r).value={formula:expression,result:entry.amount};
       }
       if(!entry.recognizedAmount)continue;
       const source=entry.recognizedAmount===entry.amount?{formula:`'계약 외 노무비'!E${r}`,result:entry.amount}:entry.recognizedAmount;
@@ -334,15 +321,6 @@ export function createLaborWorkbook(state,project){
     rules:[{type:'cellIs',operator:'lessThan',formulae:[0],style:{font:{color:{argb:'FFC62828'}}}}],
   });
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';
-  const coverFormulas={
-    gross:sumRef('split','amount'),
-    legacyDeduction:['lodging','meal','construction'].map(key=>sumRef('split',key)).join('+'),
-    settlementDeduction:cover.details.length?'SUM(D5:D'+(cover.details.length+4)+')':'0',
-    payout:sumRef('split','payout'),
-  };
-  LABOR_COVER_AMOUNTS.forEach(([key],index)=>{
-    coverSheet.getCell(3,index+1).value={formula:coverFormulas[key],result:cover[key]};
-  });
   const cr=id=>views.cost.rows.findIndex(r=>r.id===id)+5;
   for(const [i,item] of views.cost.rows.entries())for(const month of ['initial','changed',...months]){const r=i+5,c=id=>ref('cost',month,cr(id));let f;
     const ranges={17:[5,16],20:[18,19],24:[21,23],29:[25,28],42:[30,41],45:[43,44]};
@@ -516,7 +494,7 @@ export function createLaborWorkbook(state,project){
       }
       return {name:source.name,address};
     }
-    function exportFormula(cell,source,origin,includeExtras,result){
+    function exportFormula(cell,source,origin,includeExtras,result,addition){
       try{
         let expression;
         try{
@@ -527,7 +505,7 @@ export function createLaborWorkbook(state,project){
           const locate=(sheet,address)=>mirrorLocation(sheet,address,includeExtras);
           expression=translate(source,origin,locate,includeExtras);
         }
-        cell.value={formula:expression,result:result??0};
+        cell.value={formula:addition?`(${expression})+${addition}`:expression,result:result??0};
       }catch(error){
         if(error?.message!=='#LIMIT!'&&error?.message!=='알 수 없는 노임 시트입니다.')throw error;
         preserveFormula(cell,source,result);
@@ -536,9 +514,11 @@ export function createLaborWorkbook(state,project){
     for(const entry of entriesToExport){
       const target=views[entry.sheet],row=indices.get(entry.sheet)?.rows.get(entry.row);
       if(!target||!row)continue;
-      const result=rawCell(state,entry.sheet,entry.row,entry.key);
+      const item=target.rows[row-5];
+      const addition=entry.sheet==='split'&&item.settlementByCategory?.[entry.key]?deductionRef(entry.key,row):undefined;
+      const result=addition?item[entry.key]:rawCell(state,entry.sheet,entry.row,entry.key);
       exportFormula(target.sheet.getCell(ref(entry.sheet,entry.key,row)),
-        entry.expression,entry.context||entry.sheet,entry.fullWorksheet===true,result);
+        entry.expression,entry.context||entry.sheet,entry.fullWorksheet===true,result,addition);
     }
     for(const {sheet,address,entry} of extensionFormulas){
       const {cell}=extensionCells.get(extensionKey(sheet,address));

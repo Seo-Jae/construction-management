@@ -1,6 +1,6 @@
 import {LABOR_WORKBOOK_TABS,workbookView} from './laborWorkbookViews.js';
 import {constructionTeamIdsInUse,monthDays,n,payrollWorkDays,syncLinkedLaborCurrent} from './laborWorkbook.js';
-import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION,LEDGER_PROGRESS_COLUMN_INDEX,workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from './laborWorkbookLayout.js';
+import {PAYROLL_FIRST_ROW,PAYROLL_LAYOUT_VERSION,PAYROLL_DEDUCTION_COLUMN_INDEX,SPLIT_LAYOUT_VERSION,SPLIT_OTHER_DEDUCTION_COLUMN_INDEX,PROCESS_REPORT_LAYOUT_VERSION,LEDGER_LAYOUT_VERSION,LEDGER_PROGRESS_COLUMN_INDEX,workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from './laborWorkbookLayout.js';
 import {MIN_PAYROLL_ROWS,patchSplitTemplate} from './laborWorkbookEntry.js';
 import {evaluateExpression,remapFormulaColumns,splitReference} from './workbookExpression.js';
 import {workbookFormulaErrorCode,workbookWarningText} from './workbookWarning.js';
@@ -109,13 +109,12 @@ export function sheetCells(state,sheet){
   return {view,layout,geometry,addresses,bindings,lastRow,extendedLastRow};
 }
 
-export function upgradePayrollWorksheet(state){
-  if(state.payrollLayoutVersion===PAYROLL_LAYOUT_VERSION)return state;
+const payrollSheetNames=['payroll','2.일용노무비명세서','일용노무비명세서'];
+function upgradePayrollAssignmentColumns(state){
   const pairedColumns=state.payrollLayoutVersion===2;
   const lastRow=PAYROLL_FIRST_ROW-1+2*Math.max(MIN_PAYROLL_ROWS,state.payroll.length+1);
-  const payrollNames=new Set(['payroll','2.일용노무비명세서',LABOR_WORKBOOK_TABS.find(([id])=>id==='payroll')[1]]);
   const shift=(expression,context)=>remapFormulaColumns(expression,({sheet,column,row,range})=>{
-    if(!payrollNames.has(sheet??context))return null;
+    if(!payrollSheetNames.includes(sheet??context))return null;
     if(!pairedColumns)return {column:column+1};
     if(row>lastRow)return null; // Keep the addresses of user-entered cells below the form.
     if(!range&&row>=PAYROLL_FIRST_ROW&&column<2){
@@ -144,8 +143,6 @@ export function upgradePayrollWorksheet(state){
     }));
     state.extraCells={...state.extraCells,payroll};
   }
-  state.payrollLayoutVersion=PAYROLL_LAYOUT_VERSION;
-  return state;
 }
 
 function shiftWorksheetTail(state,sheetId,sheetNames,insertedColumn,shiftBy){
@@ -175,6 +172,13 @@ function shiftWorksheetTail(state,sheetId,sheetNames,insertedColumn,shiftBy){
     ]));
   }
 }
+export function upgradePayrollWorksheet(state){
+  if((state.payrollLayoutVersion??0)>=PAYROLL_LAYOUT_VERSION)return state;
+  if((state.payrollLayoutVersion??0)<3)upgradePayrollAssignmentColumns(state);
+  shiftWorksheetTail(state,'payroll',payrollSheetNames,PAYROLL_DEDUCTION_COLUMN_INDEX,1);
+  state.payrollLayoutVersion=PAYROLL_LAYOUT_VERSION;
+  return state;
+}
 
 export function upgradeProcessReportWorksheet(state){
   if(state.processReportLayoutVersion>=PROCESS_REPORT_LAYOUT_VERSION)return state;
@@ -190,6 +194,10 @@ export function upgradeWorkbookWorksheetLayouts(state){
   if((state.ledgerLayoutVersion??0)<LEDGER_LAYOUT_VERSION){
     shiftWorksheetTail(state,'ledger',['ledger','내역서','1.내역서'],LEDGER_PROGRESS_COLUMN_INDEX,1);
     state.ledgerLayoutVersion=LEDGER_LAYOUT_VERSION;
+  }
+  if((state.splitLayoutVersion??0)<SPLIT_LAYOUT_VERSION){
+    shiftWorksheetTail(state,'split',['split','노임분할표','3.노임분할표'],SPLIT_OTHER_DEDUCTION_COLUMN_INDEX,1);
+    state.splitLayoutVersion=SPLIT_LAYOUT_VERSION;
   }
   return state;
 }
@@ -298,6 +306,7 @@ export function workbookFormulaReferences(state,{recalculate=false}={}){
     }
     if(sheet==='expenses'||sheet==='adjustments'||sheet==='payments')return same().filter(f=>f.key!==key);
     if(sheet==='split'&&key==='amount')return entries.filter(f=>f.sheet==='payroll'&&f.row===row);
+    if(sheet==='split'&&key==='otherDeduction')return [];
     if(sheet==='split'){
       const total=b.display._subtotal||b.display._footer&&key==='payout';
       return entries.filter(f=>(f.sheet==='payroll'&&(total||f.row===row))||(f.sheet==='split'&&(total||f.row===row))||(['expenses','adjustments'].includes(f.sheet)&&total));
@@ -360,8 +369,13 @@ export function workbookFormulaReferences(state,{recalculate=false}={}){
     if(b.display._placeholder)return null;
     if(sheet==='payroll'&&b.key==='process'&&b.display.laborAssignment)return b.display.process;
     const c=canonicalCell(sheet,b.row,b.key),id=cellId(c.sheet,c.row,c.key),f=formulas.get(id);
-    if(f)return resolveFormula(f);
+    const settlement=sheet==='split'&&c.sheet==='split'?b.display.settlementByCategory?.[b.key]:0;
+    if(f){
+      const value=resolveFormula(f);
+      return settlement?n(value)+settlement:value;
+    }
     const input=rawCell(state,c.sheet,c.row,c.key,payrollIndex);
+    if(settlement)return n(input)+settlement;
     if(!b.column.readonly&&input!==undefined&&input!=='')return input;
     if(!b.column.readonly&&b.column.numeric&&!b.column.formula&&b.key!=='previousAmount')return null;
     if(recalculate)for(const dependency of dependencies(b))resolveFormula(dependency);

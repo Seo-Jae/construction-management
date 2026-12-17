@@ -101,7 +101,8 @@ test('unlisted lifting labor posts once to P19 and retains a P02 reference acros
   assert.equal(processRows(later).find(row=>row.code==='P18').spent,100000);
   const report=createLaborWorkbook(state,'검증 현장');
   assert.equal(report.getWorksheet('계약 외 노무비').getCell('C5').value,'P02');
-  assert.equal(report.getWorksheet('계약 외 노무비').getCell('E5').formula,"'3.노임분할표'!M6");
+  const deductionAddress=report.getWorksheet('2.일용노무비명세서').getColumn('settlementAdjustment').letter+'6';
+  assert.equal(report.getWorksheet('계약 외 노무비').getCell('E5').formula,"'3.노임분할표'!N6-'2.일용노무비명세서'!"+deductionAddress);
   const liftedRow=processRows(state).findIndex(row=>row.code==='P19')+5;
   assert.equal(report.getWorksheet('4.공종별집계표').getCell('E'+liftedRow).result,90000);
   state.ledger[state.basis[0].id].current+=1;

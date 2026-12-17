@@ -280,7 +280,7 @@
 .lw-direct-labor-dialog button:disabled {opacity:.55}
 .lw-direct-labor-dialog .lw-direct-labor-primary {background:#243b59;color:#fff;border-color:#243b59}
 .lw-direct-labor-dialog.lw-payroll-deduction-dialog {
-  width:min(540px,calc(100vw - 24px));height:min(410px,calc(100dvh - 24px));
+  width:min(600px,calc(100vw - 24px));height:min(410px,calc(100dvh - 24px));
   max-height:none;overflow:hidden;font-size:12px;line-height:1.4;
 }
 .lw-direct-labor-dialog.lw-labor-cover-dialog {width:min(620px,calc(100vw - 24px))}
@@ -308,8 +308,17 @@
   border:1px solid #bccbdb;border-radius:4px;color:inherit;background:#fff;font:inherit;
 }
 .lw-payroll-deduction-list tbody td.lw-payroll-deduction-amount {width:116px;text-align:right;white-space:nowrap}
+.lw-payroll-deduction-list tbody td.lw-payroll-deduction-category {width:114px;white-space:nowrap}
+.lw-payroll-deduction-category select {width:100%;height:27px;min-height:27px}
 .lw-payroll-deduction-amount input {text-align:right;font-variant-numeric:tabular-nums}
 .lw-payroll-deduction-error {color:#a41f20}
+.lw-template .lw-payroll-deduction-cell {
+  width:100%;min-width:0;height:100%;padding:0 3px;border:0;border-radius:2px;
+  color:inherit;background:transparent;font:inherit;text-align:right;cursor:pointer;
+}
+.lw-template .lw-payroll-deduction-cell[data-deduction] {color:#c62828}
+.lw-template .lw-payroll-deduction-cell:hover {background:#dcebf9}
+.lw-template .lw-payroll-deduction-cell:focus-visible {outline:2px solid #2871ae;outline-offset:-2px}
 .lw-direct-labor-dialog.lw-worker-import-review {
   width:min(790px,calc(100vw - 24px));height:min(550px,calc(100vh - 24px));font-size:12px;line-height:1.4;
 }
