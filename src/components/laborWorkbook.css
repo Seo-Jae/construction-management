@@ -279,6 +279,37 @@
 }
 .lw-direct-labor-dialog button:disabled {opacity:.55}
 .lw-direct-labor-dialog .lw-direct-labor-primary {background:#243b59;color:#fff;border-color:#243b59}
+.lw-direct-labor-dialog.lw-payroll-deduction-dialog {
+  width:min(540px,calc(100vw - 24px));height:min(410px,calc(100dvh - 24px));
+  max-height:none;overflow:hidden;font-size:12px;line-height:1.4;
+}
+.lw-direct-labor-dialog.lw-labor-cover-dialog {width:min(620px,calc(100vw - 24px))}
+.lw-payroll-deduction-dialog > form {overflow:hidden}
+.lw-payroll-deduction-body {
+  flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px;
+}
+.lw-payroll-deduction-body > p {margin:0}
+.lw-payroll-deduction-worker {display:grid;gap:4px}
+.lw-payroll-deduction-worker select {width:100%;min-width:0}
+.lw-payroll-deduction-totals {
+  flex:none;display:flex;margin:0;border:1px solid #c5d3e5;border-radius:4px;background:#edf2f8;
+}
+.lw-payroll-deduction-totals div {flex:1;min-width:0;padding:6px 4px;text-align:center}
+.lw-payroll-deduction-totals div + div {border-inline-start:1px solid #c5d3e5}
+.lw-payroll-deduction-totals dd {margin:2px 0 0;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.lw-payroll-deduction-dialog header button {width:28px;padding:0}
+.lw-payroll-deduction-list {flex:1;min-height:0;overflow:auto;border:1px solid #c5d3e5;border-radius:4px}
+.lw-payroll-deduction-list table {border-collapse:separate;border-spacing:0;width:100%}
+.lw-payroll-deduction-list th,.lw-payroll-deduction-list td {padding:4px 7px;border-bottom:1px solid #d6e1ed;text-align:center}
+.lw-payroll-deduction-list th {position:sticky;top:0;background:#edf2f8;z-index:1}
+.lw-payroll-deduction-list :is(th,td) + :is(th,td) {border-inline-start:1px solid #d6e1ed}
+.lw-payroll-deduction-list input {
+  box-sizing:border-box;width:100%;min-width:0;height:27px;padding:3px 6px;
+  border:1px solid #bccbdb;border-radius:4px;color:inherit;background:#fff;font:inherit;
+}
+.lw-payroll-deduction-list tbody td.lw-payroll-deduction-amount {width:116px;text-align:right;white-space:nowrap}
+.lw-payroll-deduction-amount input {text-align:right;font-variant-numeric:tabular-nums}
+.lw-payroll-deduction-error {color:#a41f20}
 .lw-direct-labor-dialog.lw-worker-import-review {
   width:min(790px,calc(100vw - 24px));height:min(550px,calc(100vh - 24px));font-size:12px;line-height:1.4;
 }
@@ -3503,6 +3534,7 @@
 .lw-title-has-tools .sheet-title-content {min-width:0}
 .lw-workspace .lw-title-has-tools .lw-title-document-actions {justify-self:end}
 .lw-sheet-tools {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
+.lw-payroll-tools {display:contents}
 .lw-workspace .lw-main > .sheet-title .lw-sheet-tools button {
   height:25px;
   min-height:25px;

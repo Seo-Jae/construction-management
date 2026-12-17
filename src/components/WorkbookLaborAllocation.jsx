@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {DirectLaborDialog,useLaborLinkWindow} from './WorkbookDirectLabor';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
 import {PROCESS_OPTIONS} from '../utils/laborWorkbookViews.js';
-import {DIRECT_LABOR_CODES,directLaborAssignmentIssue,splitRows} from '../utils/laborWorkbook.js';
+import {DIRECT_LABOR_CODES,directLaborAssignmentIssue,payrollAllocationRows} from '../utils/laborWorkbook.js';
 import {PAYROLL_FIRST_ROW} from '../utils/laborWorkbookLayout.js';
 import {laborAllocationDraft,laborAllocationTotals,laborAllocationBalances,fillLaborAllocationBalances,laborAllocationPosting} from '../utils/laborAllocation.js';
 
@@ -23,7 +23,7 @@ const reasonOrCode=(row,key)=>row.directLabor?.[key]??'';
 export default function WorkbookLaborAllocation({state,ids,owner,projectName,author,editable,openLedgerWindow,onApply,onClose}){
   const workers=useMemo(()=>{
     const selected=new Set(ids);
-    return splitRows(state).flatMap((row,index)=>selected.has(row.id)?
+    return payrollAllocationRows(state).flatMap((row,index)=>selected.has(row.id)?
       [{...row,sheetRow:PAYROLL_FIRST_ROW+index*2}]:[]);
   },[ids,state]);
   const [baseline]=useState(()=>new Map(workers.map(row=>[row.id,{expected:row.directLabor,payout:row.payout}])));
@@ -156,7 +156,7 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
             <h3>선택 인원 {workers.length}명</h3>
             <div className="lw-labor-allocation-scroll">
               <table aria-label="인원별 배분">
-                <thead><tr><th scope="col">명세서 행</th><th scope="col">지급액</th><th scope="col">연결액</th><th scope="col">미배분액</th></tr></thead>
+                <thead><tr><th scope="col">명세서 행</th><th scope="col">공제 전 지급액</th><th scope="col">연결액</th><th scope="col">미배분액</th></tr></thead>
                 <tbody>{workerTotals.map(row=><tr key={row.id} data-active={active?.id===row.id||undefined}>
                   <th scope="row"><button type="button" className="lw-labor-allocation-person" aria-pressed={active?.id===row.id}
                     onClick={()=>{setActiveId(row.id);setError('');}}>

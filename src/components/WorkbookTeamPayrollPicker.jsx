@@ -107,7 +107,7 @@ export default function WorkbookTeamPayrollPicker({
                 title="현재 목록의 선택 가능한 행을 모두 선택하거나 해제합니다." checked={allSelected}
                 disabled={!selectable.length} onChange={event=>chooseAll(event.target.checked)}/></th>
               <th scope="col">명세서 행</th><th scope="col">성명</th><th scope="col">직종</th>
-              <th scope="col">명세서 지급액</th><th scope="col">배분 가능액</th><th scope="col">배분액</th>
+              <th scope="col">공제 전 지급액</th><th scope="col">배분 가능액</th><th scope="col">배분액</th>
             </tr></thead>
             <tbody>{visible.map(row=>{
               const checked=selected.has(row.id),name=row.sheetRow+'행 '+row.name;

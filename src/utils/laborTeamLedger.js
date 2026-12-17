@@ -1,4 +1,4 @@
-import {n,paymentResult} from './laborWorkbook.js';
+import {n,paymentResult,payrollAllocationAmount} from './laborWorkbook.js';
 import {PAYROLL_FIRST_ROW} from './laborWorkbookLayout.js';
 import {constructionPaymentProcess} from './laborConstructionLayout.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
@@ -67,7 +67,7 @@ export function distributeTeamPayrollLinks(ledgerLinks,selected,currentLinks,dir
 export function sameTeamPayrollCandidates(payment,payroll,payments,allocated){
   const name=normalizedName(payment.name);
   if(!name||!(allocated>0)||allocated-payment.net>EPSILON)return [];
-  const candidates=payroll.filter(row=>Math.abs(row.payout-payment.net)<=EPSILON&&normalizedName(row.name)===name);
+  const candidates=payroll.filter(row=>Math.abs(payrollAllocationAmount(row)-payment.net)<=EPSILON&&normalizedName(row.name)===name);
   if(!candidates.length)return [];
 
   const ids=new Set(candidates.map(row=>row.id)),shared=new Map();
@@ -77,7 +77,7 @@ export function sameTeamPayrollCandidates(payment,payroll,payments,allocated){
       if(ids.has(link.payrollId))add(shared,link.payrollId,n(link.amount));
     }
   }
-  return candidates.map(row=>({...row,canMatch:allocated+(shared.get(row.id)??0)-row.payout<=EPSILON}));
+  return candidates.map(row=>({...row,canMatch:allocated+(shared.get(row.id)??0)-payrollAllocationAmount(row)<=EPSILON}));
 }
 
 export function teamLedgerLinkAmount(links,link,payout){
@@ -90,7 +90,7 @@ export function reconcileTeamLabor(payments,payroll,directEntries){
   const linkedPayments=payments.filter(hasTeamLaborLinks);
   if(!linkedPayments.length)return result;
 
-  const byWorker=new Map(payroll.map((row,index)=>[row.id,{payout:row.payout,sheetRow:PAYROLL_FIRST_ROW+2*index}]));
+  const byWorker=new Map(payroll.map((row,index)=>[row.id,{payout:payrollAllocationAmount(row),sheetRow:PAYROLL_FIRST_ROW+2*index}]));
   const directByPayroll=new Map(directEntries.map(entry=>[entry.payrollId,entry]));
   const matchesByPayroll=new Map();
   for(const payment of linkedPayments){

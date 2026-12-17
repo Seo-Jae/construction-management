@@ -6,7 +6,7 @@ import WorkbookTeamPayrollPicker from './WorkbookTeamPayrollPicker';
 import {formatLaborPaymentAmount as won,formatLaborPaymentInput as inputAmount,monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
 import {laborAllocationBalances} from '../utils/laborAllocation';
 import {distributeTeamPayrollLinks,sameTeamPayrollCandidates,teamPayrollJobFilter,teamPayrollLinkTotals} from '../utils/laborTeamLedger';
-import {combinedLaborProcess,currentDirectLabor,n,setTeamLedgerLinks,splitRows} from '../utils/laborWorkbook';
+import {combinedLaborProcess,currentDirectLabor,n,payrollAllocationRows,setTeamLedgerLinks} from '../utils/laborWorkbook';
 import {PAYROLL_FIRST_ROW} from '../utils/laborWorkbookLayout';
 import {workbookWarningText} from '../utils/workbookWarning';
 
@@ -28,7 +28,7 @@ export default function WorkbookTeamLaborAllocation({
         const context=[record.name,trade,phase.label===group.label?'':phase.label,scope].filter(Boolean).join(' · ');
         return {...record,context,label:context+' · '+won(record.net),jobFilter:teamPayrollJobFilter(group.code,phase.label)};
       }))),[state.payments,paymentIds]);
-  const payroll=useMemo(()=>splitRows(state).map((row,index)=>({...row,sheetRow:PAYROLL_FIRST_ROW+2*index}))
+  const payroll=useMemo(()=>payrollAllocationRows(state).map((row,index)=>({...row,sheetRow:PAYROLL_FIRST_ROW+2*index}))
     .filter(row=>row.payout>0),[state]);
   const byPayrollId=useMemo(()=>new Map(payroll.map(row=>[row.id,row])),[payroll]);
   const [paymentId,setPaymentId]=useState(()=>
@@ -217,7 +217,7 @@ export default function WorkbookTeamLaborAllocation({
     </DirectLaborDialog>
     {review&&<DirectLaborDialog title="같은 지급 확인" onClose={()=>setReview(null)} className="lw-team-ledger-dialog lw-team-match-confirm">
       <div className="lw-direct-labor-fields lw-team-match-fields">
-        <p>같은 달 명세서에 성명과 지급액이 일치하는 행이 있습니다. 같은 지급이면 해당 행을 연결해 주세요.</p>
+        <p>같은 달 명세서에 성명과 공제 전 지급액이 일치하는 행이 있습니다. 같은 지급이면 해당 행을 연결해 주세요.</p>
         <fieldset>
           <legend className="lw-team-ledger-visually-hidden">연결할 일용노무비명세서 행</legend>
           {candidates.map(row=><label key={row.id} data-selected={review.payrollId===row.id||undefined}>

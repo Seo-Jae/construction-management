@@ -74,7 +74,7 @@ export function workbookView(state,view,months=[state.month],{template=true,firs
   if(view==='split'){
     const other=r=>['expenses','adjustments'].includes(r._source);
     const input=r=>other(r)||(!r._placeholder&&!r._readonly);
-    return {name:'3.노임분할표',columns:[col('process','공종 / 분류',{canEdit:other,width:170}),...WORKER_COLUMNS.filter(c=>['name','english','phone','residentId','bank','holder','account'].includes(c.key)).map(c=>({...c,canEdit:other})),num('amount','금액',{canEdit:other}),num('lodging','숙박 공제',{canEdit:input}),num('meal','식대 공제',{canEdit:input}),num('construction','시공 공제',{canEdit:input}),calc('payout','지급금액','금액 − 숙박·식대·시공 공제'),col('note','비고',{width:180,canEdit:input})],rows:splitWorksheetRows(state,template)};
+    return {name:'3.노임분할표',columns:[col('process','공종 / 분류',{canEdit:other,width:170}),...WORKER_COLUMNS.filter(c=>['name','english','phone','residentId','bank','holder','account'].includes(c.key)).map(c=>({...c,canEdit:other})),num('amount','금액',{canEdit:other}),num('lodging','숙박 공제',{canEdit:input}),num('meal','식대 공제',{canEdit:input}),num('construction','시공 공제',{canEdit:input}),calc('payout','지급금액','금액 − 숙박·식대·시공 공제 − 명세서 공제'),col('note','비고',{width:180,canEdit:input})],rows:splitWorksheetRows(state,template)};
   }
   if(view==='expenses'||view==='adjustments')return {name:view==='expenses'?'노임분할표_경비':'노임분할표_공제분',columns:OTHER_COLUMNS.map(c=>view==='adjustments'&&c.key==='category'?{...c,options:null}:c),rows:state[view].map(r=>({...r,payout:otherPayout(r)}))};
   if(view==='process'){

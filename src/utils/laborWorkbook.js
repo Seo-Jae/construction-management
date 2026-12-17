@@ -202,8 +202,58 @@ export function payrollSummary(state) {
 export function splitRows(state) {
   return payrollRows(state).map(row=>{
     const input=state.split[row.id]||{};
-    return {...row,...input,_inputs:undefined,amount:row.gross,payout:row.gross-n(input.lodging)-n(input.meal)-n(input.construction)};
+    const payoutBeforeDeduction=row.gross-n(input.lodging)-n(input.meal)-n(input.construction);
+    const settlementDeduction=sum(row.settlementDeductions??[],'amount');
+    return {...row,...input,_inputs:undefined,amount:row.gross,payoutBeforeDeduction,settlementDeduction,
+      payout:payoutBeforeDeduction-settlementDeduction};
   });
+}
+// Ledger and team links cover the same earned labor when its cash payout is reduced by a deduction.
+export const payrollAllocationAmount=row=>row.payoutBeforeDeduction??row.payout;
+export function payrollAllocationRows(state){
+  return splitRows(state).map(row=>({...row,netPayout:row.payout,payout:payrollAllocationAmount(row)}));
+}
+function readSettlementDeductions(entries){
+  if(!Array.isArray(entries))throw Error('공제 내역을 확인해 주세요.');
+  return entries.map(entry=>{
+    const reason=typeof entry?.reason==='string'?entry.reason.trim():'';
+    if(!reason)throw Error('공제 사유를 입력해 주세요.');
+    const raw=entry.amount;
+    const amount=typeof raw==='number'||typeof raw==='string'&&/^[\d,]+$/.test(raw.trim())?n(raw):NaN;
+    if(!Number.isSafeInteger(amount)||amount<=0)throw Error('공제액은 1원 이상의 정수로 입력해 주세요.');
+    return {reason,amount};
+  });
+}
+export function setPayrollDeductions(state,id,expected,entries){
+  const row=state.payroll.find(row=>row.id===id);
+  if(!row||JSON.stringify(row.settlementDeductions??[])!==JSON.stringify(expected)){
+    throw Error('명세서 행의 공제 내역이 변경되었습니다. 공제 내역을 다시 열어 주세요.');
+  }
+  const deductions=readSettlementDeductions(entries);
+  const next={...row};
+  if(deductions.length){
+    const payout=splitRows(state).find(row=>row.id===id).payoutBeforeDeduction;
+    if(sum(deductions,'amount')>payout)throw Error('공제액이 공제 전 지급액을 초과합니다.');
+    next.settlementDeductions=deductions;
+  }else delete next.settlementDeductions;
+  return {...state,payroll:state.payroll.map(item=>item===row?next:item)};
+}
+export const LABOR_COVER_AMOUNTS=[
+  ['gross','총 노임'],['legacyDeduction','분할표 공제'],['settlementDeduction','명세서 공제'],['payout','실지급액'],
+];
+export function laborDeductionCover(state){
+  const rows=splitRows(state);
+  const team=teamLaborReconciliation(state,rows).standalone;
+  const details=rows.flatMap((row,index)=>(row.settlementDeductions??[]).map(({reason,amount})=>({
+    payrollId:row.id,sheetRow:PAYROLL_FIRST_ROW+index*2,name:row.name,reason,amount,
+  })));
+  return {
+    gross:sum(rows,'amount')+team,
+    legacyDeduction:sum(rows,'amount')-sum(rows,'payoutBeforeDeduction'),
+    settlementDeduction:sum(details,'amount'),
+    payout:sum(rows,'payout')+team,
+    details,
+  };
 }
 export const otherPayout = row => n(row.amount)-n(row.lodging)-n(row.meal)-n(row.construction);
 export function splitTotals(state) {
@@ -243,7 +293,8 @@ export function laborLedgerMatches(row,process){
 }
 export function currentDirectLabor(state,payroll){
   if(!state.payroll.some(row=>row.directLabor))return [];
-  return (payroll??splitRows(state)).flatMap(({id,directLabor,payout},index)=>{
+  return (payroll??splitRows(state)).flatMap((row,index)=>{
+    const {id,directLabor}=row,payout=payrollAllocationAmount(row);
     if(!directLabor||directLaborAssignmentIssue(directLabor)||!(payout>0))return [];
     const {costProcess,relatedProcess,reason,posting,ledgerLinks=[],outsideRemainder}=directLabor;
     const linkedItems=posting==='linked'?ledgerLinks.map(({itemId,amount})=>({
@@ -532,6 +583,7 @@ export function monthCloseAmounts(state,ledger=ledgerRows(state)){
   return {
     contractAmount:sum(ledger.filter(row=>!outsideEntries.has(row.id)),'currentAmount'),
     outsideAmount:sum(outsideExpenses,'amount'),
+    settlementDeduction:state.payroll.reduce((total,row)=>total+sum(row.settlementDeductions??[],'amount'),0),
     directLaborAmount:state.monthClose?.directLaborAmount??sum(directEntries,'outsideAmount'),
     directEntries,
     teamAllocation,
@@ -596,10 +648,14 @@ export function validateWorkbook(state,{closing=false}={}) {
   for(const row of state.teams){if(!row.name?.trim()||!processes.has(row.process))errors.push('시공팀의 공종과 팀명을 입력하세요.');if(row.color&&!/^#[0-9a-f]{6}$/i.test(row.color))errors.push('시공팀 색상을 목록에서 선택하세요.');}
   for(const [id,values] of Object.entries(state.ledger))attempt(()=>{for(const value of Object.values(values))if(n(value)<0)throw Error('기성수량과 전회금액은 음수일 수 없습니다.');if(!state.basis.some(r=>r.id===id)&&Object.values(values).some(v=>n(v)))throw Error('기성의 연결 품목을 찾을 수 없습니다.');});
   for(const row of [...state.expenses,...state.adjustments])attempt(()=>{for(const key of ['amount','lodging','meal','construction'])if(n(row[key])<0)throw Error('분할표의 금액과 공제는 0 이상이어야 합니다.');if(otherPayout(row)<0)throw Error('분할표의 지급금액이 음수입니다.');});
-  attempt(()=>{for(const r of splitRows(state))if(r.payout<0)throw Error('노임분할표의 공제액이 총 노임보다 큽니다.');});
+  attempt(()=>{for(const row of splitRows(state)){
+    if(row.settlementDeduction>0&&row.payout<-0.000001)throw Error(row.name+': 공제액이 공제 전 지급액을 초과합니다.');
+    if(!row.settlementDeduction&&row.payout<0)throw Error('노임분할표의 공제액이 총 노임보다 큽니다.');
+  }});
   for(const worker of state.workers){if(!worker.name?.trim())errors.push('근로자 성명을 입력하세요.');if(ids.has(worker.id))errors.push('근로자 ID가 중복되었습니다.');ids.add(worker.id);}
   for(const row of state.payroll)attempt(()=>{
     if(!people.has(row.workerId))throw Error('일용명세서의 근로자를 등록된 명단에서 선택하세요.');
+    if(row.settlementDeductions!==undefined)readSettlementDeductions(row.settlementDeductions);
     if(row.directLabor){
       const issue=directLaborAssignmentIssue(row.directLabor);
       if(issue)throw Error(issue);
@@ -621,11 +677,11 @@ export function validateWorkbook(state,{closing=false}={}) {
   if(!closing)attempt(()=>{errors.push(...teamLaborReconciliation(state).issues);});
   if(closing)attempt(()=>{
     const ledger=ledgerRows(state),split=splitTotals(state);
-    const {contractAmount,outsideAmount,directLaborAmount,laborLinkIssues}=monthCloseAmounts(state,ledger);
+    const {contractAmount,outsideAmount,directLaborAmount,laborLinkIssues,settlementDeduction}=monthCloseAmounts(state,ledger);
     if(!state.basis.length)errors.push('계약·실행내역을 먼저 시스템에 적용하세요.');
     if(!state.payroll.length&&!state.expenses.some(row=>n(row.amount))&&!ledger.some(r=>r.current))errors.push('이번 달 입력된 노임 또는 기성이 없습니다.');
     errors.push(...laborLinkIssues);
-    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total)>0.000001)errors.push(MONTH_CLOSE_PAYMENT_MISMATCH);
+    if(Math.abs(contractAmount+outsideAmount+directLaborAmount-split.total-settlementDeduction)>0.000001)errors.push(MONTH_CLOSE_PAYMENT_MISMATCH);
     for(const row of ledger){
       if(row.current<0||row.previous<0)errors.push(row.item_name+': 기성수량은 음수일 수 없습니다.');
       if(row.outsidePreviousQuantity<0||row.outsidePreviousQuantity>row.previous+0.00001||

@@ -116,7 +116,9 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
           </select>
         </label>
         {row&&<>
-          <p>이 행의 노임분할표 지급액 <strong>{won(row.payout)}</strong>을 반영합니다.</p>
+          <p>이 행의 연결 기준액 <strong>{won(row.payout)}</strong>을 반영합니다.
+            {row.settlementDeduction>0&&<> 실지급액은 <strong>{won(row.netPayout)}</strong>입니다.</>}
+          </p>
           {onOpenTeamPayment&&row.payout>0&&state.payments.some(payment=>payment.team)&&<div className="lw-payment-ledger-action">
             {state.payments.some(payment=>payment.payrollLinks?.some(link=>link.payrollId===row.id))&&<span>시공팀 지급과 연결됨</span>}
             <button type="button" onClick={()=>onOpenTeamPayment(row.id)}>같은 시공팀 지급건 연결</button>

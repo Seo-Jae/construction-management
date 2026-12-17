@@ -13,6 +13,7 @@ function CloseAmounts({summary}){
       {summary.outsideExpenses.length>0&&<dd className="lw-month-close-breakdown">{summary.outsideExpenses.map(expense=>expense.category+' '+amount(expense.amount)).join(' · ')}</dd>}
     </div>
     {summary.directLaborAmount>0&&<div><dt>계약 외 노무비</dt><dd>{amount(summary.directLaborAmount)}</dd></div>}
+    {summary.settlementDeduction>0&&<div><dt>명세서 공제</dt><dd>−{amount(summary.settlementDeduction)}</dd></div>}
     <div><dt>노임분할표 지급합계</dt><dd>{amount(summary.paymentAmount)}</dd></div>
   </dl>;
 }
@@ -31,14 +32,16 @@ function CloseIssue({issue,label,busy,children,warning=false}){
 }
 
 function PaymentDifference({summary,busy,onReviewCell}){
-  const expected=summary.paymentAmount-summary.outsideAmount-summary.directLaborAmount;
+  const expected=summary.paymentAmount+(summary.settlementDeduction??0)-summary.outsideAmount-summary.directLaborAmount;
   const difference=summary.contractAmount-expected;
   return <>
     <dl className="lw-month-close-reconciliation">
       <div><dt>내역서 기성에 맞출 금액</dt><dd>{amount(expected)}</dd></div>
       <div><dt>{difference>0?'금회 기성 초과':'금회 기성 부족'}</dt><dd>{amount(Math.abs(difference))}</dd></div>
     </dl>
-    <p>내역서 기성에 맞출 금액은 노임분할표 지급합계에서 계약 외 경비와 계약 외 노무비를 뺀 값입니다.</p>
+    <p>{summary.settlementDeduction>0
+      ?'노임분할표 지급합계에 명세서 공제액을 다시 더하고 계약 외 경비와 계약 외 노무비를 빼면 내역서 기성에 맞출 금액이 됩니다.'
+      :'내역서 기성에 맞출 금액은 노임분할표 지급합계에서 계약 외 경비와 계약 외 노무비를 뺀 값입니다.'}</p>
     {summary.directEntries.length>0&&<>
       <h3>노무 원가 지정 · 명세서 {summary.directEntries.length}건</h3>
       <table className="lw-month-close-detail-table">

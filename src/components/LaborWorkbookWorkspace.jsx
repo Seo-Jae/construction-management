@@ -11,6 +11,7 @@ import WorkbookWarning from './WorkbookWarning';
 import WorkbookToast,{WorkbookToastRegion} from './WorkbookToast';
 import {WorkbookMonthClosePreview,WorkbookMonthCloseResult} from './WorkbookMonthClose';
 import {WorkbookDirectLaborEditor,WorkbookRelatedLabor} from './WorkbookDirectLabor';
+import {WorkbookLaborCover,WorkbookPayrollDeductions} from './WorkbookPayrollDeductions';
 import WorkbookTeamLaborAllocation from './WorkbookTeamLaborAllocation';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
@@ -39,7 +40,7 @@ import {buildConstructionSource,readConstructionRecords,readConstructionSource} 
 import {packConstructionSource,restoreWorkbookConstruction} from '../utils/laborConstructionSnapshot';
 import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
-import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,splitRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,teamLaborReconciliation,setTeamLedgerLinks,DEFAULT_RATES } from '../utils/laborWorkbook';
+import { blankWorkbook,syncBasis,uid,n,nextMonth,payrollSummary,payrollAllocationRows,splitTotals,ledgerRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,validateWorkbook,costPosting,costStartMonth,serializeExpenseCategories,restoreExpenseCategories,upgradeWorkbookProcessStandard,constructionTeamIdsInUse,teamLaborReconciliation,setTeamLedgerLinks,setPayrollDeductions,DEFAULT_RATES } from '../utils/laborWorkbook';
 import { CONSTRUCTION_TEAM_COLORS, LABOR_WORKBOOK_TABS, PROCESS_OPTIONS, workbookView } from '../utils/laborWorkbookViews';
 import {downloadLaborWorkbook,downloadLaborInput,readLaborInput,downloadWorkbookQuantities,readWorkbookQuantities} from '../utils/laborWorkbookExcel';
 import { formatCell } from '../utils/laborSheetFormatting';
@@ -1035,7 +1036,7 @@ function LaborWorkbookView(props) {
     edit(next=>{
       const payroll=new Map(next.payroll.map(row=>[row.id,row]));
       const payouts=changes.some(change=>change.payout!==undefined)
-        ?new Map(splitRows(next).map(row=>[row.id,row.payout])):null;
+        ?new Map(payrollAllocationRows(next).map(row=>[row.id,row.payout])):null;
       const ledgerIds=new Set(next.basis.map(item=>item.id));
       for(const {id,expected,payout,assignment} of changes){
         const row=payroll.get(id);
@@ -1061,10 +1062,19 @@ function LaborWorkbookView(props) {
     applyLaborAssignments(changes);
     setToast(changes.length+'개 행의 노무비 배분을 반영했습니다.');
   }
+  function applyPayrollDeductions(id,expected,entries){
+    if(!editable)throw Error('작성 중인 문서에서 공제 내역을 입력해 주세요.');
+    edit(next=>setPayrollDeductions(next,id,expected,entries),{propagate:true});
+    closeLaborDialog();
+    setToast('공제 내역을 노임현황 갑지와 노임분할표에 반영했습니다.');
+  }
   const sheetTools=displayed&&({
     cost:<button type="button" disabled={busy} onClick={()=>go('process')}>공종별집계</button>,
     process:<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'process'})}>관련 공종 조회</button>,
-    payroll:canManage&&!history?<div ref={setLaborAllocationTarget}/>:null,
+    payroll:<>
+      <div className="lw-payroll-tools" ref={setLaborAllocationTarget}/>
+      <button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>setDirectLaborDialog({sheet:'cover'})}>노임현황 갑지</button>
+    </>,
     workers:<>
       <button disabled={busy} onClick={()=>action(()=>downloadLaborInput('workers',popup.document))}>근로자 양식 다운로드</button>
       <button disabled={!editable} onClick={chooseWorkerWorkbook}>근로자 엑셀 업로드</button>
@@ -1162,7 +1172,8 @@ function LaborWorkbookView(props) {
         onOpenLaborPayments={viewId==='process'?openPaymentReview:undefined}
         onOpenDirectLabor={viewId==='payroll'&&!busy?rowId=>setDirectLaborDialog({sheet:'payroll',rowId}):undefined}
         laborAllocationTarget={viewId==='payroll'?laborAllocationTarget:undefined}
-        onOpenLaborAllocation={ids=>setDirectLaborDialog({sheet:'allocation',ids})}
+        onOpenLaborAllocation={canManage&&!history?ids=>setDirectLaborDialog({sheet:'allocation',ids}):undefined}
+        onOpenPayrollDeductions={!busy?rowId=>setDirectLaborDialog({sheet:'deductions',rowId}):undefined}
         extraCells={displayed.extraCells?.[viewId]} onExtraCells={editable?cells=>updateExtraCells(viewId,cells):undefined}
         onCellAction={editable&&viewId==='payroll'?(row,col)=>{
           if(col.key!=='workerId'||row._readonly)return false;
@@ -1211,10 +1222,13 @@ function LaborWorkbookView(props) {
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}
     {displayed&&directLaborDialog?.sheet==='payroll'&&<WorkbookDirectLaborEditor key={'direct:'+displayed.month}
-      rows={splitRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
+      rows={payrollAllocationRows(displayed)} state={displayed} projectName={projectName} author={author} owner={popup} editable={editable}
       openLedgerWindow={()=>openWorkbookPopup(popup,'laborLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
       initialRowId={directLaborDialog.rowId} onClose={closeLaborDialog} onOpenTeamPayment={openPayrollTeamPayment}
       onApply={(id,assignment)=>applyLaborAssignments([{id,assignment}])}/>}
+    {displayed&&directLaborDialog?.sheet==='deductions'&&<WorkbookPayrollDeductions key={'deductions:'+displayed.month}
+      state={displayed} initialRowId={directLaborDialog.rowId} editable={editable} onApply={applyPayrollDeductions} onClose={closeLaborDialog}/>}
+    {displayed&&directLaborDialog?.sheet==='cover'&&<WorkbookLaborCover state={displayed} projectName={projectName} onClose={closeLaborDialog}/>}
     {displayed&&teamLaborDialog&&<WorkbookTeamLaborAllocation key={'team:'+displayed.month} state={displayed}
       paymentIds={teamLaborDialog.paymentIds} initialPayrollId={teamLaborDialog.payrollId}
       projectName={projectName} author={author} owner={popup} editable={editable&&!teamLaborDialog.readOnly}

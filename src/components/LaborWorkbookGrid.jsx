@@ -65,7 +65,7 @@ function fittedSize(text,width,size,font,popup){
   }
   return measured>width?Math.max(6,size*width/measured):size;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
   // Household quantities are edited against live records outside the formula snapshot.
@@ -1381,9 +1381,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     </div>:<LaborWorkbookRibbon mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} pageLayout={pageLayout} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onSort={extras.active||id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:meta} disabled={extras.active?!extras.canEdit||extras.editing:!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={Boolean(extras.active||active)} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={extras.active?undefined:onAppendRow?appendRow:onAdd?addRow:undefined} onAutoSum={extras.active?extras.autoSum:col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={!extras.active&&onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clear} onFill={direction=>extras.fillSelection(direction,getPrimaryBounds)} onFind={()=>extras.openSheetDialog('find',()=>address)} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>}
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary}/>
-    {laborAllocationTarget&&!printing&&createPortal(<button type="button" aria-haspopup="dialog" disabled={!laborAllocationIds.length}
-      title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'근로자가 입력된 행 번호나 셀을 선택하세요.'}
-      onClick={()=>onOpenLaborAllocation(laborAllocationIds)}>선택 인원 원가 지정{laborAllocationIds.length>0&&' ('+laborAllocationIds.length+'명)'}</button>,laborAllocationTarget)}
+    {laborAllocationTarget&&!printing&&createPortal(<>
+      {onOpenLaborAllocation&&<button type="button" aria-haspopup="dialog" disabled={!laborAllocationIds.length}
+        title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'근로자가 입력된 행 번호나 셀을 선택하세요.'}
+        onClick={()=>onOpenLaborAllocation(laborAllocationIds)}>선택 인원 원가 지정{laborAllocationIds.length>0&&' ('+laborAllocationIds.length+'명)'}</button>}
+      <button type="button" aria-haspopup="dialog" disabled={!onOpenPayrollDeductions}
+        onClick={()=>onOpenPayrollDeductions(active?.id)}>공제 내역</button>
+    </>,laborAllocationTarget)}
     {!teamManager&&<WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={value=>value.includes(':')?extras.jumpToRange(value):jumpToAddress(value)} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
       value={editing?.value??(selected?editValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'}

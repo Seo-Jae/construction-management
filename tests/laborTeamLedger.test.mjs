@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import ExcelJS from 'exceljs';
 import {blankWorkbook,costPosting,currentDirectLabor,ledgerRows,monthCloseAmounts,processRows,rollover,setTeamLedgerLinks,
-  splitRows,splitTotals,syncBasis,teamLaborReconciliation,validateWorkbook} from '../src/utils/laborWorkbook.js';
+  laborDeductionCover,payrollRows,setPayrollDeductions,splitRows,splitTotals,syncBasis,teamLaborReconciliation,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,recalculateWorkbook,removeWorkbookRows} from '../src/utils/laborWorkbookCells.js';
 import {laborAllocationBalances} from '../src/utils/laborAllocation.js';
 import {distributeTeamPayrollLinks,sameTeamPayrollCandidates,teamPayrollJobFilter} from '../src/utils/laborTeamLedger.js';
@@ -32,6 +33,75 @@ function connect(state,index,itemId,people=[]){
   const next=setTeamLedgerLinks(state,{id:expected.id,expected,ledgerLinks:[{itemId,amount:null}],payrollLinks});
   return recalculateWorkbook(next,{linkedItems:new Set([itemId])});
 }
+
+test('a parking deduction reduces the split and cover totals once and preserves the team ledger link',async()=>{
+  let state=workbook();
+  const person='검증 근로자',gross=6_760_000,net=6_730_000,deduction=30_000,itemId=state.basis[0].id;
+  state.payments=[{...state.payments[0],name:person,amount:gross}];
+  state.workers=[{id:'person',name:person}];
+  state.payroll=[{id:'pay',workerId:'person',process:'P04',rate:gross,days:[1]}];
+  const report=createLaborWorkbook(state,'검증 현장').getWorksheet('2.일용노무비명세서');
+
+  state=setPayrollDeductions(state,'pay',[],[{reason:'  주차비 ',amount:'30,000'}]);
+  const [payment]=state.payments;
+  state=setTeamLedgerLinks(state,{id:payment.id,expected:payment,ledgerLinks:[{itemId,amount:null}],confirmedPayrollId:'pay'});
+  recalculateWorkbook(state,{linkedItems:new Set([itemId])});
+  assert.equal(payrollRows(state)[0].gross,gross);
+  assert.equal(ledgerRows(state)[0].currentAmount,gross);
+  assert.equal(splitRows(state)[0].payout,net);
+  assert.equal(workbookView(state,'split').rows.find(row=>row.id==='__laborTotal').payout,net);
+  assert.equal(teamLaborReconciliation(state).standalone,0);
+  assert.equal(costPosting(state)[18],net);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  const cover=laborDeductionCover(state);
+  assert.equal(cover.settlementDeduction,deduction);
+  assert.equal(cover.payout,net);
+  assert.deepEqual(cover.details.map(({name,reason,amount})=>({name,reason,amount})),[{name:person,reason:'주차비',amount:deduction}]);
+
+  const file=createLaborWorkbook(state,'검증 현장');
+  const saved=new ExcelJS.Workbook();
+  await saved.xlsx.load(await file.xlsx.writeBuffer());
+  const statement=saved.getWorksheet(report.name);
+  assert.deepEqual(statement.getRow(4).values,report.getRow(4).values);
+  assert.deepEqual(statement.columns.map(column=>column.hidden),report.columns.map(column=>column.hidden));
+  const grossCell=report.getColumn('gross').letter+'5';
+  assert.deepEqual(statement.getCell(grossCell).value,report.getCell(grossCell).value);
+  assert.equal(statement.getCell(grossCell).result,gross);
+  const split=saved.getWorksheet('3.노임분할표').getCell('M5').value;
+  assert.match(split.formula,/SUMIF\('노임현황 갑지'!\$A\$5:\$A\$5,5,/);
+  assert.equal(split.result,net);
+  const summary=saved.getWorksheet('노임현황 갑지');
+  assert.equal(summary.getCell('C3').result,deduction);
+  assert.equal(summary.getCell('D3').result,net);
+  assert.equal(summary.getCell('C5').value,'주차비');
+  const next=rollover(state);
+  assert.equal(laborDeductionCover(next).payout,0);
+  assert.equal(ledgerRows(next)[0].previousAmount,gross);
+});
+
+test('editing or clearing payroll deductions preserves existing split deductions and direct labor cost',()=>{
+  let state=workbook();
+  state.payments=[];
+  const [item]=state.basis;
+  state.workers=[{id:'person',name:'검증 근로자'}];
+  state.payroll=[{id:'pay',workerId:'person',process:'P18',rate:100_000,days:[1],
+    directLabor:{costProcess:'P18',reason:'직영 배분',posting:'linked',ledgerLinks:[{itemId:item.id}]}}];
+  state.split.pay={meal:5000};
+  const entries=[{reason:'주차비',amount:10_000},{reason:'장비비',amount:5000}];
+  state=setPayrollDeductions(state,'pay',[],entries);
+  recalculateWorkbook(state,{linkedItems:new Set([item.id])});
+  assert.equal(currentDirectLabor(state)[0].linkedItems[0].amount,95_000);
+  assert.equal(ledgerRows(state)[0].currentAmount,95_000);
+  assert.equal(splitTotals(state).total,80_000);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+  assert.throws(()=>setPayrollDeductions(state,'pay',[],[]),/변경되었습니다/);
+  assert.throws(()=>setPayrollDeductions(state,'pay',entries,[{reason:'주차비',amount:95_001}]),/초과합니다/);
+  state=setPayrollDeductions(state,'pay',entries,[]);
+  assert.equal(splitRows(state)[0].payout,95_000);
+  assert.equal(laborDeductionCover(state).legacyDeduction,5000);
+  assert.equal(laborDeductionCover(state).details.length,0);
+  assert.deepEqual(validateWorkbook(state,{closing:true}),[]);
+});
 
 test('P04 phase payouts and their selected payroll rows post once in either writing order',()=>{
   for(const order of ['payroll','team']){

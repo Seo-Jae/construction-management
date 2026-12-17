@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { workbookView,LABOR_WORKBOOK_TABS,WORKER_COLUMNS,PAYROLL_PERSON_COLUMNS } from './laborWorkbookViews.js';
 import { PROCESS_STANDARDS } from '../config/laborStatementStandards.js';
-import { uid,monthDays,n,sum,payrollSummary,COST_POSTED,visibleCostMonths,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
+import { uid,monthDays,n,sum,payrollSummary,laborDeductionCover,LABOR_COVER_AMOUNTS,COST_POSTED,visibleCostMonths,expenseCategory,monthCloseAmounts,processExecutionEntries,laborCostAttribution,ledgerRows,OUTSIDE_EXPENSE_PROCESS,workbookSignatureLabel } from './laborWorkbook.js';
 import {additionalCellStyle,BORDER_SIDES,customMaskFormat} from './workbookCellFormat.js';
 import {WORKER_STATEMENT_COLUMNS,workerStatementOffset} from './laborWorkerExcelImport.js';
 import {QUANTITY_SHEET_NAME} from './laborWorkbookQuantities.js';
@@ -25,6 +25,32 @@ function sheetFor(workbook,name,columns,rows,title){
   sheet.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:4'};
   sheet.autoFilter={from:{row:4,column:1},to:{row:Math.max(4,rows.length+4),column:columns.length}};
   return sheet;
+}
+function addLaborCoverSheet(workbook,state,project){
+  const cover=laborDeductionCover(state);
+  const sheet=sheetFor(workbook,'노임현황 갑지',[
+    {key:'sheetRow',label:'명세서 행',width:118},{key:'name',label:'성명',width:135},
+    {key:'reason',label:'공제 사유',width:240},{key:'amount',label:'공제액 (원)',width:128,numeric:true},
+  ],cover.details,`${project} · ${state.month} · 노임현황 갑지`);
+  sheet.getRow(2).values=LABOR_COVER_AMOUNTS.map(([,label])=>label);
+  sheet.getRow(2).height=20;
+  sheet.getRow(3).height=21;
+  for(let column=1;column<=LABOR_COVER_AMOUNTS.length;column++){
+    for(const row of [2,3]){
+      const cell=sheet.getCell(row,column);
+      cell.font={name:'맑은 고딕',size:10,bold:true,color:{argb:'FF17334E'}};
+      cell.alignment={horizontal:'center',vertical:'middle'};
+      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEDF2F7'}};
+      if(row===3)cell.numFmt='#,##0.####';
+    }
+  }
+  const payrollRows=new Map(cover.details.map(entry=>[entry.payrollId,entry.sheetRow]));
+  const lastRow=cover.details.length+4;
+  sheet.pageSetup.printArea='A1:D'+lastRow;
+  return {sheet,cover,deductionRef:id=>{
+    const row=payrollRows.get(id);
+    return row?`SUMIF('${sheet.name}'!$A$5:$A$${lastRow},${row},'${sheet.name}'!$D$5:$D$${lastRow})`:'';
+  }};
 }
 function downloadBytes(bytes,name,document){
   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -189,6 +215,7 @@ export function createLaborWorkbook(state,project){
   const workbook=new ExcelJS.Workbook();workbook.creator='욱림건설';workbook.calcProperties={fullCalcOnLoad:true,forceFullCalc:true};
   const months=visibleCostMonths(state,[...new Set([...Object.keys(state.costs),state.month])]).sort(), views={};
   for(const id of ['ledger','payroll','split','expenses','adjustments','process','cost','workers','quantity','units','specialFloors','teams','payments']){const view=workbookView(state,id,months,{template:false});const sheet=sheetFor(workbook,view.name,view.columns,view.rows,`${project} · ${state.month} · ${view.name}`);views[id]={...view,sheet};}
+  const {sheet:coverSheet,cover,deductionRef}=addLaborCoverSheet(workbook,state,project);
   formatPayrollReport(views.payroll,state);
   const payroll=views.payroll;
   const originalJobColumn=payroll.columns.length+2;
@@ -235,7 +262,8 @@ export function createLaborWorkbook(state,project){
       ?cross('payroll','process',r):`'${payroll.name}'!${letter(originalJobColumn)}${r}`;
     formula('split','process',r,`IF(ISNUMBER(FIND("(",${assignment})),${assignment},${job})`,item.process);
     formula('split','amount',r,cross('payroll','gross',r),item.amount);
-    formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})`,item.payout);
+    const deduction=deductionRef(item.id);
+    formula('split','payout',r,`${ref('split','amount',r)}-SUM(${ref('split','lodging',r)}:${ref('split','construction',r)})${deduction?'-'+deduction:''}`,item.payout);
   }
   for(const id of ['expenses','adjustments'])for(const [i,item] of views[id].rows.entries()){const r=i+5;formula(id,'payout',r,`${ref(id,'amount',r)}-SUM(${ref(id,'lodging',r)}:${ref(id,'construction',r)})`,item.payout);}
   const processSources=sheetFor(workbook,'연동기준',[{key:'id',label:'품목ID'},{key:'process',label:'공종'},{key:'contract',label:'계약노무비',numeric:true},{key:'budget',label:'실행예산',numeric:true},{key:'spent',label:'누계집행',numeric:true},
@@ -262,7 +290,10 @@ export function createLaborWorkbook(state,project){
     for(const [index,entry] of directLabor.entries()){
       const r=index+5;
       const splitRow=entry.month===state.month?splitRowById.get(entry.payrollId):null;
-      if(splitRow)directSheet.getCell('E'+r).value={formula:cross('split','payout',splitRow),result:entry.amount};
+      if(splitRow){
+        const deduction=deductionRef(entry.payrollId);
+        directSheet.getCell('E'+r).value={formula:cross('split','payout',splitRow)+(deduction?'+'+deduction:''),result:entry.amount};
+      }
       if(!entry.recognizedAmount)continue;
       const source=entry.recognizedAmount===entry.amount?{formula:`'계약 외 노무비'!E${r}`,result:entry.amount}:entry.recognizedAmount;
       processSources.getRow(sourceRow++).values=[entry.payrollId,entry.costProcess,0,0,source,entry.month===state.month?source:0];
@@ -303,6 +334,15 @@ export function createLaborWorkbook(state,project){
     rules:[{type:'cellIs',operator:'lessThan',formulae:[0],style:{font:{color:{argb:'FFC62828'}}}}],
   });
   const sumRef=(id,key)=>views[id].rows.length?`SUM('${views[id].name}'!${ref(id,key,5)}:${ref(id,key,views[id].rows.length+4)})`:'0';
+  const coverFormulas={
+    gross:sumRef('split','amount'),
+    legacyDeduction:['lodging','meal','construction'].map(key=>sumRef('split',key)).join('+'),
+    settlementDeduction:cover.details.length?'SUM(D5:D'+(cover.details.length+4)+')':'0',
+    payout:sumRef('split','payout'),
+  };
+  LABOR_COVER_AMOUNTS.forEach(([key],index)=>{
+    coverSheet.getCell(3,index+1).value={formula:coverFormulas[key],result:cover[key]};
+  });
   const cr=id=>views.cost.rows.findIndex(r=>r.id===id)+5;
   for(const [i,item] of views.cost.rows.entries())for(const month of ['initial','changed',...months]){const r=i+5,c=id=>ref('cost',month,cr(id));let f;
     const ranges={17:[5,16],20:[18,19],24:[21,23],29:[25,28],42:[30,41],45:[43,44]};
