@@ -145,8 +145,8 @@
 }
 .lw-team-ledger-totals div:last-child {border-inline-end:0}
 .lw-team-ledger-totals dd {margin:0;font-weight:600;font-variant-numeric:tabular-nums}
-.lw-team-ledger-table-scroll {max-width:100%;overflow-x:auto}
-.lw-team-ledger-payroll-scroll {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.lw-team-ledger-table-scroll {max-width:100%;overflow-x:auto;scrollbar-width:thin}
+.lw-team-ledger-payroll-scroll {min-height:0;overflow:auto;overscroll-behavior:contain}
 .lw-team-ledger-payroll-scroll:focus-visible {outline:2px solid #2871ae;outline-offset:-2px}
 .lw-team-ledger-fields table {width:100%;border-collapse:collapse;table-layout:fixed;font:inherit;font-variant-numeric:tabular-nums}
 .lw-team-ledger-items {min-width:620px}
@@ -165,6 +165,10 @@
   white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
 }
 .lw-team-ledger-fields td small {display:block;color:#536b86;font-size:11px}
+@media (max-width:720px) {
+  .lw-team-ledger-items td:first-child {white-space:nowrap}
+  .lw-team-ledger-match-item-column {width:28%}
+}
 .lw-direct-labor-dialog.lw-team-ledger-dialog :is(button,input,select) {
   box-sizing:border-box;height:28px;min-height:28px;max-width:100%;font:inherit;
 }
