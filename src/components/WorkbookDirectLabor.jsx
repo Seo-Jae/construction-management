@@ -26,7 +26,7 @@ export function DirectLaborDialog({title,onClose,children,editor=false,className
   </dialog>;
 }
 
-export function useLaborLedgerWindow(owner,openLedgerWindow){
+export function useLaborLinkWindow(owner,openWindow){
   const [picker,setPicker]=useState(null);
   useEffect(()=>{
     if(!picker)return;
@@ -43,7 +43,7 @@ export function useLaborLedgerWindow(owner,openLedgerWindow){
   },[picker,owner]);
   function open(options){
     if(picker&&!picker.popup.closed){picker.popup.focus();return true;}
-    const window=openLedgerWindow();
+    const window=openWindow(options);
     if(!window)return false;
     setPicker({...window,...options});
     return true;
@@ -56,7 +56,7 @@ export function WorkbookDirectLaborEditor({rows,state,projectName,author,openLed
   const row=rows.find(item=>item.id===rowId);
   const [draft,setDraft]=useState(row?.directLabor??emptyAssignment);
   const [error,setError]=useState('');
-  const {picker,open,close}=useLaborLedgerWindow(owner,openLedgerWindow);
+  const {picker,open,close}=useLaborLinkWindow(owner,openLedgerWindow);
   const links=draft.ledgerLinks??[];
   const ledger=laborAllocationBalances(state);
   function selectRow(event){

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {blankWorkbook,costPosting,ledgerRows,monthCloseAmounts,processRows,rollover,setTeamLedgerLinks,
+import {blankWorkbook,costPosting,currentDirectLabor,ledgerRows,monthCloseAmounts,processRows,rollover,setTeamLedgerLinks,
   splitRows,splitTotals,syncBasis,teamLaborReconciliation,validateWorkbook} from '../src/utils/laborWorkbook.js';
 import {patchWorkbookCells,recalculateWorkbook,removeWorkbookRows} from '../src/utils/laborWorkbookCells.js';
 import {laborAllocationBalances} from '../src/utils/laborAllocation.js';
-import {sameTeamPayrollCandidates} from '../src/utils/laborTeamLedger.js';
+import {distributeTeamPayrollLinks,sameTeamPayrollCandidates,teamPayrollJobFilter} from '../src/utils/laborTeamLedger.js';
 import {constructionAssignmentKey} from '../src/utils/laborConstructionLayout.js';
 import {workbookView} from '../src/utils/laborWorkbookViews.js';
 import {createLaborWorkbook} from '../src/utils/laborWorkbookExcel.js';
@@ -150,4 +150,41 @@ test('confirming a payroll row shares each ledger allocation, and separate payou
   assert.equal(splitTotals(setTeamLedgerLinks(state,change)).total,13_420_000);
   state.workers[0].name='다른 이름';
   assert.throws(()=>setTeamLedgerLinks(state,{...change,confirmedPayrollId:'pay-0'}),/성명, 지급액 또는 연결액이 변경/);
+});
+
+test('the payroll picker keeps P04 stage jobs distinct and uses the company trade for floor layout work',()=>{
+  const rows=[{process:'단열'},{process:'합지'},{process:'단열재 붙이기'},{process:'합지(단열+석고)'}];
+  const insulation=teamPayrollJobFilter('P04','단열');
+  assert.equal(insulation.label,'단열');
+  assert.deepEqual(rows.filter(insulation.matches),[rows[0]]);
+  assert.deepEqual(rows.filter(teamPayrollJobFilter('P04','합지').matches),[rows[1]]);
+  assert.deepEqual(rows.filter(teamPayrollJobFilter('P02','단열재 붙이기').matches),[rows[2]]);
+  const layout=teamPayrollJobFilter('P01','바닥먹');
+  assert.equal(layout.label,'먹매김');
+  assert.equal(layout.matches({process:'먹매김'}),true);
+  assert.equal(layout.matches({process:'직영',directLabor:{relatedProcess:'P01'}}),true);
+});
+
+test('one team leader payout is distributed across payroll rows and ledger items without a second expense',()=>{
+  const state=workbook();
+  withPayroll(state);
+  const [mockup,gypsum]=state.basis.map(item=>item.id),expected=state.payments[1];
+  state.payroll[1].directLabor={costProcess:'P18',relatedProcess:'P04',reason:'합지 시공',posting:'linked',ledgerLinks:[{itemId:gypsum}]};
+  const ledgerLinks=[{itemId:mockup,amount:2_400_000},{itemId:gypsum,amount:1_780_000}];
+  const selected=new Map([['pay-2',2_640_000],['pay-1',1_540_000]]);
+  const distribute=(selection,existing=[])=>distributeTeamPayrollLinks(ledgerLinks,selection,existing,currentDirectLabor(state),[]);
+  const payrollLinks=distribute(selected);
+  assert.deepEqual(payrollLinks,[
+    {payrollId:'pay-1',itemId:gypsum,amount:1_540_000},
+    {payrollId:'pay-2',itemId:mockup,amount:2_400_000},
+    {payrollId:'pay-2',itemId:gypsum,amount:240_000},
+  ]);
+  assert.deepEqual(distribute(new Map([...selected].reverse()),payrollLinks),payrollLinks);
+  assert.throws(()=>distribute(new Map([['pay-2',4_180_001]])),/품목 배분액을 초과/);
+  const saved=recalculateWorkbook(setTeamLedgerLinks(state,{id:expected.id,expected,ledgerLinks,payrollLinks}),{linkedItems:[mockup,gypsum]});
+  assert.deepEqual(ledgerRows(saved).map(item=>item.currentAmount),[2_400_000,1_780_000]);
+  assert.equal(splitTotals(saved).team,0);
+  assert.equal(splitTotals(saved).total,8_800_000);
+  assert.equal(saved.teams.length,1);
+  assert.deepEqual(workbookView(saved,'payroll').rows.slice(1,3).map(row=>row._laborPosting),['연결됨','연결됨']);
 });

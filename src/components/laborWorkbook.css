@@ -130,9 +130,6 @@
 }
 .lw-team-ledger-item-actions button {justify-self:start}
 .lw-team-ledger-item-actions .lw-team-ledger-empty {padding:0;overflow-wrap:anywhere}
-.lw-team-ledger-match-controls {
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;width:min(520px,100%);
-}
 .lw-team-ledger-actions .lw-team-ledger-guide {margin:5px 0 0;color:#536b86;font-size:11px}
 .lw-team-ledger-empty {margin:0;padding:6px 8px;color:#536b86;text-align:center}
 .lw-payment-ledger-action {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;color:#405870;font-size:11px}
@@ -213,6 +210,50 @@
   display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;
   padding:2px 4px;color:#46544d;font-size:11px;
 }
+.lw-workspace.lw-team-payroll-picker {
+  --lw-team-ledger-border:#cbd8e7;
+  height:100dvh;overflow:hidden;font-size:12px;background:#f5f7fa;color:#243447;
+}
+.lw-team-payroll-picker .lw-main,.lw-team-payroll-fields {display:flex;flex:1;min-height:0;flex-direction:column}
+.lw-team-payroll-fields {gap:8px;padding:10px 12px;overflow:hidden}
+.lw-team-payroll-payment {margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.lw-team-payroll-fields .lw-team-ledger-totals {border:1px solid var(--lw-team-ledger-border);border-radius:4px}
+.lw-team-payroll-fields [data-excess] {background:#fff1ee;color:#a03028}
+.lw-team-payroll-list {flex:1;min-height:0;overflow:auto;border:1px solid var(--lw-team-ledger-border);background:#fff}
+.lw-team-payroll-list table {
+  width:100%;min-width:640px;table-layout:fixed;border-collapse:separate;border-spacing:0;font:inherit;font-variant-numeric:tabular-nums;
+}
+.lw-team-payroll-list :is(th,td) {
+  padding:4px 6px;text-align:center;border-bottom:1px solid var(--lw-team-ledger-border);overflow-wrap:anywhere;
+}
+.lw-team-payroll-list :is(th,td):not(:last-child) {border-inline-end:1px solid var(--lw-team-ledger-border)}
+.lw-team-payroll-list th {position:sticky;top:0;z-index:1;background:#eef4fa;font-weight:600}
+.lw-team-payroll-list th:first-child {width:50px}
+.lw-team-payroll-list th:nth-child(2) {width:68px}
+.lw-team-payroll-list th:nth-child(n+5) {width:110px}
+.lw-team-payroll-list td {height:37px}
+.lw-team-payroll-list tr[data-selected] {background:#eef5fb}
+.lw-team-payroll-picker .lw-team-payroll-list input[type=checkbox] {
+  width:14px;height:14px;min-height:0;margin:0;accent-color:var(--lw-shell-green);vertical-align:middle;
+}
+.lw-team-payroll-picker .lw-team-payroll-list input[type=text] {
+  width:100%;min-width:0;height:28px;min-height:28px;box-sizing:border-box;text-align:center;font:inherit;
+}
+.lw-team-payroll-picker .lw-team-payroll-list input[aria-invalid=true] {border-color:#ae4035}
+.lw-team-payroll-empty {margin:0;padding:12px 8px;text-align:center;color:#536b86}
+.lw-team-payroll-error {margin:0;padding:6px 8px;color:#a03028;background:#fff1ee;overflow-wrap:anywhere}
+.lw-team-payroll-footer {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;
+  border-top:1px solid var(--lw-team-ledger-border);background:#eef4fa;
+}
+.lw-team-payroll-footer span {flex:1;min-width:140px}
+.lw-team-payroll-picker .lw-team-payroll-footer button {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  box-sizing:border-box;height:28px;min-height:28px;padding:0 8px;white-space:nowrap;
+  border:1px solid #bccbdb;border-radius:4px;background:#fff;color:#243447;font:inherit;
+}
+.lw-team-payroll-picker .lw-team-payroll-footer .lw-team-payroll-primary {background:#243b59;border-color:#243b59;color:#fff}
+.lw-team-payroll-picker .lw-team-payroll-footer button:disabled {opacity:.55}
 .lw-direct-labor-dialog[open],.lw-direct-labor-dialog form {display:flex;flex-direction:column}
 .lw-direct-labor-dialog form,.lw-direct-labor-fields,.lw-related-labor-list {flex:1;min-height:0;overflow:auto}
 .lw-direct-labor-dialog::backdrop {background:#172b4566}

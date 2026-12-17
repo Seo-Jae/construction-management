@@ -162,8 +162,8 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
     stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,cleanDraftPayroll,prepareDraft};
 }
 
-function openWorkbookPopup(source,name,title){
-  const features='popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes';
+function openWorkbookPopup(source,name,title,{width=1480,height=860}={}){
+  const features='popup=yes,width='+width+',height='+height+',resizable=yes,scrollbars=yes';
   const popup=window.open('',name,features)||(source!==window?source.open('',name,features):null);
   if(!popup)return null;
   popup.document.title=title;
@@ -1219,6 +1219,7 @@ function LaborWorkbookView(props) {
       paymentIds={teamLaborDialog.paymentIds} initialPayrollId={teamLaborDialog.payrollId}
       projectName={projectName} author={author} owner={popup} editable={editable&&!teamLaborDialog.readOnly}
       openLedgerWindow={()=>openWorkbookPopup(popup,'teamLedgerPicker-'+uid(),projectName+' · 내역서 연결')}
+      openPayrollWindow={()=>openWorkbookPopup(popup,'teamPayrollPicker-'+uid(),projectName+' · 명세서 인원 선택',{width:880,height:600})}
       onApply={applyTeamPaymentLinks} onClose={()=>setTeamLaborDialog(null)}/>}
     {displayed&&directLaborDialog?.sheet==='allocation'&&<WorkbookLaborAllocation key={'batch:'+displayed.month}
       state={displayed} ids={directLaborDialog.ids} projectName={projectName} author={author} owner={popup} editable={editable}

@@ -1,7 +1,7 @@
 import {workbookWarningText} from '../utils/workbookWarning';
 import {useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {DirectLaborDialog,useLaborLedgerWindow} from './WorkbookDirectLabor';
+import {DirectLaborDialog,useLaborLinkWindow} from './WorkbookDirectLabor';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
 import {PROCESS_OPTIONS} from '../utils/laborWorkbookViews.js';
 import {DIRECT_LABOR_CODES,directLaborAssignmentIssue,splitRows} from '../utils/laborWorkbook.js';
@@ -32,7 +32,7 @@ export default function WorkbookLaborAllocation({state,ids,owner,projectName,aut
   const [drafts,setDrafts]=useState(()=>new Map());
   const [itemIds,setItemIds]=useState(()=>[...new Set(workers.flatMap(row=>[...laborAllocationDraft(row).amounts.keys()]))]);
   const [error,setError]=useState('');
-  const {picker,open,close}=useLaborLedgerWindow(owner,openLedgerWindow);
+  const {picker,open,close}=useLaborLinkWindow(owner,openLedgerWindow);
   const balances=useMemo(()=>laborAllocationBalances(state,drafts),[state,drafts]);
   const workerTotals=workers.map(row=>({...row,...laborAllocationTotals(row,drafts.get(row.id)??laborAllocationDraft(row))}));
   const subtotal=workerTotals.reduce((total,row)=>({

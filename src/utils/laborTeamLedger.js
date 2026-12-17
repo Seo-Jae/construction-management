@@ -1,11 +1,68 @@
 import {n,paymentResult} from './laborWorkbook.js';
 import {PAYROLL_FIRST_ROW} from './laborWorkbookLayout.js';
+import {constructionPaymentProcess} from './laborConstructionLayout.js';
+import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 
 const EPSILON=0.000001;
 const add=(map,id,amount)=>map.set(id,(map.get(id)??0)+amount);
 const sumAmounts=map=>[...map.values()].reduce((total,amount)=>total+amount,0);
 export const hasTeamLaborLinks=payment=>payment.ledgerLinks!=null||payment.payrollLinks!=null;
 const normalizedName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+
+export function teamPayrollJobFilter(process,phase){
+  const stage=process==='P04'&&['단열','합지'].includes(phase)?phase:'';
+  const label=stage||PROCESS_STANDARDS.find(item=>item.code===process)?.label;
+  return {label,matches(row){
+    const job=String(row.process||row.job||'').normalize('NFKC').trim();
+    if(stage)return job.replace(/\s+/gu,'')===stage;
+    const code=job==='경량'?'P05':constructionPaymentProcess(job);
+    return code===process||row.directLabor?.relatedProcess===process;
+  }};
+}
+
+export function teamPayrollLinkTotals(links){
+  const totals=new Map();
+  for(const {payrollId,amount} of links)add(totals,payrollId,n(amount));
+  return totals;
+}
+
+export function distributeTeamPayrollLinks(ledgerLinks,selected,currentLinks,directEntries,otherLinks){
+  const itemCapacity=new Map(ledgerLinks.map(({itemId,amount})=>[itemId,amount]));
+  const unpaid=new Map(selected),assignments=new Map();
+  const elsewhere=new Map();
+  for(const {payrollId,itemId,amount} of otherLinks){
+    if(!unpaid.has(payrollId))continue;
+    if(!elsewhere.has(payrollId))elsewhere.set(payrollId,new Map());
+    add(elsewhere.get(payrollId),itemId,n(amount));
+  }
+
+  function assign(payrollId,itemId,limit){
+    const needed=unpaid.get(payrollId)??0,capacity=itemCapacity.get(itemId)??0;
+    const amount=Math.min(needed,capacity,limit);
+    if(amount<=0)return;
+    if(!assignments.has(payrollId))assignments.set(payrollId,new Map());
+    add(assignments.get(payrollId),itemId,amount);
+    unpaid.set(payrollId,needed-amount);
+    itemCapacity.set(itemId,capacity-amount);
+  }
+
+  // Preserve existing item choices, then match direct labor already posted to the same item.
+  for(const {payrollId,itemId,amount} of currentLinks)assign(payrollId,itemId,n(amount));
+  for(const {payrollId,linkedItems} of directEntries){
+    for(const {itemId,amount} of linkedItems){
+      const matched=(assignments.get(payrollId)?.get(itemId)??0)+(elsewhere.get(payrollId)?.get(itemId)??0);
+      assign(payrollId,itemId,amount-matched);
+    }
+  }
+  for(const payrollId of unpaid.keys()){
+    for(const itemId of itemCapacity.keys()){
+      if(unpaid.get(payrollId)<=0)break;
+      assign(payrollId,itemId,Infinity);
+    }
+  }
+  if(sumAmounts(unpaid)>EPSILON)throw Error('명세서 배분액이 내역서 품목 배분액을 초과합니다.');
+  return [...assignments].flatMap(([payrollId,items])=>[...items].map(([itemId,amount])=>({payrollId,itemId,amount})));
+}
 
 export function sameTeamPayrollCandidates(payment,payroll,payments,allocated){
   const name=normalizedName(payment.name);

@@ -5,6 +5,12 @@ import {getCellKey} from './buildingUnits.js';
 
 const paymentNumber=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:4});
 export const formatLaborPaymentAmount=value=>paymentNumber.format(value)+'원';
+export function formatLaborPaymentInput(value){
+  const text=String(value??'').replaceAll(',','');
+  if(!/^\d+(?:\.\d*)?$/.test(text))return text;
+  const [whole,fraction]=text.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction===undefined?'':'.'+fraction);
+}
 
 function paymentHouseholds(payment){
   return constructionPaymentKeys(payment).flatMap(key=>{

@@ -1,27 +1,22 @@
 import {useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {DirectLaborDialog,useLaborLedgerWindow} from './WorkbookDirectLabor';
+import {DirectLaborDialog,useLaborLinkWindow} from './WorkbookDirectLabor';
 import WorkbookLaborLedgerPicker from './WorkbookLaborLedgerPicker';
-import {formatLaborPaymentAmount as won,monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
+import WorkbookTeamPayrollPicker from './WorkbookTeamPayrollPicker';
+import {formatLaborPaymentAmount as won,formatLaborPaymentInput as inputAmount,monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
 import {laborAllocationBalances} from '../utils/laborAllocation';
-import {sameTeamPayrollCandidates} from '../utils/laborTeamLedger';
-import {combinedLaborProcess,n,splitRows} from '../utils/laborWorkbook';
+import {distributeTeamPayrollLinks,sameTeamPayrollCandidates,teamPayrollJobFilter,teamPayrollLinkTotals} from '../utils/laborTeamLedger';
+import {combinedLaborProcess,currentDirectLabor,n,setTeamLedgerLinks,splitRows} from '../utils/laborWorkbook';
 import {PAYROLL_FIRST_ROW} from '../utils/laborWorkbookLayout';
 import {workbookWarningText} from '../utils/workbookWarning';
 
-const inputAmount=value=>{
-  const text=String(value??'').replaceAll(',','');
-  if(!/^\d+(?:\.\d*)?$/.test(text))return text;
-  const [whole,fraction]=text.split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction===undefined?'':'.'+fraction);
-};
 function amount(value){
   try{return n(value);}catch{return 0;}
 }
 const payrollProcess=row=>combinedLaborProcess(row.directLabor)||row.process||row.job;
 
 export default function WorkbookTeamLaborAllocation({
-  state,paymentIds,initialPayrollId,editable,owner,projectName,author,openLedgerWindow,onApply,onClose,
+  state,paymentIds,initialPayrollId,editable,owner,projectName,author,openLedgerWindow,openPayrollWindow,onApply,onClose,
 }){
   const payments=useMemo(()=>monthlyLaborPaymentGroups(state.payments).flatMap(group=>group.phases.flatMap(phase=>
     phase.records.filter(record=>record.teamId&&record.net>0&&(!paymentIds||paymentIds.includes(record.id)))
@@ -30,7 +25,8 @@ export default function WorkbookTeamLaborAllocation({
         const scope=first&&String(first.building).replace(/동$/,'')+'동 '+String(first.unit).replace(/호$/,'')+'호'+
           (record.households.length>1?' 외 '+(record.households.length-1)+'세대':'');
         const trade=group.code+' '+group.label;
-        return {...record,label:[record.name,trade,phase.label===group.label?'':phase.label,scope,won(record.net)].filter(Boolean).join(' · ')};
+        const context=[record.name,trade,phase.label===group.label?'':phase.label,scope].filter(Boolean).join(' · ');
+        return {...record,context,label:context+' · '+won(record.net),jobFilter:teamPayrollJobFilter(group.code,phase.label)};
       }))),[state.payments,paymentIds]);
   const payroll=useMemo(()=>splitRows(state).map((row,index)=>({...row,sheetRow:PAYROLL_FIRST_ROW+2*index}))
     .filter(row=>row.payout>0),[state]);
@@ -40,15 +36,23 @@ export default function WorkbookTeamLaborAllocation({
       payment.payrollLinks?.some(link=>link.payrollId===initialPayrollId))??payments[0])?.id??'');
   const [draft,setDraft]=useState(null);
   const [error,setError]=useState('');
-  const [payrollId,setPayrollId]=useState(initialPayrollId??'');
   const [review,setReview]=useState(null);
-  const {picker,open,close}=useLaborLedgerWindow(owner,openLedgerWindow);
+  const {picker,open,close}=useLaborLinkWindow(owner,options=>options.kind==='payroll'?openPayrollWindow():openLedgerWindow());
   const record=payments.find(row=>row.id===paymentId);
   const payment=state.payments.find(row=>row.id===paymentId);
   const links=draft?.links??payment?.ledgerLinks??[];
   const matches=draft?.matches??payment?.payrollLinks??[];
   const allocated=links.reduce((total,link)=>total+linkAmount(link),0);
   const shared=matches.reduce((total,link)=>total+amount(link.amount),0);
+  const canChoosePayroll=Boolean(record&&links.length&&links.every(link=>linkAmount(link)>0)&&allocated-record.net<=0.000001);
+  const choosingPayroll=picker?.kind==='payroll';
+  const otherMatches=useMemo(()=>state.payments.filter(row=>row.id!==paymentId).flatMap(row=>row.payrollLinks??[]),
+    [state.payments,paymentId]);
+  const pickerRows=useMemo(()=>{
+    if(!choosingPayroll)return [];
+    const elsewhere=teamPayrollLinkTotals(otherMatches);
+    return payroll.map(row=>({...row,jobLabel:payrollProcess(row),available:Math.max(0,row.payout-(elsewhere.get(row.id)??0))}));
+  },[choosingPayroll,otherMatches,payroll]);
   const candidates=review&&record?sameTeamPayrollCandidates(record,payroll,state.payments,allocated):[];
   const preview=useMemo(()=>draft&&payment?{...state,payments:state.payments.map(row=>row===payment?
     {...row,ledgerLinks:draft.links.length?draft.links:undefined,payrollLinks:draft.matches.length?draft.matches:undefined}:row)}:state,
@@ -85,27 +89,34 @@ export default function WorkbookTeamLaborAllocation({
     }
     change([...links.map(link=>({...link,amount:linkAmount(link)})),{itemId:item.id,amount:''}]);
   }
-  function appendMatch(){
-    const person=byPayrollId.get(payrollId);
-    const candidates=links.filter(link=>!matches.some(match=>match.payrollId===payrollId&&match.itemId===link.itemId));
-    const target=candidates.find(link=>person?.directLabor?.ledgerLinks?.some(item=>item.itemId===link.itemId))??candidates[0];
-    if(!person||!target){setError('연결할 명세서 행과 품목을 확인해 주세요.');return;}
-    const alreadyShared=state.payments.filter(row=>row.id!==paymentId)
-      .flatMap(row=>row.payrollLinks??[]).concat(matches).filter(link=>link.payrollId===payrollId)
-      .reduce((total,link)=>total+amount(link.amount),0);
-    const assigned=matches.filter(link=>link.itemId===target.itemId).reduce((total,link)=>total+amount(link.amount),0);
-    const available=Math.max(0,Math.min(person.payout-alreadyShared,linkAmount(target)-assigned));
-    change(links,[...matches,{payrollId,itemId:target.itemId,amount:available||''}]);
+  function paymentChange(payrollLinks){
+    return {
+      id:paymentId,expected:draft?.expected??payment,
+      ledgerLinks:links.map(link=>({...link,amount:links.length===1&&(link.amount==null||link.amount==='')?null:n(link.amount)})),
+      payrollLinks,
+    };
+  }
+  function openPayrollPicker(){
+    const opened=open({kind:'payroll',record,basis:JSON.stringify([paymentId,links,matches])});
+    setError(opened?'':'명세서 인원 선택 창을 열 수 없습니다.');
+  }
+  function choosePayroll(selected){
+    if(!canChoosePayroll||picker.basis!==JSON.stringify([paymentId,links,matches])){
+      throw Error('내역서 품목이나 배분 내역이 변경되었습니다. 인원 선택 창을 다시 열어 주세요.');
+    }
+    const payrollLinks=distributeTeamPayrollLinks(links.map(link=>({itemId:link.itemId,amount:linkAmount(link)})),
+      selected,matches,currentDirectLabor(state),otherMatches);
+    if(JSON.stringify(payrollLinks)!==JSON.stringify(matches)){
+      setTeamLedgerLinks(state,paymentChange(payrollLinks));
+      change(links,payrollLinks);
+    }
+    close();
   }
   function submit(event){
     event.preventDefault();
     if(!draft||!payment||!editable)return;
     try{
-      const change={
-        id:paymentId,expected:draft.expected,
-        ledgerLinks:links.map(link=>({...link,amount:links.length===1&&(link.amount==null||link.amount==='')?null:n(link.amount)})),
-        payrollLinks:matches.map(link=>({...link,amount:n(link.amount)})),
-      };
+      const change=paymentChange(matches.map(link=>({...link,amount:n(link.amount)})));
       const shouldReview=!change.payrollLinks.length&&change.ledgerLinks.every(link=>link.amount===null||link.amount>0);
       const possible=shouldReview?sameTeamPayrollCandidates(record,payroll,state.payments,allocated):[];
       if(possible.length){
@@ -138,7 +149,7 @@ export default function WorkbookTeamLaborAllocation({
             </label>
             <dl className="lw-team-ledger-totals">
               <div><dt>지급액</dt><dd>{won(record.net)}</dd></div><div><dt>배분액</dt><dd>{won(allocated)}</dd></div>
-              <div><dt>미배분액</dt><dd>{won(record.net-allocated)}</dd></div><div><dt>명세서와 같은 지급</dt><dd>{won(shared)}</dd></div>
+              <div><dt>미배분액</dt><dd>{won(record.net-allocated)}</dd></div><div><dt>명세서 연결액</dt><dd>{won(shared)}</dd></div>
             </dl>
           </div>
           <section className="lw-team-ledger-section" aria-label="내역서 품목별 배분">
@@ -168,10 +179,10 @@ export default function WorkbookTeamLaborAllocation({
               {!links.length&&<p className="lw-team-ledger-empty">지급액을 반영할 내역서 품목을 선택해 주세요.</p>}
             </div>:!links.length&&<p className="lw-team-ledger-empty">연결된 내역서 품목이 없습니다.</p>}
           </section>
-          <section className="lw-team-ledger-section" aria-label="명세서와 같은 지급">
-            <h3 className="lw-team-ledger-section-title">명세서와 같은 지급</h3>
+          <section className="lw-team-ledger-section" aria-label="명세서 인원별 배분">
+            <h3 className="lw-team-ledger-section-title">명세서 인원별 배분</h3>
             {matches.length>0&&<div className="lw-team-ledger-table-scroll">
-              <table className="lw-team-ledger-matches" aria-label="같은 지급으로 연결한 명세서 행">
+              <table className="lw-team-ledger-matches" aria-label="명세서 인원별 연결 내역">
                 <colgroup><col/><col className="lw-team-ledger-match-item-column"/><col className="lw-team-ledger-money-column"/>
                   {editable&&<col className="lw-team-ledger-action-column"/>}
                 </colgroup>
@@ -189,13 +200,9 @@ export default function WorkbookTeamLaborAllocation({
               </table>
             </div>}
             {editable?<div className="lw-team-ledger-actions">
-              <div className="lw-team-ledger-match-controls">
-                <select aria-label="같은 지급의 명세서 행" value={payrollId} onChange={event=>setPayrollId(event.target.value)}>
-                  <option value="">명세서 행 선택</option>{payroll.map(row=><option key={row.id} value={row.id}>{payrollName(row.id)}</option>)}
-                </select>
-                <button type="button" disabled={!links.length||!payrollId} onClick={appendMatch}>연결</button>
-              </div>
-              <p className="lw-team-ledger-guide">일용노무비명세서에도 같은 지급건이 있을 때만 연결하세요.</p>
+              <button type="button" aria-haspopup="dialog" disabled={!canChoosePayroll} onClick={openPayrollPicker}>명세서 인원 선택</button>
+              <p className="lw-team-ledger-guide">{canChoosePayroll?'팀 지급액을 나눠 받은 명세서 인원과 금액을 선택하세요.':
+                '내역서 품목과 배분액을 먼저 확인해 주세요.'}</p>
             </div>:!matches.length&&<p className="lw-team-ledger-empty">연결된 명세서 행이 없습니다.</p>}
           </section>
           </>:<p>연결할 시공팀 지급 내역이 없습니다.</p>}
@@ -234,7 +241,12 @@ export default function WorkbookTeamLaborAllocation({
           onClick={()=>apply({...review.change,confirmedPayrollId:review.payrollId})}>연결하여 반영</button>
       </footer>
     </DirectLaborDialog>}
-    {picker&&createPortal(<WorkbookLaborLedgerPicker popup={picker.popup} state={state} projectName={projectName}
-      author={author} relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={close}/>,picker.container)}
+    {picker&&createPortal(choosingPayroll?
+      <WorkbookTeamPayrollPicker popup={picker.popup} projectName={projectName} month={state.month} payment={record??picker.record}
+        rows={pickerRows} jobFilter={picker.record.jobFilter} allocated={allocated} initialPayrollId={initialPayrollId}
+        currentAmounts={teamPayrollLinkTotals(matches.map(link=>({...link,amount:amount(link.amount)})).filter(link=>link.amount>0))}
+        onApply={choosePayroll} onClose={close}/>:
+      <WorkbookLaborLedgerPicker popup={picker.popup} state={state} projectName={projectName}
+        author={author} relatedProcess={picker.relatedProcess} onChoose={chooseItem} onClose={close}/>,picker.container)}
   </>;
 }
