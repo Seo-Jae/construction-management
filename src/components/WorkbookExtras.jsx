@@ -38,7 +38,7 @@ function printExtraOffsets(area,prefix,used){
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visibleRows,pageColumnOffsets,pageRowOffsets,sectionRows,baseRowSpan,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,growColumns=false,compact=false,expandBaseBounds,
   headings,firstSheetRow=1,lastBaseRow=geometry.lastRow,revealBaseRow,
-  searchSheet,getSearchAddress,getSearchAreas,onUndo,readColumnWidth,onPasteWidths,
+  worksheet,searchSheet,getSearchAddress,getSearchAreas,onUndo,readColumnWidth,onPasteWidths,
   cells=EMPTY_EXTRAS,formulaReferences,onUpdate,onClearRange,onClearRanges,onFormatRange,onFormatRanges,onWriteRange,onWriteRanges,onPasteError,readBaseInput,displayBaseInput,displayBaseValue,canEditBase,onEditBase,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice,memory}){
   const [active,setActive]=useState(()=>memory?.active??null),[draft,setDraft]=useState(null);
   const [window,setWindow]=useState(()=>memory?.window??{x:0,y:0,columns:12,rows:32,fillColumns:0,fillRows:0});
@@ -1022,12 +1022,16 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       const selectedRows=multi?.axis?packed.rows.filter(row=>row>geometry.lastRow||visibleRowIndex.has(row)):packed.rows;
       const selectedColumns=multi?.axis?packed.columns.filter(column=>column>=geometry.columnCount||visibleColumns.includes(column)):packed.columns;
       if(!selectedRows.length||!selectedColumns.length)throw Error(multiActionError);
-      const sourceAt=(r,c)=>({row:selectedRows[r],column:selectedColumns[c]});
+      const sourceAt=(r,c)=>{
+        const row=selectedRows[r],column=selectedColumns[c];
+        const covered=baseRowSpan?.(row,column)?.start<row||mergeInfo(row,column)?.start<column;
+        return {row,column,covered};
+      };
       const raw=selectedRows.map(row=>selectedColumns.map(column=>rawAt(row,column)));
       const values=selectedRows.map(row=>selectedColumns.map(column=>row<geometry.firstRow?rawAt(row,column):reader(row,column)??''));
       const text=clipboardTsv(raw);
-      rememberCopy(viewport.current,text,clipboardTsv(values),(row,column)=>formatAt({row,column}),sourceAt(0,0),sourceAt,
-        column=>readColumnWidth?.(column)??(column>=geometry.columnCount?WIDTH:undefined));
+      rememberCopy(viewport.current,text,clipboardTsv(values),{readFormat:(row,column)=>formatAt({row,column}),start:sourceAt(0,0),
+        sourceAt,readWidth:column=>readColumnWidth?.(column)??(column>=geometry.columnCount?WIDTH:undefined),worksheet});
       writeWorkbookCopy(popup,event.clipboardData,text);
       return true;
     }catch(error){
@@ -1048,7 +1052,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     const targets=(pickedAreas??[bounds]).map(([top,bottom,left,right])=>{
       const addressAt=(r,c)=>({row:top+r,column:left+c});
       const height=bottom-top+1,width=right-left+1;
-      const block=pasteGrid(source,mode,height,width,addressAt,viewport.current,readPasteCell);
+      const block=pasteGrid(source,mode,height,width,addressAt,viewport.current,{readDestination:readPasteCell,worksheet});
       if(pickedAreas?.length>1&&(height>1||width>1)&&(block.length!==height||block[0]?.length!==width)){
         throw Error(multiActionError);
       }
@@ -1075,8 +1079,9 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
         if(!key)continue;
         const owner=mergeInfo(row,column);
         if(owner&&owner.start!==column)continue;
-        const {value,format}=read(row,column);
+        const {value,format,link}=read(row,column);
         if(value===undefined&&!format)continue;
+        if(link&&cells[key]?.format?.numberFormat==='text')throw Error('연결할 셀의 표시 형식을 일반으로 바꿔 주세요.');
         changes.push({key,value,format:format?{...cells[key]?.format,...format}:undefined});
       }
       if(firstRow<=geometry.lastRow&&firstColumn<geometry.columnCount){

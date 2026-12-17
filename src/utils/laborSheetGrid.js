@@ -4,7 +4,7 @@ import { CONTRACT_FIRST_DATA_ROW } from './laborSheetFormula.js';
 export const isAmount = col => COLUMNS[col][0].endsWith('_amount');
 export const emptyRow = () => Object.fromEntries(COLUMNS.map(([key]) => [key, '']));
 export const bounds = (a, b) => ({ r0: Math.min(a.r,b.r), r1: Math.max(a.r,b.r), c0: Math.min(a.c,b.c), c1: Math.max(a.c,b.c) });
-export function parseTsv(text) {
+export function parseTsv(text,{keepTrailingEmptyRow=false}={}) {
   const rows = [[]]; let value = '', quoted = false;
   for (let i=0; i<text.length; i++) {
     const ch=text[i];
@@ -18,7 +18,7 @@ export function parseTsv(text) {
     } else value += ch;
   }
   rows.at(-1).push(value);
-  if (rows.length>1 && rows.at(-1).length===1 && rows.at(-1)[0]==='') rows.pop();
+  if (!keepTrailingEmptyRow && rows.length>1 && rows.at(-1).length===1 && rows.at(-1)[0]==='') rows.pop();
   return rows;
 }
 export function pasteCells(rows, start, matrix) {

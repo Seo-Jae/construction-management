@@ -1,14 +1,14 @@
 import {createContext,useContext,useMemo,useState} from 'react';
 
 const WorkbookViewContext=createContext(null);
-export function WorkbookViewProvider({children,settings,onChange,onNewWindow}){
+export function WorkbookViewProvider({children,settings,onChange,onNewWindow,clipboardScope}){
   const [temporary,setTemporary]=useState({});
   const [positions]=useState(()=>new Map());
   function update(sheet,key,value){
     if(onChange&&key!=='ribbon')onChange(sheet,key,value);
     else setTemporary(old=>({...old,[sheet]:{...old[sheet],[key]:value}}));
   }
-  return <WorkbookViewContext.Provider value={{settings,temporary,update,onNewWindow,positions}}>{children}</WorkbookViewContext.Provider>;
+  return <WorkbookViewContext.Provider value={{settings,temporary,update,onNewWindow,positions,clipboardScope}}>{children}</WorkbookViewContext.Provider>;
 }
 
 const identity=value=>value;
@@ -33,6 +33,11 @@ export function useWorksheetSetting(sheet,key,initial){
 export const useWorkbookNewWindow=()=>useContext(WorkbookViewContext)?.onNewWindow;
 export const useWorkbookRibbonTab=()=>useWorksheetSetting('workbook','ribbon','홈');
 export const useWorksheetViewMode=id=>useWorksheetSetting(id,'mode','normal');
+
+export function useWorksheetClipboard(sheet,referenceName){
+  const scope=useContext(WorkbookViewContext)?.clipboardScope;
+  return scope?{...scope,sheet,referenceName}:undefined;
+}
 
 export function useWorksheetMemory(sheet,month){
   const positions=useContext(WorkbookViewContext)?.positions;

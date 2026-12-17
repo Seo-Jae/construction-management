@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {clipboardTsv,pasteGrid,pastedColumnWidths,readWorkbookCopy,rememberCopy} from '../src/components/workbookClipboard.js';
 import {excelR1C1ToA1} from '../src/components/excelClipboard.js';
 import {parseTsv} from '../src/utils/laborSheetGrid.js';
+import {blankWorkbook,ledgerRows} from '../src/utils/laborWorkbook.js';
+import {cellFormula,patchWorkbookCells,recalculateWorkbook,workbookFormulaReferences} from '../src/utils/laborWorkbookCells.js';
 
 function clip(formulas,values=formulas,formats){
   return {clip:{text:clipboardTsv(formulas),values:clipboardTsv(values),formats,origin:{row:2,column:1}}};
@@ -82,7 +84,7 @@ test('Paste Special arithmetic uses source values and keeps destination formulas
   const source=clip([['=A2+2','4']],[['4','4']]);
   const addressAt=point(5,9);
   const destination=()=>({value:12,input:'=A1*3'});
-  const paste=(operation,mode='values')=>pasteGrid(source,{mode,operation},1,1,addressAt,undefined,destination);
+  const paste=(operation,mode='values')=>pasteGrid(source,{mode,operation},1,1,addressAt,undefined,{readDestination:destination});
   assert.deepEqual(output(paste('add')),[['16','16']]);
   assert.deepEqual(output(paste('subtract')),[['8','8']]);
   assert.deepEqual(output(paste('multiply')),[['48','48']]);
@@ -99,6 +101,43 @@ test('transpose matches Windows Excel for relative refs, internal mixed refs and
     ['=J7+$J$7+$J7+J$7+L9+$D$4+D$4+$D4','','=L7+$L$7+$L7+L$7+N9+$D$4+D$4+$D4',''],
   ]);
   assert.deepEqual(output(pasteGrid(clip([['11'],['22'],['33']]),'transpose',1,1,point(10,9))),[['11','22','33']]);
+});
+
+test('linked paste uses the original sheet and skips the covered half of a payroll cell',()=>{
+  const state=blankWorkbook('2025-11');
+  state.workers=[{id:'w',name:'가상 근로자'}];
+  state.payroll=[{id:'p',workerId:'w',rate:150000,days:[2]}];
+  state.basis=[{id:'item',execution_quantity:10,execution_labor:150000}];
+  const scope={workbook:{},month:state.month};
+  const name=workbookFormulaReferences(state).sheetName('payroll');
+  const source=clip([['2'],['']]);
+  const start={row:5,column:39};
+  Object.assign(source.clip,{
+    worksheet:{...scope,sheet:'payroll',referenceName:name},
+    origin:start,
+    sourceAt:r=>({...start,row:start.row+r,covered:r===1}),
+  });
+  const worksheet={...scope,sheet:'ledger'};
+  const block=output(pasteGrid(source,'link',1,1,point(4,14),{}, {worksheet}));
+  assert.deepEqual(block,[["='일용노무비명세서'!$AN$5"],[undefined]]);
+  patchWorkbookCells(state,'ledger',[{id:'item',key:'current',value:block[0][0]}]);
+  assert.equal(ledgerRows(state)[0].currentAmount,300000);
+  patchWorkbookCells(state,'payroll',[{id:'p',key:'day0',value:3}]);
+  assert.equal(ledgerRows(state)[0].currentAmount,450000);
+  const reopened=recalculateWorkbook(JSON.parse(JSON.stringify(state)));
+  assert.equal(cellFormula(reopened,'ledger','item','current'),block[0][0]);
+  assert.equal(ledgerRows(reopened)[0].current,3);
+});
+
+test('linked paste stays inside one month and uses local references on the same sheet',()=>{
+  const source=clip([['1'],['']]);
+  const worksheet={workbook:{},month:'2025-11',sheet:'ledger',referenceName:'내역서'};
+  source.clip.worksheet=worksheet;
+  const paste=(target,data=source)=>output(pasteGrid(data,'link',1,1,point(5,9),{}, {worksheet:target}));
+  assert.deepEqual(paste({...worksheet}),[['=$B$2'],['=$B$3']]);
+  assert.throws(()=>paste({...worksheet,month:'2025-10'}),/같은 작성월/);
+  assert.throws(()=>paste({...worksheet,workbook:{}}),/같은 문서/);
+  assert.throws(()=>paste(worksheet,{text:'1'}),/원본 시트의 셀/);
 });
 
 test('native Excel paste shifts relative and mixed references without shifting absolute addresses',()=>{
@@ -128,7 +167,7 @@ test('a different clipboard with the same display text cannot reuse stale workbo
     removeEventListener:key=>listeners.delete(key),
   };
   const view={ownerDocument:{defaultView:win},querySelectorAll:()=>[]};
-  rememberCopy(view,'10','10',()=>({bold:true}),{row:2,column:1});
+  rememberCopy(view,'10','10',{readFormat:()=>({bold:true}),start:{row:2,column:1}});
   const data=token=>({getData:type=>type==='text/plain'?'10':type==='application/x-labor-workbook-copy'?token:''});
   assert.ok((await readWorkbookCopy(win,data(''))).clip);
   listeners.get('blur')();

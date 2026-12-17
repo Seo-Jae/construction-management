@@ -63,7 +63,7 @@ export async function readPasteSource(win){
     return clip&&!clip.needsConfirmation?{clip}:null;
   }
 }
-export function rememberCopy(view,text,values,readFormat,start,sourceAt,readWidth){
+export function rememberCopy(view,text,values,{readFormat,start,sourceAt,readWidth,worksheet}={}){
   const win=view.ownerDocument.defaultView;
   lastCopy?.stop();
   const edges=new Map();
@@ -125,7 +125,7 @@ export function rememberCopy(view,text,values,readFormat,start,sourceAt,readWidt
     return copyFormat(meta);
   }));
   const widths=readWidth&&matrix?.[0]?.map((_,i)=>readWidth(position(0,i).column));
-  const clip={text,values,origin,sourceAt,view,formats,notes,widths,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
+  const clip={text,values,origin,sourceAt,view,formats,notes,widths,worksheet,stop,token:win.crypto.randomUUID(),needsConfirmation:false};
   clips.set(win,clip);
   lastCopy=clip;
   win.addEventListener('blur',requireClipboardCheck);
@@ -285,19 +285,32 @@ function pasteArithmetic(operator,source,destination,sourceValue,valuesOnly){
   return Number.isFinite(calculated)?String(Number(calculated.toPrecision(15))):'=#NUM!';
 }
 
-export function pasteGrid(source,option,height,width,addressAt,view,readDestination){
+function linkPrefix(clip,view,worksheet){
+  if(!clip?.origin)throw Error('연결할 원본 시트의 셀을 먼저 복사해 주세요.');
+  const source=clip.worksheet;
+  if(!source&&!worksheet&&clip.view===view)return '';
+  if(!source||!worksheet||source.workbook!==worksheet.workbook||source.month!==worksheet.month){
+    throw Error('같은 문서의 같은 작성월에서 복사한 셀을 선택하세요.');
+  }
+  if(source.sheet===worksheet.sheet)return '';
+  if(!source.referenceName)throw Error('다른 시트의 수식에서 참조할 수 있는 원본 셀을 선택하세요.');
+  return "'"+source.referenceName.replaceAll("'","''")+"'!";
+}
+
+export function pasteGrid(source,option,height,width,addressAt,view,{readDestination,worksheet}={}){
   const mode=option==='transpose'?'all':option?.mode??option;
   const transpose=mode!=='widths'&&(option==='transpose'||option?.transpose===true);
   const operator=arithmeticOperators[option?.operation];
   const pasteWidths=mode==='widths'||mode==='withWidths';
   const {clip,xml,binary}=source;
   const valuesOnly=['values','numbers','valuesFormats'].includes(mode);
-  if(mode==='link'&&(!clip?.origin||clip.view!==view))throw Error('연결하여 붙여넣기는 같은 시트에서 복사한 셀을 선택하세요.');
+  const link=mode==='link';
+  const prefix=link?linkPrefix(clip,view,worksheet):'';
   const external=source.html?externalTable(view,source.html):null;
   const native=xml?excelClipboardTable(xml,view.ownerDocument.defaultView):null;
   const text=clip?(valuesOnly?clip.values:clip.text):source.text;
   if(!clip&&!external&&!native&&!text)throw Error('클립보드에 붙여넣을 내용이 없습니다.');
-  const table=native?.values??external?.values??parseTsv(text??'');
+  const table=native?.values??external?.values??parseTsv(text??'',{keepTrailingEmptyRow:link});
   if(!clip&&!native&&valuesOnly&&table.some(row=>row.some(v=>v.trimStart().startsWith('='))))throw Error('복사한 데이터에 계산된 값이 없습니다. 원본에서 값으로 복사해 주세요.');
   const sourceHeight=table.length,sourceWidth=Math.max(1,...table.map(row=>row.length));
   const copiedBinary=binary?.height===sourceHeight&&binary.width===sourceWidth?binary:null;
@@ -344,21 +357,22 @@ export function pasteGrid(source,option,height,width,addressAt,view,readDestinat
     const sr=transpose?dc:dr,sc=transpose?dr:dc;
     let value=native?.values[sr]?.[sc]??table[sr]?.[sc]??'';
     const original=sourceAt(sr,sc),address=addressAt(r,c);
+    if(link)return original?.covered?{value:undefined,format:undefined}:
+      {value:'='+prefix+'$'+excelColumn(original.column)+'$'+original.row,format:undefined,link:true};
     const input=inputs[sr]?.[sc];
     const formula=binaryFormulas.get(sr+':'+sc)??(clip&&input?.startsWith('=')?input:null);
     const relativeFormula=r1c1At(sr,sc);
     const blank=value===''&&!formula&&!relativeFormula;
     const columnWidth=pasteWidths&&r===0?widthAt(sc):undefined;
     if(option?.skipBlanks&&blank&&mode!=='widths')return {value:undefined,format:undefined,...(columnWidth?{columnWidth}:{})};
-    if(mode==='link')value='=$'+excelColumn(original.column)+'$'+original.row;
-    else if(mode==='formats'||mode==='widths'||mode==='notes')value=undefined;
+    if(mode==='formats'||mode==='widths'||mode==='notes')value=undefined;
     else if(!valuesOnly){
       if(formula&&original&&address)value=transpose
         ?transposeFormula(formula,original,address,fromSource,(tr,tc)=>addressAt(r-dr+tr,c-dc+tc))
         :shiftExpression(formula,address.row-original.row,address.column-original.column);
       else if(relativeFormula)value=excelR1C1ToA1(relativeFormula,address,transpose);
     }
-    if(operator&&readDestination&&value!==undefined&&mode!=='link'){
+    if(operator&&readDestination&&value!==undefined){
       value=pasteArithmetic(operator,value,readDestination(address)??{},values[sr]?.[sc]??'',valuesOnly);
     }
     let format=keepStyles?formatAt(sr,sc):undefined;

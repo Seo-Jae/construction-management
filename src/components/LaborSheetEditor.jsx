@@ -2,7 +2,7 @@ import {useWorkbookPaste} from './WorkbookPaste';
 import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv,pastedColumnWidths} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
 import {useFormulaPicking} from './useFormulaPicking';
-import {useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
+import {useWorksheetClipboard,useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import {createPortal,flushSync} from 'react-dom';
@@ -69,6 +69,7 @@ export function useLaborContractDraft(initialRows,initialSnapshot){
 
 export default function LaborSheetEditor({ popup, projectName, initialRows, onSave, canManage, onAccept, onClose, onRequestClose, versions=[], onReadVersion, onController, additionalDirty=false, onDiscard, monthControls, zoomTarget, selectionTarget, author, draft, workbookBusy, isOnlyView, isPrimaryView, initialZoom, formulaReferences, active=true }) {
   const {rows,setRows,extraCells,setExtraCells,extraRef,dirty,setDirty,undo,setUndo,redo,setRedo,savedZoom}=draft;
+  const worksheet=useWorksheetClipboard('contract');
   const busy=workbookBusy||draft.busy;
   const repeated=useRef(null);
   const [zoom,setZoom]=useState(initialZoom??savedZoom.current);
@@ -163,7 +164,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     ?Math.max(last,rowNumber(r)):last,CONTRACT_FIRST_DATA_ROW-1),[rows,visibleRows,visibleColumns]);
   const extras=useWorksheetExtras({viewport,popup,geometry:{firstRow:CONTRACT_FIRST_DATA_ROW,
     lastRow:rowNumber(rows.length-1),columnCount:COLUMNS.length,rowKey:row=>row},
-    searchSheet:'contract',getSearchAddress:()=>cellAddress(end.r,end.c),
+    worksheet,searchSheet:'contract',getSearchAddress:()=>cellAddress(end.r,end.c),
     getSearchAreas:()=>hasSelection?[currentPhysicalRange()]:[],onUndo:undoAvailable,readColumnWidth,onPasteWidths:pasteWidths,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets:offsets,
     baseWidth:formWidth,rowHeight:defaultRowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,
@@ -709,8 +710,8 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   }
   function rememberContractCopy(){
     const text=clipboardText();
-    rememberCopy(viewport.current,text,clipboardText(true),readBaseFormat,{row:rowNumber(range.r0),column:range.c0},
-      undefined,readColumnWidth);
+    rememberCopy(viewport.current,text,clipboardText(true),{readFormat:readBaseFormat,start:{row:rowNumber(range.r0),column:range.c0},
+      readWidth:readColumnWidth,worksheet});
     return text;
   }
   async function copySelection(){
@@ -729,7 +730,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
     if(!canManage||busy||!hasSelection)return;
     const {r0,r1,c0,c1}=range;
     const addressAt=(r,c)=>({row:rowNumber(r0+r),column:c0+c});
-    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,addressAt,viewport.current,extras.readPasteCell);
+    const block=pasteGrid(source,mode,r1-r0+1,c1-c0+1,addressAt,viewport.current,{readDestination:extras.readPasteCell,worksheet});
     if(c0+block[0].length>COLUMNS.length){
       extras.writePasteBlock(block,addressAt);
       return;

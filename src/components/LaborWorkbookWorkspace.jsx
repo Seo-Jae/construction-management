@@ -1061,7 +1061,9 @@ function LaborWorkbookView(props) {
       {constructionMap&&monthConfigured&&<div ref={setMonthlyRosterTarget}/>}
     </>,
   })[tab];
-  return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings} onNewWindow={state&&!busy?openNewWindow:null} onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
+  return <WorkbookViewProvider key={projectName+':'+(historyMonth||'draft')} settings={displayed?.sheetSettings}
+    clipboardScope={displayed?{workbook:stateRef,month:displayed.month}:undefined} onNewWindow={state&&!busy?openNewWindow:null}
+    onChange={editable&&state?changeSetting:null}><div ref={workspaceRef} className="lw-workspace" onKeyDownCapture={e=>{if(tab!=='contract'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')saveFromGrid(e);}}>
     <WorkbookSearchProvider popup={popup} activeSheet={viewId} tabs={searchTabs} findInSheet={findInSheet} activateSheet={go} focusSheet={focusCurrentSheet}>
     <WorkbookToastRegion>
     <footer className={'lw-sheet-footer'+(constructionMap?' lw-construction-footer':'')}>

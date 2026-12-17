@@ -370,6 +370,7 @@ export function workbookFormulaReferences(state,{recalculate=false}={}){
   return {
     read:(name,address,includeExtras=true)=>read(resolveSheet({},name),splitReference(address).address,includeExtras),
     lastRow:name=>layout(resolveSheet({},name)).extendedLastRow,
+    sheetName:sheet=>sheets.includes(sheet)?LABOR_WORKBOOK_TABS.find(([id])=>id===sheet)?.[1]??sheet:undefined,
     calculate(){for(const formula of entries)resolveFormula(formula);},
   };
 }

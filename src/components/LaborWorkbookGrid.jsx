@@ -1,7 +1,7 @@
 import {useWorkbookPaste} from './WorkbookPaste';
 import {writeWorkbookCopy,rememberCopy,pasteGrid,pastedColumnWidths,isTextClipboardTarget} from './workbookClipboard';
 import {useFormulaPicking} from './useFormulaPicking';
-import {useWorksheetMemory,useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
+import {useWorksheetClipboard,useWorksheetMemory,useWorksheetViewMode,useWorksheetSetting} from './WorkbookViewState';
 import WorkbookPagePreview from './WorkbookPagePreview';
 import WorkbookCellInput from './WorkbookCellInput';
 import WorkbookWarning,{WorkbookFormulaAlert} from './WorkbookWarning';
@@ -68,6 +68,8 @@ function fittedSize(text,width,size,font,popup){
 export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',payrollTotals,expenseImport,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
+  // Household quantities are edited against live records outside the formula snapshot.
+  const worksheet=useWorksheetClipboard(id,id==='quantity'?undefined:formulaReferences?.sheetName?.(id));
   const entryProblem=cellFeedback?.formula;
   const issueAt=(row,key)=>entryProblem?.rowId===String(row?.id)&&entryProblem.key===key?entryProblem:undefined;
   const editValue=(row,key)=>issueAt(row,key)?.attemptedExpression??rawValue(row,key);
@@ -237,7 +239,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   },layout.firstRow-1),[filtered,layout.firstRow,sourceRowIndex,lineCount,physical,formats,id]);
   const processColumn=onNewRowProcess&&physical.find(column=>column.keys[0]==='process');
   const extras=useWorksheetExtras({viewport:container,popup,geometry:worksheetExtraGeometry(layout,rows),formulaReferences,memory:memory?.extras,
-    searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchAreas,onUndo,readColumnWidth,onPasteWidths:pasteWidths,
+    worksheet,searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchAreas,onUndo,readColumnWidth,onPasteWidths:pasteWidths,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
     baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,
@@ -357,8 +359,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function writeBaseAreas(ranges,nextExtras){
     const changes=new Map(),styles=new Map();
     for(const {bounds,read} of ranges)eachBaseCell(bounds,(row,column,_edges,r,c)=>{
-      const {value,format}=read(r,c),key=id+':'+row.id+':'+column.key;
-      if(value!==undefined&&canEdit(row,column))changes.set(key,{id:row.id,key:column.key,value:converted(value,column)});
+      const {value,format,link}=read(r,c),key=id+':'+row.id+':'+column.key;
+      if(value!==undefined&&canEdit(row,column))changes.set(key,{id:row.id,key:column.key,value:converted(value,column,link)});
       if(format)styles.set(key,{key,value:{...(styles.get(key)?.value??formats[key]),...format}});
     });
     return changes.size||styles.size?applyChanges([...changes.values()],nextExtras,[...styles.values()]):nextExtras!==extraCells&&onExtraCells?.(nextExtras)!==false;
@@ -492,7 +494,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     setEditing(current=>({id:row.id,key:c.key,source,value:value??editValue(row,c.key),
       textMode:current?.id===row.id&&current.key===c.key?current.textMode:source==='bar'||value===undefined}));
   }
-  function converted(value,c){
+  function converted(value,c,link=false){
+    if(link&&(!c.numeric||c.options||id==='quantity'))throw Error('연결하여 붙여넣으려면 수식을 저장할 수 있는 셀을 선택하세요.');
     if(teamManager&&c.key==='color'&&/^#[\da-f]{6}$/i.test(value))return value.toLowerCase();
     if(c.options){const option=c.options.find(o=>String(o.value)===String(value)||o.label===value);if(value!==''&&!option)throw Error(c.label+': 목록에서 선택하세요.');return option?.value??'';}
     if(c.numeric&&typeof value==='string'&&value.trim().startsWith('='))return completeFormula(value.trim());
@@ -645,7 +648,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function gridAddress(row,column){
     const cell=fillCell(row,column);
     return cell.row&&cell.group?{
-      row:layout.firstRow+sourceRowIndex.get(cell.row.id)*lineCount+(layout.pair?row%2:0),column:cell.group.index,
+      row:layout.firstRow+sourceRowIndex.get(cell.row.id)*lineCount+(layout.pair?row%2:0),column:cell.group.index,covered:!cell.column,
     }:null;
   }
   function getPrimaryBounds(){
@@ -678,7 +681,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function rememberSelection(text,values){
     const bounds=pairedRange()??selection();
     const sourceAt=(r,c)=>gridAddress(bounds[0]+r,bounds[2]+c);
-    rememberCopy(container.current,text,values,readBaseFormat,sourceAt(0,0),sourceAt,readColumnWidth);
+    rememberCopy(container.current,text,values,{readFormat:readBaseFormat,start:sourceAt(0,0),sourceAt,readWidth:readColumnWidth,worksheet});
   }
   async function copySelection(){
     try{
@@ -712,16 +715,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         column:column<columnCount?base.column:layout.allPhysicalColumns.length+column-columnCount,
       };
     };
-    const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current,extras.readPasteCell);
+    const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current,{readDestination:extras.readPasteCell,worksheet});
     if(top+block.length>rowCount||left+block[0].length>columnCount){
       extras.writePasteBlock(block,addressAt);
       return;
     }
     const changes=[],styles=[];
-    block.forEach((line,r)=>line.forEach(({value,format},c)=>{
+    block.forEach((line,r)=>line.forEach(({value,format,link},c)=>{
       const {row,column}=fillCell(top+r,left+c);
       if(!row||!column||row._heading)return;
-      if(value!==undefined&&canEdit(row,column))changes.push({id:row.id,key:column.key,value:converted(value,column)});
+      if(value!==undefined&&canEdit(row,column))changes.push({id:row.id,key:column.key,value:converted(value,column,link)});
       if(format){
         const key=id+':'+row.id+':'+column.key;
         styles.push({key,value:{...formats[key],...format}});
