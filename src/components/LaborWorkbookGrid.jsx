@@ -34,6 +34,7 @@ import {INSERT_OBJECT_LIMIT,MAX_INSERT_COLUMNS,MAX_INSERT_ROWS,insertObjectBytes
 import {DimensionEditor,SizeHandle,WorksheetMenu,isWorksheetMenuKey,rowAtOffset,rowOffsets,useWorkbookDimensions,useWorksheetVisibility} from './WorkbookDimensions';
 
 const rawValue=(row,key)=>row?._formulas?.[key]??row?._inputs?.[key]??row?.[key]??'';
+const printRowKey=row=>row?._printKey??row?.id;
 const widths=new Map(),measureContexts=new WeakMap();
 const payrollJobFills=['#e9f1fa','#e8f3e9','#fbefde','#f1ebf8','#e5f3f2','#f9e9ee','#f3f0dc','#e9edfa'];
 const payrollJobName=row=>String(row.process??'').trim();
@@ -171,9 +172,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const filtered=useMemo(()=>{
     const filters=Object.entries(columnFilters);
     const result=rows.filter(row=>
-      !hidden.rows.has(row.id)&&(!printRows||printRows.has(row.id))
+      !hidden.rows.has(row.id)&&(!printRows||printRows.has(printRowKey(row)))
       &&(row._footer||(
-        (!paginated||printRows||pageBreaks.has(row.id)||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
+        (!paginated||printRows||pageBreaks.has(printRowKey(row))||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
           String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note))))
         &&(!emptySplit.ids.has(row.id)||openSplitSections[row._source])
         &&!costRowGroups?.hidden.has(row.id)
@@ -312,8 +313,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     ...filtered.map((row,index)=>{
       const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
       return {
-        size:offsets[index+1]-offsets[index],key:row.id,manual:pageBreaks.has(row.id),
-        included:printArea?.rows?printArea.rows.has(row.id):index===0||row._heading||row._subtotal||row._footer||
+        size:offsets[index+1]-offsets[index],key:printRowKey(row),manual:pageBreaks.has(printRowKey(row)),
+        included:printArea?.rows?printArea.rows.has(printRowKey(row)):index===0||row._heading||row._subtotal||row._footer||
           extras.rightUsed(first)||lineCount===2&&extras.rightUsed(first+1)||
           !row._placeholder&&all.some(c=>String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note),
       };
@@ -474,7 +475,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(container.current)container.current.scrollTop=0;
   }
   function printSheet(){
-    if((printArea?.rows&&!filtered.some(row=>printArea.rows.has(row.id)))||
+    if((printArea?.rows&&!filtered.some(row=>printArea.rows.has(printRowKey(row))))||
       (printArea?.columns&&!physical.some(column=>printArea.columns.has(column.keys[0])))){
       setError('인쇄 영역의 행 또는 열을 표시한 뒤 인쇄해 주세요.');
       return;
@@ -1053,6 +1054,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const ids=isColumn?physical.filter(group=>group.keys.some(key=>selectedColumns.some(column=>column.key===key))).map(group=>group.keys[0]):
       selectedRows.map(row=>row.id);
     if(!ids.length)ids.push(key);
+    const printIds=isColumn?ids:ids.map(id=>printRowKey(rowMap.get(id))??id);
     const canWrite=editable&&selectedRows.some(row=>selectedColumns.some(column=>canEdit(row,column)));
     const canHide=ids.length<(isColumn?physical.length:filtered.length);
     return headerMenuActions({axis,copy:shared?extras.copySelection:range.length?copySelection:null,
@@ -1064,9 +1066,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       size:()=>setDimension({axis,ids,label,size}),
       hide:canHide&&(()=>{extras.clearFocus();hide(axis,ids);setActive(null);setAnchor(null);setHeaderAxis(null);notes.close();}),
       unhide:hidden[axis].size>0&&(()=>unhide(axis)),
-      pageBreak:!isColumn&&rowIndex.get(ids[0])>0&&(()=>addRowBreak(ids[0])),
+      pageBreak:!isColumn&&rowIndex.get(ids[0])>0&&(()=>addRowBreak(printIds[0])),
       clearPageBreaks:hasBreaks&&clearBreaks,
-      printArea:()=>setPrintArea({[axis]:new Set(ids)}),clearPrintArea:printArea&&(()=>setPrintArea(null)),print:()=>page.setShowSetup(true),
+      printArea:()=>setPrintArea({[axis]:new Set(printIds)}),clearPrintArea:printArea&&(()=>setPrintArea(null)),print:()=>page.setShowSetup(true),
     });
   }
   function rowHeading(row,label){
@@ -1261,13 +1263,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         filtered.filter(row=>{
           const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
           return extras.pickedHeader(axis,first)||layout.pair&&extras.pickedHeader(axis,first+1);
-        }).map(row=>row.id);
+        }).map(printRowKey);
       if(ids.length)setPrintArea({[axis]:new Set(ids)});
       return;
     }
     const [r0,r1,c0,c1]=range;
     const selectedColumns=new Set(all.slice(c0,c1+1).map(column=>column.key));
-    setPrintArea({rows:new Set(filtered.slice(r0,r1+1).map(row=>row.id)),
+    setPrintArea({rows:new Set(filtered.slice(r0,r1+1).map(printRowKey)),
       columns:new Set(physical.filter(group=>group.keys.some(key=>selectedColumns.has(key))).map(group=>group.keys[0]))});
   }
   function visitSelection(visit){
@@ -1324,7 +1326,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const pageLayout={...page,gridlines,onGridlines:()=>setGridlines(value=>!value),
     setArea:range.length>0&&setSelectedPrintArea,clearArea:printArea&&(()=>setPrintArea(null)),
-    addBreak:range[0]>0&&(()=>addRowBreak(filtered[range[0]].id)),
+    addBreak:range[0]>0&&(()=>addRowBreak(printRowKey(filtered[range[0]]))),
     clearBreaks:hasBreaks&&clearBreaks,openSetup:()=>page.setShowSetup(true),
   };
   function sheetFormulas(){
@@ -1577,7 +1579,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         </thead>
         <tbody ref={body}>
           {start>0&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+(teamManager?0:1)} style={{height:offsets[start]}}/></tr>}
-          {visible.map((row,i)=>{const ri=start+i,sourceIndex=sourceRowIndex.get(row.id);if(row._heading)return <tr key={row.id} className="lw-section-row" data-page-break={pageBreaks.has(row.id)||undefined}>{rowHeading(row,layout.firstRow+sourceIndex)}<td colSpan={physical.length} style={{height:offsets[ri+1]-offsets[ri]}}>{row._heading}{id==='split'&&emptySplit.counts[SPLIT_SECTIONS[row.id]]>0&&
+          {visible.map((row,i)=>{const ri=start+i,sourceIndex=sourceRowIndex.get(row.id);if(row._heading)return <tr key={row.id} className="lw-section-row" data-page-break={pageBreaks.has(printRowKey(row))||undefined}>{rowHeading(row,layout.firstRow+sourceIndex)}<td colSpan={physical.length} style={{height:offsets[ri+1]-offsets[ri]}}>{row._heading}{id==='split'&&emptySplit.counts[SPLIT_SECTIONS[row.id]]>0&&
             <button type="button" className="lw-empty-row-toggle" aria-expanded={Boolean(openSplitSections[SPLIT_SECTIONS[row.id]])}
               onClick={()=>toggleEmptySplit(SPLIT_SECTIONS[row.id])}>
               {openSplitSections[SPLIT_SECTIONS[row.id]]?'빈 행 숨기기':`빈 행 ${emptySplit.counts[SPLIT_SECTIONS[row.id]]}개 펼치기`}
@@ -1591,7 +1593,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
                 onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>
                 선택 경비 내역서 연결{expenseAllocationIds.length>0&&' ('+expenseAllocationIds.length+'건)'}
               </button>}
-          </td>{extras.extrasFor(layout.firstRow+sourceIndex)}</tr>;return <Fragment key={row.id}><tr className={row._footer?'lw-form-total':row._subtotal?'lw-subtotal-row':''} data-page-break={pageBreaks.has(row.id)||undefined}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount)}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount+1)}</tr>}</Fragment>;})}
+          </td>{extras.extrasFor(layout.firstRow+sourceIndex)}</tr>;return <Fragment key={row.id}><tr className={row._footer?'lw-form-total':row._subtotal?'lw-subtotal-row':''} data-page-break={pageBreaks.has(printRowKey(row))||undefined}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount)}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount+1)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+(teamManager?0:1)} style={{height:offsets.at(-1)-offsets[end]}}/></tr>}
           {!paginated&&!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
         </tbody>{extras.rows}

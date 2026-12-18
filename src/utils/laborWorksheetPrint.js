@@ -5,6 +5,56 @@ export const PRINT_DEFAULTS={
   paper:'A3',orientation:'landscape',margins:'narrow',scale:65,width:1,height:0,
   headings:true,printHeadings:false,printGridlines:true,repeatTitles:true,theme:'default',font:'맑은 고딕',
 };
+const payrollPrintPrefix='payroll-slot:';
+const blankPayrollIndex=key=>/^__blank:payroll:(\d+)$/.exec(key)?.[1];
+export const payrollPrintRowKey=index=>payrollPrintPrefix+index;
+
+function payrollPrintLists(settings){
+  return [settings?.printArea?.rows,settings?.pageBreaks,settings?.printBreakPositions?.rows].filter(Array.isArray);
+}
+
+export function payrollPrintNeedsArchive(state){
+  const keys=new Set(state.payroll.map(row=>row.id));
+  return payrollPrintLists(state.sheetSettings?.payroll).some(list=>list.some(key=>
+    typeof key==='string'&&!key.startsWith(payrollPrintPrefix)&&!key.startsWith('extra-row:')&&
+    blankPayrollIndex(key)===undefined&&!keys.has(key)));
+}
+
+export function normalizePayrollPrintRows(state,archivedPayroll=[]){
+  const settings=state.sheetSettings?.payroll;
+  const rowLists=payrollPrintLists(settings);
+  if(!rowLists.some(keys=>keys.some(key=>typeof key==='string'&&!key.startsWith(payrollPrintPrefix)&&!key.startsWith('extra-row:'))))
+    return state;
+  const slots=new Map(archivedPayroll.map((row,index)=>[row.id,index]));
+  state.payroll.forEach((row,index)=>slots.set(row.id,index));
+  const area=Array.isArray(settings.printArea?.rows)?settings.printArea.rows:[];
+  const slotOf=key=>typeof key==='string'&&key.startsWith(payrollPrintPrefix)?Number(key.slice(payrollPrintPrefix.length)):slots.get(key);
+  const firstKnown=area.findIndex(key=>Number.isInteger(slotOf(key)));
+  const areaStart=firstKnown>=0?Math.max(0,slotOf(area[firstKnown])-firstKnown):0;
+  const firstBlank=area.findIndex(key=>blankPayrollIndex(key)!==undefined);
+  // The old list contains the occupied rows at the time of selection, followed by relative blank IDs.
+  const preceding=firstBlank>0?area.slice(0,firstBlank):[];
+  const priorAreaEnd=preceding.reduce((next,key,index)=>typeof key==='string'&&!key.startsWith('extra-row:')?
+    Math.max(next,(slotOf(key)??areaStart+index)+1):next,0);
+  const blankStart=firstBlank===0?0:priorAreaEnd||state.payroll.length;
+  function convert(keys,printArea=false){
+    return [...new Set(keys.flatMap((key,index)=>{
+      if(typeof key!=='string')return [];
+      if(key.startsWith(payrollPrintPrefix)||key.startsWith('extra-row:'))return [key];
+      const blank=blankPayrollIndex(key);
+      if(blank!==undefined)return [payrollPrintRowKey(blankStart+Number(blank))];
+      const known=slots.get(key);
+      return known!==undefined||printArea?[payrollPrintRowKey(known??areaStart+index)]:[];
+    }))];
+  }
+  const next={...settings};
+  if(Array.isArray(settings.printArea?.rows))next.printArea={...settings.printArea,rows:convert(settings.printArea.rows,true)};
+  if(Array.isArray(settings.pageBreaks))next.pageBreaks=convert(settings.pageBreaks);
+  if(Array.isArray(settings.printBreakPositions?.rows))
+    next.printBreakPositions={...settings.printBreakPositions,rows:convert(settings.printBreakPositions.rows)};
+  return {...state,sheetSettings:{...state.sheetSettings,payroll:next}};
+}
+
 export function normalizePageSettings(input={}){
   const allowed=(value,options,fallback)=>options.includes(value)?value:fallback;
   const settings={...PRINT_DEFAULTS};

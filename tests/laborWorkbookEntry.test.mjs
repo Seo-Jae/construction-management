@@ -8,6 +8,45 @@ import {formatCell} from '../src/utils/laborSheetFormatting.js';
 import {LABOR_ALLOCATION_SHORTFALL,laborAllocationBalances,laborAllocationDraft,laborAllocationPosting,
  laborAllocationTotals,fillLaborAllocationBalances,laborAllocationAmountWithRemainder} from '../src/utils/laborAllocation.js';
 import {reconcileTeamLabor} from '../src/utils/laborTeamLedger.js';
+import {normalizePayrollPrintRows,payrollPrintNeedsArchive,payrollPrintRowKey} from '../src/utils/laborWorksheetPrint.js';
+
+test('the inherited payroll print range covers the title rows and the first inserted workers',()=>{
+ const state=blankWorkbook('2025-12');
+ const archive=Array.from({length:61},(_,index)=>({id:'nov-'+index}));
+ const originalRange=[
+   ...archive.slice(0,9).map(row=>row.id),
+   ...Array.from({length:11},(_,index)=>'__blank:payroll:'+index),
+ ];
+ state.sheetSettings={payroll:{mode:'breaks',printArea:{rows:originalRange,columns:['workerId','rate']},
+   pageBreaks:['nov-4'],printBreakPositions:{rows:['__blank:payroll:2'],columns:['rate']}}};
+ state.workers=Array.from({length:8},(_,index)=>({id:'worker-'+index,name:'검증 근로자 '+index}));
+ assert.equal(payrollPrintNeedsArchive(state),true);
+ const migrated=normalizePayrollPrintRows(state,archive);
+ const settings=migrated.sheetSettings.payroll;
+ assert.deepEqual(settings.printArea.rows,Array.from({length:20},(_,index)=>payrollPrintRowKey(index)));
+ assert.deepEqual(settings.printArea.columns,['workerId','rate']);
+ assert.deepEqual(settings.pageBreaks,[payrollPrintRowKey(4)]);
+ assert.deepEqual(settings.printBreakPositions,{rows:[payrollPrintRowKey(11)],columns:['rate']});
+ assert.equal(payrollPrintNeedsArchive(migrated),false);
+ assert.equal(normalizePayrollPrintRows(migrated),migrated);
+ const before=payrollTemplateRows(migrated).slice(0,20).map(row=>row._printKey);
+ insertPayrollWorkers(migrated,migrated.workers.slice(0,7).map(row=>row.id),'__blank:payroll:0');
+ insertPayrollWorkers(migrated,['worker-7'],'__blank:payroll:0');
+ const after=payrollTemplateRows(migrated);
+ assert.deepEqual(after.slice(0,20).map(row=>row._printKey),before);
+ assert.ok(after.slice(0,8).every(row=>!row._placeholder&&settings.printArea.rows.includes(row._printKey)));
+ assert.equal(after[8].id,'__blank:payroll:0');
+ assert.equal(after[8]._printKey,payrollPrintRowKey(8));
+ assert.equal(after[20]._printKey,payrollPrintRowKey(20));
+});
+
+test('a legacy print range first set on a blank payroll keeps its worksheet positions after workers exist',()=>{
+ const state=blankWorkbook('2025-12');
+ state.payroll=[{id:'payroll-A',workerId:'worker-A'},{id:'payroll-B',workerId:'worker-B'}];
+ state.sheetSettings={payroll:{printArea:{rows:['__blank:payroll:0','__blank:payroll:1','__blank:payroll:2']}}};
+ const migrated=normalizePayrollPrintRows(state);
+ assert.deepEqual(migrated.sheetSettings.payroll.printArea.rows,[0,1,2].map(payrollPrintRowKey));
+});
 
 test('payroll worker search accepts Hangul initials and keeps ordinary field matches',()=>{
  const workers=[

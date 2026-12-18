@@ -34,6 +34,7 @@ import WorkbookBuildingSetup from './WorkbookBuildingSetup';
 import {useConstructionProcessPreferences} from './useConstructionProcessPreferences';
 import {useConstructionProcessLinks} from './useConstructionProcessLinks';
 import {bindWorkbookMiddlePan} from '../utils/laborWorkbookPan';
+import {normalizePayrollPrintRows,payrollPrintNeedsArchive} from '../utils/laborWorksheetPrint';
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,removeConstructionPayments,setConstructionTeam} from '../utils/laborConstructionPayments';
@@ -136,12 +137,18 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
       recalculatedFields.some((key,index)=>inputs[index]!==comparableDraftValue(serialized[key]));
     return next;
   }
-  async function cleanDraftPayroll(snapshot,closedMonths){
+  async function preparePayrollSnapshot(snapshot,closedMonths,{removeCarryover=true}={}){
     const previous=closedMonths.find(entry=>nextMonth(entry.month)===snapshot.month);
-    if(!previous||!snapshot.payroll.some(isPayrollCarryoverCandidate))return snapshot;
-    const {data}=await supabase.from('labor_workbook_months').select('payroll:snapshot->payroll,formats:snapshot->formats')
-      .eq('project_name',projectName).eq('month',previous.month).maybeSingle();
-    return Array.isArray(data?.payroll)?removeUntouchedPayrollCarryover(snapshot,data):snapshot;
+    const clean=removeCarryover&&snapshot.payroll.some(isPayrollCarryoverCandidate);
+    let archived;
+    if(previous&&(clean||payrollPrintNeedsArchive(snapshot))){
+      const {data}=await supabase.from('labor_workbook_months')
+        .select(clean?'payroll:snapshot->payroll,formats:snapshot->formats':'payroll:snapshot->payroll')
+        .eq('project_name',projectName).eq('month',previous.month).maybeSingle();
+      if(Array.isArray(data?.payroll))archived=data;
+    }
+    const current=clean&&archived?removeUntouchedPayrollCarryover(snapshot,archived):snapshot;
+    return normalizePayrollPrintRows(current,archived?.payroll);
   }
   // Keep the previous teams available until the assignment is reflected or saved.
   const pendingConstructionAssignments=useRef(new Map());
@@ -152,7 +159,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
     let next=await restoreWorkbookConstruction(document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version));
     if(cancelled)return;
     if(next.schema!==1)throw Error('지원하지 않는 노임 문서입니다.');
-    const cleaned=await cleanDraftPayroll(next,months.data||[]);
+    const cleaned=await preparePayrollSnapshot(next,months.data||[]);
     if(cancelled)return;
     pendingConstructionAssignments.current.clear();
     next=prepareDraft(cleaned,cleaned!==next);stateRef.current=next;setState(next);setPersisted(Boolean(document.data));setMonthConfigured(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
@@ -161,7 +168,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   return {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
-    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,cleanDraftPayroll,prepareDraft};
+    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft};
 }
 
 function openWorkbookPopup(source,name,title,{width=1480,height=860}={}){
@@ -258,7 +265,7 @@ function LaborWorkbookView(props) {
   const {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy:workbookBusy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
-    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,cleanDraftPayroll,prepareDraft}=session;
+    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft}=session;
   const {editor,payment:pendingPayment,approved,initial}=windowView;
   const busy=workbookBusy||contract.busy;
   const file=useRef(null);
@@ -641,7 +648,7 @@ function LaborWorkbookView(props) {
     const {data,error:failure}=await supabase.from('labor_workbook_months').select('snapshot')
       .eq('project_name',projectName).eq('month',month).single();
     if(failure)throw failure;
-    const snapshot=await restoreWorkbookConstruction(data.snapshot);
+    const snapshot=await preparePayrollSnapshot(await restoreWorkbookConstruction(data.snapshot),archives,{removeCarryover:false});
     setHistory(upgradeWorkbookWorksheetLayouts(upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot))));
     setHistoryMonth(month);
     setSub('');
@@ -664,7 +671,7 @@ function LaborWorkbookView(props) {
     const {data,error:failure}=await supabase.rpc('switch_labor_workbook_month_v1',{p_project:projectName,p_month:month,p_expected_revision:revision.current});
     if(failure)throw failure;
     const snapshot=await restoreWorkbookConstruction(data.snapshot);
-    const cleaned=await cleanDraftPayroll(snapshot,archives);
+    const cleaned=await preparePayrollSnapshot(snapshot,archives);
     data.snapshot=prepareDraft(cleaned,cleaned!==snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
     setDrafts(list=>[...list.filter(row=>row.month!==previous),{month:previous}]);
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
@@ -704,7 +711,9 @@ function LaborWorkbookView(props) {
       const data=await submitWorkbookMonthClose(supabase,{
         project:projectName,month:closing.month,revision:revision.current,posting,construction,author:loginName,
       },()=>report(92,'서버에 저장된 마감 결과를 확인하고 있습니다.'));
-      const next=prepareDraft(await restoreWorkbookConstruction(data.snapshot));
+      const restored=await restoreWorkbookConstruction(data.snapshot);
+      const normalized=normalizePayrollPrintRows(restored,closing.payroll);
+      const next=prepareDraft(normalized,normalized!==restored);
       stateRef.current=next;
       lastSavedWorkbook.current=next;
       revision.current=data.revision;

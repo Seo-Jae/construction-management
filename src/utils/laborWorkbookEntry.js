@@ -1,11 +1,13 @@
 import {payrollRows,splitRows,otherPayout,splitTotals,teamLaborReconciliation,currentDirectLabor,
   expenseLedgerAllocations,restoreExpenseCategories,sum,uid} from './laborWorkbook.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
+import {payrollPrintRowKey} from './laborWorksheetPrint.js';
 
 export const MIN_PAYROLL_ROWS=200;
 export function payrollTemplateRows(state){
   const rows=payrollRows(state);
-  return [...rows,...Array.from({length:Math.max(1,MIN_PAYROLL_ROWS-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))];
+  return [...rows,...Array.from({length:Math.max(1,MIN_PAYROLL_ROWS-rows.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,workerId:''}))]
+    .map((row,index)=>({...row,_printKey:payrollPrintRowKey(index)}));
 }
 export function splitTeamPaymentRows(state){
   return teamLaborReconciliation(state).entries.filter(entry=>entry.standalone>0).map(entry=>({
