@@ -92,7 +92,7 @@ export function workbookLayout(id, columns, month, collapsed=false) {
     title=`( ${month.replace('-','. ')} )월 노임분할표`;firstRow=8;rowHeight=26;
     const split=id==='split';
     const keys=[split?'process':'category','name','phone','english','residentId','bank','holder','account','amount','lodging','meal','construction',...(split?['otherDeduction']:[]),'payout','note'];
-    physicalColumns=keys.map((k,i)=>physical(k,[split?150:100,100,135,130,155,95,115,175,120,100,100,100,...(split?[100]:[]),125,165][i]));
+    physicalColumns=keys.map((k,i)=>physical(k,[split?180:100,100,135,130,155,95,115,175,120,100,100,100,...(split?[100]:[]),125,165][i]));
     headers=[[h('공종',1,2),h('이름',1,2),h('연락처',1,2),h('영문',1,2),h('송금자료',4),h('금액',1,2),h('공제내역',split?4:3),h('지급금액',1,2),h('비고',1,2)],[h('주민번호'),h('은행명'),h('예금주'),h('계좌번호'),h('(숙박)공제'),h('(식대)공제'),h('(시공)공제'),...(split?[h('(기타)공제')]:[])]];
   }else if(id==='process'){
     title='공종별 노무비 집계표';firstRow=8;rowHeight=26;

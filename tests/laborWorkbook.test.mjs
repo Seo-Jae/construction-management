@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard,setExpenseLedgerLink} from '../src/utils/laborWorkbook.js';
+import {blankWorkbook,syncBasis,ledgerRows,payrollRows,splitTotals,processRows,monthCloseAmounts,monthCloseQuantityOverrun,directLaborRecords,paymentResult,constructionSummary,costRows,costPosting,costStartMonth,validateWorkbook,serializeExpenseCategories,restoreExpenseCategories,rollover,upgradeWorkbookProcessStandard,setExpenseLedgerLink,setExpenseLedgerLinks} from '../src/utils/laborWorkbook.js';
 import {classifyStatementRows,setProcessComposition,standardIssues,toggleCompositeProcess,PROCESS_STANDARD_VERSION,upgradeStatementProcessRow} from '../src/config/laborStatementStandards.js';
 import {constructionAssignmentKey,constructionPaymentProcess} from '../src/utils/laborConstructionLayout.js';
 import {patchWorkbookCells,recalculateWorkbook,sheetCells,workbookMonths,removeUntouchedPayrollCarryover} from '../src/utils/laborWorkbookCells.js';
@@ -125,6 +125,34 @@ test('linked water joins the worker meal amount once and only the cumulative amo
   const unlinked=recalculateWorkbook(setExpenseLedgerLink(state,{...change,expectedItemId:meal,itemId:''}));
   assert.equal(ledgerRows(unlinked)[1].currentAmount,4_737_000);
   assert.throws(()=>setExpenseLedgerLink(state,change),/경비 내역이 변경되었습니다/);
+});
+test('multiple expenses can share an item and one expense can be split without changing its payout',()=>{
+  const state=syncBasis(blankWorkbook('2025-11'),[
+    {...item,item_name:'식대',process:'P20',execution_labor:100_000},
+    {...item,item_name:'렌탈',process:'P20',execution_labor:100_000},
+  ],'v1');
+  const [meal,rental]=state.basis.map(row=>row.id);
+  state.workers=[{id:'worker',name:'검증 근로자'}];
+  state.payroll=[{id:'worker-pay',workerId:'worker',process:'P18',rate:400_000,days:[1],
+    directLabor:{costProcess:'P18',reason:'식대',posting:'linked',ledgerLinks:[{itemId:meal}]}}];
+  state.expenses=[{id:'first',category:'생수',amount:1_000_000},{id:'second',category:'렌탈',amount:250_000}];
+  const first={id:'first',expected:[],expectedAmount:1_000_000,links:[{itemId:meal,amount:300_000},{itemId:rental,amount:700_000}]};
+  const second={id:'second',expected:[],expectedAmount:250_000,links:[{itemId:rental,amount:250_000}]};
+  assert.throws(()=>setExpenseLedgerLinks(state,[first,{...second,links:[{itemId:rental,amount:249_999}]}]),/일치해야 합니다/);
+  assert.equal(state.expenses[0].ledgerLinks,undefined);
+  const linked=recalculateWorkbook(setExpenseLedgerLinks(state,[first,second]));
+  assert.deepEqual(ledgerRows(linked).map(row=>row.currentAmount),[700_000,950_000]);
+  assert.equal(splitTotals(linked).total,1_650_000);
+  assert.equal(costPosting(linked)[19],400_000);
+  assert.deepEqual(validateWorkbook(linked,{closing:true}),[]);
+  const split=workbookView(linked,'split').rows;
+  assert.equal(split.find(row=>row.id==='worker-pay')._ledgerStatus,'연결됨');
+  assert.equal(split.find(row=>row.id==='expenses:first')._ledgerStatus,'연결됨');
+  const changed=structuredClone(linked);
+  changed.expenses[0].amount+=10_000;
+  assert.equal(workbookView(changed,'split').rows.find(row=>row.id==='expenses:first')._ledgerStatus,'배분 확인');
+  assert.ok(validateWorkbook(changed,{closing:true}).some(issue=>issue.includes('품목별 배분액의 합계')));
+  assert.deepEqual(ledgerRows(rollover(linked)).map(row=>[row.previousAmount,row.currentAmount]),[[700_000,0],[950_000,0]]);
 });
 test('an explicit external expense picks one unbudgeted item even if it has no unit rate',()=>{
   let state=syncBasis(blankWorkbook('2025-11'),[

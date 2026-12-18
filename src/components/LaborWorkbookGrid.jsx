@@ -112,15 +112,22 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting(id,'formulaBar',true);
   const {settings,setSize,setSizes}=useWorkbookDimensions(popup,projectName,id);
   const columnKey=index=>layout.allPhysicalColumns[index]?.keys[0];
-  const readColumnWidth=index=>settings.columns[columnKey(index)]??layout.allPhysicalColumns[index]?.width;
+  const splitProcessMinWidth=id==='split'&&!printing?180:0;
+  const readColumnWidth=index=>{
+    const key=columnKey(index),width=settings.columns[key]??layout.allPhysicalColumns[index]?.width;
+    return key==='process'&&splitProcessMinWidth?Math.max(width,splitProcessMinWidth):width;
+  };
   const pasteWidths=sizes=>setSizes('columns',sizes.map(([column,width])=>[columnKey(column),width]).filter(([key])=>key));
   const {hidden,hide,unhide}=useWorksheetVisibility(id);
   // Keep saved formula addresses while the cost month columns are hidden.
   const shownColumns=useMemo(()=>new Set(layout.physicalColumns.flatMap((column,index)=>
     !column.columns[0].hiddenCostMonth&&!hidden.columns.has(column.keys[0])&&
     (!printColumns||printColumns.has(column.keys[0]))?[index]:[])),[layout,hidden.columns,printColumns]);
-  const physical=useMemo(()=>layout.physicalColumns.flatMap((group,index)=>shownColumns.has(index)
-    ?[{...group,width:settings.columns[group.keys[0]]??group.width}]:[]),[layout,shownColumns,settings.columns]);
+  const physical=useMemo(()=>layout.physicalColumns.flatMap((group,index)=>{
+    if(!shownColumns.has(index))return [];
+    const key=group.keys[0],width=settings.columns[key]??group.width;
+    return [{...group,width:key==='process'&&splitProcessMinWidth?Math.max(width,splitProcessMinWidth):width}];
+  }),[layout,shownColumns,settings.columns,splitProcessMinWidth]);
   const headers=useMemo(()=>filterWorksheetHeaders(layout.headers,shownColumns),[layout,shownColumns]);
   const all=useMemo(()=>physical.flatMap(p=>p.columns),[physical]);
   const attendanceColumns=payrollTotals?physical.filter(({keys:[key]})=>key.startsWith('day')||key==='workDays'):[];
@@ -1148,8 +1155,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const lastSheetRow=sheetRow+(layout.pair?physicalEnd-physicalRow:0);
     const costGroup=c.key==='label'&&!printing&&row.id!==INDIRECT_COST_SECTION.total?costRowGroups?.controls.get(row.id):null;
     const deductionControl=id==='payroll'&&c.key==='settlementAdjustment'&&row.name&&!printing&&onOpenPayrollDeductions;
-    const expenseControl=id==='split'&&c.key==='process'&&row._source==='expenses'&&!row._placeholder&&
-      (row.ledgerItemId||editable&&row.payout>0)&&!showFormulas&&!printing&&onOpenExpenseLedger;
+    const splitStatusCell=id==='split'&&c.key==='process'&&!row._placeholder&&!showFormulas&&!printing;
+    const expenseControl=splitStatusCell&&row._source==='expenses'&&
+      (row._ledgerStatus||editable&&row.payout>0)&&onOpenExpenseLedger;
+    const splitLaborControl=splitStatusCell&&row._source==='split'&&row.payout>0&&editable&&onOpenLaborAllocation;
+    const splitStatus=splitStatusCell&&(row._ledgerStatus||(expenseControl||splitLaborControl?'내역서 연결':''));
     const linkedDeduction=id==='split'&&row.settlementByCategory?.[c.key==='otherDeduction'?'other':c.key]>0;
     const laborControl=onOpenDirectLabor&&id==='payroll'&&c.key==='laborAssignment'&&!printing&&!row._placeholder&&(editable||value)?{
       type:'button', 'aria-haspopup':'dialog',
@@ -1205,12 +1215,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
-      {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')+(expenseControl?' lw-expense-ledger-cell':'')} style={cellContentStyle(style)}>
+      {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')+(splitStatus?' lw-expense-ledger-cell':'')} style={cellContentStyle(style)}>
         {formulaAlert&&<WorkbookFormulaAlert address={noteAddress} value={label} detail={formulaDetail} style={{fontSize:displaySize}}
           onOpen={()=>setError(noteAddress+' · '+formulaDetail+'\n이 편집은 취소됐습니다. 수식을 수정해 주세요.')}/>}
         {!formulaAlert&&!laborControl&&!paymentReview&&!deductionControl&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
-          flexShrink:style.wrap||compactLabel||expenseControl?1:0,overflow:compactLabel||expenseControl?'hidden':undefined,
-          textOverflow:compactLabel||expenseControl?'ellipsis':undefined,
+          flexShrink:style.wrap||compactLabel||splitStatus?1:0,overflow:compactLabel||splitStatus?'hidden':undefined,
+          textOverflow:compactLabel||splitStatus?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
           fontSize:displaySize}}>{label}{jobPosting&&<small className="lw-payroll-job-posting">{label?' ':''}{jobPosting}</small>}</span>}
         {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog" style={{fontSize:displaySize}}
@@ -1221,13 +1231,18 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         </button>}
         {laborControl&&<button className="lw-direct-labor-badge" {...laborControl}
           title={label||laborAction} aria-label={sheetRow+'행 '+laborAction}><span>{label||'지정'}</span></button>}
-        {expenseControl&&<button type="button" className="lw-direct-labor-badge lw-expense-ledger-action"
-          aria-haspopup="dialog" aria-label={sheetRow+'행 '+label+' 경비 내역서 연결'}
+        {!!splitStatus&&(expenseControl||splitLaborControl?<button type="button" className="lw-direct-labor-badge lw-expense-ledger-action"
+          data-link-status={splitStatus} aria-haspopup="dialog"
+          aria-label={sheetRow+'행 '+label+(expenseControl?' 경비':' 노임')+' 내역서 연결'} title={splitStatus}
           onMouseDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}
-          onClick={event=>{event.stopPropagation();onOpenExpenseLedger(row._sourceId);}}>
-          {row.ledgerItemId?'연결됨':'내역서 연결'}
-        </button>}
+          onClick={event=>{
+            event.stopPropagation();
+            if(expenseControl)onOpenExpenseLedger(expenseAllocationIds.includes(row._sourceId)?expenseAllocationIds:[row._sourceId]);
+            else onOpenLaborAllocation(laborAllocationIdSet.has(row.id)?laborAllocationIds:[row.id]);
+          }}>
+          {splitStatus}
+        </button>:<span className="lw-direct-labor-badge lw-expense-ledger-status" data-link-status={splitStatus}>{splitStatus}</span>)}
         {deductionControl&&<button type="button" className="lw-payroll-deduction-cell" data-deduction={value<0||undefined}
           aria-haspopup="dialog" aria-label={sheetRow+'행 공제 내역'} title="공제 내역" style={{fontSize:displaySize}}
           onClick={event=>{if(!event.shiftKey&&!event.ctrlKey&&!event.metaKey)onOpenPayrollDeductions(row.id);}}
@@ -1283,8 +1298,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const selectionSummary=useMemo(()=>(!extras.active||extras.multiActive)&&selectionTarget&&!printing?summarizeSelection(visitSelection):null,
     [extras.active,extras.multiActive,extras.ranges,extraCells,selectionTarget,printing,range,paired,filtered,all,physical]);
-  function selectedLaborRows(){
-    if(id!=='payroll'||!onOpenLaborAllocation||!editable||editing||extras.editing)return [];
+  function selectedAllocationRows(){
+    if(!editable||editing||extras.editing)return [];
     const axis=extras.active?extras.headerAxis:headerAxis;
     if(axis==='columns'||axis==='all')return [];
 
@@ -1296,7 +1311,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return baseAreas.some(([top,bottom])=>first<=bottom&&first+lineCount-1>=top);
     });
   }
-  const laborAllocationIds=selectedLaborRows().filter(row=>row.workerId&&!row._placeholder&&!row._readonly).map(row=>row.id);
+  const allocationRows=(id==='payroll'&&onOpenLaborAllocation||id==='split'&&(onOpenLaborAllocation||onOpenExpenseLedger))?
+    selectedAllocationRows():[];
+  const laborAllocationIds=allocationRows.filter(row=>row.workerId&&!row._placeholder&&!row._readonly).map(row=>row.id);
+  const expenseAllocationIds=allocationRows.filter(row=>row._source==='expenses'&&!row._placeholder&&
+    (row.payout>0||row._ledgerStatus)).map(row=>row._sourceId);
   const laborAllocationIdSet=new Set(laborAllocationIds);
   function analyzeSelection(){
     const values=[];
@@ -1566,6 +1585,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
             {id==='split'&&row.id==='__expenses'&&!printing&&expenseImport&&<button type="button" className="lw-empty-row-toggle"
               disabled={expenseImport.disabled} title={expenseImport.title} onClick={expenseImport.onClick}
               onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>전월 경비 불러오기</button>}
+            {id==='split'&&row.id==='__expenses'&&editable&&!printing&&onOpenExpenseLedger&&
+              <button type="button" className="lw-empty-row-toggle" disabled={!expenseAllocationIds.length}
+                onClick={()=>onOpenExpenseLedger(expenseAllocationIds)}
+                onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}>
+                선택 경비 내역서 연결{expenseAllocationIds.length>0&&' ('+expenseAllocationIds.length+'건)'}
+              </button>}
           </td>{extras.extrasFor(layout.firstRow+sourceIndex)}</tr>;return <Fragment key={row.id}><tr className={row._footer?'lw-form-total':row._subtotal?'lw-subtotal-row':''} data-page-break={pageBreaks.has(row.id)||undefined}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount)}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount+1)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+(teamManager?0:1)} style={{height:offsets.at(-1)-offsets[end]}}/></tr>}
           {!paginated&&!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}

@@ -1,4 +1,5 @@
-import {payrollRows,splitRows,otherPayout,splitTotals,teamLaborReconciliation,restoreExpenseCategories,uid} from './laborWorkbook.js';
+import {payrollRows,splitRows,otherPayout,splitTotals,teamLaborReconciliation,currentDirectLabor,
+  expenseLedgerAllocations,restoreExpenseCategories,sum,uid} from './laborWorkbook.js';
 import {PROCESS_STANDARDS} from '../config/laborStatementStandards.js';
 
 export const MIN_PAYROLL_ROWS=200;
@@ -9,18 +10,34 @@ export function payrollTemplateRows(state){
 export function splitTeamPaymentRows(state){
   return teamLaborReconciliation(state).entries.filter(entry=>entry.standalone>0).map(entry=>({
     id:'team-payment:'+entry.paymentId,_readonly:true,_source:'teamPayment',process:'시공팀 지급',name:entry.name,
-    amount:entry.standalone,payout:entry.standalone,
+    amount:entry.standalone,payout:entry.standalone,_ledgerStatus:entry.allocated===entry.payout?'연결됨':'일부 연결',
   }));
 }
 export function splitTemplateRows(state){
-  const labor=splitRows(state).map(r=>({...r,process:PROCESS_STANDARDS.find(p=>p.code===r.process)?.label||r.process,_source:'split',_sourceId:r.id}));
+  const payroll=splitRows(state);
+  const direct=currentDirectLabor(state,payroll);
+  const team=teamLaborReconciliation(state,payroll,direct);
+  const directById=new Map(direct.map(row=>[row.payrollId,row]));
+  const labor=payroll.map(row=>{
+    const assignment=directById.get(row.id);
+    const linked=sum(assignment?.linkedItems??[],'amount')+(team.payrollCoverage.get(row.id)??0);
+    const expected=row.payoutBeforeDeduction-(team.netPayrollDeductions.get(row.id)??0);
+    const _ledgerStatus=linked>0?(Math.abs(linked-expected)<=0.000001?'연결됨':'일부 연결'):
+      assignment?.outsideAmount>0?'별도 집행':'';
+    return {...row,_ledgerStatus,process:PROCESS_STANDARDS.find(p=>p.code===row.process)?.label||row.process,_source:'split',_sourceId:row.id};
+  });
   const padding=Array.from({length:Math.max(0,20-labor.length)},(_,i)=>({id:'__blank:payroll:'+i,_placeholder:true,_source:'split'}));
   const total=splitTotals(state);
   const teamRows=total.team?splitTeamPaymentRows(state):[];
   const section=(id,label)=>({id,_heading:label,_readonly:true});
   const subtotal=(id,label,value)=>({id,process:label,payout:value,_readonly:true,_subtotal:true});
   const other=(kind,count)=>{
-    const rows=state[kind].map(r=>({...r,id:kind+':'+r.id,_source:kind,_sourceId:r.id,process:r.category,payout:otherPayout(r)}));
+    const rows=state[kind].map(r=>{
+      const payout=otherPayout(r);
+      const links=kind==='expenses'?expenseLedgerAllocations(r):[];
+      const _ledgerStatus=links.length?(Math.abs(sum(links,'amount')-payout)<=0.000001?'연결됨':'배분 확인'):'';
+      return {...r,_ledgerStatus,id:kind+':'+r.id,_source:kind,_sourceId:r.id,process:r.category,payout};
+    });
     return [...rows,...Array.from({length:Math.max(1,count-rows.length)},(_,i)=>({id:'__blank:'+kind+':'+i,_source:kind,_placeholder:true}))];
   };
   return [section('__labor','[ 노 임 ]'),...labor,...teamRows,...padding,subtotal('__laborTotal','노임 소계',total.labor+total.team),section('__expenses','[ 경 비 ]'),...other('expenses',20),subtotal('__expenseTotal','경비 소계',total.expenses),subtotal('__combined','노임 + 경비 합계',total.labor+total.team+total.expenses),section('__adjustments','[ 공 제 분 ]'),...other('adjustments',10),subtotal('__adjustmentTotal','공제 소계',total.adjustments),subtotal('__payout','최종 지급합계',total.total)];
