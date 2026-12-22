@@ -1,3 +1,4 @@
+import { dashboardRead } from '../utils/dashboardReads.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { getProjectProcessOptions, buildProcessCatalog, changeProcessCatalog } from '../utils/projectProcesses.js';
@@ -16,8 +17,9 @@ export default function useProjectProcesses(projectName) {
       try {
         const rows = [];
         for (let from = 0; ; from += 1000) {
-          const { data, error } = await supabase.from('project_processes')
-            .select('*').eq('project_name', projectName).order('id').range(from, from + 999);
+          const { data, error } = await dashboardRead(() => supabase.from('project_processes')
+            .select('*').eq('project_name', projectName).order('id').range(from, from + 999),
+          { priority: true, active: () => active && request === requestVersion.current });
           if (error) throw error;
           rows.push(...(data || []));
           if ((data || []).length < 1000) break;

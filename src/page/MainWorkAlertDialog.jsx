@@ -1,4 +1,7 @@
-import React, {
+import { dashboardRead } from '../utils/dashboardReads.js';
+import { monthContracts, monthReports } from '../utils/dashboardMonth.js';
+import { normalizeWorkforceDate } from '../utils/workforceSummary.js';
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -55,13 +58,9 @@ const getKoreaDateKeys = (date = new Date()) => {
   const yyyy = String(values.year);
   const mm = pad2(values.month);
   const dd = pad2(values.day);
-  const yy = yyyy.slice(2);
 
   return {
     monthKey: `${yyyy}-${mm}`,
-    monthStartReportKey: `${yy}.${mm}.01`,
-    monthEndReportKey: `${yy}.${mm}.31`,
-    reportDateKey: `${yy}.${mm}.${dd}`,
     progressDateKey: `${yyyy}-${mm}-${dd}`,
     displayDate: `${yyyy}.${mm}.${dd}`,
   };
@@ -230,6 +229,7 @@ function WorkAlertRow({
 export default function MainWorkAlertDialog({
   open,
   projectName,
+  userId,
   onClose,
   onNavigate,
 }) {
@@ -250,16 +250,8 @@ export default function MainWorkAlertDialog({
 
     const [reportResult, progressResult, contractResult] =
       await Promise.all([
-        supabase
-          .from('daily_reports')
-          .select(
-            'date, workers, tasks, today_task, tomorrow_task',
-          )
-          .eq('project_name', projectName)
-          .gte('date', dateKeys.monthStartReportKey)
-          .lte('date', dateKeys.monthEndReportKey)
-          .order('date', { ascending: true }),
-        supabase
+        monthReports(userId, projectName, dateKeys.monthKey),
+        dashboardRead(() => supabase
           .from('unit_progress')
           .select('building', {
             count: 'exact',
@@ -267,11 +259,8 @@ export default function MainWorkAlertDialog({
           })
           .eq('project_name', projectName)
           .eq('completion_date', dateKeys.progressDateKey)
-          .neq('status', '작업전'),
-        supabase.rpc('labor_get_contract_month', {
-          p_project_name: projectName,
-          p_contract_month: dateKeys.monthKey,
-        }),
+          .neq('status', '작업전')),
+        monthContracts(userId, projectName, dateKeys.monthKey),
       ]);
 
     const errorMessages = [];
@@ -304,7 +293,7 @@ export default function MainWorkAlertDialog({
       ? []
       : reportResult.data || [];
     const todayReport = reportRows.find(
-      (row) => row?.date === dateKeys.reportDateKey,
+      (row) => normalizeWorkforceDate(row?.date) === dateKeys.progressDateKey,
     );
 
     let laborMissingCount = null;
@@ -330,7 +319,7 @@ export default function MainWorkAlertDialog({
     }
 
     setLoading(false);
-  }, [dateKeys, projectName]);
+  }, [dateKeys, projectName, userId]);
 
   useEffect(() => {
     if (open) {

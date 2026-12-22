@@ -1,3 +1,4 @@
+import { dashboardRead } from '../utils/dashboardReads.js';
 import { useEffect, useState } from 'react';
 import { Alert, Box, CircularProgress, IconButton, Paper, Typography } from '@mui/material';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
@@ -20,7 +21,7 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
   });
   const [settings, setSettings] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [rows, setRows] = useState(null);
+  const [week, setWeek] = useState(null);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [activeDay, setActiveDay] = useState(null);
@@ -28,6 +29,9 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
   const monday = new Date(`${today}T00:00:00Z`);
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7 + offset * 7);
   const dates = Array.from({ length: 7 }, (_, index) => new Date(monday.getTime() + index * 86400000).toISOString().slice(0, 10));
+  const weekStart = dates[0];
+  const weekEnd = dates[6];
+  const rows = week?.start === weekStart ? week.rows : null;
   useEffect(() => { setActiveDay(null); }, [projectName, offset, today, selected, axisStep, refresh]);
   useEffect(() => {
     if (!canView || !projectName) return;
@@ -36,19 +40,23 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
       try {
         const result = [];
         for (let start = 0; ; start += 500) {
-          const { data, error: queryError } = await supabase.from('unit_progress').select('building,unit,process_type,completion_date')
-            .eq('project_name', projectName).eq('status', '작업완료').order('building').order('unit').order('process_type').range(start, start + 499);
+          const { data, error: queryError } = await dashboardRead(() =>
+            supabase.from('unit_progress').select('building,unit,process_type,completion_date')
+              .eq('project_name', projectName).eq('status', '작업완료')
+              .gte('completion_date', weekStart).lte('completion_date', weekEnd)
+              .order('completion_date').order('process_type').order('building').order('unit')
+              .range(start, start + 499), { active: () => active });
           if (!active) return;
           if (queryError) throw queryError;
           result.push(...(data || []));
           if (!data || data.length < 500) break;
         }
-        setRows(result); setError(false);
+        setWeek({ start: weekStart, rows: result }); setError(false);
       } catch { if (active) setError(true); }
     };
     load();
     return () => { active = false; };
-  }, [projectName, canView, refresh]);
+  }, [projectName, canView, refresh, weekStart, weekEnd]);
   useEffect(() => {
     const reload = () => setRefresh((value) => value + 1);
     window.addEventListener('focus', reload);

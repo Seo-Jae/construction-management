@@ -1,3 +1,5 @@
+import { dashboardRead } from './dashboardReads.js';
+import { monthContracts, monthReports } from './dashboardMonth.js';
 import { supabase } from '../supabaseClient';
 import { buildDashboardReportTasks, getDashboardReportPeriod } from './dashboardReportTasks.js';
 
@@ -17,32 +19,25 @@ export const groupDashboardWork = ({ documents, steps, userId, projectName, repo
 const readAll = async (query) => {
   const rows = [];
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await query().range(offset, offset + 499);
+    const { data, error } = await dashboardRead(() => query().range(offset, offset + 499));
     if (error) throw error;
     rows.push(...(data || []));
     if (!data || data.length < 500) return rows;
   }
 };
 
-export const fetchDashboardReportTasks = async ({ projectName, canDaily, canWeekly, canContract }) => {
+export const fetchDashboardReportTasks = async ({ userId, projectName, canDaily, canWeekly, canContract }) => {
   const period = getDashboardReportPeriod();
-  const [dailyReports, weeklyReports, contracts, contractDailyReports] = await Promise.all([
-    canDaily ? readAll(() => supabase.from('daily_reports')
-      .select('project_name, date, workers, tasks, today_task, tomorrow_task')
-      .eq('project_name', projectName).in('date', [period.today, period.today.replaceAll('-', '.'), period.today.slice(2).replaceAll('-', '.')]).order('date')) : [],
+  const [reports, weeklyReports, contracts] = await Promise.all([
+    canContract || canDaily ? monthReports(userId, projectName, period.month) : { data: [] },
     canWeekly && period.weeklyDue ? readAll(() => supabase.from('weekly_reports')
       .select('id, project_name, week_start, status').eq('project_name', projectName)
       .eq('week_start', period.weekStart).eq('status', 'completed').order('id')) : [],
-    canContract || canDaily ? readAll(() => supabase.rpc('labor_get_contract_month', {
-      p_project_name: projectName, p_contract_month: period.month,
-    }).order('requirement_id')) : [],
-    canContract || canDaily ? readAll(() => supabase.from('daily_reports').select('project_name, date, workers')
-      .eq('project_name', projectName)
-      .or(`date.like.${period.month}-%,date.like.${period.month.replace('-', '.')}.%,date.like.${period.month.slice(2).replace('-', '.')}.%`)
-      .order('date')) : [],
+    canContract || canDaily ? monthContracts(userId, projectName, period.month) : { data: [] },
   ]);
+  if (reports.error || contracts.error) throw reports.error || contracts.error;
   return buildDashboardReportTasks({ projectName, period, canDaily, canWeekly, canContract,
-    dailyReports, weeklyReports, contracts, contractDailyReports });
+    dailyReports: reports.data, weeklyReports, contracts: contracts.data, contractDailyReports: reports.data });
 };
 
 export const fetchDashboardWork = async (options) => {

@@ -23,7 +23,7 @@ export default function DashboardWorkSummary({ userId, projectName, canWeekly, c
     const refresh = async () => {
       const current = ++request;
       const [reportResult, approvalResult] = await Promise.allSettled([
-        fetchDashboardReportTasks({ projectName, canDaily, canWeekly, canContract }),
+        fetchDashboardReportTasks({ userId, projectName, canDaily, canWeekly, canContract }),
         canApprove ? fetchDashboardWork({ userId, projectName, canApprove, reportTypes: [] })
           : Promise.resolve({ approvals: [], received: [] }),
       ]);

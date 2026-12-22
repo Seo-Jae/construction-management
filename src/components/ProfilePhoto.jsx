@@ -1,3 +1,4 @@
+import { dashboardRead } from '../utils/dashboardReads.js';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Avatar, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography } from '@mui/material';
 import CameraAltOutlinedIcon from '@mui/icons-material/CameraAltOutlined';
@@ -23,7 +24,8 @@ export default function ProfilePhoto({ userId, userName }) {
     let active = true;
     const load = async () => {
       const storage = supabase.storage.from(BUCKET);
-      const { data: files, error: listError } = await storage.list(userId, { search: 'avatar', limit: 10 });
+      const { data: files, error: listError } = await dashboardRead(() =>
+        storage.list(userId, { search: 'avatar', limit: 10 }), { active: () => active });
       if (listError) throw listError;
       if (!files?.some((item) => item.name === 'avatar')) return;
       const { data, error: urlError } = await storage.createSignedUrl(path, 3600);

@@ -1,3 +1,5 @@
+import { dashboardRead } from '../utils/dashboardReads.js';
+import { monthReports } from '../utils/dashboardMonth.js';
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
@@ -8,7 +10,7 @@ import { supabase } from '../supabaseClient';
 import { getDashboardReportPeriod } from '../utils/dashboardReportTasks.js';
 import { summarizeWeeklyWorkforce, workforceWeek } from '../utils/workforceSummary.js';
 
-export default function DashboardWorkforce({ projectName, canView }) {
+export default function DashboardWorkforce({ userId, projectName, canView }) {
   const { today } = getDashboardReportPeriod();
   const [weekOffset, setWeekOffset] = useState(0);
   const dates = workforceWeek(today, weekOffset);
@@ -25,15 +27,24 @@ export default function DashboardWorkforce({ projectName, canView }) {
     let active = true;
     const load = async () => {
       try {
-        const rows = [];
-        for (let offset = 0; ; offset += 500) {
-          const { data, error: queryError } = await supabase.from('daily_reports')
-            .select('project_name,date,workers').eq('project_name', projectName)
-            .order('date').order('id').range(offset, offset + 499);
-          if (!active) return;
-          if (queryError) throw queryError;
-          rows.push(...(data || []));
-          if (!data || data.length < 500) break;
+        const dates = workforceWeek(weekStart);
+        const months = [...new Set(dates.filter(date => date <= today).map(date => date.slice(0, 7)))];
+        const results = await Promise.all(months.map(month => monthReports(userId, projectName, month)));
+        if (!active) return;
+        if (results.some(result => result.error)) throw new Error('월별 출력일보 조회 실패');
+        let rows = results.flatMap(result => result.data);
+        // Only a week with workers needs prior history to distinguish first-time arrivals.
+        if (summarizeWeeklyWorkforce(rows, projectName, dates, today).some(day => day.added > 0)) {
+          rows = [];
+          for (let offset = 0; ; offset += 500) {
+            const { data, error: queryError } = await dashboardRead(() => supabase.from('daily_reports')
+              .select('project_name,date,workers').eq('project_name', projectName)
+              .order('date').order('id').range(offset, offset + 499), { active: () => active });
+            if (!active) return;
+            if (queryError) throw queryError;
+            rows.push(...(data || []));
+            if (!data || data.length < 500) break;
+          }
         }
         setResult({ projectName, weekStart, today, refresh, values: summarizeWeeklyWorkforce(rows, projectName, workforceWeek(weekStart), today) });
         setError(false);
@@ -41,7 +52,7 @@ export default function DashboardWorkforce({ projectName, canView }) {
     };
     load();
     return () => { active = false; };
-  }, [projectName, canView, weekStart, today, refresh]);
+  }, [userId, projectName, canView, weekStart, today, refresh]);
   useEffect(() => {
     const reload = () => setRefresh((value) => value + 1);
     window.addEventListener('daily-reports-changed', reload);

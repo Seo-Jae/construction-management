@@ -51,6 +51,10 @@ import MainToolbar from '../components/MainToolbar.jsx';
 import './MainDashboard.css';
 import { getMainCalendarDays } from '../utils/mainCalendarDays.js';
 import { supabase } from '../supabaseClient';
+import { dashboardRead } from '../utils/dashboardReads.js';
+import { monthReports } from '../utils/dashboardMonth.js';
+import { hasMeaningfulDailyReport } from '../utils/dashboardReportTasks.js';
+import { normalizeWorkforceDate } from '../utils/workforceSummary.js';
 import { getProjectCellKeys } from '../utils/buildingUnits.js';
 import MainWorkAlertDialog from './MainWorkAlertDialog.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
@@ -225,11 +229,6 @@ const formatNoticeDate = (value) => {
 
 const pad2 = (value) => String(value).padStart(2, '0');
 
-const createDateKey = (year, monthIndex, day) => {
-  const yy = String(year).slice(2);
-  return `${yy}.${pad2(monthIndex + 1)}.${pad2(day)}`;
-};
-
 const createIsoDate = (year, monthIndex, day) =>
   `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
 
@@ -265,65 +264,14 @@ const getKoreaDateParts = (date = new Date()) => {
   };
 };
 
-const hasMeaningfulReport = (report) => {
-  if (!report) return false;
-
-  const workers = Array.isArray(report.workers)
-    ? report.workers
-    : [];
-  const tasks = Array.isArray(report.tasks)
-    ? report.tasks
-    : [];
-
-  const hasWorker = workers.some((worker) => {
-    const name = String(worker?.name || '').trim();
-    const job = String(worker?.job || '').trim();
-    const process = String(worker?.process || '').trim();
-    const location = String(worker?.location || '').trim();
-    const workContent = String(
-      worker?.workContent || worker?.work_content || '',
-    ).trim();
-    const day = Number(worker?.day) || 0;
-    const night = Number(worker?.night) || 0;
-
-    return Boolean(
-      name ||
-        job ||
-        process ||
-        location ||
-        workContent ||
-        day > 0 ||
-        night > 0,
-    );
-  });
-
-  const hasTask = tasks.some((task) =>
-    Object.values(task || {}).some((value) =>
-      String(value ?? '').trim(),
-    ),
+const fetchProgressSummary = async (projectName, active) => {
+  const { data, error } = await dashboardRead(
+    () => supabase.rpc('main_get_progress_summary', { p_project_name: projectName }),
+    { priority: true, active },
   );
-
-  return Boolean(
-    hasWorker ||
-      hasTask ||
-      String(report.todayTask || '').trim() ||
-      String(report.tomorrowTask || '').trim(),
-  );
-};
-
-const fetchProgressSummary = async (projectName) => {
-  const { data, error } = await supabase.rpc(
-    'main_get_progress_summary',
-    {
-      p_project_name: projectName,
-    },
-  );
-
-  if (error) {
-    throw error;
-  }
-
-  return (data || []).map((row) => ({
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error('공정 집계 응답을 확인할 수 없습니다.');
+  return data.map(row => ({
     process_type: row.process_type,
     completed_count: Number(row.completed_count || 0),
   }));
@@ -356,6 +304,7 @@ const getProcessState = (percentage) => {
 function ProgressSummaryCard({
   schedule,
   percentage,
+  failed,
   completedCount,
   totalCount,
 }) {
@@ -417,13 +366,15 @@ function ProgressSummaryCard({
               letterSpacing: '-0.04em',
             }}
           >
-            {percentage.toFixed(2)}%
+            {percentage === null ? (failed ? '조회 오류' : '조회 중') : `${percentage.toFixed(2)}%`}
           </Typography>
         </Box>
 
         <LinearProgress
-          variant="determinate"
-          value={Math.min(percentage, 100)}
+          aria-label="전체 진행률"
+          variant={percentage === null ? 'indeterminate' : 'determinate'}
+          hidden={failed && percentage === null}
+          value={percentage === null ? undefined : Math.min(percentage, 100)}
           sx={{
             mt: 1.1,
             height: 8,
@@ -514,9 +465,7 @@ function ProgressSummaryCard({
             textAlign: 'right',
           }}
         >
-          평균 완료 {completedCount.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} /
-          {' '}
-          전체 {totalCount.toLocaleString()}세대
+          {percentage !== null && <>평균 완료 {completedCount.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} / 전체 {totalCount.toLocaleString()}세대</>}
         </Typography>
       </Box>
     </Paper>
@@ -1263,7 +1212,7 @@ function CalendarPanel({
   viewMonth,
   handlePrevMonth,
   handleNextMonth,
-  savedData,
+  reportDates,
   issues,
   issuesLoading,
   issuesErrorMessage,
@@ -1439,19 +1388,12 @@ function CalendarPanel({
         )}
 
         {cells.map(({ year, month, day, inMonth }, index) => {
-          const dateKey = createDateKey(
-            year,
-            month,
-            day,
-          );
-          const hasReport = inMonth && hasMeaningfulReport(
-            savedData?.[dateKey],
-          );
           const isoDate = createIsoDate(
             year,
             month,
             day,
           );
+          const hasReport = inMonth && reportDates.has(isoDate);
           const hasIssue = inMonth && issueDateSet.has(isoDate);
           const dayOfWeek = index % 7;
           const isToday =
@@ -1459,7 +1401,7 @@ function CalendarPanel({
 
           return (
             <Box
-              key={dateKey}
+              key={isoDate}
               component={hasIssue ? 'button' : 'div'}
               type={hasIssue ? 'button' : undefined}
               onClick={
@@ -1657,7 +1599,7 @@ function CalendarPanel({
           >
             <CircularProgress size={24} />
           </Box>
-        ) : issues.length === 0 ? (
+        ) : issuesErrorMessage ? null : issues.length === 0 ? (
           <Box
             sx={{
               mt: 1,
@@ -2083,7 +2025,9 @@ export default function MainDashboard({
   userRole = '담당자',
   buildingConfigs = {},
   processOptions = [],
-  savedData = {},
+  setupReady,
+  setupError,
+  retrySetup,
   viewYear,
   viewMonth,
   handlePrevMonth,
@@ -2092,8 +2036,8 @@ export default function MainDashboard({
   workAlertOpen = false,
   onCloseWorkAlert,
 }) {
-  const [progressSummaryRows, setProgressSummaryRows] =
-    useState([]);
+  const [progressSummaryRows, setProgressSummaryRows] = useState(null);
+  const [reportDates, setReportDates] = useState(new Set());
   const [
     projectSchedule,
     setProjectSchedule,
@@ -2141,6 +2085,8 @@ export default function MainDashboard({
     message: '',
   });
   const progressRequestIdRef = useRef(0);
+  const calendarRequestIdRef = useRef(0);
+  const progressCacheKey = JSON.stringify([userId, projectName]);
 
   const isSuperAdmin = userRole === '최고관리자';
   const dashboardTitle = userRole === '담당자' ? '담당 현장 Dashboard' : '현장별 업무';
@@ -2162,7 +2108,7 @@ export default function MainDashboard({
 
       try {
         const { data, error } =
-          await supabase
+          await dashboardRead(() => supabase
             .from('project_registry')
             .select(
               'start_date, end_date',
@@ -2171,7 +2117,7 @@ export default function MainDashboard({
               'project_name',
               projectName,
             )
-            .limit(1);
+            .limit(1));
 
         if (error) throw error;
 
@@ -2503,7 +2449,23 @@ export default function MainDashboard({
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    monthReports(userId, projectName, calendarMonthBounds.firstDate.slice(0, 7))
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setToast({ open: true, severity: 'warning', message: '일정에 출력일보 등록일을 표시하지 못했습니다.' });
+          return;
+        }
+        setReportDates(new Set(data.filter(hasMeaningfulDailyReport).map(row => normalizeWorkforceDate(row.date))));
+      });
+    return () => { active = false; };
+  }, [userId, projectName, calendarMonthBounds.firstDate]);
+
   const loadCalendarIssues = useCallback(async () => {
+    const id = ++calendarRequestIdRef.current;
+    const active = () => id === calendarRequestIdRef.current;
     if (!projectName) {
       setCalendarIssues([]);
       setCalendarIssueAccess(EMPTY_CALENDAR_ISSUE_ACCESS);
@@ -2516,15 +2478,16 @@ export default function MainDashboard({
 
     try {
       const [contextResult, issuesResult] = await Promise.all([
-        supabase.rpc('main_get_calendar_issue_context', {
+        dashboardRead(() => supabase.rpc('main_get_calendar_issue_context', {
           p_project_name: projectName,
-        }),
-        supabase.rpc('main_list_calendar_issues', {
+        }), { active }),
+        dashboardRead(() => supabase.rpc('main_list_calendar_issues', {
           p_project_name: projectName,
           p_month_start: calendarMonthBounds.firstDate,
-        }),
+        }), { active }),
       ]);
 
+      if (!active()) return;
       if (contextResult.error) throw contextResult.error;
       if (issuesResult.error) throw issuesResult.error;
 
@@ -2537,14 +2500,13 @@ export default function MainDashboard({
         Array.isArray(issuesResult.data) ? issuesResult.data : [],
       );
     } catch (error) {
+      if (!active()) return;
       console.error('Main 캘린더 주요일정 조회 오류:', error);
       setCalendarIssues([]);
       setCalendarIssueAccess(EMPTY_CALENDAR_ISSUE_ACCESS);
-      setCalendarIssuesErrorMessage(
-        error?.message || '주요일정을 불러오지 못했습니다.',
-      );
+      setCalendarIssuesErrorMessage('주요일정을 불러오지 못했습니다.');
     } finally {
-      setCalendarIssuesLoading(false);
+      if (active()) setCalendarIssuesLoading(false);
     }
   }, [calendarMonthBounds.firstDate, projectName]);
 
@@ -2553,7 +2515,11 @@ export default function MainDashboard({
       loadCalendarIssues();
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    const cancel = () => {
+      ++calendarRequestIdRef.current;
+      window.clearTimeout(timer);
+    };
+    return cancel;
   }, [loadCalendarIssues]);
 
   const handleOpenCalendarIssueCreate = () => {
@@ -2697,12 +2663,12 @@ export default function MainDashboard({
     progressRequestIdRef.current = requestId;
 
     if (!projectName) {
-      setProgressSummaryRows([]);
+      setProgressSummaryRows(null);
       setLoading(false);
       return;
     }
 
-    const cachedEntry = MAIN_PROGRESS_CACHE.get(projectName);
+    const cachedEntry = MAIN_PROGRESS_CACHE.get(progressCacheKey);
     const progressChangedAt = getProgressChangedAt(projectName);
     const cachedSummary =
       cachedEntry &&
@@ -2726,39 +2692,33 @@ export default function MainDashboard({
     if (staleCache) {
       setProgressSummaryRows(staleCache);
     } else {
-      setProgressSummaryRows([]);
+      setProgressSummaryRows(null);
     }
 
     setLoading(!staleCache);
     setErrorMessage('');
 
     try {
-      const rows = await fetchProgressSummary(projectName);
-      setCachedValue(
-        MAIN_PROGRESS_CACHE,
-        projectName,
-        rows,
-      );
-
+      const rows = await fetchProgressSummary(projectName, () => requestId === progressRequestIdRef.current);
       if (requestId !== progressRequestIdRef.current) return;
+      setCachedValue(MAIN_PROGRESS_CACHE, progressCacheKey, rows);
 
       setProgressSummaryRows(rows);
     } catch (error) {
       if (requestId !== progressRequestIdRef.current) return;
 
       console.error('Main 공정현황 조회 오류:', error);
-      setErrorMessage(
-        error?.message || '공정현황을 불러오지 못했습니다.',
-      );
+      setErrorMessage(staleCache ? '공정률을 갱신하지 못해 이전 수치를 표시합니다.' : '공정률을 불러오지 못했습니다.');
     } finally {
       if (requestId === progressRequestIdRef.current) {
         setLoading(false);
       }
     }
-  }, [projectName]);
+  }, [projectName, progressCacheKey]);
 
   useEffect(() => {
     loadProgress();
+    return () => { ++progressRequestIdRef.current; };
   }, [loadProgress]);
 
   useEffect(() => {
@@ -2799,7 +2759,7 @@ export default function MainDashboard({
   const processStats = useMemo(() => {
     const completedMap = new Map();
 
-    progressSummaryRows.forEach((row) => {
+    progressSummaryRows?.forEach((row) => {
       completedMap.set(
         row.process_type,
         Number(row.completed_count || 0),
@@ -2830,10 +2790,14 @@ export default function MainDashboard({
   const averageCompletedUnits = processOptions.length > 0
     ? completedCount / processOptions.length
     : 0;
-  const overallPercentage =
-    totalUnits === 0
-      ? 0
-      : (averageCompletedUnits / totalUnits) * 100;
+  const progressReady = setupReady && progressSummaryRows !== null;
+  const progressError = setupError ? '현장 세대 또는 공정 정보를 불러오지 못했습니다.' : errorMessage;
+  const overallPercentage = !progressReady ? null
+    : totalUnits === 0 ? 0 : (averageCompletedUnits / totalUnits) * 100;
+  const retryProgress = () => {
+    if (setupError) retrySetup();
+    if (!setupError || errorMessage) loadProgress({ force: true });
+  };
 
   const schedule =
     projectSchedule;
@@ -2849,6 +2813,7 @@ export default function MainDashboard({
       }}
     >
       <MainWorkAlertDialog
+        userId={userId}
         open={workAlertOpen}
         projectName={projectName}
         onClose={onCloseWorkAlert}
@@ -2957,6 +2922,7 @@ export default function MainDashboard({
           </Paper>
           <ProgressSummaryCard
             schedule={schedule}
+            failed={Boolean(progressError)}
             percentage={overallPercentage}
             completedCount={averageCompletedUnits}
             totalCount={totalUnits}
@@ -2973,7 +2939,7 @@ export default function MainDashboard({
           viewMonth={viewMonth}
           handlePrevMonth={handlePrevMonth}
           handleNextMonth={handleNextMonth}
-          savedData={savedData}
+          reportDates={reportDates}
           issues={calendarIssues}
           issuesLoading={calendarIssuesLoading}
           issuesErrorMessage={calendarIssuesErrorMessage}
@@ -2983,9 +2949,16 @@ export default function MainDashboard({
           onDeleteIssue={handleDeleteCalendarIssue}
         />
         <Box className="main-workspace-processes">
-          {errorMessage ? (
-            <Alert severity="error">{errorMessage}</Alert>
-          ) : (
+          {progressError && (
+            <Alert severity={progressReady ? 'warning' : 'error'}
+              action={<Button size="small" color="inherit" onClick={retryProgress}>다시 조회</Button>}>
+              {progressError}
+            </Alert>
+          )}
+          {!progressReady && !progressError && (
+            <Box role="status" sx={{ p: 2, fontSize: 13 }}>공정별 진행률을 불러오는 중입니다.</Box>
+          )}
+          {progressReady && (
             <MainProcessPanel
               key={`${userId}:${projectName}`}
               preferenceKey={`main-visible-processes:${userId}:${projectName}`}
@@ -2998,7 +2971,7 @@ export default function MainDashboard({
       </Box>
       {(canViewWorkforce || canViewProgress) && (
         <Box className="main-workspace-workforce">
-          {canViewWorkforce && <DashboardWorkforce key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
+          {canViewWorkforce && <DashboardWorkforce userId={userId} key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
           {canViewProgress && <DashboardWeeklyProgress key={`weekly-progress:${userId}:${projectName}`}
             userId={userId} projectName={projectName} names={processOptions} canView />}
         </Box>

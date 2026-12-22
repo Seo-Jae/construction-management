@@ -7,6 +7,6 @@ export function dashboardNavigation(role, canView) {
   const [primary, secondary] = order.filter(({ value }) => canView(value));
   return {
     primary: primary && { ...primary, label: 'Dashboard' },
-    secondary,
+    secondary: role === '담당자' ? undefined : secondary,
   };
 }

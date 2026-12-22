@@ -5,7 +5,7 @@ import { dashboardNavigation } from '../src/utils/dashboardNavigation.js';
 test('담당자 Dashboard opens the assigned site even with overview access', () => {
   assert.deepEqual(dashboardNavigation('담당자', () => true), {
     primary: { value: 'main', label: 'Dashboard' },
-    secondary: { value: 'admin-dashboard', label: '현장별 현황' },
+    secondary: undefined,
   });
 });
 

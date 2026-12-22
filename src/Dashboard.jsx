@@ -80,6 +80,7 @@ import CumulativeWorkerStatus from './page/CumulativeWorkerStatus.jsx';
 import ProgressInput from './page/ProgressInput.jsx';
 import MultiProcessProgress from './page/MultiProcessProgress.jsx';
 import ProcessSettingsPanel from './components/ProcessSettingsPanel.jsx';
+import { dashboardRead } from './utils/dashboardReads.js';
 import useProjectProcesses from './hooks/useProjectProcesses.js';
 import { DEFAULT_PROJECT_PROCESSES } from './utils/projectProcesses.js';
 import CompletionSummary from './page/CompletionSummary.jsx';
@@ -225,12 +226,12 @@ const fetchAllDailyReportRows = async (projectName) => {
   let from = 0;
 
   while (true) {
-    const { data, error } = await supabase
+    const { data, error } = await dashboardRead(() => supabase
       .from('daily_reports')
-      .select('*')
+      .select('date,status,workers,tasks,today_task,tomorrow_task')
       .eq('project_name', projectName)
       .order('date', { ascending: true })
-      .range(from, from + SUPABASE_PAGE_SIZE - 1);
+      .range(from, from + SUPABASE_PAGE_SIZE - 1));
 
     if (error) {
       throw error;
@@ -1072,7 +1073,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [workAlertOpen, setWorkAlertOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [buildingConfigSnapshot, setBuildingConfigSnapshot] = useState(null);
-  const buildingConfigsReady = buildingConfigSnapshot?.projectName === activeProjectName;
+  const buildingLoadFailed = buildingConfigSnapshot?.projectName === activeProjectName && buildingConfigSnapshot.failed;
+  const buildingConfigsReady = buildingConfigSnapshot?.projectName === activeProjectName && !buildingLoadFailed;
   const buildingConfigs = buildingConfigsReady
     ? buildingConfigSnapshot.configs
     : EMPTY_BUILDING_CONFIGS;
@@ -1119,6 +1121,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     if (
       storedView &&
+      !(userRole === '담당자' && storedView === 'admin-dashboard') &&
       storedView !== 'messenger' &&
       Object.prototype.hasOwnProperty.call(
         viewTitles,
@@ -1216,6 +1219,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const [savedData, setSavedData] = useState({});
   const [savedDataProject, setSavedDataProject] = useState('');
+  const [reportLoadError, setReportLoadError] = useState('');
+  const [reportRetry, setReportRetry] = useState(0);
+  const needsReportHistory = currentView === 'daily' || currentView === 'daily-monthly-workers';
   const workerJobOptions = useMemo(() => dailyReportSuggestions(
     savedDataProject === activeProjectName ? savedData : {}, 'job', jobOptions, normalizeDailyReportJob,
   ), [savedData, savedDataProject, activeProjectName]);
@@ -1681,35 +1687,29 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   ]);
 
   useEffect(() => {
+    if (!activeProjectName) return;
     let active = true;
-
-    if (!activeProjectName) {
-      setBuildingConfigSnapshot(null);
-      setUnitProgressData({});
-      setUnitProgressProjectName('');
-      setUnitProgressProcess('');
-      setSavedData({});
-      setManualStatus({});
-      return () => {
-        active = false;
-      };
-    }
-
-    const fetchBuildingConfigs = async () => {
-        const { data, error } = await supabase.from("building_settings").select("*").eq("project_name", activeProjectName);
-        if (error) return console.error(error);
+    dashboardRead(() => supabase.from('building_settings').select('building_name,config_json')
+      .eq('project_name', activeProjectName), { priority: true, active: () => active })
+      .then(({ data, error }) => {
         if (!active) return;
-        const configs = {};
-        data.forEach(row => { configs[row.building_name] = row.config_json; });
-        setBuildingConfigSnapshot({projectName:activeProjectName,configs});
-    };
+        if (error || !Array.isArray(data)) {
+          setBuildingConfigSnapshot(previous => previous?.projectName === activeProjectName && !previous.failed
+            ? previous : { projectName: activeProjectName, failed: true });
+          return;
+        }
+        const configs = Object.fromEntries(data.map(row => [row.building_name, row.config_json]));
+        setBuildingConfigSnapshot({ projectName: activeProjectName, configs });
+      });
+    return () => { active = false; };
+  }, [activeProjectName, buildingSetupVersion]);
 
+  // The dashboard uses a summary. Per-unit worker details belong only to the input grid.
+  const progressInputProject = currentView === 'progress-input' ? activeProjectName : '';
+  useEffect(() => {
+    if (!progressInputProject || !selectedProcess) return;
+    let active = true;
     const fetchUnitProgress = async () => {
-      // 공정이 바뀔 때 이전 공정 색상이 잠시 남지 않도록 먼저 비웁니다.
-      setUnitProgressData({});
-      setUnitProgressProjectName('');
-      setUnitProgressProcess('');
-
       try {
         /*
           Supabase REST 조회는 프로젝트 설정에 따라 한 번에
@@ -1719,7 +1719,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           1,000건 단위로 마지막 페이지까지 반복 조회합니다.
         */
         const data = await fetchAllProgressRows({
-          projectName: activeProjectName,
+          projectName: progressInputProject,
           processType: selectedProcess,
         });
 
@@ -1737,7 +1737,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
         if (!active) return;
         setUnitProgressData(mapped);
-        setUnitProgressProjectName(activeProjectName);
+        setUnitProgressProjectName(progressInputProject);
         setUnitProgressProcess(selectedProcess);
       } catch (error) {
         if (active) {
@@ -1746,6 +1746,26 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       }
     };
 
+    fetchUnitProgress();
+    return () => {
+      active = false;
+      setUnitProgressData({});
+      setUnitProgressProjectName('');
+      setUnitProgressProcess('');
+    };
+  }, [progressInputProject, selectedProcess, buildingSetupVersion]);
+
+  // Clear a previous site's editable history before rendering the next site.
+  if (savedDataProject && savedDataProject !== activeProjectName) {
+    setSavedDataProject('');
+    setSavedData({});
+    setManualStatus({});
+  }
+
+  // Avoid fetching years of reports on login or when changing processes.
+  useEffect(() => {
+    if (!needsReportHistory || !activeProjectName || savedDataProject === activeProjectName) return;
+    let active = true;
     const fetchReports = async () => {
       try {
         const data = await fetchAllDailyReportRows(
@@ -1769,22 +1789,20 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         });
 
         if (!active) return;
+        setReportLoadError('');
         setSavedData(newData);
         setSavedDataProject(activeProjectName);
         setManualStatus(newStatus);
       } catch (error) {
-        console.error('공사일보 전체 조회 오류:', error);
+        if (active) {
+          console.error('공사일보 전체 조회 오류:', error);
+          setReportLoadError(activeProjectName);
+        }
       }
     };
-
-    fetchBuildingConfigs();
-    fetchUnitProgress();
     fetchReports();
-
-    return () => {
-      active = false;
-    };
-  }, [activeProjectName, selectedProcess, buildingSetupVersion]);
+    return () => { active = false; };
+  }, [activeProjectName, needsReportHistory, savedDataProject, reportRetry]);
 
   const syncDataToDB = async (
     dateKey,
@@ -4083,6 +4101,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView === 'main' && activeProjectName && (
             <MainDashboard
+              key={activeProjectName}
               headerContainer={mainHeaderContainer}
               projectName={activeProjectName}
               userName={activeUserProfile?.manager_name || ''}
@@ -4098,7 +4117,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               userRole={userRole}
               buildingConfigs={buildingConfigs}
               processOptions={activeProcessOptions}
-              savedData={savedData}
+              setupReady={buildingConfigsReady && projectProcesses.ready}
+              setupError={buildingLoadFailed || Boolean(projectProcesses.error)}
+              retrySetup={() => {
+                if (buildingLoadFailed) {
+                  setBuildingConfigSnapshot(null);
+                  setBuildingSetupVersion(value => value + 1);
+                }
+                if (projectProcesses.error) projectProcesses.refresh();
+              }}
               viewYear={viewYear}
               viewMonth={viewMonth}
               handlePrevMonth={handlePrevMonth}
@@ -4119,7 +4146,17 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               canApprove={canAccessView('approval-inbox')} onNavigate={handleSidebarViewChange} />
           )}
 
-          {currentView === 'daily' && activeProjectName && (
+          {needsReportHistory && activeProjectName && savedDataProject !== activeProjectName && (
+            <Box role="status" sx={{ p: 2 }}>
+              {reportLoadError === activeProjectName ? (
+                <>출력일보를 불러오지 못했습니다. <Button size="small" onClick={() => {
+                  setReportLoadError('');
+                  setReportRetry(n => n + 1);
+                }}>다시 조회</Button></>
+              ) : '출력일보를 불러오는 중입니다.'}
+            </Box>
+          )}
+          {currentView === 'daily' && activeProjectName && savedDataProject === activeProjectName && (
             <DailyReport
               weekDays={weekDays}
               calendarCells={calendarCells}
@@ -4148,7 +4185,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
 
           {currentView === 'daily-monthly-workers' &&
-            activeProjectName && (
+            activeProjectName && savedDataProject === activeProjectName && (
               <MonthlyWorkerStatus
                 projectName={activeProjectName}
                 savedData={savedData}
