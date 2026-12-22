@@ -1,21 +1,19 @@
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
-  Fade,
   Paper,
-  Snackbar,
-  TextField,
   Typography,
 } from '@mui/material';
 import { supabase } from '../supabaseClient';
+import DashboardToast from '../components/DashboardToast.jsx';
 import DashboardScheduleHistoryDialog from '../components/DashboardScheduleHistoryDialog.jsx';
 import { canArchiveSavedSchedule } from '../utils/dashboardScheduleHistory.js';
 
@@ -198,14 +196,6 @@ const getDatePart = (dateTime) =>
 const getTimePart = (dateTime) =>
   String(dateTime || '').slice(11, 16);
 
-const getProjectShortName = (
-  projectName,
-) =>
-  String(projectName || '')
-    .replace('건설', '')
-    .replace('공동주택', '')
-    .trim();
-
 const buildCalendarDays = (
   cursor,
 ) => {
@@ -344,783 +334,120 @@ const buildCalendarEvents = (
   return map;
 };
 
-function PanelHeader({
-  title,
-  subtitle,
-  saving,
-  onSave,
-  rightContent,
-}) {
+function PanelHeader({ title, subtitle, rightContent }) {
   return (
-    <Box
-      sx={{
-        px: 1.1,
-        py: 0.85,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent:
-          'space-between',
-        gap: 1,
-        borderBottom:
-          '1px solid #e2e8f0',
-        bgcolor: '#f8fafc',
-      }}
-    >
-      <Box sx={{ minWidth: 0 }}>
-        <Typography
-          sx={{
-            color: '#0f172a',
-            fontSize: '0.82rem',
-            fontWeight: 900,
-          }}
-        >
-          {title}
-        </Typography>
+    <header className="erp-section-heading">
+      <h2>{title}</h2>
+      {subtitle && <span className="erp-caption">{subtitle}</span>}
+      <div className="erp-actions">{rightContent}</div>
+    </header>
+  );
+}
 
-        {subtitle && (
-          <Typography
-            sx={{
-              mt: 0.15,
-              color: '#64748b',
-              fontSize: '0.62rem',
-              lineHeight: 1.4,
-            }}
-          >
-            {subtitle}
-          </Typography>
-        )}
-      </Box>
+const siteColumns = [
+  ['constructionCompany', '건설사명'], ['siteName', '현장명'], ['trade', '공종'],
+  ['briefingAt', '현설일시', 'datetime-local'], ['bidAt', '입찰일시', 'datetime-local'],
+  ['attendees', '참석자'], ['note', '비고'],
+];
+const meetingColumns = [
+  ['dateTime', '회의일시', 'datetime-local'], ['siteName', '현장'], ['meetingName', '회의명'],
+  ['meetingContent', '회의내용'], ['attendees', '참석자'],
+];
 
-      <Box
-        sx={{
-          flexShrink: 0,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 0.5,
-        }}
-      >
-        {rightContent}
+function scheduleEntries(rows, site) {
+  return rows.flatMap((row) => {
+    const events = site
+      ? [['현설', row.briefingAt], ['입찰', row.bidAt]].filter(([, time]) => time)
+      : [['회의', row.dateTime]];
+    if (!events.length) events.push(['현설·입찰', '']);
+    return events.map(([type, time]) => ({
+      row, type, time,
+      title: site ? row.siteName || row.constructionCompany : row.meetingName || row.meetingContent,
+      detail: site
+        ? [row.siteName && row.constructionCompany, row.trade, row.attendees, row.note]
+        : [row.siteName, row.meetingName && row.meetingContent, row.attendees],
+    }));
+  }).sort((a, b) => (a.time || '9999').localeCompare(b.time || '9999'));
+}
 
-        {onSave && (
-          <Button
-            size="small"
-            variant="contained"
-            onClick={onSave}
-            disabled={saving}
-            sx={{
-              minWidth: 54,
-              px: 0.75,
-              whiteSpace: 'nowrap',
-              fontSize: '0.63rem',
-              fontWeight: 900,
-            }}
-          >
-            {saving ? '저장중' : '저장'}
+function SchedulePanel({
+  site = false, rows, selectedId, onSelect, onHistory, historyReady, canEdit, saving,
+  onChange, onAdd, onDelete, onSave,
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const title = site ? '현장설명 · 입찰 현황' : '현장회의 일정';
+  const columns = site ? siteColumns : meetingColumns;
+  const selectedRow = useRef(null);
+  useEffect(() => {
+    if (expanded) selectedRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [expanded, selectedId]);
+
+  const showEditor = (row) => {
+    setExpanded(true);
+    if (row) onSelect(row.id);
+    else onAdd();
+  };
+  return (
+    <section className={'erp-plan' + (expanded ? ' is-expanded' : '')}>
+      <PanelHeader title={title} rightContent={<>
+        {site && <Button size="small" onClick={onHistory}>과거 이력</Button>}
+        {(expanded || rows.length > 0) && (
+          <Button size="small" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            {expanded ? '목록 보기' : canEdit ? '일정 편집' : '전체 보기'}
           </Button>
         )}
-      </Box>
-    </Box>
-  );
-}
-
-function SiteSchedulePanel({
-  siteSchedules,
-  selectedId,
-  saving,
-  canEdit,
-  onChange,
-  onSelect,
-  onAdd,
-  onDelete,
-  onSave,
-  onHistory,
-  historyReady,
-}) {
-  const textColumns = [
-    {
-      key: 'constructionCompany',
-      placeholder: '건설사',
-    },
-    {
-      key: 'siteName',
-      placeholder: '현장명',
-    },
-    {
-      key: 'trade',
-      placeholder: '공종',
-    },
-  ];
-
-  const getCellSx = (isSelected) => ({
-    minWidth: 0,
-    p: 0.28,
-    borderRight:
-      '1px solid #dbe3ee',
-    borderBottom:
-      '1px solid #dbe3ee',
-    bgcolor: isSelected
-      ? '#eff6ff'
-      : '#ffffff',
-    cursor: 'text',
-  });
-
-  return (
-    <Paper
-      variant="outlined"
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        borderColor: '#cbd5e1',
-        boxShadow: 'none',
-        overflow: 'hidden',
-      }}
-    >
-      <PanelHeader
-        title="현장설명·입찰 현황"
-        subtitle="현설은 빨간색, 입찰은 파란색으로 캘린더에 표시됩니다."
-        saving={saving}
-        onSave={canEdit ? onSave : null}
-        rightContent={
-          <>
-            <Button size="small" variant="outlined" onClick={onHistory} sx={{ minWidth: 64, whiteSpace: 'nowrap', fontSize: '0.65rem' }}>과거 이력</Button>
-            {canEdit && <>
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={onAdd}
-              sx={{
-                minWidth: 54,
-                px: 0.65,
-                whiteSpace: 'nowrap',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-              }}
-            >
-              행 추가
+        {canEdit && <>
+          <Button size="small" variant="outlined" disabled={saving} onClick={() => showEditor()}>행 추가</Button>
+          {expanded && <>
+            <Button size="small" variant="outlined" color="error" onClick={onDelete}
+              disabled={saving || (site && !historyReady) || !rows.length}>삭제</Button>
+            <Button size="small" variant="contained" disabled={saving} onClick={onSave}>
+              {saving ? '저장 중' : '저장'}
             </Button>
-
-            <Button
-              size="small"
-              variant="outlined"
-              color="error"
-              onClick={onDelete}
-              disabled={
-                saving || !historyReady || siteSchedules.length === 0
-              }
-              sx={{
-                minWidth: 44,
-                px: 0.65,
-                whiteSpace: 'nowrap',
-                fontSize: '0.61rem',
-                fontWeight: 900,
-              }}
-            >
-              삭제
-            </Button>
-            </>}
-          </>
-        }
-      />
-
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-        }}
-      >
-        <Box
-          sx={{
-            width: '100%',
-            minWidth: 0,
-            display: 'grid',
-            gridTemplateColumns:
-              'minmax(0, 0.82fr) minmax(0, 1fr) minmax(0, 0.58fr) minmax(0, 1.34fr) minmax(0, 1.34fr) 72px minmax(0, 0.52fr)',
-            borderLeft:
-              '1px solid #cbd5e1',
-          }}
-        >
-          {[
-            '건설사명',
-            '현장명',
-            '공종',
-            '현설일시',
-            '입찰일시',
-            '참석자',
-            '비고',
-          ].map((label) => (
-            <Box
-              key={label}
-              sx={{
-                minWidth: 0,
-                px: 0.3,
-                py: 0.48,
-                borderRight:
-                  '1px solid #cbd5e1',
-                borderBottom:
-                  '1px solid #cbd5e1',
-                bgcolor: '#eef2f7',
-                color: '#334155',
-                textAlign: 'center',
-                fontSize: '0.61rem',
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-              }}
-            >
-              {label}
-            </Box>
+          </>}
+        </>}
+      </>} />
+      {expanded ? (
+        <div className="erp-edit-scroll">
+          <table aria-label={title} className={site ? 'erp-edit is-site' : 'erp-edit'}>
+            <thead><tr>{columns.map(([key, label, type]) => (
+              <th key={key} className={type === 'datetime-local' ? 'erp-datetime' : undefined}>{label}</th>
+            ))}</tr></thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={row.id} className={row.id === selectedId ? 'is-selected' : undefined}
+                  ref={row.id === selectedId ? selectedRow : null} onMouseDown={() => onSelect(row.id)}>
+                  {columns.map(([key, label, type]) => (
+                    <td key={key}>
+                      <input aria-label={title + ' ' + (index + 1) + '행 ' + label} readOnly={!canEdit}
+                        type={type || 'text'} placeholder={label} value={row[key] || ''}
+                        onFocus={() => onSelect(row.id)}
+                        onChange={event => onChange(index, key, event.target.value)} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="erp-agenda">
+          {scheduleEntries(rows, site).map(({ row, type, time, title: name, detail }) => (
+            <button type="button" key={row.id + type} onClick={() => showEditor(row)}>
+              <time dateTime={time || undefined}>{time ? getDatePart(time).slice(2).replaceAll('-', '.') : '일시 미정'}</time>
+              <span>{getTimePart(time)}</span>
+              {site && <span className={type === '현설' ? 'erp-missing' : 'erp-event-type'}>{type}</span>}
+              <span className="erp-event-name">
+                <strong>{name || '일정 입력'}</strong>
+                <small>{detail.filter(Boolean).join(' · ')}</small>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
           ))}
-
-          {siteSchedules.map(
-            (schedule, index) => {
-              const isSelected =
-                schedule.id === selectedId;
-
-              return (
-                <React.Fragment
-                  key={schedule.id}
-                >
-                  {textColumns.map(
-                    (column) => (
-                      <Box
-                        key={column.key}
-                        onMouseDown={() =>
-                          onSelect(
-                            schedule.id,
-                          )
-                        }
-                        sx={getCellSx(
-                          isSelected,
-                        )}
-                      >
-                        <TextField
-                          fullWidth
-                          size="small"
-                          inputProps={{ readOnly: !canEdit }}
-                          value={
-                            schedule[
-                              column.key
-                            ] || ''
-                          }
-                          placeholder={
-                            column.placeholder
-                          }
-                          onFocus={() =>
-                            onSelect(
-                              schedule.id,
-                            )
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            onChange(
-                              index,
-                              column.key,
-                              event.target
-                                .value,
-                            )
-                          }
-                          sx={{
-                            minWidth: 0,
-                            '& .MuiInputBase-root':
-                              {
-                                minWidth: 0,
-                                minHeight: 29,
-                              },
-                            '& .MuiInputBase-input':
-                              {
-                                minWidth: 0,
-                                py: 0.48,
-                                px: 0.45,
-                                fontSize:
-                                  '0.65rem',
-                              },
-                          }}
-                        />
-                      </Box>
-                    ),
-                  )}
-
-                  <Box
-                    onMouseDown={() =>
-                      onSelect(schedule.id)
-                    }
-                    sx={getCellSx(
-                      isSelected,
-                    )}
-                  >
-                    <TextField
-                      fullWidth
-                      type="datetime-local"
-                      size="small"
-                      inputProps={{ readOnly: !canEdit }}
-                      value={
-                        schedule.briefingAt
-                      }
-                      onFocus={() =>
-                        onSelect(schedule.id)
-                      }
-                      onChange={(event) =>
-                        onChange(
-                          index,
-                          'briefingAt',
-                          event.target.value,
-                        )
-                      }
-                      InputLabelProps={{
-                        shrink: true,
-                      }}
-                      sx={{
-                        minWidth: 0,
-                        '& .MuiInputBase-root':
-                          {
-                            minWidth: 0,
-                            minHeight: 29,
-                          },
-                        '& .MuiInputBase-input':
-                          {
-                            minWidth: 0,
-                            py: 0.48,
-                            px: 0.25,
-                            color: '#b91c1c',
-                            fontSize:
-                              '0.63rem',
-                            fontWeight: 700,
-                          },
-                      }}
-                    />
-                  </Box>
-
-                  <Box
-                    onMouseDown={() =>
-                      onSelect(schedule.id)
-                    }
-                    sx={getCellSx(
-                      isSelected,
-                    )}
-                  >
-                    <TextField
-                      fullWidth
-                      type="datetime-local"
-                      size="small"
-                      inputProps={{ readOnly: !canEdit }}
-                      value={schedule.bidAt}
-                      onFocus={() =>
-                        onSelect(schedule.id)
-                      }
-                      onChange={(event) =>
-                        onChange(
-                          index,
-                          'bidAt',
-                          event.target.value,
-                        )
-                      }
-                      InputLabelProps={{
-                        shrink: true,
-                      }}
-                      sx={{
-                        minWidth: 0,
-                        '& .MuiInputBase-root':
-                          {
-                            minWidth: 0,
-                            minHeight: 29,
-                          },
-                        '& .MuiInputBase-input':
-                          {
-                            minWidth: 0,
-                            py: 0.48,
-                            px: 0.25,
-                            color: '#1d4ed8',
-                            fontSize:
-                              '0.58rem',
-                            fontWeight: 700,
-                          },
-                      }}
-                    />
-                  </Box>
-
-                  <Box
-                    onMouseDown={() =>
-                      onSelect(schedule.id)
-                    }
-                    sx={getCellSx(
-                      isSelected,
-                    )}
-                  >
-                    <TextField
-                      fullWidth
-                      size="small"
-                      value={
-                        schedule.attendees
-                      }
-                      placeholder="참석"
-                      onFocus={() =>
-                        onSelect(schedule.id)
-                      }
-                      onChange={(event) =>
-                        onChange(
-                          index,
-                          'attendees',
-                          event.target.value,
-                        )
-                      }
-                      inputProps={{
-                        maxLength: 12,
-                        readOnly: !canEdit,
-                      }}
-                      sx={{
-                        minWidth: 0,
-                        '& .MuiInputBase-root':
-                          {
-                            minWidth: 0,
-                            minHeight: 29,
-                          },
-                        '& .MuiInputBase-input':
-                          {
-                            minWidth: 0,
-                            py: 0.48,
-                            px: 0.25,
-                            textAlign:
-                              'center',
-                            fontSize:
-                              '0.63rem',
-                          },
-                      }}
-                    />
-                  </Box>
-
-                  <Box
-                    onMouseDown={() =>
-                      onSelect(schedule.id)
-                    }
-                    sx={getCellSx(
-                      isSelected,
-                    )}
-                  >
-                    <TextField
-                      fullWidth
-                      size="small"
-                      inputProps={{ readOnly: !canEdit }}
-                      value={schedule.note}
-                      placeholder="비고"
-                      onFocus={() =>
-                        onSelect(schedule.id)
-                      }
-                      onChange={(event) =>
-                        onChange(
-                          index,
-                          'note',
-                          event.target.value,
-                        )
-                      }
-                      sx={{
-                        minWidth: 0,
-                        '& .MuiInputBase-root':
-                          {
-                            minWidth: 0,
-                            minHeight: 29,
-                          },
-                        '& .MuiInputBase-input':
-                          {
-                            minWidth: 0,
-                            py: 0.48,
-                            px: 0.4,
-                            fontSize:
-                              '0.58rem',
-                          },
-                      }}
-                    />
-                  </Box>
-                </React.Fragment>
-              );
-            },
-          )}
-        </Box>
-      </Box>
-    </Paper>
-  );
-}
-
-function MeetingSchedulePanel({
-  meetings,
-  selectedId,
-  saving,
-  canEdit,
-  onChange,
-  onSelect,
-  onAdd,
-  onDelete,
-  onSave,
-}) {
-  const columns = [
-    {
-      key: 'siteName',
-      placeholder: '현장',
-    },
-    {
-      key: 'meetingName',
-      placeholder: '회의명',
-    },
-    {
-      key: 'meetingContent',
-      placeholder: '회의내용',
-    },
-    {
-      key: 'attendees',
-      placeholder: '참석자',
-    },
-  ];
-
-  return (
-    <Paper
-      variant="outlined"
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        borderColor: '#cbd5e1',
-        boxShadow: 'none',
-        overflow: 'hidden',
-      }}
-    >
-      <PanelHeader
-        title="현장회의일정"
-        subtitle="행 추가 후 현장과 회의내용을 직접 입력합니다."
-        saving={saving}
-        onSave={canEdit ? onSave : null}
-        rightContent={
-          canEdit ? <>
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={onAdd}
-              sx={{
-                minWidth: 54,
-                px: 0.65,
-                whiteSpace: 'nowrap',
-                fontSize: '0.61rem',
-                fontWeight: 900,
-              }}
-            >
-              행 추가
-            </Button>
-
-            <Button
-              size="small"
-              variant="outlined"
-              color="error"
-              onClick={onDelete}
-              disabled={
-                meetings.length === 0
-              }
-              sx={{
-                minWidth: 44,
-                px: 0.65,
-                whiteSpace: 'nowrap',
-                fontSize: '0.61rem',
-                fontWeight: 900,
-              }}
-            >
-              삭제
-            </Button>
-          </> : null
-        }
-      />
-
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-        }}
-      >
-        <Box
-          sx={{
-            width: '100%',
-            minWidth: 0,
-            display: 'grid',
-            gridTemplateColumns:
-              'minmax(0, 1.12fr) minmax(0, 0.82fr) minmax(0, 0.85fr) minmax(0, 1.55fr) 62px',
-            borderLeft:
-              '1px solid #cbd5e1',
-          }}
-        >
-          {[
-            '회의일시',
-            '현장',
-            '회의명',
-            '회의내용',
-            '참석자',
-          ].map((label) => (
-            <Box
-              key={label}
-              sx={{
-                minWidth: 0,
-                px: 0.3,
-                py: 0.5,
-                borderRight:
-                  '1px solid #cbd5e1',
-                borderBottom:
-                  '1px solid #cbd5e1',
-                bgcolor: '#eef2f7',
-                color: '#334155',
-                textAlign: 'center',
-                fontSize: '0.61rem',
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-              }}
-            >
-              {label}
-            </Box>
-          ))}
-
-          {meetings.map(
-            (meeting, index) => {
-              const isSelected =
-                meeting.id === selectedId;
-
-              const cellSx = {
-                minWidth: 0,
-                p: 0.3,
-                borderRight:
-                  '1px solid #dbe3ee',
-                borderBottom:
-                  '1px solid #dbe3ee',
-                bgcolor: isSelected
-                  ? '#eff6ff'
-                  : '#ffffff',
-              };
-
-              return (
-                <React.Fragment
-                  key={meeting.id}
-                >
-                  <Box
-                    onMouseDown={() =>
-                      onSelect(meeting.id)
-                    }
-                    sx={cellSx}
-                  >
-                    <TextField
-                      fullWidth
-                      type="datetime-local"
-                      size="small"
-                      inputProps={{ readOnly: !canEdit }}
-                      value={
-                        meeting.dateTime
-                      }
-                      onFocus={() =>
-                        onSelect(meeting.id)
-                      }
-                      onChange={(event) =>
-                        onChange(
-                          index,
-                          'dateTime',
-                          event.target.value,
-                        )
-                      }
-                      InputLabelProps={{
-                        shrink: true,
-                      }}
-                      sx={{
-                        minWidth: 0,
-                        '& .MuiInputBase-root':
-                          {
-                            minWidth: 0,
-                            minHeight: 30,
-                          },
-                        '& .MuiInputBase-input':
-                          {
-                            minWidth: 0,
-                            py: 0.5,
-                            px: 0.3,
-                            fontSize:
-                              '0.55rem',
-                          },
-                      }}
-                    />
-                  </Box>
-
-                  {columns.map(
-                    (column) => (
-                      <Box
-                        key={column.key}
-                        onMouseDown={() =>
-                          onSelect(
-                            meeting.id,
-                          )
-                        }
-                        sx={cellSx}
-                      >
-                        <TextField
-                          fullWidth
-                          size="small"
-                          inputProps={{ readOnly: !canEdit }}
-                          value={
-                            meeting[
-                              column.key
-                            ] || ''
-                          }
-                          placeholder={
-                            column.placeholder
-                          }
-                          onFocus={() =>
-                            onSelect(
-                              meeting.id,
-                            )
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            onChange(
-                              index,
-                              column.key,
-                              event.target
-                                .value,
-                            )
-                          }
-                          sx={{
-                            minWidth: 0,
-                            '& .MuiInputBase-root':
-                              {
-                                minWidth: 0,
-                                minHeight: 30,
-                              },
-                            '& .MuiInputBase-input':
-                              {
-                                minWidth: 0,
-                                py: 0.5,
-                                px: 0.45,
-                                textAlign:
-                                  column.key ===
-                                  'attendees'
-                                    ? 'center'
-                                    : 'left',
-                                fontSize:
-                                  column.key ===
-                                  'attendees'
-                                    ? '0.56rem'
-                                    : '0.59rem',
-                              },
-                          }}
-                        />
-                      </Box>
-                    ),
-                  )}
-                </React.Fragment>
-              );
-            },
-          )}
-        </Box>
-      </Box>
-    </Paper>
+        </div>
+      )}
+      {!rows.length && <p className="erp-no-events">등록된 일정이 없습니다.</p>}
+    </section>
   );
 }
 
@@ -1160,17 +487,18 @@ function CalendarPanel({
     >
       <PanelHeader
         title="일정 캘린더"
-        subtitle="현설 빨간색 · 입찰 파란색 · 회의 초록색"
+        subtitle={<span className="erp-calendar-key"><span>현설</span><span>입찰</span><span>회의</span></span>}
         rightContent={
           <>
             <Button
               size="small"
               variant="outlined"
+              aria-label="이전 달"
               onClick={onPreviousMonth}
               sx={{
                 minWidth: 30,
                 px: 0.5,
-                fontWeight: 900,
+                fontWeight: 600,
               }}
             >
               ‹
@@ -1183,8 +511,8 @@ function CalendarPanel({
               sx={{
                 minWidth: 42,
                 px: 0.6,
-                fontSize: '0.62rem',
-                fontWeight: 800,
+                fontSize: 12,
+                fontWeight: 600,
               }}
             >
               오늘
@@ -1193,11 +521,12 @@ function CalendarPanel({
             <Button
               size="small"
               variant="outlined"
+              aria-label="다음 달"
               onClick={onNextMonth}
               sx={{
                 minWidth: 30,
                 px: 0.5,
-                fontWeight: 900,
+                fontWeight: 600,
               }}
             >
               ›
@@ -1211,8 +540,8 @@ function CalendarPanel({
           py: 0.55,
           textAlign: 'center',
           color: '#0f172a',
-          fontSize: '0.78rem',
-          fontWeight: 900,
+          fontSize: 14,
+          fontWeight: 600,
           borderBottom:
             '1px solid #e2e8f0',
         }}
@@ -1247,8 +576,8 @@ function CalendarPanel({
                       ? '#2563eb'
                       : '#475569',
                 textAlign: 'center',
-                fontSize: '0.62rem',
-                fontWeight: 900,
+                fontSize: 12,
+                fontWeight: 600,
               }}
             >
               {label}
@@ -1265,7 +594,7 @@ function CalendarPanel({
           gridTemplateColumns:
             'repeat(7, minmax(0, 1fr))',
           gridTemplateRows:
-            'repeat(6, minmax(70px, 1fr))',
+            'repeat(6, minmax(86px, auto))',
           borderLeft:
             '1px solid #dbe3ee',
         }}
@@ -1311,9 +640,9 @@ function CalendarPanel({
                         : date.getDay() === 6
                           ? '#2563eb'
                           : '#334155',
-                    fontSize: '0.62rem',
+                    fontSize: 12,
                     fontWeight:
-                      isToday ? 900 : 700,
+                      isToday ? 700 : 500,
                   }}
                 >
                   {date.getDate()}
@@ -1365,8 +694,8 @@ function CalendarPanel({
                             py: 0.2,
                             borderRadius: 0.65,
                             ...style,
-                            fontSize: '0.53rem',
-                            fontWeight: 800,
+                            fontSize: 12,
+                            fontWeight: 600,
                             lineHeight: 1.25,
                             overflow: 'hidden',
                             textOverflow:
@@ -1393,6 +722,7 @@ function CalendarPanel({
 }
 
 export default function AdminDashboardScheduleBoard({ canEdit = false }) {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyReady, setHistoryReady] = useState(false);
   const [savedSiteSchedules, setSavedSiteSchedules] = useState([]);
@@ -1442,6 +772,7 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
   const loadScheduleBoard =
     useCallback(async () => {
       setLoading(true);
+      setLoadFailed(false);
       setErrorMessage('');
 
       try {
@@ -1498,10 +829,8 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
           normalizeMeetings([]),
         );
 
-        setErrorMessage(
-          error?.message ||
-            'Dashboard 일정 데이터를 불러오지 못했습니다.',
-        );
+        setLoadFailed(true);
+        setErrorMessage('일정을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.');
       } finally {
         setLoading(false);
       }
@@ -1511,14 +840,7 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
     loadScheduleBoard();
   }, [loadScheduleBoard]);
 
-  const handleToastClose = (
-    _event,
-    reason,
-  ) => {
-    if (reason === 'clickaway') {
-      return;
-    }
-
+  const handleToastClose = () => {
     setErrorMessage('');
     setSuccessMessage('');
   };
@@ -1708,7 +1030,7 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
         return;
       }
       setSuccessMessage(
-        'Dashboard 일정이 저장되었습니다.',
+        '일정을 저장했습니다.',
       );
     } catch (error) {
       console.error(
@@ -1743,7 +1065,7 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
         <Typography
           sx={{
             color: '#64748b',
-            fontSize: '0.72rem',
+            fontSize: 13,
           }}
         >
           Dashboard 일정을 불러오는 중입니다.
@@ -1759,177 +1081,63 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
         mt: 1.5,
       }}
     >
-      <Snackbar
-        key={
-          errorMessage ||
-          successMessage ||
-          'admin-dashboard-schedule-toast'
-        }
-        open={Boolean(
-          errorMessage ||
-            successMessage,
-        )}
-        autoHideDuration={3000}
-        anchorOrigin={{
-          vertical: 'top',
-          horizontal: 'center',
-        }}
-        TransitionComponent={Fade}
-        transitionDuration={{
-          enter: 220,
-          exit: 500,
-        }}
-        onClose={handleToastClose}
-        sx={{
-          top: '72px !important',
-          zIndex: (theme) =>
-            theme.zIndex.snackbar + 10,
-          '& .MuiAlert-root': {
-            width: 'max-content',
-            minWidth: {
-              xs: 280,
-              sm: 420,
-            },
-            maxWidth:
-              'min(920px, calc(100vw - 32px))',
-            boxShadow:
-              '0 12px 30px rgba(15, 23, 42, 0.22)',
-          },
-          '& .MuiAlert-message': {
-            whiteSpace: 'normal',
-          },
-        }}
-      >
-        <Alert
-          severity={
-            errorMessage
-              ? 'error'
-              : 'success'
-          }
-          variant="filled"
-          onClose={handleToastClose}
-        >
-          {errorMessage || successMessage}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={errorMessage || successMessage}
+        severity={errorMessage ? 'error' : 'success'} onClose={handleToastClose} />
+      {loadFailed ? (
+        <div className="erp-empty">
+          일정을 불러오지 못했습니다.
+          <Button variant="outlined" onClick={loadScheduleBoard}>일정 다시 조회</Button>
+        </div>
+      ) : (
+        <div className="erp-planning">
+          <SchedulePanel site rows={siteSchedules} onHistory={() => setHistoryOpen(true)} historyReady={historyReady}
+            selectedId={selectedSiteScheduleId} saving={saving} canEdit={canEdit}
+            onChange={handleSiteScheduleChange} onSelect={setSelectedSiteScheduleId}
+            onAdd={handleAddSiteSchedule} onDelete={handleDeleteSiteSchedule} onSave={handleSave} />
+          {historyOpen && <DashboardScheduleHistoryDialog boardId={RECORD_ID} onClose={() => setHistoryOpen(false)} />}
+          <SchedulePanel rows={meetings} selectedId={selectedMeetingId} saving={saving} canEdit={canEdit}
+            onChange={handleMeetingChange} onSelect={setSelectedMeetingId}
+            onAdd={handleAddMeeting} onDelete={handleDeleteMeeting} onSave={handleSave} />
+          <div className="erp-calendar">
+            <CalendarPanel
+              cursor={calendarCursor}
+              events={events}
+              onPreviousMonth={() =>
+                setCalendarCursor(
+                  (previous) =>
+                    new Date(
+                      previous.getFullYear(),
+                      previous.getMonth() - 1,
+                      1,
+                    ),
+                )
+              }
+              onNextMonth={() =>
+                setCalendarCursor(
+                  (previous) =>
+                    new Date(
+                      previous.getFullYear(),
+                      previous.getMonth() + 1,
+                      1,
+                    ),
+                )
+              }
+              onToday={() => {
+                const today =
+                  new Date();
 
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: '1fr',
-            xl:
-              'minmax(620px, 1fr) minmax(420px, 0.72fr)',
-          },
-          gridTemplateRows: {
-            xs: 'auto',
-            xl: '280px 280px',
-          },
-          gap: 1.2,
-          alignItems: 'stretch',
-        }}
-      >
-        <SiteSchedulePanel
-          onHistory={() => setHistoryOpen(true)}
-          historyReady={historyReady}
-          siteSchedules={
-            siteSchedules
-          }
-          selectedId={
-            selectedSiteScheduleId
-          }
-          saving={saving}
-          canEdit={canEdit}
-          onChange={
-            handleSiteScheduleChange
-          }
-          onSelect={
-            setSelectedSiteScheduleId
-          }
-          onAdd={
-            handleAddSiteSchedule
-          }
-          onDelete={
-            handleDeleteSiteSchedule
-          }
-          onSave={handleSave}
-        />
-        {historyOpen && <DashboardScheduleHistoryDialog boardId={RECORD_ID} onClose={() => setHistoryOpen(false)} />}
-
-        <Box
-          sx={{
-            gridColumn: {
-              xs: '1',
-              xl: '2',
-            },
-            gridRow: {
-              xs: 'auto',
-              xl: '1 / span 2',
-            },
-            minHeight: {
-              xs: 560,
-              xl: 0,
-            },
-          }}
-        >
-          <CalendarPanel
-            cursor={calendarCursor}
-            events={events}
-            onPreviousMonth={() =>
-              setCalendarCursor(
-                (previous) =>
+                setCalendarCursor(
                   new Date(
-                    previous.getFullYear(),
-                    previous.getMonth() - 1,
+                    today.getFullYear(),
+                    today.getMonth(),
                     1,
                   ),
-              )
-            }
-            onNextMonth={() =>
-              setCalendarCursor(
-                (previous) =>
-                  new Date(
-                    previous.getFullYear(),
-                    previous.getMonth() + 1,
-                    1,
-                  ),
-              )
-            }
-            onToday={() => {
-              const today =
-                new Date();
-
-              setCalendarCursor(
-                new Date(
-                  today.getFullYear(),
-                  today.getMonth(),
-                  1,
-                ),
-              );
-            }}
-          />
-        </Box>
-
-        <MeetingSchedulePanel
-          meetings={meetings}
-          selectedId={
-            selectedMeetingId
-          }
-          saving={saving}
-          canEdit={canEdit}
-          onChange={
-            handleMeetingChange
-          }
-          onSelect={
-            setSelectedMeetingId
-          }
-          onAdd={handleAddMeeting}
-          onDelete={
-            handleDeleteMeeting
-          }
-          onSave={handleSave}
-        />
-      </Box>
+                );
+              }}
+            />
+          </div>
+        </div>
+      )}
     </Box>
   );
 }

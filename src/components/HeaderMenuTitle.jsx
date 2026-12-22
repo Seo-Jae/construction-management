@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Box, IconButton, Snackbar, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import DashboardToast from './DashboardToast.jsx';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import StarIcon from '@mui/icons-material/Star';
 import useMenuPreferences from '../hooks/useMenuPreferences.js';
@@ -21,8 +22,6 @@ export default function HeaderMenuTitle({ title, view, userId }) {
         {selected ? <StarIcon sx={{ color: '#facc15', fontSize: 23 }} /> : <StarBorderIcon sx={{ fontSize: 23 }} />}
       </IconButton>
     </Tooltip>}
-    <Snackbar open={error} autoHideDuration={4000} onClose={() => setError(false)}>
-      <Alert severity="error" onClose={() => setError(false)}>즐겨찾기를 저장하지 못했습니다.</Alert>
-    </Snackbar>
+    <DashboardToast severity="error" message={error && '즐겨찾기를 저장하지 못했습니다.'} onClose={() => setError(false)} />
   </Box>;
 }

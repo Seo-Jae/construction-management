@@ -22,21 +22,18 @@ import { buildMonthlyDailyReport } from './utils/monthlyDailyReportExcel.js';
 // v52.48.5.44.12 옵션관리 메뉴·골구도 기본화면
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   AppBar,
   Autocomplete,
   Box,
   Button,
   Checkbox,
   Drawer,
-  Fade,
   IconButton,
   InputBase,
   Menu,
   MenuItem,
   Modal,
   Paper,
-  Snackbar,
   Table,
   TableBody,
   TableCell,
@@ -65,6 +62,8 @@ import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
 import KoreanDatePicker from './components/KoreanDatePicker.jsx';
 import MainDashboard from './page/MainDashboard.jsx';
+import './steelBlue.css';
+import DashboardToast from './components/DashboardToast.jsx';
 import DashboardPageHeader from './components/DashboardPageHeader.jsx';
 import DailyReport from './page/DailyReport.jsx';
 import MonthlyWorkerStatus from './page/MonthlyWorkerStatus.jsx';
@@ -324,8 +323,7 @@ const modalStyle = {
 const headerCellStyle = { borderRight: '1px solid #cbd5e1', fontWeight: 'bold', color: '#334155', py: 1 };
 const bodyCellStyle = { borderRight: '1px solid #cbd5e1', p: 0 }; 
 
-const DASHBOARD_CHROME_COLOR = '#34424e';
-const DASHBOARD_CHROME_BORDER = '#2c3944';
+
 
 const viewTitles = {
   main: 'Main',
@@ -3662,173 +3660,44 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         overflow: 'hidden',
       }}
     >
-      <Snackbar
-        key={dashboardToast?.text || 'dashboard-toast'}
-        open={Boolean(dashboardToast)}
-        autoHideDuration={3000}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        TransitionComponent={Fade}
-        transitionDuration={{ enter: 220, exit: 500 }}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') return;
-          setDashboardToast(null);
-        }}
-        sx={{
-          top: '72px !important',
-          zIndex: (theme) => theme.zIndex.snackbar + 10,
-          '& .MuiAlert-root': {
-            width: 'max-content',
-            minWidth: { xs: 280, sm: 420 },
-            maxWidth: 'min(920px, calc(100vw - 32px))',
-            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
-          },
-          '& .MuiAlert-message': {
-            whiteSpace: 'normal',
-          },
-        }}
-      >
-        <Alert
-          severity={dashboardToast?.severity || 'info'}
-          variant="filled"
-          onClose={() => setDashboardToast(null)}
-        >
-          {dashboardToast?.text || ''}
-        </Alert>
-      </Snackbar>
-
+      <DashboardToast
+        message={dashboardToast?.text}
+        severity={dashboardToast?.severity}
+        onClose={() => setDashboardToast(null)}
+      />
       <AppBar
         position="absolute"
-        sx={{
-          zIndex: (theme) => theme.zIndex.drawer + 1,
-          bgcolor: DASHBOARD_CHROME_COLOR,
-          color: '#ffffff',
-          '& h1, & .MuiIconButton-root, & .MuiButton-root': { color: '#ffffff' },
-          '& .MuiAutocomplete-root': { bgcolor: '#ffffff', borderRadius: 1 },
-          boxShadow: 'none',
-          borderBottom: 'none',
-          '&::after': {
-            content: '""', position: 'absolute',
-            left: open ? drawerWidth : 72, right: 0, top: 0, bottom: 0,
-            border: `1px solid ${DASHBOARD_CHROME_BORDER}`, pointerEvents: 'none',
-          },
-        }}
+        className="erp-bar"
+        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}
+        elevation={0}
       >
-        <Toolbar
-          sx={{
-            minHeight: '56px !important',
-            px: '0 !important',
-          }}
-        >
-          <Box
-            sx={{
-              width: open ? drawerWidth : 72,
-              minWidth: open ? drawerWidth : 72,
-              height: 56,
-              bgcolor: DASHBOARD_CHROME_COLOR,
-              px: open ? 1 : 0.5,
-              display: 'flex',
-              alignItems: 'center',
-              gap: open ? 0.5 : 0.15,
-              borderRight: `1px solid ${DASHBOARD_CHROME_BORDER}`,
-              boxSizing: 'border-box',
-              transition: 'width 0.3s, min-width 0.3s, padding 0.3s',
-            }}
-          >
-            <Box
-              component="img"
-              src="/images/wooklim-logo-transparent.png"
-              alt="욱림건설 로고"
-              sx={{
-                width: open ? 47 : 31,
-                height: open ? 34 : 27,
-                flexShrink: 0,
-                objectFit: 'contain',
-                transition: 'width 0.3s, height 0.3s',
-              }}
-            />
-
-            {open && (
-              <Button
-                id="management-area-button"
-                aria-controls={
-                  managementMenuAnchor
-                    ? 'management-area-menu'
-                    : undefined
-                }
-                aria-haspopup="true"
-                aria-expanded={
-                  managementMenuAnchor ? 'true' : undefined
-                }
-                onClick={handleOpenManagementMenu}
-                endIcon={<KeyboardArrowDownRoundedIcon />}
-                sx={{
-                  minWidth: 0,
-                  flexGrow: 1,
-                  height: 40,
-                  px: 0.75,
-                  color: '#000000',
-                  justifyContent: 'center',
-                  fontSize: '0.9rem',
-                  fontWeight: 900,
-                  whiteSpace: 'nowrap',
-                  '& .MuiButton-endIcon': {
-                    ml: 0.35,
-                  },
-                  '&:hover': {
-                    bgcolor: '#f3f4f6',
-                  },
-                }}
-              >
-                {managementAreaLabel}
-              </Button>
-            )}
-
-            <IconButton
-              color="inherit"
-              aria-label={open ? '메뉴 접기' : '메뉴 펼치기'}
-              onClick={toggleDrawer}
-              sx={{
-                width: 31,
-                height: 40,
-                ml: 'auto',
-                flexShrink: 0,
-                color: '#94a3b8',
-                borderRadius: 0.8,
-                '&:hover': {
-                  color: '#374151',
-                  bgcolor: '#f3f4f6',
-                },
-              }}
-            >
-              {open ? (
-                <ChevronLeftRoundedIcon fontSize="small" />
-              ) : (
-                <ChevronRightRoundedIcon fontSize="small" />
-              )}
+        <Toolbar disableGutters>
+          <Box className="erp-brand" sx={{ width: open ? drawerWidth : 72 }}>
+            <img src="/images/wooklim-logo-transparent.png" alt="욱림건설" />
+            {open && <strong>욱림건설 ERP</strong>}
+            <IconButton aria-label={open ? '메뉴 접기' : '메뉴 펼치기'} onClick={toggleDrawer}>
+              {open ? <ChevronLeftRoundedIcon /> : <ChevronRightRoundedIcon />}
             </IconButton>
           </Box>
-
+          <Button
+            id="management-area-button"
+            aria-controls={managementMenuAnchor ? 'management-area-menu' : undefined}
+            aria-haspopup="true"
+            aria-expanded={Boolean(managementMenuAnchor)}
+            onClick={handleOpenManagementMenu}
+            endIcon={<KeyboardArrowDownRoundedIcon />}
+          >
+            {managementAreaLabel}
+          </Button>
           <Menu
             id="management-area-menu"
             anchorEl={managementMenuAnchor}
             open={Boolean(managementMenuAnchor)}
             onClose={handleCloseManagementMenu}
-            MenuListProps={{
-              'aria-labelledby': 'management-area-button',
-              dense: true,
-            }}
+            className="erp-menu"
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{
-              paper: {
-                sx: {
-                  mt: 0.5,
-                  minWidth: 132,
-                  border: '1px solid #cbd5e1',
-                  boxShadow: '0 12px 28px rgba(15,23,42,0.24)',
-                },
-              },
-            }}
+            slotProps={{ list: { 'aria-labelledby': 'management-area-button', dense: true } }}
           >
             <MenuItem
               selected={
@@ -3863,9 +3732,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             </MenuItem>
           </Menu>
 
-          <Box ref={setMainHeaderContainer} sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', pl: { xs: 1.5, md: 3 }, pr: 0, gap: 2, '& h1': { maxWidth: { md: `max(100px, calc(50vw - ${open ? drawerWidth : 72}px - 150px))` } } }}>
-          </Box>
-
           {managementArea === MANAGEMENT_AREA_CONSTRUCTION &&
             (
               hasAllProjectAccess ||
@@ -3882,24 +3748,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ].includes(
               currentView,
             ) && (
-            <Box
-              sx={{
-                position: { xs: 'relative', md: 'absolute' },
-                left: { xs: 'auto', md: '50%' },
-                top: { xs: 'auto', md: '50%' },
-                width: {
-                  xs: 140,
-                  md: 220,
-                },
-                maxWidth: '38vw',
-                flexShrink: 1,
-                minWidth: 120,
-                transform: { xs: 'none', md: 'translate(-50%, -50%)' },
-                zIndex: 2,
-              }}
-            >
+            <Box className="erp-site-select">
               <Autocomplete
                 slots={{ popper: ScaleAwareAutocompletePopper }}
+                slotProps={{ paper: { className: 'erp-menu' } }}
                 size="small"
                 options={
                   currentView === 'daily-cumulative-workers' &&
@@ -3929,56 +3781,17 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 renderInput={(params) => (
                   <TextField
                     {...params}
-                    placeholder="현장을 선택해주세요"
-                    inputProps={{
-                      ...params.inputProps,
-                      readOnly: true,
+                    placeholder="현장 선택"
+                    slotProps={{
+                      ...params.slotProps,
+                      htmlInput: { ...params.slotProps?.htmlInput, readOnly: true, 'aria-label': '현장 선택' },
                     }}
                   />
                 )}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    minHeight: 36,
-                    py: '0 !important',
-                    pr: '34px !important',
-                    color: '#334155',
-                    bgcolor:
-                      '#f8fafc',
-                    borderRadius: 1.2,
-                    fontSize: '0.78rem',
-                    fontWeight: 900,
-                    '& fieldset': {
-                      borderColor:
-                        '#cbd5e1',
-                    },
-                    '&:hover fieldset': {
-                      borderColor:
-                        '#94a3b8',
-                    },
-                    '&.Mui-focused fieldset': {
-                      borderColor: '#7dd3fc',
-                    },
-                  },
-                  '& .MuiInputBase-input': {
-                    py: '7px !important',
-                    textAlign: 'center',
-                    color: '#334155',
-                    cursor: 'pointer',
-                  },
-                  '& .MuiInputBase-input::placeholder': {
-                    color: '#64748b',
-                    opacity: 1,
-                  },
-                  '& .MuiAutocomplete-popupIndicator': {
-                    color: '#64748b',
-                  },
-                  '& .MuiAutocomplete-clearIndicator': {
-                    color: '#64748b',
-                  },
-                }}
               />
             </Box>
           )}
+          <Box ref={setMainHeaderContainer} className={currentView === 'admin-dashboard' ? 'erp-tools is-overview' : 'erp-tools'} />
 
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
             <Tooltip title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
@@ -3995,22 +3808,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               anchorEl={dashboardScaleMenuAnchor}
               open={Boolean(dashboardScaleMenuAnchor)}
               onClose={handleCloseDashboardScaleMenu}
-              MenuListProps={{
-                'aria-labelledby': 'dashboard-scale-button',
-                dense: true,
-              }}
+              className="erp-menu"
               anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
               transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-              slotProps={{
-                paper: {
-                  sx: {
-                    mt: 0.5,
-                    minWidth: 132,
-                    border: '1px solid #cbd5e1',
-                    boxShadow: '0 12px 28px rgba(15,23,42,0.24)',
-                  },
-                },
-              }}
+              slotProps={{ list: { 'aria-labelledby': 'dashboard-scale-button', dense: true } }}
             >
               {DASHBOARD_SCALE_OPTIONS.map((scale) => (
                 <MenuItem
@@ -4049,6 +3850,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       </AppBar>
 
       <Drawer
+        className={open ? 'erp-nav' : 'erp-nav is-closed'}
         variant="permanent"
         open={open}
         sx={{
@@ -4060,47 +3862,17 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             width: open ? drawerWidth : 72,
             minWidth: open ? drawerWidth : 72,
             maxWidth: open ? drawerWidth : 72,
-            height: 'var(--wooklim-dashboard-viewport-height, 100vh)',
+            top: 56,
+            height: 'calc(var(--wooklim-dashboard-viewport-height, 100vh) - 56px)',
             boxSizing: 'border-box',
             overflowX: 'hidden',
             overflowY: 'auto',
-            scrollbarGutter: 'stable',
             scrollbarWidth: 'thin',
-            scrollbarColor: `#94a3b8 ${DASHBOARD_CHROME_COLOR}`,
-            '&::-webkit-scrollbar': {
-              width: 8,
-            },
-            '&::-webkit-scrollbar-track': {
-              bgcolor: DASHBOARD_CHROME_COLOR,
-            },
-            '&::-webkit-scrollbar-corner': { bgcolor: DASHBOARD_CHROME_COLOR },
-            '&::-webkit-scrollbar-thumb': {
-              bgcolor: 'rgba(148,163,184,0.42)',
-              borderRadius: 999,
-              border: `2px solid ${DASHBOARD_CHROME_COLOR}`,
-            },
-            '&::-webkit-scrollbar-thumb:hover': {
-              bgcolor: '#94a3b8',
-            },
-            transition: 'width 0.3s',
-            bgcolor: DASHBOARD_CHROME_COLOR,
-            color: '#ffffff',
-            '& .MuiTypography-root, & .MuiSvgIcon-root': { color: '#ffffff' },
-            '& .MuiListItemButton-root': { color: '#ffffff', bgcolor: 'transparent' },
-            '& .MuiListItemButton-root:hover': { bgcolor: '#435360' },
-            '& .MuiListItemButton-root.Mui-selected': {
-              bgcolor: '#cce7ec', color: '#172033',
-              '& .MuiTypography-root, & .MuiSvgIcon-root': { color: '#172033' },
-            },
-            '& .MuiInputBase-root': {
-              bgcolor: '#ffffff', color: '#172033',
-              '& .MuiSvgIcon-root': { color: '#475569' },
-            },
-            borderRight: `1px solid ${DASHBOARD_CHROME_BORDER}`,
+            scrollbarColor: '#bacbda #fff',
+            borderRight: '1px solid var(--erp-line)',
           },
         }}
       >
-        <Toolbar sx={{ minHeight: '56px !important' }} />
         {managementArea === MANAGEMENT_AREA_CONSTRUCTION ? (
           <Sidebar
             key={user?.id || userProfile?.auth_user_id || ''}
@@ -4129,11 +3901,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 minHeight: 42,
                 px: open ? 1.5 : 0.5,
                 justifyContent: open ? 'flex-start' : 'center',
-                bgcolor: '#0f766e',
+                bgcolor: 'var(--erp-blue)',
                 fontSize: open ? '0.8rem' : '0.72rem',
                 fontWeight: 900,
                 whiteSpace: 'nowrap',
-                '&:hover': { bgcolor: '#115e59' },
+                '&:hover': { bgcolor: 'var(--erp-navy)' },
               }}
             >
               {open ? '자재 마스터' : '자재'}
@@ -4157,10 +3929,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               alignItems: open ? 'flex-start' : 'center',
               justifyContent: 'center',
               gap: 0.4,
-              color: '#e2e8f0',
-              border: '1px solid #334155',
-              borderRadius: 1.2,
-              bgcolor: 'rgba(30,41,59,0.72)',
+              color: 'var(--erp-ink)',
+              border: '1px solid var(--erp-line)',
+              bgcolor: 'var(--erp-tint)',
             }}
           >
             <Typography
@@ -4202,6 +3973,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         <Toolbar sx={{ minHeight: '56px !important' }} />
 
         <Box
+          className={currentView === 'admin-dashboard' ? 'erp-workspace' : undefined}
           sx={{
             px: 2,
             pb: 2,

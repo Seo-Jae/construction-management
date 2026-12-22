@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert, Snackbar } from '@mui/material';
+import DashboardToast from './DashboardToast.jsx';
 import HeaderMenuTitle from './HeaderMenuTitle.jsx';
 import MainToolbar from './MainToolbar.jsx';
 import SystemNoticeDetailDialog from './SystemNoticeDialog.jsx';
@@ -40,8 +40,7 @@ export default function DashboardPageHeader({ container, title, view, userId, pr
     </>, container)}
     <SystemNoticeDetailDialog open={noticeOpen} notices={notices} selectedId={selectedNotice}
       onSelect={setSelectedNotice} onClose={() => setNoticeOpen(false)} />
-    <Snackbar open={noticeError} onClose={() => setNoticeError(false)}>
-      <Alert severity="error" onClose={() => setNoticeError(false)}>공지사항을 불러오지 못했습니다. 잠시 후 다시 확인해주세요.</Alert>
-    </Snackbar>
+    <DashboardToast severity="error" message={noticeError && '공지사항을 불러오지 못했습니다. 잠시 후 다시 확인해주세요.'}
+      onClose={() => setNoticeError(false)} />
   </>;
 }

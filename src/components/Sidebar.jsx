@@ -6,7 +6,7 @@
 // v52.48.5.44.30 세대 물량 관리 독립 대메뉴 분리
 // v52.48.5.44.29 옵션관리 세대 물량 관리 메뉴 추가
 // v52.48.5.44.12 옵션관리 메뉴 추가
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Badge,
   Box,
@@ -17,15 +17,18 @@ import {
   ListItemText,
   Tooltip,
 } from '@mui/material';
-import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
+import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
+import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import BusinessCenterOutlinedIcon from '@mui/icons-material/BusinessCenterOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
-import AssignmentIcon from '@mui/icons-material/Assignment';
-import AssessmentIcon from '@mui/icons-material/Assessment';
+import AssignmentIcon from '@mui/icons-material/AssignmentOutlined';
+import AssessmentIcon from '@mui/icons-material/AssessmentOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
-import DomainAddRoundedIcon from '@mui/icons-material/DomainAddRounded';
-import PunchClockRoundedIcon from '@mui/icons-material/PunchClockRounded';
-import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
+import DomainAddOutlinedIcon from '@mui/icons-material/DomainAddOutlined';
+import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import FeedbackOutlinedIcon from '@mui/icons-material/FeedbackOutlined';
 import FolderCopyOutlinedIcon from '@mui/icons-material/FolderCopyOutlined';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
@@ -136,7 +139,6 @@ const reportMenus = [
   },
 ];
 
-const MENU_SELECTED_BACKGROUND = '#cce7ec';
 const shortcutMenus = [
   { value: 'main', label: 'Main' },
   { value: 'admin-dashboard', label: 'Dashboard' },
@@ -160,61 +162,8 @@ const shortcutMenus = [
     [reportMenus, '업무 보고 관리'],
   ].flatMap(([items, group]) => items.map((item) => ({ ...item, group }))),
 ];
-const MENU_SELECTED_HOVER = '#b9dce3';
-
-const topMenuSx = (selected) => ({
-  minHeight: 32,
-  mb: 0.25,
-  px: 1.25,
-  py: 0.25,
-  borderRadius: 1.5,
-  color: '#000000',
-  bgcolor: selected ? MENU_SELECTED_BACKGROUND : 'transparent',
-  '&.Mui-selected': {
-    bgcolor: MENU_SELECTED_BACKGROUND,
-    color: '#000000',
-    boxShadow: 'inset 3px 0 0 #4c8b96',
-  },
-  '&.Mui-selected:hover': {
-    bgcolor: MENU_SELECTED_HOVER,
-  },
-  '&:hover': {
-    bgcolor: '#f3f4f6',
-  },
-});
-
-const subMenuSx = (selected) => ({
-  minHeight: 26,
-  mb: 0.05,
-  pl: 1.35,
-  pr: 0.75,
-  py: 0,
-  borderRadius: 0.75,
-  color: '#000000',
-  bgcolor: selected ? MENU_SELECTED_BACKGROUND : 'transparent',
-  '&.Mui-selected': {
-    bgcolor: MENU_SELECTED_BACKGROUND,
-    color: '#000000',
-    boxShadow: 'inset 3px 0 0 #4c8b96',
-  },
-  '&.Mui-selected:hover': {
-    bgcolor: MENU_SELECTED_HOVER,
-  },
-  '&:hover': {
-    bgcolor: '#f3f4f6',
-    color: '#000000',
-  },
-});
-
-const constructionSectionSx = () => ({
-  ...topMenuSx(false),
-  pl: '44px',
-  minHeight: 30,
-  mt: 0.5,
-  color: '#000000',
-  '&.Mui-selected': { bgcolor: '#edf4f5', color: '#000000', boxShadow: 'none' },
-  '&.Mui-selected:hover': { bgcolor: '#e2eef0' },
-});
+const topMenuSx = { px: 1.25 };
+const constructionSectionSx = { pl: '44px' };
 
 function SubMenuList({ items, currentView, onViewChange, canView, indented = false }) {
   const visibleItems = items.filter((item) => (
@@ -260,34 +209,13 @@ function SubMenuList({ items, currentView, onViewChange, canView, indented = fal
               );
             }}
             sx={{
-              ...subMenuSx(
-                selected &&
-                  !item.disabled,
-              ),
-              '&.Mui-disabled': {
-                opacity: 1,
-                color:
-                  '#000000',
-                cursor:
-                  'not-allowed',
-              },
+              pl: 1.35, pr: 0.75,
             }}
           >
             <ListItemText
               primary={
                 item.label
               }
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize:
-                  '11px',
-                lineHeight: 1.2,
-                fontWeight:
-                  selected &&
-                  !item.disabled
-                    ? 700
-                    : 400,
-              }}
             />
 
             {item.statusLabel && (
@@ -402,6 +330,15 @@ export default function Sidebar({
   const [paymentOpen, setPaymentOpen] = useSidebarFolder(userId, 'payment');
   const [reportOpen, setReportOpen] = useSidebarFolder(userId, 'report');
   const [officeOpen, setOfficeOpen] = useSidebarFolder(userId, 'office');
+  const toggleFolder = (setExpanded) => {
+    if (!drawerOpen) {
+      onExpandDrawer?.();
+      setExpanded(true);
+    } else {
+      setExpanded((previous) => !previous);
+    }
+  };
+
   const [approvalPendingCount, setApprovalPendingCount] =
     useState(0);
   const [registrationPendingCount, setRegistrationPendingCount] =
@@ -529,12 +466,14 @@ export default function Sidebar({
 
   return (
     <List
+      component="nav"
+      aria-label="업무 메뉴"
       sx={{
         width: '100%',
         minWidth: 0,
         boxSizing: 'border-box',
-        px: 0.75,
-        py: 0.75,
+        px: 0,
+        py: 1.5,
       }}
     >
       <SidebarMyMenu
@@ -556,7 +495,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'main'}
             onClick={() => handleViewChange('main')}
-            sx={topMenuSx(currentView === 'main')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -565,17 +504,11 @@ export default function Sidebar({
                 justifyContent: 'center',
               }}
             >
-              <HomeRoundedIcon fontSize="small" />
+              <HomeOutlinedIcon fontSize="small" />
             </ListItemIcon>
 
             <ListItemText
               primary="Main"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight:
-                  currentView === 'main' ? 700 : 500,
-              }}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>
@@ -591,7 +524,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'admin-dashboard'}
             onClick={() => handleViewChange('admin-dashboard')}
-            sx={topMenuSx(currentView === 'admin-dashboard')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -600,17 +533,11 @@ export default function Sidebar({
                 justifyContent: 'center',
               }}
             >
-              <AssessmentIcon fontSize="small" />
+              <DashboardOutlinedIcon fontSize="small" />
             </ListItemIcon>
 
             <ListItemText
               primary="Dashboard"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight:
-                  currentView === 'admin-dashboard' ? 700 : 500,
-              }}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>
@@ -626,7 +553,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'project-management'}
             onClick={() => handleViewChange('project-management')}
-            sx={topMenuSx(currentView === 'project-management')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -635,15 +562,10 @@ export default function Sidebar({
                 justifyContent: 'center',
               }}
             >
-              <DomainAddRoundedIcon fontSize="small" />
+              <DomainAddOutlinedIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText
               primary="현장 관리"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight: currentView === 'project-management' ? 700 : 500,
-              }}
             />
           </ListItemButton>
         </Tooltip>
@@ -666,7 +588,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'user-management'}
             onClick={() => handleViewChange('user-management')}
-            sx={topMenuSx(currentView === 'user-management')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -696,12 +618,6 @@ export default function Sidebar({
 
             <ListItemText
               primary="회원 관리"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight:
-                  currentView === 'user-management' ? 700 : 500,
-              }}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>
@@ -717,7 +633,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'attendance'}
             onClick={() => handleViewChange('attendance')}
-            sx={topMenuSx(currentView === 'attendance')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -726,15 +642,10 @@ export default function Sidebar({
                 justifyContent: 'center',
               }}
             >
-              <PunchClockRoundedIcon fontSize="small" />
+              <AccessTimeOutlinedIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText
               primary="근태관리"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight: currentView === 'attendance' ? 700 : 500,
-              }}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>
@@ -760,9 +671,7 @@ export default function Sidebar({
           onClick={() =>
             handleViewChange('approval-inbox')
           }
-          sx={topMenuSx(
-            currentView === 'approval-inbox',
-          )}
+          sx={topMenuSx}
         >
           <ListItemIcon
             sx={{
@@ -775,7 +684,7 @@ export default function Sidebar({
               badgeContent={approvalPendingCount}
               color="error"
               max={99}
-              invisible={approvalPendingCount === 0}
+              invisible={drawerOpen || approvalPendingCount === 0}
               sx={{
                 '& .MuiBadge-badge': {
                   minWidth: 16,
@@ -792,38 +701,19 @@ export default function Sidebar({
 
           <ListItemText
             primary="결재함"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight:
-                currentView === 'approval-inbox'
-                  ? 700
-                  : 500,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
 
           {drawerOpen && approvalPendingCount > 0 && (
-            <Box
-              sx={{
-                minWidth: 25,
-                px: 0.65,
-                py: 0.15,
-                borderRadius: 999,
-                textAlign: 'center',
-                color: '#ffffff',
-                bgcolor: '#dc2626',
-                fontSize: '0.62rem',
-                fontWeight: 900,
-              }}
-            >
+            <Box className="erp-count">
               {approvalPendingCount > 99
                 ? '99+'
                 : approvalPendingCount}
             </Box>
           )}
         </ListItemButton>
-      </Tooltip>      )}
+      </Tooltip>
+      )}
 
 
       {hasWeeklyOverviewMenu && (
@@ -841,15 +731,8 @@ export default function Sidebar({
               selected={
                 isWeeklyOverviewView
               }
-              onClick={() =>
-                setWeeklyOverviewOpen(
-                  (previous) =>
-                    !previous,
-                )
-              }
-              sx={topMenuSx(
-                isWeeklyOverviewView,
-              )}
+              onClick={() => toggleFolder(setWeeklyOverviewOpen)}
+              sx={topMenuSx}
             >
               <ListItemIcon
                 sx={{
@@ -864,20 +747,7 @@ export default function Sidebar({
 
               <ListItemText
                 primary="주간 업무 총괄"
-                primaryTypographyProps={{
-                  noWrap: true,
-                  fontSize: '0.72rem',
-                  fontWeight:
-                    isWeeklyOverviewView
-                      ? 700
-                      : 500,
-                }}
-                sx={{
-                  opacity:
-                    drawerOpen
-                      ? 1
-                      : 0,
-                }}
+                sx={{ opacity: drawerOpen ? 1 : 0 }}
               />
 
               {drawerOpen &&
@@ -922,7 +792,7 @@ export default function Sidebar({
         <ListItemButton
           selected={currentView === 'main'}
           onClick={() => handleViewChange('main')}
-          sx={topMenuSx(currentView === 'main')}
+          sx={topMenuSx}
         >
           <ListItemIcon
             sx={{
@@ -931,21 +801,16 @@ export default function Sidebar({
               justifyContent: 'center',
             }}
           >
-            <HomeRoundedIcon fontSize="small" />
+            <HomeOutlinedIcon fontSize="small" />
           </ListItemIcon>
 
           <ListItemText
             primary="Main"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight:
-                currentView === 'main' ? 700 : 500,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
         </ListItemButton>
-      </Tooltip>      )}
+      </Tooltip>
+      )}
 
 
       {canAccessView('organization-chart') && (
@@ -957,7 +822,7 @@ export default function Sidebar({
         <ListItemButton
           selected={currentView === 'organization-chart'}
           onClick={() => handleViewChange('organization-chart')}
-          sx={topMenuSx(currentView === 'organization-chart')}
+          sx={topMenuSx}
         >
           <ListItemIcon
             sx={{
@@ -966,34 +831,28 @@ export default function Sidebar({
               justifyContent: 'center',
             }}
           >
-            <ManageAccountsOutlinedIcon fontSize="small" />
+            <AccountTreeOutlinedIcon fontSize="small" />
           </ListItemIcon>
 
           <ListItemText
             primary="조직도"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight:
-                currentView === 'organization-chart' ? 700 : 500,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
         </ListItemButton>
-      </Tooltip>      )}
+      </Tooltip>
+      )}
 
 
+      {drawerOpen && (hasDailyMenu || hasProgressMenu || hasOptionMenu || hasMaterialMenu || hasOfficeMenu) &&
+        <div className="erp-nav-group">현장 업무</div>}
       {(hasDailyMenu || hasProgressMenu || hasOptionMenu) && <>
         <Tooltip title={drawerOpen ? '' : '공사 관리'} placement="right" arrow>
         <ListItemButton
-          onClick={() => {
-            if (!drawerOpen) { onExpandDrawer?.(); setConstructionOpen(true); }
-            else setConstructionOpen((previous) => !previous);
-          }}
+          onClick={() => toggleFolder(setConstructionOpen)}
           aria-label="공사 관리" aria-expanded={drawerOpen && constructionOpen} aria-controls="construction-menu-sections"
-          sx={{ mt: 0.75, mb: 0.5, px: 1.25, py: 0.25, minHeight: 33, borderRadius: 1, bgcolor: isDailyView || isProgressView || isOptionView ? '#f3f4f6' : 'transparent', color: '#000000', '&:hover': { bgcolor: '#e9ecef' } }}>
+          selected={isDailyView || isProgressView || isOptionView} sx={topMenuSx}>
           <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}><AssignmentIcon fontSize="small" /></ListItemIcon>
-          <ListItemText primary="공사 관리" primaryTypographyProps={{ noWrap: true, fontSize: 13, fontWeight: 900 }} sx={{ opacity: drawerOpen ? 1 : 0 }} />
+          <ListItemText primary="공사 관리" sx={{ opacity: drawerOpen ? 1 : 0 }} />
           {drawerOpen && (constructionOpen ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />)}
         </ListItemButton>
         </Tooltip>
@@ -1011,16 +870,11 @@ export default function Sidebar({
           onClick={() =>
             setDailyOpen((previous) => !previous)
           }
-          sx={constructionSectionSx(isDailyView)}
+          sx={constructionSectionSx}
           aria-expanded={drawerOpen && dailyOpen}
         >
           <ListItemText
             primary="공사 일보 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight: 700,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
 
@@ -1059,16 +913,11 @@ export default function Sidebar({
         <ListItemButton
           selected={isProgressView}
           onClick={() => setProgressOpen((previous) => !previous)}
-          sx={constructionSectionSx(isProgressView)}
+          sx={constructionSectionSx}
           aria-expanded={drawerOpen && progressOpen}
         >
           <ListItemText
             primary="공정 진척 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight: 700,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
 
@@ -1103,16 +952,11 @@ export default function Sidebar({
         <ListItemButton
           selected={isOptionView}
           onClick={() => setOptionOpen((previous) => !previous)}
-          sx={constructionSectionSx(isOptionView)}
+          sx={constructionSectionSx}
           aria-expanded={drawerOpen && optionOpen}
         >
           <ListItemText
             primary="옵션 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight: 700,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
 
@@ -1156,15 +1000,8 @@ export default function Sidebar({
           selected={
             isMaterialView
           }
-          onClick={() =>
-            setMaterialOpen(
-              (previous) =>
-                !previous,
-            )
-          }
-          sx={topMenuSx(
-            isMaterialView,
-          )}
+          onClick={() => toggleFolder(setMaterialOpen)}
+          sx={topMenuSx}
         >
           <ListItemIcon
             sx={{
@@ -1179,11 +1016,6 @@ export default function Sidebar({
 
           <ListItemText
             primary="자재 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: 13,
-              fontWeight: 900,
-            }}
             sx={{
               opacity:
                 drawerOpen
@@ -1234,8 +1066,8 @@ export default function Sidebar({
       >
         <ListItemButton
           selected={isReportView}
-          onClick={() => setReportOpen((previous) => !previous)}
-          sx={topMenuSx(isReportView)}
+          onClick={() => toggleFolder(setReportOpen)}
+          sx={topMenuSx}
         >
           <ListItemIcon
             sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}
@@ -1245,11 +1077,6 @@ export default function Sidebar({
 
           <ListItemText
             primary="업무 보고 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight: isReportView ? 700 : 500,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
 
@@ -1274,13 +1101,10 @@ export default function Sidebar({
 
       {hasOfficeMenu && <>
         <Tooltip title={drawerOpen ? '' : '공무 관리'} placement="right" arrow>
-          <ListItemButton onClick={() => {
-            if (!drawerOpen) { onExpandDrawer?.(); setOfficeOpen(true); }
-            else { setOfficeOpen(!officeOpen); }
-          }} aria-label="공무 관리" aria-expanded={drawerOpen && officeOpen} aria-controls="office-menu-sections"
-            sx={{ ...topMenuSx(false), bgcolor: isOfficeView ? '#f3f4f6' : 'transparent' }}>
-            <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}><AssignmentIcon fontSize="small" /></ListItemIcon>
-            <ListItemText primary="공무 관리" primaryTypographyProps={{ noWrap: true, fontSize: 13, fontWeight: 900 }} sx={{ opacity: drawerOpen ? 1 : 0 }} />
+          <ListItemButton onClick={() => toggleFolder(setOfficeOpen)} aria-label="공무 관리" aria-expanded={drawerOpen && officeOpen} aria-controls="office-menu-sections"
+            selected={isOfficeView} sx={topMenuSx}>
+            <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}><BusinessCenterOutlinedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary="공무 관리" sx={{ opacity: drawerOpen ? 1 : 0 }} />
             {drawerOpen && (officeOpen ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />)}
           </ListItemButton>
         </Tooltip>
@@ -1300,16 +1124,11 @@ export default function Sidebar({
               (previous) => !previous,
             )
           }
-          sx={constructionSectionSx(isPaymentView)}
+          sx={constructionSectionSx}
         >
 
           <ListItemText
             primary="기성 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight: isPaymentView ? 700 : 500,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
 
@@ -1352,16 +1171,11 @@ export default function Sidebar({
               (previous) => !previous,
             )
           }
-          sx={constructionSectionSx(isLaborView)}
+          sx={constructionSectionSx}
         >
 
           <ListItemText
             primary="노임 관리"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight: isLaborView ? 700 : 500,
-            }}
             sx={{
               opacity: drawerOpen ? 1 : 0,
             }}
@@ -1403,27 +1217,24 @@ export default function Sidebar({
         <ListItemButton
           selected={currentView === 'drawing-quantity'}
           onClick={() => handleViewChange('drawing-quantity')}
-          sx={constructionSectionSx(currentView === 'drawing-quantity')}
+          sx={constructionSectionSx}
         >
 
           <ListItemText
             primary="타입별 도면 분석"
-            primaryTypographyProps={{
-              noWrap: true,
-              fontSize: '0.72rem',
-              fontWeight:
-                currentView === 'drawing-quantity' ? 700 : 500,
-            }}
             sx={{ opacity: drawerOpen ? 1 : 0 }}
           />
         </ListItemButton>
-      </Tooltip>      )}
+      </Tooltip>
+      )}
 
 
 
           </Box>
         </Collapse>
       </>}
+      {drawerOpen && (canAccessView('business-library') || canAccessView('feedback') || isSuperAdmin) &&
+        <div className="erp-nav-group">업무 지원</div>}
       {canAccessView('business-library') && (
         <Tooltip
           title={drawerOpen ? '' : '업무자료실'}
@@ -1433,7 +1244,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'business-library'}
             onClick={() => handleViewChange('business-library')}
-            sx={topMenuSx(currentView === 'business-library')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -1446,11 +1257,6 @@ export default function Sidebar({
             </ListItemIcon>
             <ListItemText
               primary="업무자료실"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight: currentView === 'business-library' ? 700 : 500,
-              }}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>
@@ -1472,7 +1278,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'feedback'}
             onClick={() => handleViewChange('feedback')}
-            sx={topMenuSx(currentView === 'feedback')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -1490,14 +1296,6 @@ export default function Sidebar({
                   ? '건의·오류 관리'
                   : '건의·오류 제보'
               }
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight:
-                  currentView === 'feedback'
-                    ? 700
-                    : 500,
-              }}
               sx={{
                 opacity:
                   drawerOpen
@@ -1518,7 +1316,7 @@ export default function Sidebar({
           <ListItemButton
             selected={currentView === 'guide'}
             onClick={() => handleViewChange('guide')}
-            sx={topMenuSx(currentView === 'guide')}
+            sx={topMenuSx}
           >
             <ListItemIcon
               sx={{
@@ -1527,15 +1325,10 @@ export default function Sidebar({
                 justifyContent: 'center',
               }}
             >
-              <MenuBookRoundedIcon fontSize="small" />
+              <MenuBookOutlinedIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText
               primary="가이드 설정"
-              primaryTypographyProps={{
-                noWrap: true,
-                fontSize: '0.72rem',
-                fontWeight: currentView === 'guide' ? 700 : 500,
-              }}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>

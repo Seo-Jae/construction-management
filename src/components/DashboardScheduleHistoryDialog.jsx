@@ -31,7 +31,7 @@ export default function DashboardScheduleHistoryDialog({ boardId, onClose }) {
     return () => { active = false; };
   }, [boardId]);
   const visible = filterScheduleHistory(rows, search, year);
-  return <Dialog open onClose={onClose} fullWidth maxWidth="xl">
+  return <Dialog className="erp-dialog" open onClose={onClose} fullWidth maxWidth="xl">
     <DialogTitle sx={{ fontWeight: 900 }}>현장설명·입찰 현황 — 과거 이력</DialogTitle>
     <DialogContent dividers>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

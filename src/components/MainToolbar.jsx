@@ -73,7 +73,7 @@ export default function MainToolbar({ userId, projectName, canApprove, onNotice,
       <Badge badgeContent={unread.length} color="error" max={99}><NotificationsNoneOutlinedIcon /></Badge>
     </IconButton></Tooltip>
 
-    <Dialog open={notificationsOpen} onClose={() => setNotificationsOpen(false)} fullWidth maxWidth="md">
+    <Dialog className="erp-dialog" open={notificationsOpen} onClose={() => setNotificationsOpen(false)} fullWidth maxWidth="md">
       <DialogTitle sx={{ ...titleStyle, fontSize: 22 }}>알림<IconButton aria-label="알림 닫기" onClick={() => setNotificationsOpen(false)} sx={{ position: 'absolute', top: 8, right: 8 }}><CloseIcon /></IconButton></DialogTitle>
       <DialogContent sx={{ p: 0, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, height: '65vh' }}>
         <Box sx={{ width: { sm: 180 }, flexShrink: 0, p: 2, bgcolor: '#f8fafc', borderRight: '1px solid #e2e8f0' }}>

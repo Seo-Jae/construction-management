@@ -72,7 +72,7 @@ export default function SystemNoticeDetailDialog({
   }, [onSelect, open, selectedId, selectedNotice]);
 
   return (
-    <Dialog
+    <Dialog className="erp-dialog"
       open={open}
       onClose={onClose}
       fullWidth

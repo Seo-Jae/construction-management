@@ -233,7 +233,7 @@ export default function FeedbackSubmitDialog({
   };
 
   return (
-    <Dialog
+    <Dialog className="erp-dialog"
       open={Boolean(open)}
       onClose={saving ? undefined : onClose}
       fullWidth

@@ -124,7 +124,7 @@ function DailyReportPreviewDialog({
   );
 
   return (
-    <Dialog
+    <Dialog className="erp-dialog"
       open={open}
       onClose={onClose}
       fullWidth
@@ -556,7 +556,7 @@ export default function AdminDashboardReportPreview({
   if (type === 'weekly') {
     if (!report) {
       return (
-        <Dialog
+        <Dialog className="erp-dialog"
           open={open}
           onClose={onClose}
           fullWidth
