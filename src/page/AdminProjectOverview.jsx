@@ -73,7 +73,7 @@ function ReportLink({ project, label, registered, onPreview }) {
 export default function AdminProjectOverview({
   projects, todayKey, onOpenProject, onPreviewDaily, onPreviewWeekly,
 }) {
-  const [details, setDetails] = useState(true);
+  const [details, setDetails] = useState(false);
   const timeline = dashboardTimeline(projects, todayKey);
   const showPeriod = !details && timeline;
   const title = showPeriod ? '현장별 공사 기간' : '현장별 세부 현황';
