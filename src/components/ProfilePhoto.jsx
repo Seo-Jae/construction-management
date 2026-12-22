@@ -83,19 +83,19 @@ export default function ProfilePhoto({ userId, userName }) {
     } finally { setSaving(false); }
   };
 
-  return <Box sx={{ mb: 2.5, minHeight: 88, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+  return <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
     <input ref={inputRef} type="file" accept={TYPES.join(',')} hidden onChange={selectPhoto} />
     <IconButton aria-label="프로필 사진 변경" disabled={!userId || saving} onClick={() => inputRef.current?.click()}
       sx={{
         // Override the shared 30px IconButton rule only for this photo button.
         '&&&&': {
-          width: '88px !important', height: '88px !important',
-          borderRadius: '28px !important', p: '0 !important',
+          width: '46px !important', height: '46px !important',
+          borderRadius: '4px !important', p: '0 !important',
           flexShrink: 0, display: 'flex', position: 'relative',
         },
       }}>
       <Avatar src={photoUrl || undefined} alt={`${userName || '사용자'} 프로필 사진`}
-        sx={{ width: 88, height: 88, borderRadius: '28px', bgcolor: '#e6f6f7', color: '#00a5b5' }}>
+        sx={{ width: 46, height: 46, borderRadius: '4px', bgcolor: 'var(--erp-tint)', color: 'var(--erp-blue)' }}>
         <CameraAltOutlinedIcon sx={{ fontSize: 24 }} />
       </Avatar>
     </IconButton>

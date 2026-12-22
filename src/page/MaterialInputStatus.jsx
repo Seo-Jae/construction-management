@@ -5044,8 +5044,7 @@ export default function MaterialInputStatus({
                   mt: 0.1,
                   color:
                     '#64748b',
-                  fontSize:
-                    '0.66rem',
+                  fontSize: 12,
                 }}
               >
                 {analysis.fileName}
@@ -5190,8 +5189,7 @@ export default function MaterialInputStatus({
                         sx={{
                           color:
                             '#64748b',
-                          fontSize:
-                            '0.62rem',
+                          fontSize: 12,
                           fontWeight:
                             800,
                         }}
@@ -5614,8 +5612,7 @@ export default function MaterialInputStatus({
                 sx={{
                   color:
                     '#64748b',
-                  fontSize:
-                    '0.66rem',
+                  fontSize: 12,
                   fontWeight: 800,
                 }}
               >
@@ -6663,8 +6660,7 @@ export default function MaterialInputStatus({
         sx={{
           '& .MuiAlert-message':
             {
-              fontSize:
-                '0.68rem',
+              fontSize: 12,
             },
         }}
       >

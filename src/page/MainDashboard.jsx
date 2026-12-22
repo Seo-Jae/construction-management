@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import DashboardOverviewPlaceholder from '../components/DashboardOverviewPlaceholder.jsx';
+import DashboardToast from '../components/DashboardToast.jsx';
 import DashboardWorkforce from '../components/DashboardWorkforce.jsx';
 import DashboardWeeklyProgress from '../components/DashboardWeeklyProgress.jsx';
 import {
@@ -27,7 +27,6 @@ import {
   LinearProgress,
   MenuItem,
   Paper,
-  Snackbar,
   TextField,
   Tooltip,
   Typography,
@@ -406,7 +405,7 @@ function ProgressSummaryCard({
                 fontWeight: 700,
               }}
             >
-              진행률
+              전체 진행률
             </Typography>
           </Box>
 
@@ -694,15 +693,17 @@ function NoticePanel({ notices, canEdit, onEdit, onOpen }) {
             </Typography>
           </Box>
         ))}
-        {Array.from({ length: 5 - visibleNotices.length }, (_, index) => (
-          <Box key={`empty-${index}`} className="main-notice-empty-row" aria-hidden="true" />
-        ))}
+        {!visibleNotices.length && (
+          <Typography sx={{ py: 4, fontSize: 13, textAlign: 'center', color: 'var(--erp-muted)' }}>
+            등록된 공지사항이 없습니다.
+          </Typography>
+        )}
       </Box>
-      <Box className="main-notice-pagination" sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, mt: 1 }}>
+      {pageCount > 1 && <Box className="main-notice-pagination" sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, mt: 1 }}>
         <IconButton size="small" aria-label="공지사항 이전 페이지" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ChevronLeftIcon /></IconButton>
         <Typography sx={{ fontSize: 12, color: '#64748b' }} aria-live="polite">{currentPage + 1} / {pageCount}</Typography>
         <IconButton size="small" aria-label="공지사항 다음 페이지" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}><ChevronRightIcon /></IconButton>
-      </Box>
+      </Box>}
     </Paper>
   );
 }
@@ -807,7 +808,7 @@ function NoticeManageDialog({
                   <Typography noWrap sx={{ color: '#1e293b', fontSize: '0.75rem', fontWeight: 900 }}>
                     {notice.title}
                   </Typography>
-                  <Typography sx={{ mt: 0.35, color: '#94a3b8', fontSize: '0.61rem' }}>
+                  <Typography sx={{ mt: 0.35, color: '#94a3b8', fontSize: 12 }}>
                     {formatSystemNoticeDate(notice.published_at || notice.updated_at)}
                   </Typography>
                 </Paper>
@@ -908,7 +909,7 @@ function NoticeManageDialog({
                   onChange={onAddImages}
                 />
               </Button>
-              <Typography sx={{ color: '#64748b', fontSize: '0.68rem' }}>
+              <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                 최대 5장 · 장당 8MB 이하
               </Typography>
             </Box>
@@ -939,10 +940,10 @@ function NoticeManageDialog({
 
                 {imageFiles.map((file, index) => (
                   <Box key={`${file.name}-${file.lastModified}-${index}`} sx={{ position: 'relative', p: 1, minHeight: 105, border: '1px solid #bfdbfe', borderRadius: 1, bgcolor: '#eff6ff' }}>
-                    <Typography sx={{ pr: 3, color: '#1e3a8a', fontSize: '0.68rem', fontWeight: 800, overflowWrap: 'anywhere' }}>
+                    <Typography sx={{ pr: 3, color: '#1e3a8a', fontSize: 12, fontWeight: 800, overflowWrap: 'anywhere' }}>
                       {file.name}
                     </Typography>
-                    <Typography sx={{ mt: 0.5, color: '#64748b', fontSize: '0.61rem' }}>
+                    <Typography sx={{ mt: 0.5, color: '#64748b', fontSize: 12 }}>
                       {(file.size / 1024 / 1024).toFixed(2)}MB · 저장 예정
                     </Typography>
                     <IconButton
@@ -1181,7 +1182,7 @@ function CalendarIssueDetailDialog({
                     bgcolor: issue.share_all_projects
                       ? '#dbeafe'
                       : '#d1fae5',
-                    fontSize: '0.64rem',
+                    fontSize: 12,
                     fontWeight: 900,
                     '& .MuiChip-icon': {
                       color: 'inherit',
@@ -1193,7 +1194,7 @@ function CalendarIssueDetailDialog({
                 <Typography
                   sx={{
                     color: '#64748b',
-                    fontSize: '0.66rem',
+                    fontSize: 12,
                     fontWeight: 700,
                   }}
                 >
@@ -1229,7 +1230,7 @@ function CalendarIssueDetailDialog({
                 <Typography
                   sx={{
                     color: '#64748b',
-                    fontSize: '0.65rem',
+                    fontSize: 12,
                     fontWeight: 700,
                   }}
                 >
@@ -1239,7 +1240,7 @@ function CalendarIssueDetailDialog({
                 <Typography
                   sx={{
                     color: '#94a3b8',
-                    fontSize: '0.61rem',
+                    fontSize: 12,
                   }}
                 >
                   수정일 · {formatNoticeDate(issue.updated_at)}
@@ -1342,10 +1343,11 @@ function CalendarPanel({
             sx={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              flexDirection: 'column',
-              gap: 1.5,
-              pb: 1.5,
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 1,
+              pb: 1,
+              borderBottom: '1px solid var(--erp-rule)',
             }}
           >
             <Box
@@ -1353,7 +1355,6 @@ function CalendarPanel({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 0.7,
-                alignSelf: 'flex-start',
               }}
             >
               <CalendarMonthOutlinedIcon
@@ -1366,7 +1367,7 @@ function CalendarPanel({
                   fontWeight: 700,
                 }}
               >
-                캘린더
+                현장 일정
               </Typography>
             </Box>
 
@@ -1482,7 +1483,7 @@ function CalendarPanel({
                 justifyContent: 'center',
                 border: 'none',
                 borderRadius: '50%',
-                bgcolor: isToday ? '#303b3c' : 'transparent',
+                bgcolor: isToday ? 'var(--erp-blue)' : 'transparent',
                 color:
                   !inMonth ? '#b5bbc1' : isToday ? '#ffffff' : dayOfWeek === 0
                     ? '#dc2626'
@@ -1904,7 +1905,7 @@ function MainProcessPanel({
               fontWeight: 700,
             }}
           >
-            주요공정
+            공정별 진행률
           </Typography>
         </Box>
 
@@ -2142,6 +2143,7 @@ export default function MainDashboard({
   const progressRequestIdRef = useRef(0);
 
   const isSuperAdmin = userRole === '최고관리자';
+  const dashboardTitle = userRole === '담당자' ? '담당 현장 Dashboard' : '현장별 업무';
 
   const loadProjectSchedule =
     useCallback(async () => {
@@ -2838,7 +2840,7 @@ export default function MainDashboard({
 
   return (
     <Box
-      className="main-workspace"
+      className="main-workspace erp-overview"
       sx={{
         height: '100%',
         minHeight: 0,
@@ -2906,58 +2908,66 @@ export default function MainDashboard({
         onSave={handleSaveCalendarIssue}
       />
 
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3000}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        onClose={() =>
-          setToast((previous) => ({ ...previous, open: false }))
-        }
-      >
-        <Alert
-          severity={toast.severity}
-          variant="filled"
-          onClose={() =>
-            setToast((previous) => ({ ...previous, open: false }))
-          }
-          sx={{ fontWeight: 800 }}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
+      <DashboardToast
+        message={toast.open ? toast.message : ''}
+        severity={toast.severity}
+        onClose={() => setToast((previous) => ({ ...previous, open: false }))}
+      />
 
       {headerContainer && createPortal(<>
-        <HeaderMenuTitle title="전사 대시보드" view="main" userId={userId} />
+        <HeaderMenuTitle title={dashboardTitle} view="main" userId={userId} />
         <MainToolbar key={`${userId}:${projectName}:${canViewApprovals}`} userId={userId} projectName={projectName}
           canApprove={canViewApprovals}
           onNotice={handleOpenNoticeViewer} onNavigate={onNavigate} onReloadNotices={loadNotices} />
       </>, headerContainer)}
 
-      <Box className="main-workspace-grid">
-      <Box className="main-workspace-column main-workspace-overview">
-        <Paper variant="outlined" className="main-workspace-project">
+      <header className="erp-heading">
+        <h1>{dashboardTitle}</h1>
+        <div className="erp-actions">
+          {canViewDaily && <Button variant="contained" size="small" startIcon={<EditOutlinedIcon />}
+            onClick={() => onNavigate('daily')}>출력 일보 작성</Button>}
+          {canViewWeekly && <Button variant="outlined" size="small" startIcon={<EventNoteOutlinedIcon />}
+            onClick={() => onNavigate('report-weekly')}>주간 업무 보고</Button>}
+          {canViewProgress && <Button variant="outlined" size="small" startIcon={<TrendingUpOutlinedIcon />}
+            onClick={() => onNavigate('progress-input')}>공정 입력</Button>}
+        </div>
+      </header>
+
+      <section className="field-work" aria-label="내 업무">
+        <div className="field-user">
           <ProfilePhoto key={userId} userId={userId} userName={userName} />
-          <Typography component="h2">{[userName.trim() || '이름 미등록', userPosition.trim()].filter(Boolean).join(' ')}</Typography>
-          <Typography className="main-workspace-role">{userRole}</Typography>
-          <Typography className="main-workspace-project-name">{projectName || '현장 미선택'}</Typography>
-          <Box className="main-workspace-project-stats">
-            <Box><Typography>{totalUnits.toLocaleString()}</Typography><Typography>관리 세대</Typography></Box>
-            <Box><Typography>{processOptions.length}</Typography><Typography>관리 공정</Typography></Box>
-          </Box>
-          <DashboardWorkSummary key={`${userId}:${projectName}:${canViewWeekly}:${canViewDaily}:${canViewContract}:${canViewApprovals}`}
-            userId={userId} projectName={projectName} canWeekly={canViewWeekly} canDaily={canViewDaily} canContract={canViewContract}
-            canApprove={canViewApprovals} onNavigate={onNavigate} />
-        </Paper>
-        <ProgressSummaryCard
-          schedule={schedule}
-          percentage={overallPercentage}
-          completedCount={averageCompletedUnits}
-          totalCount={totalUnits}
-        />
+          <div>
+            <strong>{[userName.trim() || '이름 미등록', userPosition.trim()].filter(Boolean).join(' ')}</strong>
+            <span>{userRole}</span>
+          </div>
+        </div>
+        <DashboardWorkSummary key={`${userId}:${projectName}:${canViewWeekly}:${canViewDaily}:${canViewContract}:${canViewApprovals}`}
+          userId={userId} projectName={projectName} canWeekly={canViewWeekly} canDaily={canViewDaily} canContract={canViewContract}
+          canApprove={canViewApprovals} onNavigate={onNavigate} />
+      </section>
 
-      </Box>
-
-      <Box className="main-workspace-column main-workspace-feed">
+      <Box className="main-workspace-grid">
+        <Box className="main-workspace-overview">
+          <Paper variant="outlined" className="main-workspace-project">
+            <h2>{projectName}</h2>
+            <div className="main-workspace-project-stats">
+              <span>관리 세대 <strong>{totalUnits.toLocaleString()}</strong></span>
+              <span>관리 공정 <strong>{processOptions.length}</strong></span>
+            </div>
+          </Paper>
+          <ProgressSummaryCard
+            schedule={schedule}
+            percentage={overallPercentage}
+            completedCount={averageCompletedUnits}
+            totalCount={totalUnits}
+          />
+          <NoticePanel
+            notices={notices}
+            canEdit={isSuperAdmin}
+            onEdit={handleOpenNoticeEditor}
+            onOpen={handleOpenNoticeViewer}
+          />
+        </Box>
         <CalendarPanel
           viewYear={viewYear}
           viewMonth={viewMonth}
@@ -2972,37 +2982,27 @@ export default function MainDashboard({
           onEditIssue={handleOpenCalendarIssueEdit}
           onDeleteIssue={handleDeleteCalendarIssue}
         />
-
-
+        <Box className="main-workspace-processes">
+          {errorMessage ? (
+            <Alert severity="error">{errorMessage}</Alert>
+          ) : (
+            <MainProcessPanel
+              key={`${userId}:${projectName}`}
+              preferenceKey={`main-visible-processes:${userId}:${projectName}`}
+              processStats={processStats}
+              loading={loading}
+              onRefresh={() => loadProgress({ force: true })}
+            />
+          )}
+        </Box>
       </Box>
-
-      <Box className="main-workspace-column main-workspace-schedule">
-        <NoticePanel
-          notices={notices}
-          canEdit={isSuperAdmin}
-          onEdit={handleOpenNoticeEditor}
-          onOpen={handleOpenNoticeViewer}
-        />
-        <DashboardOverviewPlaceholder type="sales" />
-      </Box>
-      <Box className="main-workspace-column main-workspace-processes">
-        {errorMessage ? (
-          <Alert severity="error">{errorMessage}</Alert>
-        ) : (
-          <MainProcessPanel
-            key={`${userId}:${projectName}`}
-            preferenceKey={`main-visible-processes:${userId}:${projectName}`}
-            processStats={processStats}
-            loading={loading}
-            onRefresh={() => loadProgress({ force: true })}
-          />
-        )}
-      </Box>
-      <Box className="main-workspace-column main-workspace-workforce">
-        <DashboardWorkforce key={`workforce:${userId}:${projectName}:${canViewWorkforce}`} projectName={projectName} canView={canViewWorkforce} />
-        <DashboardWeeklyProgress key={`weekly-progress:${userId}:${projectName}:${canViewProgress}`} userId={userId} projectName={projectName} names={processOptions} canView={canViewProgress} />
-      </Box>
-      </Box>
+      {(canViewWorkforce || canViewProgress) && (
+        <Box className="main-workspace-workforce">
+          {canViewWorkforce && <DashboardWorkforce key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
+          {canViewProgress && <DashboardWeeklyProgress key={`weekly-progress:${userId}:${projectName}`}
+            userId={userId} projectName={projectName} names={processOptions} canView />}
+        </Box>
+      )}
     </Box>
   );
 }

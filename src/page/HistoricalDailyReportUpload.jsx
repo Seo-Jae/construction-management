@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, {
   useMemo,
   useRef,
@@ -810,6 +811,7 @@ export default function HistoricalDailyReportUpload({
   companyName = '',
   onUploadComplete,
 }) {
+  const notify = useDashboardToast();
   const fileInputRef = useRef(null);
 
   const [
@@ -1576,9 +1578,8 @@ export default function HistoricalDailyReportUpload({
         new Set(),
       );
 
-      alert(
-        `${payload.length}개 출력일보가 등록되었습니다.`,
-      );
+      notify(
+        `${payload.length}개 출력일보가 등록되었습니다.`, 'success');
     } catch (error) {
       console.error(
         '이전 출력일보 업로드 오류:',

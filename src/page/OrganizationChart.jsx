@@ -2566,7 +2566,7 @@ export default function OrganizationChart({
                 </IconButton>
               </span>
             </Tooltip>
-            <Typography sx={{ minWidth: 42, textAlign: 'center', color: '#475569', fontSize: '0.68rem', fontWeight: 900 }}>
+            <Typography sx={{ minWidth: 42, textAlign: 'center', color: '#475569', fontSize: 12, fontWeight: 900 }}>
               {Math.round(zoom * 100)}%
             </Typography>
             <Tooltip title="확대">
@@ -2663,10 +2663,7 @@ export default function OrganizationChart({
             </Typography>
           </Stack>
         ) : nodes.length === 0 ? (
-          <Stack alignItems="center" justifyContent="center" spacing={1.2} sx={{ minHeight: 320 }}>
-            <Typography sx={{ fontSize: 40, color: '#94a3b8', fontWeight: 900, lineHeight: 1 }}>
-              조직도
-            </Typography>
+          <Stack alignItems="center" justifyContent="center" spacing={1.2} sx={{ minHeight: 320, textAlign: 'center' }}>
             <Typography fontWeight={900} color="#334155">
               등록된 조직도 항목이 없습니다.
             </Typography>
@@ -2682,7 +2679,7 @@ export default function OrganizationChart({
                   openAddDialog('', NODE_TYPES.PERSON);
                 }}
               >
-                첫 최상위 직원 등록
+                최상위 직원 등록
               </Button>
             )}
           </Stack>

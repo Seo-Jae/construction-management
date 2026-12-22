@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -3946,6 +3947,7 @@ function OpeningEditorDialog({
   opening,
   onConfirm,
 }) {
+  const notify = useDashboardToast();
   const [roomKey, setRoomKey] = useState(initialRoomKey);
   const [openingName, setOpeningName] = useState('');
   const [widthInput, setWidthInput] = useState('');
@@ -4096,10 +4098,10 @@ function OpeningEditorDialog({
 
   const submit = () => {
     const count = Math.max(1, Math.floor(Number(quantity || 1)));
-    if (!selectedRoom) return window.alert('공제항목을 연결할 기준 실을 선택해주세요.');
-    if (!openingName.trim()) return window.alert('공제항목 명칭을 입력해주세요.');
+    if (!selectedRoom) return notify('공제항목을 연결할 기준 실을 선택해주세요.', 'warning');
+    if (!openingName.trim()) return notify('공제항목 명칭을 입력해주세요.', 'warning');
     if (widthMm <= 0 || heightMm <= 0) {
-      return window.alert('폭과 높이를 0보다 크게 입력해주세요. 0.9처럼 M 단위 또는 900처럼 mm 단위로 입력할 수 있습니다.');
+      return notify('폭과 높이를 0보다 크게 입력해주세요. 0.9처럼 M 단위 또는 900처럼 mm 단위로 입력할 수 있습니다.', 'warning');
     }
 
     const finalSegment = buildFallbackOpeningSegment({

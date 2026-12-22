@@ -3591,7 +3591,7 @@ export default function UnitPriceAnalysis({
                       </IconButton>
                     </Box>
                     <Divider orientation="vertical" flexItem sx={{ mx: 0.35 }} />
-                    <Typography sx={{ fontSize: '0.65rem', color: '#64748b' }}>
+                    <Typography sx={{ fontSize: 12, color: '#64748b' }}>
                       선택 {selectedRowIds.size.toLocaleString()}개
                     </Typography>
                     <Box sx={{ flex: 1 }} />
@@ -3610,27 +3610,27 @@ export default function UnitPriceAnalysis({
                   <Typography sx={{ fontSize: '0.88rem', fontWeight: 900, mb: 0.45 }}>금액 요약</Typography>
                   {COST_TYPES.map((type) => (
                     <Box key={type.value} sx={{ py: 0.65, borderBottom: '1px dashed #cbd5e1' }}>
-                      <Typography sx={{ mb: 0.2, fontSize: '0.66rem', color: type.color, fontWeight: 900 }}>{type.label}</Typography>
+                      <Typography sx={{ mb: 0.2, fontSize: 12, color: type.color, fontWeight: 900 }}>{type.label}</Typography>
                       <Box sx={{ display: 'grid', gridTemplateColumns: '34px minmax(0, 1fr)', columnGap: 1, alignItems: 'center' }}>
-                        <Typography sx={{ fontSize: '0.68rem', color: '#475569' }}>정미</Typography>
+                        <Typography sx={{ fontSize: 12, color: '#475569' }}>정미</Typography>
                         <Typography sx={{ textAlign: 'right', fontSize: '0.76rem', fontWeight: 800 }}>{formatMoney(totals[type.value].net)}원</Typography>
-                        <Typography sx={{ fontSize: '0.68rem', color: '#475569' }}>제출</Typography>
+                        <Typography sx={{ fontSize: 12, color: '#475569' }}>제출</Typography>
                         <Typography sx={{ textAlign: 'right', fontSize: '0.76rem', color: '#b91c1c', fontWeight: 900 }}>{formatMoney(totals[type.value].submitted)}원</Typography>
                       </Box>
                     </Box>
                   ))}
                   <Box sx={{ mt: 0.9, p: 1, borderRadius: 1, bgcolor: '#0f172a', color: '#fff' }}>
-                    <Typography sx={{ mb: 0.35, fontSize: '0.65rem', opacity: 0.72 }}>1㎡당 총 일위대가</Typography>
+                    <Typography sx={{ mb: 0.35, fontSize: 12, opacity: 0.72 }}>1㎡당 총 일위대가</Typography>
                     <Box sx={{ display: 'grid', gridTemplateColumns: '34px minmax(0, 1fr)', columnGap: 1, rowGap: 0.15, alignItems: 'center' }}>
-                      <Typography sx={{ fontSize: '0.68rem', opacity: 0.8 }}>정미</Typography>
+                      <Typography sx={{ fontSize: 12, opacity: 0.8 }}>정미</Typography>
                       <Typography sx={{ textAlign: 'right', fontSize: '0.78rem', fontWeight: 800 }}>{formatMoney(grandNet)}원</Typography>
                       <Typography sx={{ fontSize: '0.7rem', fontWeight: 800 }}>제출</Typography>
                       <Typography sx={{ textAlign: 'right', fontSize: '0.92rem', fontWeight: 950 }}>{formatMoney(grandSubmitted)}원</Typography>
-                      <Typography sx={{ mt: 0.2, pt: 0.45, borderTop: '1px solid rgba(255,255,255,0.18)', fontSize: '0.66rem', opacity: 0.8 }}>차액</Typography>
+                      <Typography sx={{ mt: 0.2, pt: 0.45, borderTop: '1px solid rgba(255,255,255,0.18)', fontSize: 12, opacity: 0.8 }}>차액</Typography>
                       <Typography sx={{ mt: 0.2, pt: 0.45, borderTop: '1px solid rgba(255,255,255,0.18)', textAlign: 'right', fontSize: '0.76rem', fontWeight: 850, color: grandDifference > 0 ? '#fca5a5' : grandDifference < 0 ? '#93c5fd' : '#fff' }}>
                         {grandDifference > 0 ? '+' : ''}{formatMoney(grandDifference)}원
                       </Typography>
-                      <Typography sx={{ fontSize: '0.66rem', opacity: 0.8 }}>할증률</Typography>
+                      <Typography sx={{ fontSize: 12, opacity: 0.8 }}>할증률</Typography>
                       <Typography sx={{ textAlign: 'right', fontSize: '0.76rem', fontWeight: 850, color: grandMarkupRate > 0 ? '#fca5a5' : grandMarkupRate < 0 ? '#93c5fd' : '#fff' }}>
                         {grandMarkupRate > 0 ? '+' : ''}{grandMarkupRate.toFixed(2)}%
                       </Typography>
@@ -3769,7 +3769,7 @@ export default function UnitPriceAnalysis({
                       >
                         {technicalImageBusy ? <CircularProgress size={26} /> : <UploadFileRoundedIcon sx={{ fontSize: 34 }} />}
                         <Typography sx={{ fontSize: '0.72rem', fontWeight: 900 }}>기술자료 이미지 업로드</Typography>
-                        <Typography sx={{ fontSize: '0.6rem', color: '#94a3b8' }}>PNG · JPG · WEBP / 최대 10MB</Typography>
+                        <Typography sx={{ fontSize: 12, color: '#94a3b8' }}>PNG · JPG · WEBP / 최대 10MB</Typography>
                       </Button>
                     ) : (
                       <Stack
@@ -3915,7 +3915,7 @@ export default function UnitPriceAnalysis({
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         slotProps={{ paper: { sx: { width: 176, p: 0.75, mt: 0.35 } } }}
       >
-        <Typography sx={{ mb: 0.45, fontSize: '0.66rem', fontWeight: 800 }}>
+        <Typography sx={{ mb: 0.45, fontSize: 12, fontWeight: 800 }}>
           1㎡당 노무비
         </Typography>
         <CompactMoneyField

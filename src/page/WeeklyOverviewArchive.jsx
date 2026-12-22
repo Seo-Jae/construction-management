@@ -754,7 +754,7 @@ export default function WeeklyOverviewArchive({
               sx={{
                 mt: 0.15,
                 color: '#64748b',
-                fontSize: '0.64rem',
+                fontSize: 12,
               }}
             >
               {selectedYear}년{' '}
@@ -784,7 +784,7 @@ export default function WeeklyOverviewArchive({
           <Typography
             sx={{
               color: '#475569',
-              fontSize: '0.64rem',
+              fontSize: 12,
               fontWeight: 900,
             }}
           >
@@ -803,7 +803,7 @@ export default function WeeklyOverviewArchive({
             sx={{
               width: '100%',
               '& .MuiInputBase-input': {
-                fontSize: '0.68rem',
+                fontSize: 12,
                 fontWeight: 800,
               },
             }}
@@ -812,7 +812,7 @@ export default function WeeklyOverviewArchive({
           <Typography
             sx={{
               color: '#94a3b8',
-              fontSize: '0.59rem',
+              fontSize: 12,
               lineHeight: 1.45,
             }}
           >
@@ -825,7 +825,7 @@ export default function WeeklyOverviewArchive({
             severity="error"
             sx={{
               m: 1,
-              fontSize: '0.67rem',
+              fontSize: 12,
             }}
           >
             {errorMessage}
@@ -954,8 +954,7 @@ export default function WeeklyOverviewArchive({
                         sx={{
                           mt: 0.25,
                           color: '#64748b',
-                          fontSize:
-                            '0.62rem',
+                          fontSize: 12,
                         }}
                       >
                         {item.archive_source ===
@@ -971,8 +970,7 @@ export default function WeeklyOverviewArchive({
                         sx={{
                           mt: 0.1,
                           color: '#94a3b8',
-                          fontSize:
-                            '0.58rem',
+                          fontSize: 12,
                         }}
                       >
                         {formatUpdatedAt(

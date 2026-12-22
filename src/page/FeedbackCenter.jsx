@@ -304,13 +304,13 @@ export default function FeedbackCenter({
       <Stack direction={{ xs: 'column', lg: 'row' }} gap={1} alignItems={{ xs: 'stretch', lg: 'center' }}>
       <Stack direction="row" gap={0.8} flexWrap="wrap" sx={{ minWidth: 0 }}>
         <Box sx={statCardSx}>
-          <Typography sx={{ color: '#64748b', fontSize: '0.65rem', fontWeight: 800 }}>전체</Typography>
+          <Typography sx={{ color: '#64748b', fontSize: 12, fontWeight: 800 }}>전체</Typography>
           <Typography sx={{ mt: 0.15, fontSize: '1.05rem', fontWeight: 950 }}>{stats.total}건</Typography>
         </Box>
 
         {FEEDBACK_STATUSES.map((item) => (
           <Box key={item.value} sx={statCardSx}>
-            <Typography sx={{ color: item.color, fontSize: '0.65rem', fontWeight: 850 }}>
+            <Typography sx={{ color: item.color, fontSize: 12, fontWeight: 850 }}>
               {item.label}
             </Typography>
             <Typography sx={{ mt: 0.15, fontSize: '1.05rem', fontWeight: 950 }}>
@@ -447,7 +447,7 @@ export default function FeedbackCenter({
                   >
                     <TableCell
                       sx={{
-                        fontSize: '0.69rem',
+                        fontSize: 12,
                         whiteSpace: 'nowrap',
                         fontVariantNumeric: 'tabular-nums',
                       }}
@@ -463,7 +463,7 @@ export default function FeedbackCenter({
                           height: 21,
                           color: category.color,
                           bgcolor: category.bgcolor,
-                          fontSize: '0.62rem',
+                          fontSize: 12,
                           fontWeight: 900,
                         }}
                       />
@@ -484,17 +484,17 @@ export default function FeedbackCenter({
                       </Typography>
                     </TableCell>
 
-                    <TableCell sx={{ fontSize: '0.69rem' }}>
+                    <TableCell sx={{ fontSize: 12 }}>
                       {row.project_name || '-'}
                     </TableCell>
 
                     {isSuperAdmin && tab === 'all' && (
-                      <TableCell sx={{ fontSize: '0.69rem' }}>
+                      <TableCell sx={{ fontSize: 12 }}>
                         {row.created_by_name || '-'}
                       </TableCell>
                     )}
 
-                    <TableCell sx={{ fontSize: '0.69rem' }}>
+                    <TableCell sx={{ fontSize: 12 }}>
                       {row.source_label || row.source_view || '-'}
                     </TableCell>
 
@@ -506,7 +506,7 @@ export default function FeedbackCenter({
                           height: 21,
                           color: status.color,
                           bgcolor: status.bgcolor,
-                          fontSize: '0.62rem',
+                          fontSize: 12,
                           fontWeight: 900,
                         }}
                       />
@@ -570,16 +570,16 @@ export default function FeedbackCenter({
                 </Alert>
               )}
               <Stack direction="row" gap={1} flexWrap="wrap">
-                <Typography sx={{ color: '#64748b', fontSize: '0.69rem' }}>
+                <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                   작성자: <b>{selected.created_by_name || '-'}</b>
                 </Typography>
-                <Typography sx={{ color: '#64748b', fontSize: '0.69rem' }}>
+                <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                   현장: <b>{selected.project_name || '-'}</b>
                 </Typography>
-                <Typography sx={{ color: '#64748b', fontSize: '0.69rem' }}>
+                <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                   메뉴: <b>{selected.source_label || '-'}</b>
                 </Typography>
-                <Typography sx={{ color: '#64748b', fontSize: '0.69rem' }}>
+                <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                   접수: <b>{formatFeedbackDateTime(selected.created_at)}</b>
                 </Typography>
               </Stack>
@@ -656,7 +656,7 @@ export default function FeedbackCenter({
                   </Stack>
 
                   {adminDraft.status === 'received' && (
-                    <Typography sx={{ color: '#64748b', fontSize: '0.69rem' }}>
+                    <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                       접수 상태에서 답변을 저장하면 자동으로 확인중으로 변경됩니다.
                     </Typography>
                   )}
@@ -702,7 +702,7 @@ export default function FeedbackCenter({
                       bgcolor: '#eff6ff',
                     }}
                   >
-                    <Typography sx={{ color: '#1e3a8a', fontSize: '0.69rem', fontWeight: 900 }}>
+                    <Typography sx={{ color: '#1e3a8a', fontSize: 12, fontWeight: 900 }}>
                       관리자 답변
                     </Typography>
                     <Typography sx={{ mt: 0.45, color: '#334155', fontSize: '0.76rem', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
@@ -721,10 +721,10 @@ export default function FeedbackCenter({
                   bgcolor: '#fff',
                 }}
               >
-                <Typography sx={{ color: '#94a3b8', fontSize: '0.63rem', fontWeight: 800 }}>
+                <Typography sx={{ color: '#94a3b8', fontSize: 12, fontWeight: 800 }}>
                   자동 기록 환경
                 </Typography>
-                <Typography sx={{ mt: 0.25, color: '#64748b', fontSize: '0.65rem', wordBreak: 'break-all' }}>
+                <Typography sx={{ mt: 0.25, color: '#64748b', fontSize: 12, wordBreak: 'break-all' }}>
                   화면배율 {selected.client_meta?.dashboardScale ?? '-'} ·
                   뷰포트 {selected.client_meta?.viewport || '-'} ·
                   {selected.client_meta?.userAgent || '-'}

@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -32,6 +33,7 @@ export default function ApprovalRequestDialog({
   payload,
   onSubmitted,
 }) {
+  const notify = useDashboardToast();
   const [candidates, setCandidates] = useState([]);
   const [selected, setSelected] = useState([null, null, null]);
   const [loading, setLoading] = useState(false);
@@ -130,9 +132,8 @@ export default function ApprovalRequestDialog({
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      window.alert(
-        `결재요청이 등록되었습니다.\n${orderedApprovers[0].fullName} ${orderedApprovers[0].position}에게 1차 결재가 올라갔습니다.`,
-      );
+      notify(
+        `결재요청이 등록되었습니다.\n${orderedApprovers[0].fullName} ${orderedApprovers[0].position}에게 1차 결재가 올라갔습니다.`, 'success');
 
       window.dispatchEvent(new Event('approval-workflow-changed'));
       window.dispatchEvent(new Event('report-documents-changed'));

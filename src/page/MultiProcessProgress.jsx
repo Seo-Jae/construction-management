@@ -760,7 +760,7 @@ function MultiStatusCell({
             justifyContent: 'center',
             width: '100%',
             height: '100%',
-            fontSize: '0.57rem',
+            fontSize: 'var(--erp-unit-size, 0.57rem)',
             lineHeight: 1,
             fontWeight: completedProcesses.length > 0 ? 800 : 500,
             color: '#0f172a',
@@ -922,7 +922,7 @@ function MultiProcessBuildingGrid({
                   textAlign: 'right',
                   pr: 0.25,
                   color: '#64748b',
-                  fontSize: '0.55rem',
+                  fontSize: 'var(--erp-floor-size, 0.55rem)',
                   lineHeight: 1,
                 }}
               >

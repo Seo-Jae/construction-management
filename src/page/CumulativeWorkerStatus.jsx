@@ -1038,7 +1038,7 @@ export default function CumulativeWorkerStatus({
               <Typography
                 sx={{
                   color: '#64748b',
-                  fontSize: '0.64rem',
+                  fontSize: 12,
                   fontWeight: 700,
                 }}
               >

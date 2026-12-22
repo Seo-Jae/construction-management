@@ -53,11 +53,12 @@ export default function DashboardWorkSummary({ userId, projectName, canWeekly, c
   const isReports = selected === 'reports';
   const documents = rowsFor(selected) || [];
   const selectedError = isReports ? reportError : error;
-  return <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid #eee9ec', textAlign: 'left' }}>
-    {ITEMS.map((row) => <ButtonBase key={row.id} disabled={!enabled(row.id) || !rowsFor(row.id)} onClick={() => setSelected(row.id)}
-      sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', py: 1, gap: 1, borderRadius: 1, '&:hover': { bgcolor: '#f0f9fa' } }}>
-      <Typography sx={{ fontSize: 13, color: '#737780' }}>{row.label}</Typography>
-      <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#00a5b5' }}>{!enabled(row.id) ? '권한 없음' : rowsFor(row.id) ? rowsFor(row.id).length.toLocaleString() : '—'}</Typography>
+  return <Box className="field-tasks">
+    {ITEMS.map((row) => <ButtonBase key={row.id} disabled={!enabled(row.id) || !rowsFor(row.id)} onClick={() => setSelected(row.id)}>
+      <span>{row.label}</span>
+      {!enabled(row.id) ? <span>권한 없음</span> : (
+        <strong>{rowsFor(row.id) ? rowsFor(row.id).length.toLocaleString() : '—'} <small>건</small></strong>
+      )}
     </ButtonBase>)}
     {error && <Typography role="alert" sx={{ fontSize: 12, color: '#b45309', mt: 1 }}>{error}</Typography>}
     {reportError && <Typography role="alert" sx={{ fontSize: 12, color: '#b45309', mt: 1 }}>{reportError}</Typography>}
@@ -65,7 +66,7 @@ export default function DashboardWorkSummary({ userId, projectName, canWeekly, c
       mode={selected} tabs={ITEMS.map((row) => ({ ...row, disabled: !enabled(row.id) }))} onModeChange={setSelected}
       loading={enabled(selected) && !rowsFor(selected) && !selectedError} onReportNavigate={setNavigationTarget}
       onClose={() => setSelected('')} onNavigate={() => { setSelected(''); onNavigate?.('approval-inbox'); }} />}
-    <Dialog open={Boolean(navigationTarget)} onClose={() => setNavigationTarget(null)} fullWidth maxWidth="xs"
+    <Dialog className="erp-dialog" open={Boolean(navigationTarget)} onClose={() => setNavigationTarget(null)} fullWidth maxWidth="xs"
       aria-labelledby="report-navigation-title" aria-describedby="report-navigation-description" sx={mainDialogTypography}>
       <DialogTitle id="report-navigation-title">작성 화면으로 이동</DialogTitle>
       <DialogContent dividers>

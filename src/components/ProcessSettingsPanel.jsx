@@ -28,8 +28,8 @@ export default function ProcessSettingsPanel({ catalog, selectedProcess, onSelec
     catch (failure) { setMessage(failure.message); }
     finally { setBusy(false); }
   };
-  return <Box component="aside" sx={{ width: open ? 230 : 38, flexShrink: 0, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: '#34424e', color: '#fff', borderRadius: 1, overflow: 'hidden' }}>
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: open ? 1 : 0, py: 0.5 }}>
+  return <Box component="aside" sx={{ width: open ? 230 : 38, flexShrink: 0, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: '#fff', color: 'var(--erp-ink)', border: '1px solid var(--erp-line)', borderRadius: 0.5, overflow: 'hidden' }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#fff', bgcolor: 'var(--erp-navy)', px: open ? 1 : 0, py: 0.5 }}>
       {open && <Typography fontWeight={700}>공종 설정</Typography>}
       <Tooltip title={open ? '공종 설정 접기' : '공종 설정 펼치기'}><IconButton onClick={toggle} aria-label={open ? '공종 설정 접기' : '공종 설정 펼치기'} aria-expanded={open} sx={{ color: 'inherit' }} size="small">{open ? <ChevronRightIcon /> : <ChevronLeftIcon />}</IconButton></Tooltip>
     </Box>
@@ -42,19 +42,19 @@ export default function ProcessSettingsPanel({ catalog, selectedProcess, onSelec
           { label: '아래로 이동', icon: <ArrowDownwardIcon />, disabled: selectedIndex < 0 || selectedIndex >= catalog.length - 1, action: () => apply({ type: 'move', name: selectedProcess, direction: 1 }) },
           { label: '공종명 수정', icon: <EditOutlinedIcon />, disabled: selectedIndex < 0, action: () => { setMessage(''); setName(catalog[selectedIndex].display_name || selectedProcess); setEditing(selectedProcess); } },
         ].map(button => <Tooltip key={button.label} title={button.label}><span><IconButton size="small" aria-label={button.label} disabled={busy || !ready || button.disabled} onClick={button.action}
-          sx={{ color: '#fff', border: '1px solid #697987', '&.Mui-disabled': { color: '#8493a0' } }}>{button.icon}</IconButton></span></Tooltip>)}
+          sx={{ color: 'var(--erp-blue)', border: '1px solid var(--erp-line)', '&.Mui-disabled': { color: '#8493a0' } }}>{button.icon}</IconButton></span></Tooltip>)}
       </Box>
       {(message || error) && <Alert severity="warning" sx={{ mx: 1 }}>{message || error}</Alert>}
       <List dense sx={{ overflowY: 'auto', flex: 1, minHeight: 0, px: 0.75 }}>
         {catalog.map(({ process_type: process, display_name, is_enabled }) => <ListItemButton key={process} selected={selectedProcess === process} onClick={() => onSelect(process)}
-          sx={{ borderRadius: 0.5, mb: 0.25, '&.Mui-selected, &.Mui-selected:hover': { bgcolor: '#cce7ed', color: '#0f172a' } }}>
+          sx={{ borderRadius: 0.5, mb: 0.25, '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'var(--erp-selected)', color: 'var(--erp-navy)' } }}>
           <Checkbox size="small" checked={is_enabled} disabled={busy || !ready} onClick={event => event.stopPropagation()}
             onChange={event => apply({ type: 'toggle', name: process, enabled: event.target.checked })}
-            slotProps={{ input: { 'aria-label': `${display_name || process} 연계 포함` } }} sx={{ p: 0.5, mr: 0.5, color: 'inherit', '&.Mui-checked': { color: '#38bdf8' } }} />
+            slotProps={{ input: { 'aria-label': `${display_name || process} 연계 포함` } }} sx={{ p: 0.5, mr: 0.5, color: 'inherit', '&.Mui-checked': { color: 'var(--erp-blue)' } }} />
           <ListItemText primary={display_name || process} slotProps={{ primary: { sx: { fontSize: '0.8rem', overflowWrap: 'anywhere' } } }} />
         </ListItemButton>)}
       </List>
-      <Button onClick={onRefresh} disabled={busy} sx={{ color: '#fff', m: 0.5 }}>새로고침</Button>
+      <Button variant="outlined" onClick={onRefresh} disabled={busy} sx={{ m: 1 }}>새로고침</Button>
     </> : <Typography sx={{ writingMode: 'vertical-rl', alignSelf: 'center', mt: 1, fontSize: '0.8rem' }}>공종 설정</Typography>}
     <Dialog open={adding || Boolean(editing)} onClose={() => { if (!busy) { setAdding(false); setEditing(''); } }} fullWidth maxWidth="xs">
       <DialogTitle>{editing ? '공종명 수정' : '공종 추가'}</DialogTitle>

@@ -430,16 +430,6 @@ export default function AdminDashboard({
       ) === 'true',
   );
 
-  const [
-    projectsCollapsed,
-    setProjectsCollapsed,
-  ] = useState(
-    () =>
-      window.localStorage.getItem(
-        'admin-dashboard-projects-collapsed',
-      ) === 'true',
-  );
-
   useEffect(() => {
     window.localStorage.setItem(
       'admin-dashboard-header-collapsed',
@@ -453,13 +443,6 @@ export default function AdminDashboard({
       String(summaryCollapsed),
     );
   }, [summaryCollapsed]);
-
-  useEffect(() => {
-    window.localStorage.setItem(
-      'admin-dashboard-projects-collapsed',
-      String(projectsCollapsed),
-    );
-  }, [projectsCollapsed]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -584,28 +567,6 @@ export default function AdminDashboard({
                         ? row.workers
                         : [],
                   ),
-                  tasks: projectReports.flatMap(
-                    (row) =>
-                      Array.isArray(row?.tasks)
-                        ? row.tasks
-                        : [],
-                  ),
-                  today_task: projectReports
-                    .map((row) =>
-                      String(
-                        row?.today_task || '',
-                      ).trim(),
-                    )
-                    .filter(Boolean)
-                    .join('\n'),
-                  tomorrow_task: projectReports
-                    .map((row) =>
-                      String(
-                        row?.tomorrow_task || '',
-                      ).trim(),
-                    )
-                    .filter(Boolean)
-                    .join('\n'),
                 };
 
           const projectWeeklyReports = weeklyReports
@@ -787,13 +748,14 @@ export default function AdminDashboard({
     window.print();
   };
 
-  const handlePreviewDaily = (project) => {
+  const handlePreviewDaily = (project, showWorkers = false) => {
     setPreviewState({
       open: true,
       type: 'daily',
       projectName: project.projectName,
-      dateKey: koreaTodayKey,
-      report: project.todayReport || null,
+      dateKey: koreaTodayLabel,
+      project,
+      showWorkers,
     });
   };
 
@@ -930,8 +892,6 @@ export default function AdminDashboard({
             <AdminProjectOverview
               projects={projects}
               todayKey={koreaTodayKey}
-              compact={projectsCollapsed}
-              onToggleCompact={() => setProjectsCollapsed(!projectsCollapsed)}
               onOpenProject={onOpenProject}
               onPreviewDaily={handlePreviewDaily}
               onPreviewWeekly={handlePreviewWeekly}
@@ -944,6 +904,9 @@ export default function AdminDashboard({
       <AdminDashboardReportPreview
         open={previewState.open}
         type={previewState.type}
+        project={previewState.project}
+        showWorkers={previewState.showWorkers}
+        onOpenProject={onOpenProject}
         projectName={previewState.projectName}
         dateKey={previewState.dateKey}
         report={previewState.report}

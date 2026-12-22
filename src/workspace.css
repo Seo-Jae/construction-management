@@ -1,0 +1,172 @@
+/* Business modules and their portalled controls. Keep payroll, sign-in, worker portals and paper output independent. */
+@media screen {
+  .erp-interior.wooklim-admin-ui {
+    --gutter: 22px;
+    --erp-floor-size: 10px;
+    --erp-unit-size: 11px;
+    color: var(--erp-ink);
+    background: #f8fafc;
+    font-family: var(--erp-font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .erp-interior .erp-page-heading {
+    margin-inline: var(--gutter);
+    min-height: 60px;
+    flex: none;
+  }
+  .erp-page-heading h1 { margin: 0; color: var(--erp-navy); }
+  .erp-page-heading time { margin: 0; }
+  .erp-interior .erp-work-content {
+    margin: 0 var(--gutter) 18px;
+    padding: 0;
+    min-width: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #b7c8d8 transparent;
+  }
+  .erp-interior .erp-work-content > .MuiBox-root {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .erp-interior.wooklim-admin-ui :is(.MuiPaper-root, .MuiTableContainer-root) {
+    border-radius: 2px !important;
+    box-shadow: none;
+  }
+  .erp-interior.wooklim-admin-ui .MuiPaper-outlined { border-color: var(--erp-line) !important; }
+  .erp-interior .MuiPaper-elevation1 { box-shadow: inset 0 0 0 1px var(--erp-line); }
+  .erp-interior.wooklim-admin-ui .MuiDivider-root { border-color: var(--erp-rule) !important; }
+  .erp-interior.wooklim-admin-ui :is(.MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiTableCell-root,
+    .MuiFormLabel-root, .MuiChip-root, .MuiAlert-root, button, input, select, textarea),
+  body:has(.erp-interior) :is(.MuiDialog-root, .MuiPopover-root, .MuiAutocomplete-popper, .MuiSnackbar-root, .MuiModal-root)
+    :is(.MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiTableCell-root, .MuiAlert-root, .MuiFormLabel-root) {
+    font-family: var(--erp-font); letter-spacing: normal;
+  }
+  .erp-interior :is(.MuiTypography-caption, .MuiTypography-body2) { font-size: 12px; }
+  .erp-interior :is(.MuiTypography-subtitle1, .MuiTypography-subtitle2) { font-size: 14px; font-weight: 700; }
+  .erp-interior.wooklim-admin-ui .MuiFormHelperText-root { font-size: 12px !important; line-height: 1.4 !important; }
+
+  /* Action hierarchy. Warning, destructive, disabled and approval states keep their meaning. */
+  :is(.erp-interior, body:has(.erp-interior) .MuiDialog-root) .MuiButton-root {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    border-radius: 3px !important;
+    line-height: 1.3 !important;
+    min-height: 32px !important;
+    text-transform: none;
+    white-space: nowrap;
+    box-shadow: none;
+  }
+  .erp-interior :is(.MuiButton-startIcon, .MuiButton-endIcon) > .MuiSvgIcon-root { font-size: 16px; }
+  .erp-interior .MuiButton-startIcon { margin-right: 6px; }
+  :is(.erp-interior, body:has(.erp-interior) .MuiDialog-root) .MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled) {
+    background-color: var(--erp-blue); color: #fff;
+  }
+  :is(.erp-interior, body:has(.erp-interior) .MuiDialog-root) .MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled):hover {
+    background-color: var(--erp-navy);
+  }
+  :is(.erp-interior, body:has(.erp-interior) .MuiDialog-root)
+    :is(.MuiButton-outlined.MuiButton-colorPrimary, .MuiButton-text.MuiButton-colorPrimary, .MuiIconButton-colorPrimary):not(.Mui-disabled) { color: var(--erp-blue); }
+  :is(.erp-interior, body:has(.erp-interior) .MuiDialog-root) .MuiButton-outlined.MuiButton-colorPrimary:not(.Mui-disabled) {
+    border-color: var(--erp-line) !important;
+  }
+  :is(.erp-interior, body:has(.erp-interior) .MuiDialog-root)
+    :is(.MuiButton-outlined.MuiButton-colorPrimary, .MuiButton-text.MuiButton-colorPrimary, .MuiIconButton-colorPrimary):not(.Mui-disabled):hover {
+    background-color: var(--erp-tint); border-color: #9eb9d1 !important;
+  }
+  .erp-interior .MuiButton-contained.Mui-disabled { background: #e8eef3; color: #738496; }
+  .erp-interior .MuiButton-outlined.Mui-disabled { background: #f7f9fb; color: #8191a0; }
+  .erp-interior .MuiButton-contained.MuiButton-colorSuccess:not(.Mui-disabled) { background-color: #217253; }
+  .erp-interior .MuiButton-contained.MuiButton-colorSuccess:not(.Mui-disabled):hover { background-color: #155b41; }
+  .erp-interior .MuiButton-contained.MuiButton-colorError:not(.Mui-disabled) { background-color: #b73836; }
+  .erp-interior .MuiIconButton-root > .MuiSvgIcon-fontSizeSmall { font-size: 17px; }
+  .erp-interior .MuiButtonBase-root:focus-visible { outline: 2px solid var(--erp-blue); outline-offset: -2px; }
+
+  /* Tabs, search and filters */
+  .erp-interior.wooklim-admin-ui :is(.MuiTabs-root, .MuiTab-root) { min-height: 36px !important; }
+  .erp-interior.wooklim-admin-ui .MuiTab-root { font-size: 13px !important; color: var(--erp-muted); font-weight: 600 !important; }
+  .erp-interior.wooklim-admin-ui .MuiTab-root.Mui-selected { color: var(--erp-blue); background-color: var(--erp-tint); }
+  .erp-interior .MuiTabs-indicator { height: 2px; background-color: var(--erp-blue); }
+  .erp-interior.wooklim-admin-ui .MuiToggleButton-root { font-size: 13px !important; font-weight: 600 !important; }
+  .erp-interior.wooklim-admin-ui .MuiToggleButton-root.Mui-selected { background: var(--erp-selected); color: #154977; }
+  .erp-interior.wooklim-admin-ui .MuiOutlinedInput-root { border-radius: 3px !important; }
+  .erp-interior.wooklim-admin-ui .MuiOutlinedInput-root:not(.Mui-focused,.Mui-error,.Mui-disabled) .MuiOutlinedInput-notchedOutline {
+    border-color: var(--erp-line);
+  }
+  .erp-interior.wooklim-admin-ui .MuiOutlinedInput-root:not(.Mui-error):hover .MuiOutlinedInput-notchedOutline { border-color: #9bb2c7; }
+  .erp-interior.wooklim-admin-ui .MuiOutlinedInput-root.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline { border-color: var(--erp-blue); }
+  .erp-interior.wooklim-admin-ui .MuiOutlinedInput-root.Mui-disabled { background: #f3f6f9; }
+  .erp-interior :is(.MuiInputBase-input.MuiInputBase-inputSizeSmall, .MuiSelect-select, .MuiInputLabel-root) {
+    font-size: 13px !important;
+  }
+  .erp-interior .MuiOutlinedInput-notchedOutline legend { font-size: 11.25px; }
+  .erp-interior .MuiFormControl-root .MuiFormLabel-root.Mui-focused { color: var(--erp-blue); }
+  .erp-interior .MuiFormControl-root .MuiInputLabel-shrink { font-size: 15px !important; }
+  .erp-interior :is(.MuiCheckbox-colorPrimary, .MuiRadio-colorPrimary).Mui-checked { color: var(--erp-blue); }
+
+  /* Data tables. Exclude custom worksheet grids and print templates. */
+  .erp-interior.wooklim-admin-ui .MuiTableCell-root { border-color: var(--erp-rule) !important; font-size: 13px; line-height: 1.45; }
+  .erp-interior.wooklim-admin-ui .MuiTableCell-head {
+    background-color: var(--erp-tint); color: #304c64; font-size: 13px; font-weight: 700;
+  }
+  .erp-interior .MuiTableCell-root .MuiTypography-body1 { font-size: 12px; }
+  .erp-interior[data-view="progress-daily"] th .MuiTypography-root { font-size: 12px; }
+  .erp-interior .MuiTableRow-hover:hover { background-color: #f5f9fd; }
+  .erp-interior .MuiTableRow-root.Mui-selected { background-color: var(--erp-selected); }
+  .erp-interior.wooklim-admin-ui .MuiChip-root { font-size: 12px !important; font-weight: 600 !important; border-radius: 3px !important; }
+  .erp-interior.wooklim-admin-ui .MuiAlert-root { font-size: 13px !important; border-radius: 3px !important; }
+  .erp-interior .MuiTablePagination-root :is(.MuiTablePagination-selectLabel, .MuiTablePagination-displayedRows) { font-size: 12px; }
+  .erp-interior .MuiAlert-standardInfo { background-color: #edf4fa; color: #284c6b; }
+  .erp-interior .MuiAlert-standardInfo .MuiAlert-icon { color: var(--erp-blue); }
+
+  /* Dialogs and transient feedback share the current module's theme through portals. */
+  body:has(.erp-interior) .MuiDialog-paper { border-radius: 4px; color: var(--erp-ink); }
+  body:has(.erp-interior) .MuiDialogTitle-root {
+    font-family: var(--erp-font); font-size: 16px; font-weight: 700; line-height: 1.5;
+    background: var(--erp-tint); color: var(--erp-navy); border-bottom: 1px solid var(--erp-line);
+  }
+  body:has(.erp-interior) .MuiDialogActions-root {
+    background: #f8fafc; padding: 10px 16px; gap: 6px; border-top: 1px solid var(--erp-rule);
+  }
+  body:has(.erp-interior) :is(.MuiMenuItem-root,.MuiAutocomplete-option) { font: 500 13px/1.5 var(--erp-font); min-height: 34px; }
+  body:has(.erp-interior) .MuiMenuItem-root.Mui-selected { color: var(--erp-blue); background: var(--erp-selected); }
+  body:has(.erp-interior) .MuiDialog-root :is(.MuiAlert-root,.MuiInputBase-root,.MuiTableCell-root) { font-size: 13px; }
+}
+@media screen {
+  .erp-daily-grid {
+    display: grid;
+    gap: 14px;
+    height: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: minmax(406px, 1fr);
+  }
+  .erp-interior.wooklim-admin-ui .erp-daily-grid > .MuiPaper-root { scrollbar-width: thin; min-width: 0; }
+  .erp-interior .erp-daily-grid .erp-day-heading {
+    flex-wrap: wrap; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--erp-rule); margin-bottom: 9px;
+  }
+  .erp-interior .erp-day-heading > div { flex-wrap: wrap; }
+  .erp-interior .erp-day-heading .MuiButton-root { padding: 4px 8px; min-height: 28px !important; font-size: 12px !important; }
+  .erp-interior .erp-day-heading .MuiTypography-subtitle2 { font-weight: 700; color: var(--erp-navy); }
+  .erp-interior[data-view="daily"] .erp-work-content { container-type: inline-size; }
+  @container (max-width: 1240px) { .erp-daily-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (max-width: 935px) { .erp-daily-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container (max-width: 630px) { .erp-daily-grid { grid-template-columns: minmax(0, 1fr); } }
+  .erp-interior[data-view="organization-chart"] .erp-work-content > .MuiPaper-root { border: 1px solid var(--erp-line); }
+  .erp-interior[data-view="organization-chart"] .MuiStack-root > .MuiButton-contained:only-of-type { align-self: center; }
+  .erp-interior :is(.MuiButtonGroup-root,.MuiToggleButtonGroup-root) { flex-wrap: wrap; }
+  .erp-interior .MuiButtonGroup-root .MuiButton-root { box-shadow: none; }
+  .erp-interior.wooklim-admin-ui .MuiTableCell-head .MuiTableSortLabel-root { color: inherit; }
+}
+@media screen and (max-height: 800px), screen and (max-width: 1100px) {
+  .erp-interior.wooklim-admin-ui { --gutter: 12px; }
+  .erp-interior .erp-page-heading { padding-block: 5px; min-height: 46px; }
+  .erp-page-heading h1 { font-size: 19px; }
+  .erp-interior .erp-work-content { margin-bottom: 10px; }
+}
+@media screen and (max-width: 720px) {
+  .erp-interior .erp-page-heading time { display: none; }
+}
+@media print {
+  .erp-interior .erp-page-heading { display: none; }
+}

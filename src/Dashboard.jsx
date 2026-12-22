@@ -1,4 +1,5 @@
 import LaborStatementSettings from './page/LaborStatementSettings.jsx';
+import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
 import { dailyReportSuggestions, workerAutocompleteCommitValue } from './utils/dailyReportSuggestions.js';
 import { applyWorkerBulkEdit, duplicateWorkerRows } from './utils/workerRowEditing.js';
@@ -28,6 +29,9 @@ import {
   Button,
   Checkbox,
   Drawer,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
   IconButton,
   InputBase,
   Menu,
@@ -47,6 +51,9 @@ import {
 } from '@mui/material';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
+import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
+import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
@@ -61,8 +68,10 @@ import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
 import KoreanDatePicker from './components/KoreanDatePicker.jsx';
+import { dashboardNavigation } from './utils/dashboardNavigation.js';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
+import './workspace.css';
 import DashboardToast from './components/DashboardToast.jsx';
 import DashboardPageHeader from './components/DashboardPageHeader.jsx';
 import DailyReport from './page/DailyReport.jsx';
@@ -326,7 +335,7 @@ const bodyCellStyle = { borderRight: '1px solid #cbd5e1', p: 0 };
 
 
 const viewTitles = {
-  main: 'Main',
+  main: '현장별 업무',
   'admin-dashboard': '전체 현장 Dashboard',
   'user-management': '회원 관리',
   'project-management': '현장 관리',
@@ -1234,12 +1243,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   );
   const [dashboardToast, setDashboardToast] = useState(null);
 
-  const showDashboardToast = (text, severity = 'info') => {
-    setDashboardToast({
-      severity,
-      text,
-    });
-  };
+  const showDashboardToast = React.useCallback((text, severity = 'info') => {
+    setDashboardToast({ severity, text });
+  }, [setDashboardToast]);
   
   const [unitProgressData, setUnitProgressData] = useState({});
   const [unitProgressProjectName, setUnitProgressProjectName] = useState('');
@@ -1965,20 +1971,19 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   };
 
   const handleSelectManagementArea = (area) => {
+    const { primary } = dashboardNavigation(userRole, (view) => canAccessView(view, activeProjectName));
     setManagementArea(area);
 
     if (area === MANAGEMENT_AREA_MATERIAL) {
       setCurrentView('material-master');
     } else if (currentView === 'material-master') {
-      setCurrentView(
-        canAccessView('admin-dashboard') ? 'admin-dashboard' : 'main',
-      );
+      handleSidebarViewChange(primary?.value || 'main');
     }
 
     if (currentView === 'messenger') {
       setCurrentView(
         previousViewBeforeMessengerRef.current ||
-          (canAccessView('admin-dashboard') ? 'admin-dashboard' : 'main'),
+          primary?.value || 'main',
       );
     }
 
@@ -3651,7 +3656,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         ? '자재 관리'
         : '공사 관리';
 
+  const workspaceView = managementArea === MANAGEMENT_AREA_SAFETY
+    ? 'safety'
+    : managementArea === MANAGEMENT_AREA_MATERIAL ? 'material-master' : currentView;
+  const isDashboard = ['admin-dashboard', 'main'].includes(workspaceView);
+  const isWorkPage = !isDashboard && workspaceView !== 'labor-statement-settings';
+  const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitles[workspaceView];
+
   return (
+    <DashboardToastContext.Provider value={showDashboardToast}>
     <ProcessLabelsContext.Provider value={processLabels}>
     <Box
       sx={{
@@ -3791,7 +3804,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               />
             </Box>
           )}
-          <Box ref={setMainHeaderContainer} className={currentView === 'admin-dashboard' ? 'erp-tools is-overview' : 'erp-tools'} />
+          <Box ref={setMainHeaderContainer} className={isDashboard || isWorkPage ? 'erp-tools is-overview' : 'erp-tools'} />
 
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
             <Tooltip title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
@@ -3891,76 +3904,28 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               )
             }
           />
-        ) : managementArea === MANAGEMENT_AREA_MATERIAL ? (
-          <Box sx={{ mx: 0.75, mt: 0.75 }}>
-            <Button
-              fullWidth
-              variant="contained"
-              onClick={() => setCurrentView('material-master')}
-              sx={{
-                minHeight: 42,
-                px: open ? 1.5 : 0.5,
-                justifyContent: open ? 'flex-start' : 'center',
-                bgcolor: 'var(--erp-blue)',
-                fontSize: open ? '0.8rem' : '0.72rem',
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                '&:hover': { bgcolor: 'var(--erp-navy)' },
-              }}
-            >
-              {open ? '자재 마스터' : '자재'}
-            </Button>
-            {open && (
-              <Typography sx={{ mt: 1, px: 0.75, color: '#94a3b8', fontSize: '0.67rem', lineHeight: 1.5 }}>
-                전 현장에서 공통으로 사용하는 자재 기준정보를 관리합니다.
-              </Typography>
-            )}
-          </Box>
         ) : (
-          <Box
-            sx={{
-              mx: 0.75,
-              mt: 0.75,
-              px: open ? 1.5 : 0,
-              py: 1.5,
-              minHeight: 64,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: open ? 'flex-start' : 'center',
-              justifyContent: 'center',
-              gap: 0.4,
-              color: 'var(--erp-ink)',
-              border: '1px solid var(--erp-line)',
-              bgcolor: 'var(--erp-tint)',
-            }}
-          >
-            <Typography
-              sx={{
-                fontSize: open ? '0.82rem' : '0.8rem',
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-              }}
+          <Tooltip title={open ? '' : managementAreaLabel} placement="right">
+            <ListItemButton
+              selected
+              disabled={managementArea === MANAGEMENT_AREA_SAFETY}
+              className="erp-area-link"
+              onClick={() => managementArea === MANAGEMENT_AREA_MATERIAL && setCurrentView('material-master')}
+              aria-label={managementArea === MANAGEMENT_AREA_MATERIAL ? '자재 마스터 관리' : '안전 관리'}
             >
-              {open ? '안전 관리' : '안'}
-            </Typography>
-            {open && (
-              <Typography
-                sx={{
-                  color: '#94a3b8',
-                  fontSize: '0.67rem',
-                  lineHeight: 1.45,
-                }}
-              >
-                안전관리 전용 메뉴 영역
-              </Typography>
-            )}
-          </Box>
+              <ListItemIcon>
+                {managementArea === MANAGEMENT_AREA_MATERIAL ? <InventoryOutlinedIcon /> : <HealthAndSafetyOutlinedIcon />}
+              </ListItemIcon>
+              {open && <ListItemText primary={managementArea === MANAGEMENT_AREA_MATERIAL ? '자재 마스터 관리' : '안전 관리'} />}
+            </ListItemButton>
+          </Tooltip>
         )}
       </Drawer>
 
       <Box
         component="main"
-        className="wooklim-admin-ui"
+        className={isWorkPage ? 'wooklim-admin-ui erp-interior' : 'wooklim-admin-ui'}
+        data-view={workspaceView}
         sx={{
           flexGrow: 1,
           minWidth: 0,
@@ -3971,9 +3936,20 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         }}
       >
         <Toolbar sx={{ minHeight: '56px !important' }} />
+        {isWorkPage && (
+          <header className="erp-heading erp-page-heading">
+            <h1>{pageTitle}</h1>
+            <time dateTime={workAlertTodayKey}>
+              <CalendarTodayOutlinedIcon />
+              {koreaClock.toLocaleDateString('ko-KR', {
+                timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
+              })}
+            </time>
+          </header>
+        )}
 
         <Box
-          className={currentView === 'admin-dashboard' ? 'erp-workspace' : undefined}
+          className={isDashboard ? 'erp-workspace' : isWorkPage ? 'erp-work-content' : undefined}
           sx={{
             px: 2,
             pb: 2,
@@ -4024,27 +4000,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 bgcolor: '#ffffff',
               }}
             >
-              <Typography
-                variant="h6"
-                sx={{ color: '#0f172a', fontWeight: 900 }}
-              >
-                안전 관리
-              </Typography>
-              <Typography
-                sx={{
-                  color: '#64748b',
-                  fontSize: '0.78rem',
-                }}
-              >
-                안전관리 전용 영역이 준비되었습니다.
-              </Typography>
-              <Typography
-                sx={{
-                  color: '#94a3b8',
-                  fontSize: '0.7rem',
-                }}
-              >
-                다음 단계에서 안전관리 메뉴와 기능을 추가합니다.
+              <HealthAndSafetyOutlinedIcon sx={{ fontSize: 34, color: 'var(--erp-muted)' }} />
+              <Typography sx={{ fontSize: 15, color: 'var(--erp-ink)', fontWeight: 600 }}>
+                안전 관리 메뉴를 준비하고 있습니다.
               </Typography>
             </Paper>
           ) : (
@@ -4128,10 +4086,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               headerContainer={mainHeaderContainer}
               projectName={activeProjectName}
               userName={activeUserProfile?.manager_name || ''}
-              canViewWeekly={canAccessView('report-weekly')}
-              canViewDaily={canAccessView('daily')}
-              canViewWorkforce={canAccessView('daily-monthly-workers') || canAccessView('daily-cumulative-workers')}
-              canViewProgress={canAccessView('progress-input')}
+              canViewWeekly={canAccessView('report-weekly', activeProjectName)}
+              canViewDaily={canAccessView('daily', activeProjectName)}
+              canViewWorkforce={canAccessView('daily-monthly-workers', activeProjectName) || canAccessView('daily-cumulative-workers', activeProjectName)}
+              canViewProgress={canAccessView('progress-input', activeProjectName)}
               canViewContract={canAccessView('labor-contract', activeProjectName)}
               canViewProposal={canAccessView('report-approval')}
               canViewApprovals={canAccessView('approval-inbox')}
@@ -5181,5 +5139,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       </Modal>
     </Box>
     </ProcessLabelsContext.Provider>
+    </DashboardToastContext.Provider>
   );
 }

@@ -1323,7 +1323,7 @@ function ContractItemProcessMapping({
                         {row.item_name || '-'}
                       </Typography>
                       {row.group_count > 1 && (
-                        <Typography sx={{ fontSize: '0.6rem', color: '#64748b' }}>
+                        <Typography sx={{ fontSize: 12, color: '#64748b' }}>
                           원본 {row.group_count.toLocaleString()}행
                         </Typography>
                       )}
@@ -1408,11 +1408,11 @@ function ContractItemProcessMapping({
           alignItems="center"
           sx={{ px: 1.25, py: 0.75, bgcolor: '#f8fafc', flexShrink: 0 }}
         >
-          <Typography sx={{ fontSize: '0.68rem', color: '#64748b' }}>
+          <Typography sx={{ fontSize: 12, color: '#64748b' }}>
             표시 {filteredRows.length.toLocaleString()}행 · 선택 {selectedIds.size.toLocaleString()}품목
           </Typography>
           <Box sx={{ flex: 1 }} />
-          <Typography sx={{ fontSize: '0.68rem', color: '#64748b' }}>
+          <Typography sx={{ fontSize: 12, color: '#64748b' }}>
             계약 버전: {selectedVersion?.version_label || '-'} · 작성자: {userProfile?.manager_name || userProfile?.email || '-'}
           </Typography>
         </Stack>
@@ -1634,7 +1634,7 @@ function ContractItemProcessMapping({
               />
             </Stack>
             <Typography
-              sx={{ mt: 0.7, color: '#64748b', fontSize: '0.64rem' }}
+              sx={{ mt: 0.7, color: '#64748b', fontSize: 12 }}
             >
               드롭다운에서 공정을 복수 선택한 뒤 선택 계약 품목에 한 번에
               적용합니다.
@@ -1764,25 +1764,25 @@ function ContractItemProcessMapping({
                         </TableCell>
                         <TableCell sx={{ fontSize: '0.67rem' }}>
                           <Typography
-                            sx={{ fontSize: '0.67rem', fontWeight: 800 }}
+                            sx={{ fontSize: 12, fontWeight: 800 }}
                           >
                             {getTypeLabel(row)}
                           </Typography>
                           <Typography
-                            sx={{ color: '#64748b', fontSize: '0.6rem' }}
+                            sx={{ color: '#64748b', fontSize: 12 }}
                           >
                             {row.work_zone || '-'}
                           </Typography>
                         </TableCell>
                         <TableCell sx={{ fontSize: '0.67rem' }}>
                           <Typography
-                            sx={{ fontSize: '0.67rem', fontWeight: 800 }}
+                            sx={{ fontSize: 12, fontWeight: 800 }}
                           >
                             {row.item_name || '-'}
                           </Typography>
                           {row.group_count > 1 && (
                             <Typography
-                              sx={{ color: '#64748b', fontSize: '0.6rem' }}
+                              sx={{ color: '#64748b', fontSize: 12 }}
                             >
                               원본 {row.group_count.toLocaleString()}행
                             </Typography>

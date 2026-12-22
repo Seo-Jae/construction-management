@@ -3262,15 +3262,15 @@ export default function LaborContractManagement({
             color: '#64748b',
           }}
         >
-          <Typography sx={{ fontSize: '0.68rem' }}>
+          <Typography sx={{ fontSize: 12 }}>
             <Box component="span" sx={{ color: '#334155', fontWeight: 900 }}>기본 순서:</Box>{' '}
             작성 대상 반영 → 인적사항 대장 생성/갱신 → 인적사항 대장 업로드 → 계약서 PDF 생성
           </Typography>
-          <Typography sx={{ fontSize: '0.68rem' }}>
-            <Box component="span" sx={{ color: '#0369a1', fontWeight: 900 }}>현장별 EXL 1개:</Box>{' '}
+          <Typography sx={{ fontSize: 12 }}>
+            <Box component="span" sx={{ color: '#0369a1', fontWeight: 900 }}>현장별 엑셀 1개</Box>{' '}
             계약월이 바뀌어도 같은 대장을 사용하며, 새 근로자만 마지막 행에 누적
           </Typography>
-          <Typography sx={{ fontSize: '0.68rem' }}>
+          <Typography sx={{ fontSize: 12 }}>
             <Box component="span" sx={{ color: '#047857', fontWeight: 900 }}>새로고침 후:</Box>{' '}
             인적사항 대장 업로드 → 계약서 PDF 생성
           </Typography>
@@ -3533,7 +3533,7 @@ export default function LaborContractManagement({
                 <Typography
                   sx={{
                     color: '#64748b',
-                    fontSize: '0.68rem',
+                    fontSize: 12,
                     fontWeight: 800,
                   }}
                 >

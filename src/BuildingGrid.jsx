@@ -729,7 +729,7 @@ export default function BuildingGrid({
                         : targetEditMode
                           ? '#b45309'
                           : '#64748b',
-                    fontSize: '0.55rem',
+                    fontSize: 'var(--erp-floor-size, 0.55rem)',
                     lineHeight: 1,
                     cursor: 'pointer',
                     fontFamily: 'inherit',
@@ -989,7 +989,7 @@ export default function BuildingGrid({
                               displayOverride?.fontSize ||
                               (customLabel || completionDate
                                 ? '0.53rem'
-                                : '0.57rem'),
+                                : 'var(--erp-unit-size, 0.57rem)'),
                             letterSpacing:
                               displayOverride?.letterSpacing ||
                               (customLabel || completionDate

@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, {
   useCallback,
   useEffect,
@@ -962,7 +963,7 @@ function LineEditor({
             maxWidth: 58,
             px: 0.35,
             whiteSpace: 'nowrap',
-            fontSize: '0.61rem',
+            fontSize: 12,
             fontWeight: 900,
           }}
         >
@@ -1007,7 +1008,7 @@ function LineEditor({
                     'center',
                   color: '#475569',
                   bgcolor: '#f1f5f9',
-                  fontSize: '0.62rem',
+                  fontSize: 12,
                   fontWeight: 900,
                 }}
               >
@@ -1042,7 +1043,7 @@ function LineEditor({
                     {
                       minWidth: 0,
                       py: 0.7,
-                      fontSize: '0.69rem',
+                      fontSize: 12,
                     },
                 }}
               />
@@ -1133,7 +1134,7 @@ function ProjectEditor({
               color: registered
                 ? '#15803d'
                 : '#dc2626',
-              fontSize: '0.62rem',
+              fontSize: 12,
               fontWeight: 800,
             }}
           >
@@ -1160,7 +1161,7 @@ function ProjectEditor({
               minWidth: 54,
               px: 0.65,
               whiteSpace: 'nowrap',
-              fontSize: '0.61rem',
+              fontSize: 12,
               fontWeight: 800,
             }}
           >
@@ -1178,7 +1179,7 @@ function ProjectEditor({
               minWidth: 48,
               px: 0.65,
               whiteSpace: 'nowrap',
-              fontSize: '0.61rem',
+              fontSize: 12,
               fontWeight: 800,
             }}
           >
@@ -1308,7 +1309,7 @@ function ScheduleEditor({
             maxWidth: 58,
             px: 0.3,
             whiteSpace: 'nowrap',
-            fontSize: '0.59rem',
+            fontSize: 12,
             fontWeight: 800,
           }}
         >
@@ -1360,7 +1361,7 @@ function ScheduleEditor({
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
                     textAlign: 'center',
-                    fontSize: '0.61rem',
+                    fontSize: 12,
                     fontWeight: 900,
                   }}
                 >
@@ -1413,8 +1414,7 @@ function ScheduleEditor({
                           'break-word',
                         textAlign:
                           'center',
-                        fontSize:
-                          '0.61rem',
+                        fontSize: 12,
                         lineHeight: 1.35,
                       },
                   }}
@@ -1488,7 +1488,7 @@ function OfficeInputCard({
               sx={{
                 mt: 0.15,
                 color: '#64748b',
-                fontSize: '0.61rem',
+                fontSize: 12,
                 fontWeight: 700,
               }}
             >
@@ -1511,7 +1511,7 @@ function OfficeInputCard({
             maxWidth: 64,
             px: 0.3,
             whiteSpace: 'nowrap',
-            fontSize: '0.59rem',
+            fontSize: 12,
             fontWeight: 800,
           }}
         >
@@ -2353,6 +2353,7 @@ export default function WeeklyOverview({
   readOnly = false,
   weekStartOverride = '',
 }) {
+  const notify = useDashboardToast();
   const weekRange = useMemo(
     () =>
       weekStartOverride
@@ -3022,9 +3023,8 @@ export default function WeeklyOverview({
         projectName,
       )
     ) {
-      window.alert(
-        '이미 시스템에 등록된 현장입니다. 시스템 등록 현장에서 선택해주세요.',
-      );
+      notify(
+        '이미 시스템에 등록된 현장입니다. 시스템 등록 현장에서 선택해주세요.', 'warning');
       return;
     }
 
@@ -3933,7 +3933,7 @@ export default function WeeklyOverview({
               sx={{
                 mt: 0.15,
                 color: '#64748b',
-                fontSize: '0.66rem',
+                fontSize: 12,
               }}
             >
               {formatDisplayDate(
@@ -3965,7 +3965,7 @@ export default function WeeklyOverview({
               minWidth: 72,
               px: 0.8,
               whiteSpace: 'nowrap',
-              fontSize: '0.64rem',
+              fontSize: 12,
               fontWeight: 900,
             }}
           >
@@ -3981,7 +3981,7 @@ export default function WeeklyOverview({
             sx={{
               mx: 1,
               mt: 1,
-              fontSize: '0.68rem',
+              fontSize: 12,
             }}
           >
             {warningMessage}
@@ -3994,7 +3994,7 @@ export default function WeeklyOverview({
             sx={{
               mx: 1,
               mt: 1,
-              fontSize: '0.68rem',
+              fontSize: 12,
             }}
           >
             {errorMessage}
@@ -4118,7 +4118,7 @@ export default function WeeklyOverview({
                 minWidth: 76,
                 px: 0.75,
                 whiteSpace: 'nowrap',
-                fontSize: '0.62rem',
+                fontSize: 12,
                 fontWeight: 900,
               }}
             >
@@ -4137,7 +4137,7 @@ export default function WeeklyOverview({
                 minWidth: 54,
                 px: 0.8,
                 whiteSpace: 'nowrap',
-                fontSize: '0.64rem',
+                fontSize: 12,
                 fontWeight: 900,
               }}
             >
@@ -4154,7 +4154,7 @@ export default function WeeklyOverview({
                 minWidth: 78,
                 px: 0.7,
                 whiteSpace: 'nowrap',
-                fontSize: '0.62rem',
+                fontSize: 12,
                 fontWeight: 800,
               }}
             >
@@ -4176,7 +4176,7 @@ export default function WeeklyOverview({
                 minWidth: 56,
                 px: 0.7,
                 whiteSpace: 'nowrap',
-                fontSize: '0.62rem',
+                fontSize: 12,
                 fontWeight: 900,
               }}
             >
@@ -4208,7 +4208,7 @@ export default function WeeklyOverview({
             <Typography
               sx={{
                 color: '#1e40af',
-                fontSize: '0.66rem',
+                fontSize: 12,
                 fontWeight: 800,
               }}
             >
@@ -4230,7 +4230,7 @@ export default function WeeklyOverview({
             <Alert
               severity="warning"
               sx={{
-                fontSize: '0.68rem',
+                fontSize: 12,
               }}
             >
               {warningMessage}
@@ -4241,7 +4241,7 @@ export default function WeeklyOverview({
             <Alert
               severity="error"
               sx={{
-                fontSize: '0.68rem',
+                fontSize: 12,
               }}
             >
               {errorMessage}
@@ -4252,7 +4252,7 @@ export default function WeeklyOverview({
             <Alert
               severity="success"
               sx={{
-                fontSize: '0.68rem',
+                fontSize: 12,
               }}
             >
               {successMessage}
@@ -4369,7 +4369,7 @@ export default function WeeklyOverview({
             sx={{
               mt: 0.15,
               color: '#64748b',
-              fontSize: '0.66rem',
+              fontSize: 12,
             }}
           >
             하자보수 일정은 전체 폭을 7등분하고,

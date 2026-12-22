@@ -1019,7 +1019,7 @@ export default function ProjectManagement() {
                       </Typography>
                       <Typography
                         noWrap
-                        sx={{ mt: 0.1, fontSize: '0.62rem', color: selected ? 'rgba(255,255,255,.76)' : '#94a3b8' }}
+                        sx={{ mt: 0.1, fontSize: 12, color: selected ? 'rgba(255,255,255,.76)' : '#94a3b8' }}
                       >
                         {project.buildings.length}개 동 · {projectUnitCount.toLocaleString()}세대
                       </Typography>
@@ -1061,7 +1061,7 @@ export default function ProjectManagement() {
                   <Typography sx={{ fontSize: '0.82rem', fontWeight: 900 }}>
                     {isExisting ? draft.projectName : '새 현장 등록'}
                   </Typography>
-                  <Typography sx={{ mt: 0.1, color: '#64748b', fontSize: '0.64rem' }}>
+                  <Typography sx={{ mt: 0.1, color: '#64748b', fontSize: 12 }}>
                     {draft.buildings.length}개 동 · 예상 {totalUnits.toLocaleString()}세대
                   </Typography>
                 </Box>
@@ -1185,7 +1185,7 @@ export default function ProjectManagement() {
                         md: '1 / -1',
                       },
                       color: '#64748b',
-                      fontSize: '0.68rem',
+                      fontSize: 12,
                     }}
                   >
                     현장명은 저장 후 과거자료 연결키로 사용되므로 변경하지 않습니다. 시작일·종료일은 Dashboard와 Main의 공사기간 표시에 사용됩니다.
@@ -1304,7 +1304,7 @@ export default function ProjectManagement() {
                             <Typography sx={{ color: '#0f172a', fontSize: '0.72rem', fontWeight: 900 }}>
                               호별 타입
                             </Typography>
-                            <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: '0.62rem', lineHeight: 1.45 }}>
+                            <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: 12, lineHeight: 1.45 }}>
                               이 동의 기준 호수 라인별 타입을 입력합니다. 예: 1호 84A · 2호 84B · 3호 59A. 예외층에서도 존재하는 동일 호수는 이 타입을 사용합니다.
                             </Typography>
                           </Box>
@@ -1372,7 +1372,7 @@ export default function ProjectManagement() {
                               <Typography sx={{ color: '#0f172a', fontSize: '0.72rem', fontWeight: 900 }}>
                                 층별 타입 예외
                               </Typography>
-                              <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: '0.62rem', lineHeight: 1.45 }}>
+                              <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: 12, lineHeight: 1.45 }}>
                                 펜트하우스처럼 특정 층의 특정 호만 기본 타입과 달라지는 경우 사용합니다. 예: 최상층 2호·3호 → 120T.
                               </Typography>
                             </Box>
@@ -1395,7 +1395,7 @@ export default function ProjectManagement() {
                                 py: 0.9,
                                 textAlign: 'center',
                                 color: '#94a3b8',
-                                fontSize: '0.64rem',
+                                fontSize: 12,
                               }}
                             >
                               등록된 층별 타입 예외가 없습니다.

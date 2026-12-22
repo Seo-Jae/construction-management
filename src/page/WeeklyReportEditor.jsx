@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -712,6 +713,7 @@ export default function WeeklyReportEditor({
   editingDocument,
   onBackToList,
 }) {
+  const notify = useDashboardToast();
   const storedPayload = editingDocument?.payload || {};
   const processLabel = useProcessLabel();
   const reportProcesses = useMemo(() => getWeeklyProcesses(REPORT_PROCESSES, processOptions).map(row => ({ ...row,
@@ -919,29 +921,18 @@ export default function WeeklyReportEditor({
     ).trim();
 
     if (!value) {
-      window.alert(
-        '내용을 먼저 입력한 뒤 별표를 선택해주세요.',
-      );
+      notify(
+        '내용을 먼저 입력한 뒤 별표를 선택해주세요.', 'warning');
       return;
     }
 
-    setHighlightedLineIds((previous) => {
-      if (previous.includes(lineId)) {
-        return previous.filter((id) => id !== lineId);
-      }
-
-      if (
-        previous.length >=
-        MAX_NEXT_WEEK_HIGHLIGHTS
-      ) {
-        window.alert(
-          '주요보고 내용은 최대 10개까지 선택할 수 있습니다.',
-        );
-        return previous;
-      }
-
-      return [...previous, lineId];
-    });
+    if (highlightedLineIds.includes(lineId)) {
+      setHighlightedLineIds(highlightedLineIds.filter((id) => id !== lineId));
+    } else if (highlightedLineIds.length >= MAX_NEXT_WEEK_HIGHLIGHTS) {
+      notify(`주요보고 내용은 최대 ${MAX_NEXT_WEEK_HIGHLIGHTS}개까지 선택할 수 있습니다.`, 'warning');
+    } else {
+      setHighlightedLineIds([...highlightedLineIds, lineId]);
+    }
   };
 
   const handleSaveDraft = async ({ silent = false } = {}) => {
@@ -1005,11 +996,10 @@ export default function WeeklyReportEditor({
       setDocumentId(savedId);
 
       if (!silent) {
-        window.alert(
+        notify(
           wasApprovedDocument
             ? '결재완료된 보고서를 수정본으로 저장했습니다. 수정 내용을 총괄에 반영하려면 다시 결재요청해주세요.'
-            : '작성 내용이 저장되었습니다.',
-        );
+            : '작성 내용이 저장되었습니다.', 'success');
       }
 
       return savedId;
@@ -1070,11 +1060,10 @@ export default function WeeklyReportEditor({
 
       setRequiresResubmission(false);
 
-      window.alert(
+      notify(
         requiresResubmission
           ? '수정된 주간 업무 보고가 다시 결재완료 처리되어 주간업무총괄에 최신 내용으로 반영되었습니다.'
-          : '주간 업무 보고가 자동으로 결재완료 처리되어 주간업무총괄에 등록되었습니다.',
-      );
+          : '주간 업무 보고가 자동으로 결재완료 처리되어 주간업무총괄에 등록되었습니다.', 'success');
       onBackToList?.();
     } catch (error) {
       console.error('주간 업무 보고 자동 결재완료 실패:', error);
@@ -1141,7 +1130,7 @@ export default function WeeklyReportEditor({
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('주간 업무 보고 엑셀 생성 실패:', error);
-      alert(error?.message || '엑셀 파일 생성에 실패했습니다.');
+      notify(error?.message || '엑셀 파일 생성에 실패했습니다.', 'error');
     }
   };
 

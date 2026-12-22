@@ -215,6 +215,7 @@ export default function MessengerWindow({
 
   return (
     <Box
+      className="erp-interior erp-messenger"
       sx={{
         width: '100vw',
         height: '100vh',
@@ -234,15 +235,15 @@ export default function MessengerWindow({
           display: 'flex',
           alignItems: 'center',
           gap: 1,
-          bgcolor: '#1e293b',
+          bgcolor: 'var(--erp-navy)',
           color: '#ffffff',
           boxShadow: '0 1px 3px rgba(15,23,42,0.24)',
         }}
       >
-        <Typography sx={{ fontWeight: 900, fontSize: '0.86rem' }}>
+        <Typography sx={{ fontWeight: 700, fontSize: 16 }}>
           욱림건설 메신저
         </Typography>
-        <Typography sx={{ color: '#94a3b8', fontSize: '0.64rem' }}>
+        <Typography sx={{ color: '#d7e5f0', fontSize: 13 }}>
           {userProfile?.manager_name || '사용자'}
           {userProfile?.position_title ? ` · ${userProfile.position_title}` : ''}
         </Typography>
@@ -253,6 +254,7 @@ export default function MessengerWindow({
           <Tooltip title="글자 작게">
             <span>
               <Button
+                color="inherit"
                 size="small"
                 disabled={!preferenceLoaded || fontScale <= FONT_STEPS[0]}
                 onClick={() => moveFontStep(-1)}
@@ -260,7 +262,7 @@ export default function MessengerWindow({
                   minWidth: 34,
                   px: 0.7,
                   color: '#e2e8f0',
-                  fontSize: '0.66rem',
+                  fontSize: 13,
                   fontWeight: 900,
                   '&:hover': { bgcolor: 'rgba(255,255,255,0.08)' },
                 }}
@@ -270,12 +272,13 @@ export default function MessengerWindow({
             </span>
           </Tooltip>
           <Button
+            color="inherit"
             size="small"
             onClick={() => saveFontScale(1)}
             sx={{
               minWidth: 58,
               color: '#e2e8f0',
-              fontSize: '0.66rem',
+              fontSize: 13,
               '&:hover': { bgcolor: 'rgba(255,255,255,0.08)' },
             }}
           >
@@ -284,6 +287,7 @@ export default function MessengerWindow({
           <Tooltip title="글자 크게">
             <span>
               <Button
+                color="inherit"
                 size="small"
                 disabled={!preferenceLoaded || fontScale >= FONT_STEPS[FONT_STEPS.length - 1]}
                 onClick={() => moveFontStep(1)}
@@ -291,7 +295,7 @@ export default function MessengerWindow({
                   minWidth: 34,
                   px: 0.7,
                   color: '#e2e8f0',
-                  fontSize: '0.66rem',
+                  fontSize: 13,
                   fontWeight: 900,
                   '&:hover': { bgcolor: 'rgba(255,255,255,0.08)' },
                 }}
@@ -353,7 +357,7 @@ export default function MessengerWindow({
             mt: 1,
             py: 0.15,
             alignItems: 'center',
-            '& .MuiAlert-message': { py: 0.4, fontSize: '0.72rem' },
+            '& .MuiAlert-message': { py: 0.4, fontSize: 13 },
           }}
         >
           {notificationPermission === 'denied'
@@ -382,7 +386,7 @@ export default function MessengerWindow({
             mt: 1,
             py: 0.15,
             alignItems: 'center',
-            '& .MuiAlert-message': { py: 0.4, fontSize: '0.72rem' },
+            '& .MuiAlert-message': { py: 0.4, fontSize: 13 },
           }}
         >
           Windows 새 메시지 알림 사용 중입니다.

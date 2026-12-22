@@ -294,8 +294,8 @@ const compactDateFieldSx = (value) => {
 const compactSelectFieldSx = (value, disabled = false) => ({
   position: 'relative',
   minWidth: 0,
-  height: 28,
-  border: '1px solid rgba(0, 0, 0, 0.23)',
+  height: 30,
+  border: '1px solid var(--erp-line)',
   borderRadius: 1,
   bgcolor: normalizeText(value) ? '#ffffff' : '#fff8d6',
   opacity: disabled ? 0.6 : 1,
@@ -311,7 +311,7 @@ const compactSelectFieldSx = (value, disabled = false) => ({
     px: 0.35,
     bgcolor: '#eef1f4',
     color: 'rgba(0, 0, 0, 0.6)',
-    fontSize: '0.58rem',
+    fontSize: 12,
     lineHeight: 1.2,
     pointerEvents: 'none',
   },
@@ -3344,16 +3344,11 @@ export default function MaterialOrderUpload({
   return (
     <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 0.8, p: 1 }}>
       <Paper variant="outlined" sx={{ position: 'relative', px: 1.25, py: 0.8, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        {pageMode === 'master' && <Box sx={{ minWidth: 210 }}>
-          <Typography sx={{ fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
-            {pageMode === 'master' ? '자재 마스터 관리' : '자재 발주 작성'}
+        {pageMode === 'master' && (
+          <Typography sx={{ fontSize: 13, color: 'var(--erp-muted)' }}>
+            전 현장에서 공통으로 사용하는 품명·규격·단위·검색 별칭을 관리합니다.
           </Typography>
-          {pageMode === 'master' && (
-            <Typography sx={{ mt: 0.1, fontSize: '0.64rem', color: '#64748b', fontWeight: 700 }}>
-              전 현장에서 공통으로 사용하는 품명·규격·단위·검색 별칭을 관리합니다.
-            </Typography>
-          )}
-        </Box>}
+        )}
 
         {pageMode === 'order' && (
         <Stack direction="row" spacing={0.5} sx={{ ml: 1 }}>
@@ -3688,7 +3683,7 @@ export default function MaterialOrderUpload({
                       {row.is_main_material ? (
                         <Chip size="small" color="primary" variant="outlined" label="기본" sx={{ fontWeight: 850 }} />
                       ) : (
-                        <Typography sx={{ fontSize: '0.68rem', color: '#cbd5e1' }}>-</Typography>
+                        <Typography sx={{ fontSize: 12, color: '#cbd5e1' }}>-</Typography>
                       )}
                     </TableCell>
                     <TableCell sx={{ maxWidth: 260 }}>
@@ -3701,7 +3696,7 @@ export default function MaterialOrderUpload({
                       {canManageMaster ? (
                         <IconButton size="small" onClick={() => openEditMaster(row)}><EditRoundedIcon fontSize="small" /></IconButton>
                       ) : (
-                        <Typography sx={{ fontSize: '0.68rem', color: '#cbd5e1' }}>-</Typography>
+                        <Typography sx={{ fontSize: 12, color: '#cbd5e1' }}>-</Typography>
                       )}
                     </TableCell>
                   </TableRow>
@@ -3891,7 +3886,7 @@ export default function MaterialOrderUpload({
                 }}
               >
                 <ArticleRoundedIcon sx={{ fontSize: '0.9rem' }} />
-                <Typography sx={{ fontSize: '0.68rem', fontWeight: 900 }}>
+                <Typography sx={{ fontSize: 12, fontWeight: 900 }}>
                   발주서 목록
                 </Typography>
                 <Chip
@@ -4028,10 +4023,10 @@ export default function MaterialOrderUpload({
                             {listStatus.label}
                           </Box>
                         </Stack>
-                        <Typography sx={{ mt: 0.18, fontSize: '0.63rem', color: '#475569', fontWeight: 750 }}>
+                        <Typography sx={{ mt: 0.18, fontSize: 12, color: '#475569', fontWeight: 750 }}>
                           {row.order_date} · {row.process_name || categoryNameById(categories, row.category_id)}
                         </Typography>
-                        <Typography noWrap sx={{ mt: 0.08, fontSize: '0.6rem', color: '#94a3b8' }}>
+                        <Typography noWrap sx={{ mt: 0.08, fontSize: 12, color: '#94a3b8' }}>
                           요청자 {row.requester_name || '-'} · 납품 {row.delivery_date || '-'}
                         </Typography>
                       </Box>
@@ -4053,7 +4048,7 @@ export default function MaterialOrderUpload({
                   borderRadius: 1,
                   bgcolor: '#fff7ed',
                   color: '#9a3412',
-                  fontSize: '0.67rem',
+                  fontSize: 12,
                   fontWeight: 900,
                   lineHeight: 1.35,
                   whiteSpace: 'nowrap',
@@ -4089,7 +4084,7 @@ export default function MaterialOrderUpload({
                 minWidth: 0,
               }}
             >
-              <Typography sx={{ flexShrink: 0, fontSize: '0.69rem', fontWeight: 900, color: '#334155' }}>
+              <Typography sx={{ flexShrink: 0, fontSize: 12, fontWeight: 900, color: '#334155' }}>
                 {showProcessFolderTabs ? '하위폴더' : '자재분류'}
               </Typography>
               <Stack
@@ -4389,7 +4384,7 @@ export default function MaterialOrderUpload({
                   '& .MuiTableCell-root': {
                     borderRight: '1px solid #cbd5e1',
                     borderBottom: '1px solid #cbd5e1',
-                    fontSize: '0.66rem',
+                    fontSize: 12,
                     lineHeight: 1.25,
                   },
                   '& .MuiTableCell-root:first-of-type': {
@@ -4398,10 +4393,10 @@ export default function MaterialOrderUpload({
                   '& .MuiTableHead-root .MuiTableCell-root': {
                     borderTop: '1px solid #cbd5e1',
                     py: 0.45,
-                    fontSize: '0.64rem',
+                    fontSize: 12,
                   },
                   '& .MuiInputBase-input': {
-                    fontSize: '0.68rem',
+                    fontSize: 12,
                   },
                 }}
               >
@@ -4494,7 +4489,7 @@ export default function MaterialOrderUpload({
                                 />
                               )}
                             </Box>
-                            <Typography component="span" sx={{ textAlign: 'center', fontSize: '0.64rem', fontWeight: 750 }}>
+                            <Typography component="span" sx={{ textAlign: 'center', fontSize: 12, fontWeight: 750 }}>
                               {index + 1}
                             </Typography>
                           </Box>
@@ -4577,12 +4572,12 @@ export default function MaterialOrderUpload({
                                       </Box>
                                     ) : null}
                                   </Typography>
-                                  <Typography sx={{ mt: 0.1, fontSize: '0.62rem', color: '#64748b' }}>
+                                  <Typography sx={{ mt: 0.1, fontSize: 12, color: '#64748b' }}>
                                     {option.specification || '규격 없음'} · {option.unit || '단위 없음'}
                                     {option.executionQuantity > 0 ? ` · 실행 ${formatNumber(option.executionQuantity)}` : ''}
                                   </Typography>
                                   {matchingMaterialAliases(option, materialNameInputs.current.get(itemKey)).slice(0, 2).map((alias) => (
-                                    <Typography key={alias.id} sx={{ fontSize: '0.6rem', color: alias.status === 'approved' ? '#2563eb' : '#a16207' }}>
+                                    <Typography key={alias.id} sx={{ fontSize: 12, color: alias.status === 'approved' ? '#2563eb' : '#a16207' }}>
                                       {alias.status === 'approved' ? '공통 검색어' : '담당자 추천 후보'}: {alias.keyword}
                                     </Typography>
                                   ))}
@@ -4639,7 +4634,7 @@ export default function MaterialOrderUpload({
                                     minHeight: '36px !important',
                                     height: '36px !important',
                                     boxSizing: 'border-box',
-                                    fontSize: '0.68rem',
+                                    fontSize: 12,
                                   },
                                 },
                               },
@@ -4664,10 +4659,10 @@ export default function MaterialOrderUpload({
                               return (
                                 <Box component="li" key={key} {...optionProps}>
                                   <Stack direction="row" alignItems="baseline" spacing={0.8}>
-                                    <Typography sx={{ fontSize: '0.68rem', fontWeight: 800 }}>
+                                    <Typography sx={{ fontSize: 12, fontWeight: 800 }}>
                                       {option.value}
                                     </Typography>
-                                    <Typography sx={{ fontSize: '0.56rem', color: '#94a3b8' }}>
+                                    <Typography sx={{ fontSize: 12, color: '#94a3b8' }}>
                                       {option.orderDate ? option.orderDate.replace(/^\d{2}(\d{2}-\d{2}-\d{2})$/, '$1') : ''}
                                     </Typography>
                                   </Stack>
@@ -4710,7 +4705,7 @@ export default function MaterialOrderUpload({
                                     minHeight: '36px !important',
                                     height: '36px !important',
                                     boxSizing: 'border-box',
-                                    fontSize: '0.68rem',
+                                    fontSize: 12,
                                   },
                                 },
                               },
@@ -4735,10 +4730,10 @@ export default function MaterialOrderUpload({
                               return (
                                 <Box component="li" key={key} {...optionProps}>
                                   <Stack direction="row" alignItems="baseline" spacing={0.8}>
-                                    <Typography sx={{ fontSize: '0.68rem', fontWeight: 800 }}>
+                                    <Typography sx={{ fontSize: 12, fontWeight: 800 }}>
                                       {option.value}
                                     </Typography>
-                                    <Typography sx={{ fontSize: '0.56rem', color: '#94a3b8' }}>
+                                    <Typography sx={{ fontSize: 12, color: '#94a3b8' }}>
                                       {option.orderDate ? option.orderDate.replace(/^\d{2}(\d{2}-\d{2}-\d{2})$/, '$1') : ''}
                                     </Typography>
                                   </Stack>
@@ -4789,7 +4784,7 @@ export default function MaterialOrderUpload({
                           <Typography
                             component="span"
                             sx={{
-                              fontSize: '0.64rem',
+                              fontSize: 12,
                               fontWeight: 850,
                               color: over
                                 ? '#d32f2f'
@@ -5374,7 +5369,7 @@ export default function MaterialOrderUpload({
                   <Typography sx={{ fontSize: '0.78rem', fontWeight: 900 }}>
                     공정 주요자재 실행물량
                   </Typography>
-                  <Typography sx={{ mt: 0.15, fontSize: '0.64rem', color: '#64748b' }}>
+                  <Typography sx={{ mt: 0.15, fontSize: 12, color: '#64748b' }}>
                     시스템 기본 주요자재를 기준으로 시작합니다. 현장에 필요 없는 자재는 제외하고, 부족한 자재는 직접 추가할 수 있습니다.
                   </Typography>
                 </Box>
@@ -5409,7 +5404,7 @@ export default function MaterialOrderUpload({
                     <Typography sx={{ fontSize: '0.78rem', fontWeight: 900, color: '#475569' }}>
                       설정된 주요자재가 없습니다.
                     </Typography>
-                    <Typography sx={{ mt: 0.4, fontSize: '0.66rem', color: '#94a3b8' }}>
+                    <Typography sx={{ mt: 0.4, fontSize: 12, color: '#94a3b8' }}>
                       자재 마스터에서 기본 주요자재를 지정하거나, 위의 주요자재 추가 버튼으로 현장에 필요한 자재를 선택해주세요.
                     </Typography>
                   </Box>
@@ -5723,7 +5718,7 @@ export default function MaterialOrderUpload({
             <Typography sx={{ mt: 0.35, fontSize: '0.8rem', color: '#b91c1c', fontWeight: 900 }}>
               {projectName}
             </Typography>
-            <Typography sx={{ mt: 0.55, fontSize: '0.66rem', color: '#475569', lineHeight: 1.65 }}>
+            <Typography sx={{ mt: 0.55, fontSize: 12, color: '#475569', lineHeight: 1.65 }}>
               유지 자료: 자재 마스터, 자재분류
             </Typography>
           </Paper>

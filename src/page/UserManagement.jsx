@@ -370,7 +370,7 @@ function SectionTitle({ number, title, description, ready = true }) {
             {title}
           </Typography>
           {description && (
-            <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: '0.66rem', lineHeight: 1.45 }}>
+            <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: 12, lineHeight: 1.45 }}>
               {description}
             </Typography>
           )}
@@ -494,7 +494,7 @@ function DetailedPermissionEditor({
               <MenuItem key={projectName} value={projectName}>{projectName}</MenuItem>
             ))}
         </TextField>
-        <Typography sx={{ color: '#64748b', fontSize: '0.65rem', lineHeight: 1.5 }}>
+        <Typography sx={{ color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>
           Dashboard는 조회·수정·차단 중 하나를 지정합니다. 다른 메뉴는 상속·추가·차단으로 세부 동작을 설정합니다.
         </Typography>
       </Box>
@@ -596,7 +596,7 @@ function DetailedPermissionEditor({
                         <TableRow key={menu.menuCode} hover>
                           <TableCell sx={{ py: 0.75, verticalAlign: 'top' }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                              <Typography sx={{ color: '#334155', fontSize: '0.68rem', fontWeight: 900 }}>
+                              <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 900 }}>
                                 {menu.menuLabel}
                               </Typography>
                               {menu.isPreparing && (
@@ -649,7 +649,7 @@ function DetailedPermissionEditor({
                                   }}
                                 >
                                   <Box sx={{ mb: 0.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
-                                    <Typography sx={{ color: '#334155', fontSize: '0.62rem', fontWeight: 800 }}>
+                                    <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 800 }}>
                                       Dashboard 사용 권한
                                     </Typography>
                                     <Chip
@@ -707,7 +707,7 @@ function DetailedPermissionEditor({
                                     }}
                                   >
                                     <Box sx={{ mb: 0.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
-                                      <Typography sx={{ color: '#334155', fontSize: '0.62rem', fontWeight: 800 }}>
+                                      <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 800 }}>
                                         {permission.action_label}
                                       </Typography>
                                       <Chip
@@ -794,7 +794,7 @@ function SpecialPermissionEditor({ catalog, draft, onChange, disabled }) {
             )}
             label={(
               <Box>
-                <Typography sx={{ color: '#334155', fontSize: '0.66rem', fontWeight: 900 }}>
+                <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 900 }}>
                   {permission.action_label}
                 </Typography>
                 <Typography sx={{ color: '#64748b', fontSize: '0.57rem' }}>
@@ -815,7 +815,7 @@ function AuditHistory({ logs }) {
 
   if (items.length === 0) {
     return (
-      <Typography sx={{ py: 1, color: '#94a3b8', fontSize: '0.68rem', textAlign: 'center' }}>
+      <Typography sx={{ py: 1, color: '#94a3b8', fontSize: 12, textAlign: 'center' }}>
         아직 기록된 변경이력이 없습니다.
       </Typography>
     );
@@ -1882,7 +1882,7 @@ export default function UserManagement({ currentUserId = '' }) {
             <Typography sx={{ color: '#334155', fontSize: '0.74rem', fontWeight: 900 }}>
               회원목록
             </Typography>
-            <Typography sx={{ color: '#64748b', fontSize: '0.66rem' }}>
+            <Typography sx={{ color: '#64748b', fontSize: 12 }}>
               {visibleAccounts.length}명
             </Typography>
           </Box>
@@ -2026,7 +2026,7 @@ export default function UserManagement({ currentUserId = '' }) {
                       <Chip size="small" color="warning" label="변경사항 있음" sx={{ height: 22, fontSize: '0.62rem' }} />
                     )}
                   </Box>
-                  <Typography sx={{ mt: 0.2, color: '#64748b', fontSize: '0.66rem' }}>
+                  <Typography sx={{ mt: 0.2, color: '#64748b', fontSize: 12 }}>
                     {selectedAccount.email} · 가입일 {formatDateTime(selectedAccount.created_at)}
                   </Typography>
                 </Box>
@@ -2242,7 +2242,7 @@ export default function UserManagement({ currentUserId = '' }) {
                           />
                         </Box>
                       ))}
-                      <Typography sx={{ color: '#64748b', fontSize: '0.64rem' }}>
+                      <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                         날짜를 비워두면 기간 제한 없이 접근합니다.
                       </Typography>
                     </Box>

@@ -91,13 +91,7 @@ export default function DailyReport({
   return (
     <>
       <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-        gridTemplateRows: 'repeat(2, minmax(0, 1fr))',
-        gap: 2,
-        height: '100%',
-      }}
+        className="erp-daily-grid"
     >
       <Paper sx={{ p: 1.5, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, alignItems: 'center' }}>
@@ -118,7 +112,7 @@ export default function DailyReport({
                 py: 0,
                 borderColor: '#cbd5e1',
                 color: '#334155',
-                fontSize: '0.68rem',
+                fontSize: 12,
                 fontWeight: 800,
                 lineHeight: 1,
               }}
@@ -397,7 +391,7 @@ export default function DailyReport({
               minHeight: 35,
               px: 0.45,
               py: 0.55,
-              fontSize: '0.68rem',
+              fontSize: 12,
               fontWeight: 900,
               lineHeight: 1.2,
               whiteSpace: 'normal',
@@ -431,12 +425,12 @@ export default function DailyReport({
               p: 1.5,
               display: 'flex',
               flexDirection: 'column',
-              borderTop: day.isToday ? '4px solid #ef4444' : '4px solid transparent',
+              borderTop: day.isToday ? '3px solid var(--erp-blue)' : '3px solid transparent',
               bgcolor: closedStatus ? '#f8fafc' : 'white',
               overflowY: 'auto',
             }}
           >
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+            <Box className="erp-day-heading" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography
                   variant="subtitle2"
@@ -476,7 +470,7 @@ export default function DailyReport({
                     minWidth: 0,
                     px: 1,
                     py: 0.2,
-                    fontSize: '0.65rem',
+                    fontSize: 12,
                     color: '#2563eb',
                     borderColor: '#60a5fa',
                     fontWeight: 900,
@@ -501,7 +495,7 @@ export default function DailyReport({
                       minWidth: 0,
                       px: 1,
                       py: 0.2,
-                      fontSize: '0.65rem',
+                      fontSize: 12,
                       color: '#0ea5e9',
                       borderColor: '#0ea5e9',
                       fontWeight: 'bold',
@@ -534,7 +528,7 @@ export default function DailyReport({
                     minWidth: 0,
                     px: 1,
                     py: 0.2,
-                    fontSize: '0.65rem',
+                    fontSize: 12,
                     fontWeight: 'bold',
                     color: closedStatus
                       ? '#dc2626'
@@ -578,7 +572,7 @@ export default function DailyReport({
                   내장공사
                 </Typography>
 
-                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 12 }}>
                   {userProfile?.company || '소속없음'} · {userProfile?.manager_name || '담당자없음'}
                 </Typography>
               </Box>
@@ -591,7 +585,7 @@ export default function DailyReport({
                   px: 0.5,
                   py: 0.2,
                   borderRadius: 1,
-                  fontSize: '0.65rem',
+                  fontSize: 12,
                 }}
               >
                 출역일보

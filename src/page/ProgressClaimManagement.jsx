@@ -1241,7 +1241,7 @@ function SummaryCard({
           : undefined,
       }}
     >
-      <Typography sx={{ color: '#64748b', fontSize: '0.64rem', fontWeight: 800 }}>
+      <Typography sx={{ color: '#64748b', fontSize: 12, fontWeight: 800 }}>
         {label}
       </Typography>
       <Typography
@@ -1256,7 +1256,7 @@ function SummaryCard({
         {formatMoney(value)}원
       </Typography>
       {subLabel && (
-        <Typography sx={{ mt: 0.1, color: '#94a3b8', fontSize: '0.58rem' }}>
+        <Typography sx={{ mt: 0.1, color: '#94a3b8', fontSize: 12 }}>
           {subLabel}
         </Typography>
       )}
@@ -4052,7 +4052,7 @@ export default function ProgressClaimManagement({
                   />
                 }
                 label={
-                  <Typography sx={{ fontSize: '0.69rem' }}>
+                  <Typography sx={{ fontSize: 12 }}>
                     공정 미연결만
                   </Typography>
                 }
@@ -4066,7 +4066,7 @@ export default function ProgressClaimManagement({
                   />
                 }
                 label={
-                  <Typography sx={{ fontSize: '0.69rem' }}>
+                  <Typography sx={{ fontSize: 12 }}>
                     동일 품명에 공정 함께 적용
                   </Typography>
                 }
@@ -4425,14 +4425,14 @@ export default function ProgressClaimManagement({
                           <Typography
                             noWrap
                             title={item.housing_type || item.classification}
-                            sx={{ fontSize: '0.67rem', fontWeight: 800 }}
+                            sx={{ fontSize: 12, fontWeight: 800 }}
                           >
                             {item.housing_type || item.classification}
                           </Typography>
                           <Typography
                             noWrap
                             title={item.work_zone || '-'}
-                            sx={{ color: '#64748b', fontSize: '0.6rem' }}
+                            sx={{ color: '#64748b', fontSize: 12 }}
                           >
                             {item.work_zone || '-'}
                           </Typography>
@@ -4452,7 +4452,7 @@ export default function ProgressClaimManagement({
                           <Typography
                             noWrap
                             title={item.item_name}
-                            sx={{ fontSize: '0.67rem', fontWeight: 800 }}
+                            sx={{ fontSize: 12, fontWeight: 800 }}
                           >
                             {item.item_name}
                           </Typography>
@@ -4474,7 +4474,7 @@ export default function ProgressClaimManagement({
                           <Typography
                             noWrap
                             title={item.specification}
-                            sx={{ fontSize: '0.64rem' }}
+                            sx={{ fontSize: 12 }}
                           >
                             {item.specification || '-'}
                           </Typography>
@@ -4637,7 +4637,7 @@ export default function ProgressClaimManagement({
               >
                 등록된 기성 회차
               </Typography>
-              <Typography sx={{ color: '#64748b', fontSize: '0.61rem' }}>
+              <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                 가운데 조절바를 드래그하면 목록 영역 높이를 자유롭게 바꿀 수 있습니다.
               </Typography>
             </Box>
@@ -4936,7 +4936,7 @@ export default function ProgressClaimManagement({
               </Button>
             ))}
           </Box>
-          <Typography sx={{ mt: 1, color: '#64748b', fontSize: '0.66rem' }}>
+          <Typography sx={{ mt: 1, color: '#64748b', fontSize: 12 }}>
             경량벽체는 경량골조·경량석고를 묶고, 몰딩과 걸레받이는 1·2차를 각각 하나로 묶어 관리합니다. 단열과 합지는 동시에 선택할 수 있습니다.
           </Typography>
         </DialogContent>
@@ -5126,7 +5126,7 @@ export default function ProgressClaimManagement({
                 label={`공정 선택 ${unmappedProcesses.length.toLocaleString()}`}
               />
             </Stack>
-            <Typography sx={{ mt: 0.7, color: '#64748b', fontSize: '0.64rem' }}>
+            <Typography sx={{ mt: 0.7, color: '#64748b', fontSize: 12 }}>
               드롭다운에서 필요한 공정을 두 개 이상 선택한 뒤 선택 품목에 한 번에 적용합니다.
             </Typography>
           </Box>
@@ -5211,15 +5211,15 @@ export default function ProgressClaimManagement({
                       </TableCell>
                       <TableCell sx={bodyCellSx}>{item.source_row_no}</TableCell>
                       <TableCell sx={bodyCellSx}>
-                        <Typography sx={{ fontSize: '0.67rem', fontWeight: 800 }}>
+                        <Typography sx={{ fontSize: 12, fontWeight: 800 }}>
                           {item.housing_type || item.classification}
                         </Typography>
-                        <Typography sx={{ color: '#64748b', fontSize: '0.6rem' }}>
+                        <Typography sx={{ color: '#64748b', fontSize: 12 }}>
                           {item.work_zone || '-'}
                         </Typography>
                       </TableCell>
                       <TableCell sx={bodyCellSx}>
-                        <Typography sx={{ fontSize: '0.67rem', fontWeight: 800 }}>
+                        <Typography sx={{ fontSize: 12, fontWeight: 800 }}>
                           {item.item_name}
                         </Typography>
                       </TableCell>

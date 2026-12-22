@@ -60,6 +60,7 @@ function ReportLink({ project, label, registered, onPreview }) {
   return (
     <button
       type="button"
+      aria-haspopup="dialog"
       aria-label={[project.projectName, label, status, '미리보기'].join(' ')}
       className={registered ? 'erp-link' : 'erp-link erp-missing'}
       onClick={() => onPreview(project)}
@@ -70,9 +71,9 @@ function ReportLink({ project, label, registered, onPreview }) {
 }
 
 export default function AdminProjectOverview({
-  projects, todayKey, compact, onToggleCompact, onOpenProject, onPreviewDaily, onPreviewWeekly,
+  projects, todayKey, onOpenProject, onPreviewDaily, onPreviewWeekly,
 }) {
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useState(true);
   const timeline = dashboardTimeline(projects, todayKey);
   const showPeriod = !details && timeline;
   const title = showPeriod ? '현장별 공사 기간' : '현장별 세부 현황';
@@ -88,9 +89,6 @@ export default function AdminProjectOverview({
               {details ? '공사 기간 보기' : '세부 현황 보기'}
             </Button>
           )}
-          <Button size="small" variant="outlined" aria-expanded={!compact} onClick={onToggleCompact}>
-            {compact ? '펼치기' : '최소화'}
-          </Button>
         </div>
       </header>
       <div className="erp-project-scroll">
@@ -106,7 +104,7 @@ export default function AdminProjectOverview({
               <th>공정률</th><th>금일 출력</th>
               {!showPeriod && <th>누계 출력</th>}
               <th>금일 일보</th>
-              {!compact && <th>주간 업무</th>}
+              <th>주간 업무</th>
               <th className="admin-dashboard-no-print">바로가기</th>
             </tr>
           </thead>
@@ -115,15 +113,13 @@ export default function AdminProjectOverview({
               <tr key={project.projectName}>
                 <th scope="row" className="erp-site">
                   <div>{project.projectName}</div>
-                  {!compact && (
-                    <small>
-                      {timeline?.bars[index] && <span>{project.startDate} – {project.endDate}</span>}
-                      <span className={project.dDayState === 'expired' ? 'erp-missing' : undefined}>
-                        {timeline?.bars[index] ? project.dDayLabel : '일정 미등록'}
-                      </span>
-                    </small>
-                  )}
-                  {showPeriod && !compact && (
+                  <small>
+                    {timeline?.bars[index] && <span>{project.startDate} – {project.endDate}</span>}
+                    <span className={project.dDayState === 'expired' ? 'erp-missing' : undefined}>
+                      {timeline?.bars[index] ? project.dDayLabel : '일정 미등록'}
+                    </span>
+                  </small>
+                  {showPeriod && (
                     <span className="erp-print-detail">
                       {project.buildingCount}개 동 · {project.totalUnits.toLocaleString()}세대 · 공정 완료 {project.fullyCompletedProcessCount}건
                       <br />전일 누계 {project.previousWorkers.toLocaleString()}명 · 누계 출력 {project.cumulativeWorkers.toLocaleString()}명
@@ -139,12 +135,16 @@ export default function AdminProjectOverview({
                   </>
                 )}
                 <td className="erp-rate">{project.progressRate.toFixed(1)}%</td>
-                <td>{project.todayWorkers.toLocaleString()}명</td>
+                <td>
+                  <button type="button" className="erp-worker-link" aria-haspopup="dialog"
+                    aria-label={`${project.projectName} 금일 출력 ${project.todayWorkers.toLocaleString()}명 명단`}
+                    onClick={() => onPreviewDaily(project, true)}>
+                    {project.todayWorkers.toLocaleString()}명
+                  </button>
+                </td>
                 {!showPeriod && <td>{project.cumulativeWorkers.toLocaleString()}명</td>}
                 <td><ReportLink project={project} label="일보" registered={project.hasTodayReport} onPreview={onPreviewDaily} /></td>
-                {!compact && (
-                  <td><ReportLink project={project} label="주간 업무" registered={project.hasWeeklyReport} onPreview={onPreviewWeekly} /></td>
-                )}
+                <td><ReportLink project={project} label="주간 업무" registered={project.hasWeeklyReport} onPreview={onPreviewWeekly} /></td>
                 <td className="admin-dashboard-no-print">
                   <Button size="small" variant="outlined" onClick={() => onOpenProject(project.projectName)}
                     endIcon={<OpenInNewOutlined />}>현장 열기</Button>

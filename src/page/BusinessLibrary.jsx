@@ -1067,8 +1067,8 @@ export default function BusinessLibrary({
             <Stack direction="row" gap={1} alignItems="center" sx={{ minWidth:245 }}>
               <StorageRoundedIcon sx={{ color:'#475569' }} />
               <Box>
-                <Typography sx={{ fontSize:12, fontWeight:800 }}>Supabase 저장용량</Typography>
-                <Typography sx={{ fontSize:11, color:'#64748b' }}>
+                <Typography sx={{ fontSize:12, fontWeight:800 }}>자료실 저장 용량</Typography>
+                <Typography sx={{ fontSize: 12, color:'#64748b' }}>
                   전체 {formatBusinessLibraryBytes(totalBytes)} / 1 GB
                 </Typography>
               </Box>
@@ -1076,7 +1076,7 @@ export default function BusinessLibrary({
             <Box sx={{ flex:1, minWidth:220 }}>
               <Stack direction="row" alignItems="center" sx={{ mb:0.7, columnGap:'28px' }}>
                 <Chip size="small" color={tone.color} label={tone.label} sx={{ fontSize:10, height:21 }} />
-                <Typography sx={{ fontSize:10.5, color:'#64748b' }}>
+                <Typography sx={{ fontSize: 12, color:'#64748b' }}>
                   전체 사용률 {storagePercent.toFixed(1)}% · 업무자료실 {formatBusinessLibraryBytes(storageUsage?.library_bytes || 0)} ({Number(storageUsage?.library_file_count || 0).toLocaleString()}개 파일)
                 </Typography>
               </Stack>
@@ -1129,7 +1129,7 @@ export default function BusinessLibrary({
             <Typography noWrap sx={{ mr:0.2, minWidth:0, fontSize:14, fontWeight:800, color:'#0f172a' }}>
               자료 목록
             </Typography>
-            <Typography component="span" sx={{ flexShrink:0, fontSize:11, fontWeight:500, color:'#64748b' }}>
+            <Typography component="span" sx={{ flexShrink:0, fontSize: 12, fontWeight:500, color:'#64748b' }}>
               {visibleFolders.reduce((total, folder) => total + folder.count, 0).toLocaleString()}건
             </Typography>
             {isSuperAdmin && (
@@ -1168,7 +1168,7 @@ export default function BusinessLibrary({
                 : <CloudDownloadRoundedIcon sx={{ fontSize:'15px !important' }} />}
               disabled={bulkDownloading || checkedRows.length === 0}
               onClick={downloadCheckedDocuments}
-              sx={{ ml:'auto', minWidth:'auto', height:24, px:0.9, py:0, fontSize:10, lineHeight:1, flexShrink:0, '& .MuiButton-startIcon':{ mr:0.45 } }}
+              sx={{ ml:'auto', minWidth:'auto', height:24, px:0.9, py:0, fontSize: 12, lineHeight:1, flexShrink:0, '& .MuiButton-startIcon':{ mr:0.45 } }}
             >
               선택 다운로드
             </Button>
@@ -1207,10 +1207,10 @@ export default function BusinessLibrary({
                     {expanded ? <KeyboardArrowDownRoundedIcon sx={{ fontSize:18 }} /> : <ChevronRightRoundedIcon sx={{ fontSize:18 }} />}
                     {expanded ? <FolderOpenRoundedIcon sx={{ color:'#d99b28', fontSize:22 }} /> : <FolderRoundedIcon sx={{ color:'#d99b28', fontSize:22 }} />}
                     <Typography sx={{ fontSize:12, fontWeight:800 }}>{category}</Typography>
-                    <Typography sx={{ ml:'auto', color:'#64748b', fontSize:11 }}>{count.toLocaleString()}건</Typography>
+                    <Typography sx={{ ml:'auto', color:'#64748b', fontSize: 12 }}>{count.toLocaleString()}건</Typography>
                   </ButtonBase>
                   </Box>
-                  {expanded && count === 0 && <Typography sx={{ pl:5.5, py:1.2, fontSize:11, color:'#94a3b8' }}>등록된 자료가 없습니다.</Typography>}
+                  {expanded && count === 0 && <Typography sx={{ pl:5.5, py:1.2, fontSize: 12, color:'#94a3b8' }}>등록된 자료가 없습니다.</Typography>}
                   {expanded && filteredRows.filter((row) => row.category === category).map((row) => {
               const active = selected?.id === row.id;
               return (
@@ -1274,7 +1274,7 @@ export default function BusinessLibrary({
                     startIcon={selected.storage_provider === 'external' ? <OpenInNewRoundedIcon sx={{ fontSize:'15px !important' }} /> : <CloudDownloadRoundedIcon sx={{ fontSize:'15px !important' }} />}
                     onClick={() => openDocument(selected)}
                     disabled={Boolean(systemTemplateDownloadingKey)}
-                    sx={{ minWidth:'auto', height:24, px:0.9, py:0, fontSize:10, lineHeight:1, '& .MuiButton-startIcon':{ mr:0.45 } }}
+                    sx={{ minWidth:'auto', height:24, px:0.9, py:0, fontSize: 12, lineHeight:1, '& .MuiButton-startIcon':{ mr:0.45 } }}
                   >
                     {selected.storage_provider === 'external' ? '링크 열기' : '다운로드'}
                   </Button>
@@ -1318,26 +1318,26 @@ export default function BusinessLibrary({
                 )}
                 <Paper variant="outlined" sx={{ p:1, mb:1.2, bgcolor:'#f8fafc' }}>
                   <Box sx={{ display:'grid', gridTemplateColumns:'92px minmax(0, 1fr)', rowGap:0.55, columnGap:1 }}>
-                    <Typography sx={{ fontSize:10.5, color:'#64748b' }}>파일/링크</Typography>
-                    <Typography sx={{ fontSize:10.5, fontWeight:700, wordBreak:'break-all' }}>{selected.original_file_name || selected.external_url}</Typography>
-                    <Typography sx={{ fontSize:10.5, color:'#64748b' }}>크기</Typography>
-                    <Typography sx={{ fontSize:10.5 }}>{getSystemTemplateConfig(selected) ? '현장별 즉시 생성' : selected.storage_provider === 'external' ? '외부 저장소' : formatBusinessLibraryBytes(selected.file_size)}</Typography>
-                    <Typography sx={{ fontSize:10.5, color:'#64748b' }}>등록자</Typography>
-                    <Typography sx={{ fontSize:10.5 }}>{getCreatorLabel(selected)}</Typography>
-                    <Typography sx={{ fontSize:10.5, color:'#64748b' }}>등록일</Typography>
-                    <Typography sx={{ fontSize:10.5 }}>{formatBusinessLibraryDate(selected.created_at)}</Typography>
+                    <Typography sx={{ fontSize: 12, color:'#64748b' }}>파일/링크</Typography>
+                    <Typography sx={{ fontSize: 12, fontWeight:700, wordBreak:'break-all' }}>{selected.original_file_name || selected.external_url}</Typography>
+                    <Typography sx={{ fontSize: 12, color:'#64748b' }}>크기</Typography>
+                    <Typography sx={{ fontSize: 12 }}>{getSystemTemplateConfig(selected) ? '현장별 즉시 생성' : selected.storage_provider === 'external' ? '외부 저장소' : formatBusinessLibraryBytes(selected.file_size)}</Typography>
+                    <Typography sx={{ fontSize: 12, color:'#64748b' }}>등록자</Typography>
+                    <Typography sx={{ fontSize: 12 }}>{getCreatorLabel(selected)}</Typography>
+                    <Typography sx={{ fontSize: 12, color:'#64748b' }}>등록일</Typography>
+                    <Typography sx={{ fontSize: 12 }}>{formatBusinessLibraryDate(selected.created_at)}</Typography>
                   </Box>
                 </Paper>
 
                 {selectedHistory.length > 1 && (
                   <Box sx={{ mt:1.5 }}>
-                    <Typography sx={{ mb:0.6, fontSize:11.5, fontWeight:800 }}>버전 이력</Typography>
+                    <Typography sx={{ mb:0.6, fontSize: 12, fontWeight:800 }}>버전 이력</Typography>
                     <Stack gap={0.55}>
                       {selectedHistory.map((history) => (
                         <Stack key={history.id} direction="row" alignItems="center" gap={0.7} sx={{ px:0.9, py:0.65, border:'1px solid #e2e8f0', borderRadius:1, bgcolor:history.is_latest ? '#eff6ff' : '#fff' }}>
                           <Chip size="small" label={history.version_label} sx={{ height:20, fontSize:9.5 }} />
-                          <Typography noWrap sx={{ flex:1, fontSize:10.5 }}>{history.original_file_name || '외부 링크'}</Typography>
-                          <Typography sx={{ fontSize:9.5, color:'#64748b' }}>{formatBusinessLibraryDate(history.created_at)}</Typography>
+                          <Typography noWrap sx={{ flex:1, fontSize: 12 }}>{history.original_file_name || '외부 링크'}</Typography>
+                          <Typography sx={{ fontSize: 12, color:'#64748b' }}>{formatBusinessLibraryDate(history.created_at)}</Typography>
                           <IconButton size="small" onClick={() => openDocument(history)}><CloudDownloadRoundedIcon sx={{ fontSize:17 }} /></IconButton>
                         </Stack>
                       ))}
@@ -1367,8 +1367,8 @@ export default function BusinessLibrary({
             <Paper variant="outlined" sx={{ p:1.2, borderColor:'#d8e0ea', bgcolor:'#fbfdff' }}>
               <Stack direction={{ xs:'column', sm:'row' }} gap={1} alignItems={{ sm:'center' }}>
                 <Box sx={{ flex:1, minWidth:0 }}>
-                  <Typography sx={{ fontSize:11.5, fontWeight:800, color:'#334155' }}>설명 이미지</Typography>
-                  <Typography sx={{ mt:0.2, fontSize:10, color:'#64748b' }}>이미지를 첨부한 뒤 각 이미지마다 설명을 입력할 수 있습니다. 상세보기에서는 설명과 이미지가 한 묶음으로 표시됩니다. · 파일당 5MB · 최대 5장</Typography>
+                  <Typography sx={{ fontSize: 12, fontWeight:800, color:'#334155' }}>설명 이미지</Typography>
+                  <Typography sx={{ mt:0.2, fontSize: 12, color:'#64748b' }}>이미지를 첨부한 뒤 각 이미지마다 설명을 입력할 수 있습니다. 상세보기에서는 설명과 이미지가 한 묶음으로 표시됩니다. · 파일당 5MB · 최대 5장</Typography>
                 </Box>
                 <Button
                   component="label"
@@ -1383,7 +1383,7 @@ export default function BusinessLibrary({
                 </Button>
               </Stack>
               {descriptionImageError && (
-                <Typography sx={{ mt:0.7, fontSize:10.5, color:'#dc2626' }}>{descriptionImageError}</Typography>
+                <Typography sx={{ mt:0.7, fontSize: 12, color:'#dc2626' }}>{descriptionImageError}</Typography>
               )}
               {(descriptionImages.length > 0 || descriptionImageFiles.length > 0) && (
                 <Stack gap={0.55} sx={{ mt:1 }}>
@@ -1391,8 +1391,8 @@ export default function BusinessLibrary({
                     <Box key={`${image.path}-${index}`} sx={{ p:0.8, border:'1px solid #e2e8f0', borderRadius:1, bgcolor:'#fff' }}>
                       <Stack direction="row" alignItems="center" gap={0.7}>
                         <Chip size="small" label={`기존 ${index + 1}`} sx={{ height:19, fontSize:9 }} />
-                        <Typography noWrap title={image.original_file_name || image.path} sx={{ flex:1, minWidth:0, fontSize:10.5 }}>{image.original_file_name || '설명 이미지'}</Typography>
-                        <Typography sx={{ flexShrink:0, fontSize:9.5, color:'#94a3b8' }}>{formatBusinessLibraryBytes(image.file_size || 0)}</Typography>
+                        <Typography noWrap title={image.original_file_name || image.path} sx={{ flex:1, minWidth:0, fontSize: 12 }}>{image.original_file_name || '설명 이미지'}</Typography>
+                        <Typography sx={{ flexShrink:0, fontSize: 12, color:'#94a3b8' }}>{formatBusinessLibraryBytes(image.file_size || 0)}</Typography>
                         <IconButton size="small" disabled={saving} onClick={() => removeExistingDescriptionImage(index)} sx={{ width:24, height:24 }}>
                           <CloseRoundedIcon sx={{ fontSize:16 }} />
                         </IconButton>
@@ -1415,8 +1415,8 @@ export default function BusinessLibrary({
                       <Box key={`${file.name}-${file.size}-${index}`} sx={{ p:0.8, border:'1px solid #bfdbfe', borderRadius:1, bgcolor:'#eff6ff' }}>
                         <Stack direction="row" alignItems="center" gap={0.7}>
                           <Chip size="small" color="primary" label={`추가 ${descriptionImages.length + index + 1}`} sx={{ height:19, fontSize:9 }} />
-                          <Typography noWrap title={file.name} sx={{ flex:1, minWidth:0, fontSize:10.5 }}>{file.name}</Typography>
-                          <Typography sx={{ flexShrink:0, fontSize:9.5, color:'#64748b' }}>{formatBusinessLibraryBytes(file.size)}</Typography>
+                          <Typography noWrap title={file.name} sx={{ flex:1, minWidth:0, fontSize: 12 }}>{file.name}</Typography>
+                          <Typography sx={{ flexShrink:0, fontSize: 12, color:'#64748b' }}>{formatBusinessLibraryBytes(file.size)}</Typography>
                           <IconButton size="small" disabled={saving} onClick={() => removeNewDescriptionImage(index)} sx={{ width:24, height:24 }}>
                             <CloseRoundedIcon sx={{ fontSize:16 }} />
                           </IconButton>
@@ -1463,7 +1463,7 @@ export default function BusinessLibrary({
                       파일 선택
                       <input hidden type="file" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} />
                     </Button>
-                    <Typography sx={{ mt:0.7, fontSize:10.5, color:selectedFile?.size > BUSINESS_LIBRARY_MAX_FILE_BYTES ? '#dc2626' : '#64748b' }}>
+                    <Typography sx={{ mt:0.7, fontSize: 12, color:selectedFile?.size > BUSINESS_LIBRARY_MAX_FILE_BYTES ? '#dc2626' : '#64748b' }}>
                       {selectedFile ? `${selectedFile.name} · ${formatBusinessLibraryBytes(selectedFile.size)}` : '파일당 최대 45MB · 6MB 초과 파일은 중단 시 이어올리기를 지원합니다.'}
                     </Typography>
                   </Box>
@@ -1476,7 +1476,7 @@ export default function BusinessLibrary({
             {saving && editorMode !== 'edit' && form.storage_provider === 'supabase' && (
               <Box>
                 <LinearProgress variant="determinate" value={uploadProgress} />
-                <Typography align="right" sx={{ mt:0.35, fontSize:10.5, color:'#64748b' }}>업로드 {uploadProgress}%</Typography>
+                <Typography align="right" sx={{ mt:0.35, fontSize: 12, color:'#64748b' }}>업로드 {uploadProgress}%</Typography>
               </Box>
             )}
           </Stack>

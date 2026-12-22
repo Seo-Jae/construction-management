@@ -6,6 +6,7 @@
 // v52.48.5.44.30 세대 물량 관리 독립 대메뉴 분리
 // v52.48.5.44.29 옵션관리 세대 물량 관리 메뉴 추가
 // v52.48.5.44.12 옵션관리 메뉴 추가
+import { dashboardNavigation } from '../utils/dashboardNavigation.js';
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -140,8 +141,6 @@ const reportMenus = [
 ];
 
 const shortcutMenus = [
-  { value: 'main', label: 'Main' },
-  { value: 'admin-dashboard', label: 'Dashboard' },
   { value: 'project-management', label: '현장 관리', adminOnly: true },
   { value: 'user-management', label: '회원 관리', adminOnly: true },
   { value: 'attendance', label: '근태관리' },
@@ -225,14 +224,11 @@ function SubMenuList({ items, currentView, onViewChange, canView, indented = fal
                   ml: 0.5,
                   px: 0.55,
                   py: 0.05,
-                  borderRadius:
-                    10,
-                  bgcolor:
-                    '#f1f5f9',
-                  color:
-                    '#000000',
+                  borderRadius: 0.5,
+                  bgcolor: 'var(--erp-tint)',
+                  color: 'var(--erp-muted)',
                   fontSize:
-                    '0.58rem',
+                    '0.7rem',
                   fontWeight:
                     800,
                   lineHeight:
@@ -266,7 +262,21 @@ export default function Sidebar({
   const canAccessView = (view) => (
     typeof canView !== 'function' || canView(view)
   );
-  const hasDashboardAccess = canAccessView('admin-dashboard');
+  const { primary, secondary } = dashboardNavigation(userRole, canAccessView);
+  const renderDashboardLink = (menu, Icon) => menu && (
+    <Tooltip title={drawerOpen ? '' : menu.label} placement="right" arrow>
+      <ListItemButton
+        selected={currentView === menu.value}
+        onClick={() => handleViewChange(menu.value)}
+        sx={topMenuSx}
+      >
+        <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+          <Icon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText primary={menu.label} sx={{ opacity: drawerOpen ? 1 : 0 }} />
+      </ListItemButton>
+    </Tooltip>
+  );
   const hasApprovalAccess = canAccessView('approval-inbox');
   const hasDailyMenu = dailyMenus.some((item) => canAccessView(item.value));
   const hasWeeklyOverviewMenu = weeklyOverviewMenus.some((item) => canAccessView(item.value));
@@ -483,66 +493,10 @@ export default function Sidebar({
         drawerOpen={drawerOpen}
         currentView={currentView}
         onNavigate={handleViewChange}
-        menus={shortcutMenus.filter((menu) => !menu.disabled && (!menu.adminOnly || isSuperAdmin) && canAccessView(menu.value))
+        menus={[primary, secondary, ...shortcutMenus].filter((menu) => menu && !menu.disabled && (!menu.adminOnly || isSuperAdmin) && canAccessView(menu.value))
           .map((menu) => menu.value === 'feedback' && isSuperAdmin ? { ...menu, label: '건의·오류 관리' } : menu)}
       />
-      {!hasDashboardAccess && canAccessView('main') && (
-        <Tooltip
-          title={drawerOpen ? '' : 'Main'}
-          placement="right"
-          arrow
-        >
-          <ListItemButton
-            selected={currentView === 'main'}
-            onClick={() => handleViewChange('main')}
-            sx={topMenuSx}
-          >
-            <ListItemIcon
-              sx={{
-                minWidth: 34,
-                color: 'inherit',
-                justifyContent: 'center',
-              }}
-            >
-              <HomeOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-
-            <ListItemText
-              primary="Main"
-              sx={{ opacity: drawerOpen ? 1 : 0 }}
-            />
-          </ListItemButton>
-        </Tooltip>
-      )}
-
-      {hasDashboardAccess && (
-        <Tooltip
-          title={drawerOpen ? '' : 'Dashboard'}
-          placement="right"
-          arrow
-        >
-          <ListItemButton
-            selected={currentView === 'admin-dashboard'}
-            onClick={() => handleViewChange('admin-dashboard')}
-            sx={topMenuSx}
-          >
-            <ListItemIcon
-              sx={{
-                minWidth: 34,
-                color: 'inherit',
-                justifyContent: 'center',
-              }}
-            >
-              <DashboardOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-
-            <ListItemText
-              primary="Dashboard"
-              sx={{ opacity: drawerOpen ? 1 : 0 }}
-            />
-          </ListItemButton>
-        </Tooltip>
-      )}
+      {renderDashboardLink(primary, DashboardOutlinedIcon)}
 
       {isSuperAdmin && (
         <Tooltip
@@ -605,9 +559,9 @@ export default function Sidebar({
                 sx={{
                   '& .MuiBadge-badge': {
                     minWidth: 16,
-                    height: 16,
+                    height: 18,
                     px: 0.35,
-                    fontSize: '0.58rem',
+                    fontSize: '0.7rem',
                     fontWeight: 900,
                   },
                 }}
@@ -688,9 +642,9 @@ export default function Sidebar({
               sx={{
                 '& .MuiBadge-badge': {
                   minWidth: 16,
-                  height: 16,
+                  height: 18,
                   px: 0.35,
-                  fontSize: '0.58rem',
+                  fontSize: '0.7rem',
                   fontWeight: 900,
                 },
               }}
@@ -783,35 +737,7 @@ export default function Sidebar({
         </>
       )}
 
-      {hasDashboardAccess && canAccessView('main') && (
-      <Tooltip
-        title={drawerOpen ? '' : 'Main'}
-        placement="right"
-        arrow
-      >
-        <ListItemButton
-          selected={currentView === 'main'}
-          onClick={() => handleViewChange('main')}
-          sx={topMenuSx}
-        >
-          <ListItemIcon
-            sx={{
-              minWidth: 34,
-              color: 'inherit',
-              justifyContent: 'center',
-            }}
-          >
-            <HomeOutlinedIcon fontSize="small" />
-          </ListItemIcon>
-
-          <ListItemText
-            primary="Main"
-            sx={{ opacity: drawerOpen ? 1 : 0 }}
-          />
-        </ListItemButton>
-      </Tooltip>
-      )}
-
+      {renderDashboardLink(secondary, HomeOutlinedIcon)}
 
       {canAccessView('organization-chart') && (
       <Tooltip

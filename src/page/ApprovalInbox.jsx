@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import ReportSnapshot from '../components/ApprovalReportSnapshot.jsx';
 import React, {
   useCallback,
@@ -261,6 +262,7 @@ const formatDateTime = (value) => {
 };
 
 export default function ApprovalInbox() {
+  const notify = useDashboardToast();
   const [userLabel, setUserLabel] = useState('');
   const [userRole, setUserRole] = useState('');
   const [items, setItems] = useState([]);
@@ -450,7 +452,7 @@ export default function ApprovalInbox() {
         throw new Error(data.error);
       }
 
-      window.alert(`${actionName} 처리가 완료되었습니다.`);
+      notify(`${actionName} 처리가 완료되었습니다.`, 'success');
 
       window.dispatchEvent(
         new Event('approval-workflow-changed'),

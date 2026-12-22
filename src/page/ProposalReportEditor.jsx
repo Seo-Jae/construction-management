@@ -1,3 +1,4 @@
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -470,6 +471,7 @@ export default function ProposalReportEditor({
   editingDocument,
   onBackToList,
 }) {
+  const notify = useDashboardToast();
   const projectName = userProfile?.project_name || '';
   const authorName = userProfile?.manager_name || '';
   const storedPayload = editingDocument?.payload || {};
@@ -676,7 +678,7 @@ export default function ProposalReportEditor({
 
   const handleSaveDraft = async ({ silent = false } = {}) => {
     if (!title.trim()) {
-      window.alert('품의 보고 제목을 입력해주세요.');
+      notify('품의 보고 제목을 입력해주세요.', 'warning');
       return null;
     }
 
@@ -694,7 +696,7 @@ export default function ProposalReportEditor({
       });
 
       setDocumentId(savedId);
-      if (!silent) window.alert('작성 내용이 저장되었습니다.');
+      if (!silent) notify('작성 내용이 저장되었습니다.', 'success');
       return savedId;
     } catch (error) {
       console.error('품의 보고 저장 실패:', error);
@@ -711,12 +713,12 @@ export default function ProposalReportEditor({
     );
 
     if (!title.trim()) {
-      window.alert('품의 보고 제목을 입력해주세요.');
+      notify('품의 보고 제목을 입력해주세요.', 'warning');
       return;
     }
 
     if (!hasReportContent) {
-      window.alert('품의 보고 내용을 한 줄 이상 입력해주세요.');
+      notify('품의 보고 내용을 한 줄 이상 입력해주세요.', 'warning');
       return;
     }
 

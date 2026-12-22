@@ -1101,6 +1101,7 @@ function ProposalPreview({ request }) {
 }
 
 export default function ApprovalReportViewer({
+  weeklyPanel: WeeklyPanel,
   open,
   onClose,
   request,
@@ -1133,6 +1134,40 @@ export default function ApprovalReportViewer({
   const supported = ['weekly', 'proposal'].includes(
     request?.report_type,
   );
+
+  const downloadButton = (
+    <Button
+      size="small"
+      variant="contained"
+      color={WeeklyPanel ? 'primary' : 'success'}
+      onClick={handleDownload}
+      disabled={!supported || downloading}
+      sx={{
+        minWidth: 96,
+        whiteSpace: 'nowrap',
+        fontWeight: 900,
+      }}
+    >
+      {downloading ? '생성 중...' : 'XLS 다운로드'}
+    </Button>
+  );
+
+  if (WeeklyPanel && request?.report_type === 'weekly') {
+    return (
+      <WeeklyPanel
+        open={open}
+        onClose={onClose}
+        busy={downloading}
+        action={downloadButton}
+        projectName={request.project_name}
+        dateLabel={request.payload?.period?.display || request.display_period}
+        type="weekly"
+      >
+        {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
+        <WeeklyPreview request={request} />
+      </WeeklyPanel>
+    );
+  }
 
   return (
     <Dialog
@@ -1221,20 +1256,7 @@ export default function ApprovalReportViewer({
           닫기
         </Button>
 
-        <Button
-          size="small"
-          variant="contained"
-          color="success"
-          onClick={handleDownload}
-          disabled={!supported || downloading}
-          sx={{
-            minWidth: 96,
-            whiteSpace: 'nowrap',
-            fontWeight: 900,
-          }}
-        >
-          {downloading ? '생성 중...' : 'XLS 다운로드'}
-        </Button>
+        {downloadButton}
       </DialogActions>
     </Dialog>
   );

@@ -2928,6 +2928,8 @@ export default function ProgressInput({
           {STATUS_OPTIONS.map((status) => (
             <Button
               key={status}
+              color="inherit"
+              aria-pressed={selectedStatusAction === status}
               size="small"
               variant={
                 selectedStatusAction === status ? 'contained' : 'outlined'
@@ -3304,7 +3306,7 @@ export default function ProgressInput({
                 sx={{
                   mt: 0.1,
                   color: '#64748b',
-                  fontSize: '0.58rem',
+                  fontSize: 12,
                   lineHeight: 1.1,
                 }}
               >
@@ -3380,7 +3382,7 @@ export default function ProgressInput({
                     color:
                       '#94a3b8',
                     fontSize:
-                      '0.66rem',
+                      12,
                   }}
                 >
                   등록된 세대 타입이
@@ -3429,8 +3431,7 @@ export default function ProgressInput({
                           sx={{
                             color:
                               '#334155',
-                            fontSize:
-                              '0.68rem',
+                            fontSize: 12,
                             fontWeight:
                               800,
                           }}
@@ -3446,7 +3447,7 @@ export default function ProgressInput({
                             color:
                               '#475569',
                             fontSize:
-                              '0.66rem',
+                              12,
                             fontWeight:
                               700,
                             textAlign:
@@ -4167,7 +4168,7 @@ export default function ProgressInput({
                     {
                       py: 0.25,
                       fontSize:
-                        '0.61rem',
+                        12,
                       fontWeight: 800,
                     },
                 }}
@@ -4191,7 +4192,7 @@ export default function ProgressInput({
                     {
                       py: 0.25,
                       fontSize:
-                        '0.61rem',
+                        12,
                     },
                 }}
               >

@@ -1697,7 +1697,7 @@ export default function OptionManagementOverview({
                   px: 0.4,
                   color: '#2563eb',
                   bgcolor: '#ffffff',
-                  fontSize: '0.58rem',
+                  fontSize: 12,
                   fontWeight: 700,
                   lineHeight: 1,
                   pointerEvents: 'none',
