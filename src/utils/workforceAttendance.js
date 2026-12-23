@@ -20,6 +20,8 @@ function reportWorkers(value) {
 
 // A report row id identifies a line on one day, never the person behind it.
 const directoryKey = (site, name) => JSON.stringify([site, normalizeSearch(name)]);
+const linkKey = (site, name, job, source, date) =>
+  JSON.stringify([site, normalizeSearch(name), job, source || '', date]);
 
 export function attendanceDirectory(data) {
   const index = new Map();
@@ -30,6 +32,9 @@ export function attendanceDirectory(data) {
   }
   for (const group of index.values()) {
     group.sort((a, b) => a.db_no - b.db_no || compare(a.ref, b.ref));
+  }
+  for (const link of data.links || []) {
+    index.set(linkKey(link.site, link.nm, link.job, link.source, link.day), link);
   }
   return index;
 }
@@ -50,6 +55,12 @@ function resolvePerson(directory, site, row, date, job) {
   const options = workerChoices(directory, site, row.name);
   const ref = row.workbookWorkerId;
   const pick = options.find(v => v.ref === ref && v.kind === 'db');
+  const link = !pick && directory?.get(linkKey(site, row.name, job, ref, date));
+  if (link) {
+    const namesakes = workerChoices(directory, site, link.name);
+    return { person: link.person, source: 'db', linkedName: link.name, linkedDbNo: link.db_no, reason: '',
+      suffix: namesakes.some(v => v.person !== link.person) ? ' · ' + link.db_no : '' };
+  }
   const unique = new Set(options.map(v => v.person)).size === 1;
   const evidence = !ref && !unique
     ? options.filter(v => v.matches?.some(([day, trade]) => day === date && trade === job)) : [];
@@ -71,9 +82,22 @@ function workerFor(map, row, directory, site, date) {
   if (!name) return null;
   const job = String(row?.job || '').trim() || '미지정';
   const identity = resolvePerson(directory, site, row, date, job);
-  const key = JSON.stringify([job, identity.person || [directory ? site : '', normalizeSearch(name), row.workbookWorkerId]]);
-  if (!map.has(key)) map.set(key, { key, job, name, ...identity });
-  return map.get(key);
+  const sourceRef = row.workbookWorkerId || '';
+  const key = JSON.stringify([job, identity.person || [directory ? site : '', normalizeSearch(name), sourceRef]]);
+  if (!map.has(key)) map.set(key, { key, job, sourceRef, name: identity.linkedName || name, ...identity });
+  const worker = map.get(key);
+  if (identity.linkedDbNo) {
+    worker.reviewed ??= new Map();
+    if (!worker.reviewed.has(site)) worker.reviewed.set(site, new Map());
+    worker.reviewed.get(site).set(date, identity.linkedDbNo);
+  }
+  return worker;
+}
+
+export function pendingCase(worker) {
+  const days = [...worker.months].flatMap(([month, dates]) =>
+    [...dates].map(day => month.slice(2).replace('-', '.') + '.' + pad(day))).sort();
+  return { name: worker.name, job: worker.job, source: worker.sourceRef, days };
 }
 
 export function workforceCounts(rows) {

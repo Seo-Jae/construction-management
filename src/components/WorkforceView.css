@@ -195,3 +195,8 @@
   .wf-month { --wf-job: 67px; --wf-person: 74px; --wf-sum: 49px; --wf-day: 20px; }
   .wf-month tfoot td:not(.wf-sum) { font-size: 11px; letter-spacing: -.4px; }
 }
+@container workforce-grid (max-width: 1030px) {
+  .wf-split:has(.wf-review) .wf-compare { min-width: 875px; }
+  .wf-split:has(.wf-review) .wf-compare .wf-site { width: 96px; }
+  .wf-split:has(.wf-review) .wf-compare td.wf-site-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

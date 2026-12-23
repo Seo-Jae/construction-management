@@ -18,14 +18,18 @@ export function WorkforceTitle({ title, project, children }) {
   );
 }
 
-export function WorkforceCounts({ counts, filtered = false, children }) {
+export function WorkforceCounts({ counts, filtered = false, onReview, reviewOpen, children }) {
   const { people, database, contract, registrations, pending } = counts;
   return (
     <div className="wf-metrics" title={`근로자DB ${database}명 · 현장 계약 등록부 ${contract}명${pending ? ' · 미확인 건은 실인원에서 제외하고 출역일수에 포함합니다.' : ''}`}>
       {filtered && <b>조회 결과</b>}
       {pending ? '확인된 실인원' : '실인원'} <strong>{people.toLocaleString()}명</strong>
       <span>직종별 등록 <b>{registrations.toLocaleString()}건</b></span>
-      {!!pending && <span className="wf-unmatched">확인 필요 {pending.toLocaleString()}건</span>}
+      {!!pending && (onReview
+        ? <button type="button" className="wf-review-trigger" aria-expanded={reviewOpen} onClick={onReview}>
+          확인 필요 {pending.toLocaleString()}건
+        </button>
+        : <span className="wf-unmatched">확인 필요 {pending.toLocaleString()}건</span>)}
       {children}
     </div>
   );

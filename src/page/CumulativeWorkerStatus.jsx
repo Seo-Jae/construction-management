@@ -5,6 +5,8 @@ import History from '@mui/icons-material/History';
 import Refresh from '@mui/icons-material/Refresh';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import { loadDirectory } from '../hooks/useWorkforceDirectory.js';
+import { useDashboardToast } from '../contexts/DashboardToast.js';
+import WorkforceReviewPanel from '../components/WorkforceReviewPanel.jsx';
 import { supabase } from '../supabaseClient';
 import { WorkerName, WorkforceCounts, WorkerSearch, WorkforceFilters, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
 import { buildCumulative, durationGroup, normalizeSearch, recentMonths, totalDays, monthlyTotals, workforceCounts } from '../utils/workforceAttendance.js';
@@ -48,6 +50,11 @@ function SiteHistory({ worker, onClose }) {
       {sites.map(([site, months]) => (
         <section className="wf-history" key={site}>
           <div><strong>{site}</strong><b>{months.size}개월</b></div>
+          {worker.reviewed?.has(site) && <details className="wf-review-days">
+            <summary>근로자DB 직접 연결 · {worker.reviewed.get(site).size}일</summary>
+            {[...worker.reviewed.get(site)].sort(([a], [b]) => a.localeCompare(b)).map(([day, number]) =>
+              <div key={day}>{day} · DB {number}번</div>)}
+          </details>}
           <ul className={site === worker.latestSite ? '' : 'wf-other'}>
             {[...months.keys()].sort().map(key => <li key={key}>{key.replace('-', '.')}<strong>{months.get(key).size}일</strong></li>)}
           </ul>
@@ -63,6 +70,7 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState(null);
+  const toast = useDashboardToast();
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState(null);
   const year = todayMidnight.getFullYear();
@@ -89,6 +97,13 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
   const rows = useMemo(() => matches.filter(w => filter === 'all' || durationGroup(w.months.size) === filter), [matches, filter]);
   const totals = useMemo(() => months.map(m => monthlyTotals(rows, m)), [months, rows]);
   const counts = workforceCounts(rows);
+  const pending = rows.filter(w => !w.person);
+  const reviewing = selected === 'review' && !!pending.length;
+  function saved(message) {
+    toast(message, 'success');
+    if (pending.length === 1) setSelected(null);
+    setRefresh(n => n + 1);
+  }
   const active = rows.find(w => w.key === selected);
   const current = months.at(-1);
   const years = [...new Set(months.map(key => key.slice(0, 4)))];
@@ -113,7 +128,8 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
             <header className="wf-head">
               <TableChartOutlined /><h2>월별 투입일수</h2>
               {scope === allProjects && <span className="wf-site-label">타 현장 투입</span>}
-              <div className="wf-end"><WorkforceCounts counts={counts} filtered={!!search || filter !== 'all'} /></div>
+              <div className="wf-end"><WorkforceCounts counts={counts} filtered={!!search || filter !== 'all'}
+                reviewOpen={reviewing} onReview={() => setSelected(reviewing ? null : 'review')} /></div>
             </header>
             <div className="wf-grid">
               <table className="wf-table wf-compare" aria-label="최근 19개월 투입일수와 전체 누계 개월 수">
@@ -172,6 +188,7 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
             </footer>
           </section>
           {active && <SiteHistory worker={active} onClose={() => setSelected(null)} />}
+          {reviewing && <WorkforceReviewPanel rows={pending} onClose={() => setSelected(null)} onSaved={saved} />}
         </div>}
     </div>
   );
