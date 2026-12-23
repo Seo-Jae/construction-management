@@ -505,6 +505,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     return syncFrame;
   }, []);
   const [mainHeaderContainer, setMainHeaderContainer] = useState(null);
+  const [progressActions, setProgressActions] = useState(null);
   const dashboardScaleStorageKey = `${DASHBOARD_SCALE_STORAGE_KEY}:${
     user?.id || user?.email || 'anonymous'
   }`;
@@ -2869,12 +2870,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ? `\n이미 완료된 ${protectedCompletedCellKeys.length.toLocaleString()}세대는 변경하지 않았습니다.`
             : '';
 
-        setDashboardToast({
-          severity: 'success',
-          text:
-            `${selectedCellKeys.length.toLocaleString()}세대를 작업전으로 되돌렸습니다.${protectedMessage}`,
-        });
-        return;
+        return `${selectedCellKeys.length.toLocaleString()}세대를 작업전으로 되돌렸습니다.${protectedMessage}`;
       }
 
       const updates = selectedCellKeys.map((cellKey) => {
@@ -2895,7 +2891,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       });
 
       /*
-        전체선택 시 1,000세대를 넘는 현장도 안정적으로 저장되도록
+        여러 동을 한 번에 수정해도 안정적으로 저장되도록
         한 번에 모두 보내지 않고 500건 단위로 나눠서 저장합니다.
       */
       const updateChunks = splitIntoChunks(
@@ -2941,11 +2937,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           ? `\n이미 완료된 ${protectedCompletedCellKeys.length.toLocaleString()}세대는 기존 완료일을 유지했습니다.`
           : '';
 
-      setDashboardToast({
-        severity: 'success',
-        text:
-          `${selectedCellKeys.length.toLocaleString()}세대가 저장되었습니다.${protectedMessage}`,
-      });
+      return `${selectedCellKeys.length.toLocaleString()}세대가 저장되었습니다.${protectedMessage}`;
     } catch (error) {
       console.error('공정 상태 저장 오류:', error);
       setDashboardToast({
@@ -3271,6 +3263,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
           <header className="erp-heading erp-page-heading">
             <h1>{pageTitle}</h1>
+            {currentView === 'progress-input' && <div className="pc-action-slot" ref={setProgressActions} />}
             <time dateTime={workAlertTodayKey}>
               <CalendarTodayOutlinedIcon />
               {koreaClock.toLocaleDateString('ko-KR', {
@@ -3531,6 +3524,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               progressDate={progressDate}
               setProgressDate={setProgressDate}
               handleSaveProgress={handleSaveProgress}
+              actionContainer={progressActions}
               setSelectedCells={setSelectedCells}
               selectedStatusAction={selectedStatusAction}
               setSelectedStatusAction={setSelectedStatusAction}

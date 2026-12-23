@@ -8,6 +8,7 @@ import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,17 +24,17 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  LinearProgress,
   Menu,
   MenuItem,
   Paper,
   TextField,
   Typography,
 } from '@mui/material';
-import { Apartment, Check, Print, Tune } from '@mui/icons-material';
+import { createPortal } from 'react-dom';
+import {
+  Add, Apartment, CalendarMonth, Check, EditOutlined, EditRoad, ExpandLess, ExpandMore, Tune, ViewListOutlined,
+} from '@mui/icons-material';
 import BuildingPager from '../components/BuildingPager.jsx';
-import { MULTI_PROGRESS_PRINT_CSS, clearMultiProgressPrint } from '../utils/multiProgressPrint.js';
-import { prepareProgressInputPrint } from '../utils/progressInputPrint.js';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
@@ -52,7 +53,41 @@ import {
   getUnitType,
 } from '../utils/buildingUnits.js';
 
-const STATUS_OPTIONS = ['작업전', '작업중', '작업완료'];
+const STATUS_LABELS = { 작업전: '작업 전', 작업중: '작업 중', 작업완료: '완료' };
+const STATUS_OPTIONS = Object.keys(STATUS_LABELS);
+
+// Account for the actual type rows, target lines, tower labels and horizontal scrollbar.
+// Measure only when layout changes, never on a household click or horizontal scroll.
+function useFittedFloors(gridRef, floors) {
+  useLayoutEffect(() => {
+    const row = gridRef.current;
+    const view = row?.parentElement;
+    if (!view || !floors) return;
+    let lastHeight, lastRowHeight;
+    function fit() {
+      if (!view.clientHeight || (view.clientHeight === lastHeight && row.offsetHeight === lastRowHeight)) return;
+      row.style.zoom = '';
+      row.style.setProperty('--pc-row', '22px');
+      const available = view.clientHeight - 2;
+      const extra = row.offsetHeight - available;
+      if (extra > 0) {
+        const height = Math.max(13, 22 - Math.ceil(extra / floors));
+        row.style.setProperty('--pc-row', height + 'px');
+        // On short windows the type labels and floor numbers must also fit.
+        if (row.offsetHeight > available && available > 0) {
+          row.style.zoom = String(available / row.offsetHeight);
+        }
+      }
+      lastHeight = view.clientHeight;
+      lastRowHeight = row.offsetHeight;
+    }
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(view);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [gridRef, floors]);
+}
 
 const TARGET_COLORS = [
   '#dc2626',
@@ -1084,6 +1119,7 @@ export default function ProgressInput({
   progressDate = '',
   setProgressDate,
   handleSaveProgress,
+  actionContainer,
   setSelectedCells,
   selectedStatusAction = '작업완료',
   setSelectedStatusAction,
@@ -1104,7 +1140,7 @@ export default function ProgressInput({
 }) {
   const processLabel = useProcessLabel();
   const [initialSetupOpen, setInitialSetupOpen] = useState(false);
-  const printGridRef = useRef(null);
+  const gridRef = useRef(null);
   const [
     progressTargets,
     setProgressTargets,
@@ -1207,7 +1243,7 @@ export default function ProgressInput({
   */
   const [typeSummaryPanelClosed, setTypeSummaryPanelClosed] = useState(true);
   const [savingProgress, setSavingProgress] = useState(false);
-  const [visibleBuildings, setVisibleBuildings] = useState([]);
+  const [receipt, setReceipt] = useState(null);
 
   const typeSummaryDragRef =
     useRef(null);
@@ -1309,8 +1345,18 @@ export default function ProgressInput({
   const saveSelection = async () => {
     if (savingProgress) return;
     setSavingProgress(true);
-    try { await handleSaveProgress(); } finally { setSavingProgress(false); }
+    try {
+      const message = await handleSaveProgress();
+      if (message) setReceipt({ message, projectName, selectedProcess, progressDate });
+    } finally {
+      setSavingProgress(false);
+    }
   };
+
+  if (receipt && (selectionCount || receipt.projectName !== projectName ||
+      receipt.selectedProcess !== selectedProcess || receipt.progressDate !== progressDate)) {
+    setReceipt(null);
+  }
 
   const sortedBuildings = Object.entries(buildingConfigs || {}).sort(
     ([keyA], [keyB]) =>
@@ -2575,33 +2621,6 @@ export default function ProgressInput({
       );
     };
 
-  const selectAllCells = () => {
-    const allCellKeys =
-      getProjectCellKeys(
-        buildingConfigs,
-      );
-
-    const editableCellKeys =
-      protectCompleted
-        ? Array.from(
-            allCellKeys,
-          ).filter(
-            (cellKey) =>
-              unitProgressData?.[
-                cellKey
-              ]?.status !==
-              '작업완료',
-          )
-        : Array.from(
-            allCellKeys,
-          );
-
-    setSelectedCells?.(
-      new Set(
-        editableCellKeys,
-      ),
-    );
-  };
 
   const clearSelectedCells = () => {
     setSelectedCells?.(new Set());
@@ -2852,188 +2871,152 @@ export default function ProgressInput({
       );
     };
 
-  useEffect(() => {
-    const prepare = () => prepareProgressInputPrint(printGridRef.current,
-      `${projectName} · ${processLabel(selectedProcess)} · 완료 ${completedUnits}/${totalUnits} (${progressPercentage}%)`
-      + (activeTargetItem ? ` · ${activeTargetItem.target.target_name}` : ''));
-    window.addEventListener('beforeprint', prepare);
-    window.addEventListener('afterprint', clearMultiProgressPrint);
-    return () => {
-      window.removeEventListener('beforeprint', prepare);
-      window.removeEventListener('afterprint', clearMultiProgressPrint);
-      clearMultiProgressPrint();
-    };
-  }, [processLabel, projectName, selectedProcess, completedUnits, totalUnits, progressPercentage, activeTargetItem]);
+  const dateLabel = progressDate
+    ? progressDate.replaceAll('-', '.') + ' (' + '일월화수목금토'[new Date(progressDate + 'T00:00:00').getDay()] + ')'
+    : '날짜 선택';
+
+  useFittedFloors(gridRef, Math.max(0, ...sortedBuildings.map(([, config]) => config.floors || 1)));
+
+  const selectionBar = selectionCount > 0 ? (
+    <div role="group" aria-label="선택 세대 반영" className="pc-selection">
+      <strong aria-live="polite">{selectionCount.toLocaleString()}세대 선택</strong>
+      <span>{STATUS_LABELS[selectedStatusAction]}{selectedStatusAction === '작업완료' ? '로' : '으로'} 변경</span>
+      {gridReady && <span className="pc-projected">반영 후 완료 {projected.toLocaleString()}세대</span>}
+      <button className="pc-btn" disabled={savingProgress} onClick={clearSelectedCells}>선택 해제</button>
+      <button className="pc-btn pc-primary"
+        disabled={!progressDate || progressDate > todayDateKey || !gridReady || targetLineEditMode || savingProgress}
+        onClick={saveSelection}><Check />{savingProgress ? '반영 중' : '선택 반영'}</button>
+    </div>
+  ) : receipt && (
+    <div role="status" className="pc-selection pc-saved">
+      <Check />{receipt.message}
+      <button className="pc-btn" aria-label="반영 결과 닫기" onClick={() => setReceipt(null)}><CloseRoundedIcon /></button>
+    </div>
+  );
 
   return (
     <div className="pc-work pc-input">
-      <style>{MULTI_PROGRESS_PRINT_CSS}</style>
-      <div className="pc-toolbar">
-        <KoreanDatePicker
-          size="small"
-          value={progressDate}
-          maxDate={todayDateKey}
-          onChange={(nextDate) => {
-            if (
-              !nextDate ||
-              nextDate <=
-                todayDateKey
-            ) {
-              setProgressDate?.(
-                nextDate,
-              );
-            }
-          }}
-          sx={{
-            width: 145,
-            bgcolor: '#ffffff',
-          }}
-          inputSx={{
-            py: 0.5,
-            px: 1,
-            fontSize: '0.78rem',
-          }}
-          ariaLabel="공정 완료일"
-        />
-        <div className="pc-group">
-          {STATUS_OPTIONS.map(status => <button key={status} className="pc-btn" aria-pressed={status === selectedStatusAction}
-            disabled={savingProgress} onClick={() => setSelectedStatusAction?.(status)}>
-            {{ 작업전: '작업 전', 작업중: '작업 중', 작업완료: '완료' }[status]}
-          </button>)}
-        </div>
-        <div className="pc-group">
-          <button className="pc-btn" disabled={!gridReady || !visibleBuildings.length || targetLineEditMode || savingProgress}
-            title={'화면에 온전히 보이는 동 선택 · ' + visibleBuildings.join(', ')} onClick={() => toggleBuildings(visibleBuildings)}>표시 동 선택</button>
-          <button className="pc-btn" disabled={!gridReady || !totalUnits || targetLineEditMode || savingProgress}
-            onClick={selectAllCells}>전체 선택</button>
-        </div>
-        {progressTargets.length > 0 && <button className="pc-btn" onClick={e => setTargetVisibilityMenuAnchor(e.currentTarget)}>
-          방통구간 숨기기{hiddenTargetCount > 0 && ' (' + hiddenTargetCount + ')'}
-        </button>}
-          <Menu
-            anchorEl={
-              targetVisibilityMenuAnchor
-            }
-            open={Boolean(
-              targetVisibilityMenuAnchor,
+      {actionContainer ? createPortal(selectionBar, actionContainer) : selectionBar}
+      <section className="pc-controls" aria-label="공정 입력 도구">
+        <div className="pc-toolbar">
+          <KoreanDatePicker
+            value={progressDate}
+            maxDate={todayDateKey}
+            disabled={savingProgress}
+            onChange={date => { if (date && date <= todayDateKey) setProgressDate?.(date); }}
+            ariaLabel={'공정 완료일 선택 ' + dateLabel}
+            buttonClassName="pc-btn pc-date"
+            buttonContent={<><CalendarMonth />{dateLabel}<ExpandMore /></>}
+          />
+          <div className="pc-group pc-status" role="group" aria-label="작업 상태">
+            {STATUS_OPTIONS.map(status => (
+              <button key={status} className="pc-btn" aria-pressed={status === selectedStatusAction}
+                disabled={savingProgress} onClick={() => setSelectedStatusAction?.(status)}>
+                {STATUS_LABELS[status]}
+              </button>
+            ))}
+          </div>
+          {!hideProcessSelector && (
+            <Autocomplete getOptionLabel={processLabel} options={processOptions} value={selectedProcess || null}
+              onChange={(_, value) => { if (value) setSelectedProcess?.(value); }}
+              disableClearable size="small" sx={{ width: 180 }}
+              renderInput={params => <TextField {...params} label="공정 선택" />} />
+          )}
+          {targetLoading ? <span className="pc-loading">방통 조회 중…</span> : activeTargetItem ? (
+            <>
+              <button className="pc-btn pc-stage" aria-haspopup="menu" aria-expanded={!!targetMenuAnchor}
+                onClick={event => setTargetMenuAnchor(event.currentTarget)}>
+                <i style={{ backgroundColor: activeTargetItem.color }} />
+                {activeTargetItem.target.target_name}<ExpandMore />
+              </button>
+              <Menu anchorEl={targetMenuAnchor} open={!!targetMenuAnchor} onClose={() => setTargetMenuAnchor(null)}
+                slotProps={{ paper: { className: 'pc-input-menu' } }}>
+                {targetSummaries.map(({ target, color }) => (
+                  <MenuItem key={target.id} selected={target.id === activeTargetId} onClick={() => {
+                    setActiveTargetId(target.id);
+                    setTargetLineEditMode(false);
+                    setTargetMenuAnchor(null);
+                  }}>
+                    <i style={{ backgroundColor: color }} />
+                    {target.target_name}<small>{target.target_date}</small>
+                  </MenuItem>
+                ))}
+                <MenuItem disabled={!projectName || !selectedProcess || targetSaving} onClick={() => {
+                  setTargetMenuAnchor(null);
+                  openNewTargetDialog();
+                }}><Add />차수 추가</MenuItem>
+              </Menu>
+              <span className="pc-target-info">
+                <b>{formatDday(getDdayValue(activeTargetItem.target.target_date))}</b>
+                <span>대상 {activeTargetHouseholdCount.toLocaleString()}세대</span>
+                <span>목표일 {activeTargetItem.target.target_date}</span>
+              </span>
+            </>
+          ) : (
+            <button className="pc-btn pc-stage" onClick={openNewTargetDialog}
+              disabled={!projectName || !selectedProcess || targetSaving}><Add />1차 방통 설정</button>
+          )}
+          <div className="pc-tools pc-push">
+            {activeTargetItem && (
+              <>
+                <button className="pc-btn pc-line" aria-pressed={targetLineEditMode}
+                  disabled={targetSaving || savingProgress || targetLoading}
+                  onClick={() => setTargetLineEditMode(previous => !previous)}>
+                  {targetLineEditMode ? <><Check />라인 설정 종료</> : <><EditRoad />라인 설정</>}
+                </button>
+                <button className="pc-btn" disabled={targetSaving || targetLoading}
+                  onClick={openEditTargetDialog}><EditOutlined />방통 설정</button>
+                <button className="pc-btn" aria-expanded={!targetPanelMinimized}
+                  onClick={toggleTargetPanelMinimized} title="방통 공종별 잔여 세대">
+                  {targetPanelMinimized ? <><ExpandMore />펼치기</> : <><ExpandLess />접기</>}
+                </button>
+              </>
             )}
-            onClose={() =>
-              setTargetVisibilityMenuAnchor(
-                null,
-              )
-            }
-            MenuListProps={{
-              dense: true,
-            }}
-            PaperProps={{
-              sx: {
-                minWidth: 190,
-                maxHeight: 320,
-                mt: 0.35,
-                border:
-                  '1px solid #cbd5e1',
-                boxShadow:
-                  '0 10px 24px rgba(15, 23, 42, 0.14)',
-              },
-            }}
-          >
-            {progressTargets.map(
-              (target) => {
-                const sequence =
-                  Number(
-                    target.sequence,
-                  );
-                const hidden =
-                  hiddenTargetSequenceSet.has(
-                    sequence,
-                  );
-
+            <button className="pc-btn pc-view" ref={typeSummaryPanelAnchorRef}
+              aria-haspopup="menu" aria-expanded={!!targetVisibilityMenuAnchor}
+              onClick={event => setTargetVisibilityMenuAnchor(event.currentTarget)}>
+              <Tune />보기 설정{hiddenTargetCount > 0 && ' (' + hiddenTargetCount + ')'}
+            </button>
+            <Menu anchorEl={targetVisibilityMenuAnchor} open={!!targetVisibilityMenuAnchor}
+              onClose={() => setTargetVisibilityMenuAnchor(null)}
+              slotProps={{ paper: { className: 'pc-input-menu' } }}>
+              <MenuItem onClick={() => {
+                setTargetVisibilityMenuAnchor(null);
+                setTypeSummaryPanelClosed(closed => !closed);
+              }}><ViewListOutlined />타입별 현황{!typeSummaryPanelClosed && ' 닫기'}</MenuItem>
+              {!!sortedBuildings.length && <MenuItem onClick={() => {
+                setTargetVisibilityMenuAnchor(null);
+                setInitialSetupOpen(true);
+              }}><Apartment />골구도 설정</MenuItem>}
+              {progressTargets.map(target => {
+                const sequence = Number(target.sequence);
+                const hidden = hiddenTargetSequenceSet.has(sequence);
                 return (
-                  <MenuItem
-                    key={
-                      target.id
-                    }
-                    onClick={() =>
-                      toggleTargetLineVisibility(
-                        sequence,
-                      )
-                    }
-                    sx={{
-                      minHeight: 34,
-                      px: 0.75,
-                    }}
-                  >
-                    <Checkbox
-                      size="small"
-                      checked={
-                        hidden
-                      }
-                      sx={{
-                        p: 0.35,
-                        mr: 0.45,
-                      }}
-                    />
-                    <Typography
-                      sx={{
-                        color:
-                          '#334155',
-                        fontSize:
-                          '0.7rem',
-                        fontWeight:
-                          hidden
-                            ? 900
-                            : 700,
-                      }}
-                    >
-                      {
-                        target.target_name
-                      }{' '}
-                      숨기기
-                    </Typography>
+                  <MenuItem key={target.id} role="menuitemcheckbox" aria-checked={hidden}
+                    onClick={() => toggleTargetLineVisibility(sequence)}>
+                    <Checkbox size="small" checked={hidden} tabIndex={-1} sx={{ p: 0 }} />
+                    {target.target_name} 구간 숨기기
                   </MenuItem>
                 );
-              },
-            )}
-          </Menu>
-          {!hideProcessSelector && <Autocomplete
-            getOptionLabel={processLabel}
-            options={processOptions}
-            value={selectedProcess || null}
-            onChange={(_, value) => {
-              if (value) setSelectedProcess?.(value);
-            }}
-            disableClearable
-            size="small"
-            sx={{ width: 180 }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="공정 선택"
-                sx={{
-                  '& .MuiInputBase-root': {
-                    minHeight: 34,
-                    py: 0,
-                    fontSize: '0.8rem',
-                  },
-                  '& .MuiInputLabel-root': {
-                    fontSize: '0.75rem',
-                  },
-                }}
-              />
-            )}
-          />}
-        <div className="pc-tools pc-push">
-          <button className="pc-btn" aria-pressed={!typeSummaryPanelClosed} onClick={() => setTypeSummaryPanelClosed(v => !v)}>타입별 현황</button>
-          {!!sortedBuildings.length && <button className="pc-btn" title="골구도 설정" aria-label="골구도 설정"
-            onClick={() => setInitialSetupOpen(true)}><Tune /></button>}
-          <button className="pc-btn" title="PDF 저장 / 인쇄" aria-label="공종별 현황 PDF 저장 / 인쇄"
-            disabled={!selectedProcess || !sortedBuildings.length || targetLoading || !gridReady} onClick={() => window.print()}><Print /></button>
-          <button className="pc-btn pc-primary" disabled={!selectionCount || !progressDate || progressDate > todayDateKey ||
-            !gridReady || targetLineEditMode || savingProgress} onClick={saveSelection}>
-            <Check />{savingProgress ? '반영 중' : '선택 반영 (' + selectionCount + ')'}
-          </button>
+              })}
+            </Menu>
+          </div>
         </div>
-      </div>
+        {activeTargetItem && !targetPanelMinimized && (
+          <div className="pc-targets" aria-label="방통 공종별 잔여 세대">
+            {activeTargetItem.processSummaries.map(({ processType, summary }) => (
+              <button key={processType} className="pc-btn" aria-pressed={selectedProcess === processType}
+                onClick={() => setSelectedProcess?.(processType)}>
+                {processLabel(processType)}<span>잔여 {summary.remainingCount.toLocaleString()}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {targetLineEditMode && activeTargetItem && (
+          <div className="pc-edit-hint" role="status">각 동의 목표 최종층을 선택하세요. 같은 층을 다시 누르면 해제됩니다.</div>
+        )}
+        {targetError && <Alert severity="error">{targetError}</Alert>}
+      </section>
 
       {!typeSummaryPanelClosed && (
         <Paper
@@ -3346,701 +3329,18 @@ export default function ProgressInput({
         </Paper>
       )}
 
-      <Paper className="pc-targets" elevation={0}
-        sx={{
-          minHeight:
-            targetPanelMinimized
-              ? 36
-              : 48,
-          flexShrink: 0,
-          display: 'grid',
-          gridTemplateColumns:
-            'minmax(0, 1fr) auto',
-          alignItems: 'center',
-          gap: 0.7,
-          px: 1,
-          py:
-            targetPanelMinimized
-              ? 0.35
-              : 0.6,
-          bgcolor: '#ffffff',
-          border: targetLineEditMode
-            ? '1px solid #f59e0b'
-            : '1px solid #e2e8f0',
-          borderRadius: 1,
-          overflow: 'hidden',
-        }}
-      >
-        <Box
-          sx={{
-            minWidth: 0,
-            display: 'grid',
-            gridTemplateColumns:
-              'auto auto minmax(0, 1fr)',
-            alignItems: 'center',
-            gap: 0.45,
-          }}
-        >
-          {targetLoading ? (
-            <Box
-              sx={{
-                width: 126,
-                px: 0.4,
-              }}
-            >
-              <LinearProgress />
-            </Box>
-          ) : activeTargetItem ? (
-            <>
-              <Button
-                size="small"
-                variant="contained"
-                onClick={(event) =>
-                  setTargetMenuAnchor(
-                    event.currentTarget,
-                  )
-                }
-                sx={{
-                  minWidth: 138,
-                  maxWidth: 180,
-                  minHeight: 30,
-                  px: 0.9,
-                  py: 0.35,
-                  display: 'grid',
-                  gridTemplateColumns:
-                    'minmax(0, 1fr) auto',
-                  alignItems: 'center',
-                  gap: 0.55,
-                  bgcolor:
-                    activeTargetItem.color,
-                  color: '#ffffff',
-                  borderColor:
-                    activeTargetItem.color,
-                  boxShadow: 'none',
-                  '&:hover': {
-                    bgcolor:
-                      activeTargetItem.color,
-                    boxShadow: 'none',
-                    filter:
-                      'brightness(0.94)',
-                  },
-                }}
-              >
-                <Box
-                  component="span"
-                  sx={{
-                    minWidth: 0,
-                    display: 'flex',
-                    flexDirection:
-                      'column',
-                    alignItems:
-                      'flex-start',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <Typography
-                    component="span"
-                    sx={{
-                      width: '100%',
-                      overflow: 'hidden',
-                      textOverflow:
-                        'ellipsis',
-                      whiteSpace:
-                        'nowrap',
-                      textAlign: 'left',
-                      fontSize: '0.815rem',
-                      fontWeight: 400,
-                    }}
-                  >
-                    {
-                      activeTargetItem
-                        .target
-                        .target_name
-                    }
-                  </Typography>
-
-
-                </Box>
-
-                <Typography
-                  component="span"
-                  sx={{
-                    fontSize: '0.745rem',
-                    fontWeight: 400,
-                  }}
-                >
-                  ▼
-                </Typography>
-              </Button>
-
-              <Menu
-                anchorEl={
-                  targetMenuAnchor
-                }
-                open={Boolean(
-                  targetMenuAnchor,
-                )}
-                onClose={() =>
-                  setTargetMenuAnchor(
-                    null,
-                  )
-                }
-                MenuListProps={{
-                  dense: true,
-                }}
-                PaperProps={{
-                  sx: {
-                    minWidth: 220,
-                    maxWidth: 320,
-                    mt: 0.4,
-                    border:
-                      '1px solid #cbd5e1',
-                    boxShadow:
-                      '0 12px 30px rgba(15, 23, 42, 0.16)',
-                  },
-                }}
-              >
-                {targetSummaries.map(
-                  ({
-                    target,
-                    color,
-                  }) => {
-                    const selected =
-                      target.id ===
-                      activeTargetId;
-
-                    return (
-                      <MenuItem
-                        key={target.id}
-                        selected={
-                          selected
-                        }
-                        onClick={() => {
-                          setActiveTargetId(
-                            target.id,
-                          );
-                          setTargetLineEditMode(
-                            false,
-                          );
-                          setTargetMenuAnchor(
-                            null,
-                          );
-                        }}
-                        sx={{
-                          minHeight: 44,
-                          display: 'grid',
-                          gridTemplateColumns:
-                            '5px minmax(0, 1fr) auto',
-                          gap: 0.7,
-                          alignItems:
-                            'center',
-                        }}
-                      >
-                        <Box
-                          sx={{
-                            width: 5,
-                            alignSelf:
-                              'stretch',
-                            borderRadius: 0.5,
-                            bgcolor:
-                              color,
-                          }}
-                        />
-
-                        <Box
-                          sx={{
-                            minWidth: 0,
-                          }}
-                        >
-                          <Typography
-                            sx={{
-                              overflow:
-                                'hidden',
-                              textOverflow:
-                                'ellipsis',
-                              whiteSpace:
-                                'nowrap',
-                              color:
-                                '#0f172a',
-                              fontSize: '0.845rem',
-                              fontWeight:
-                                selected
-                                  ? 900
-                                  : 800,
-                            }}
-                          >
-                            {
-                              target.target_name
-                            }
-                          </Typography>
-
-                          <Typography
-                            sx={{
-                              mt: 0.1,
-                              color:
-                                '#64748b',
-                              fontSize: '0.705rem',
-                              fontWeight:
-                                700,
-                            }}
-                          >
-                            {formatDday(
-                              getDdayValue(
-                                target
-                                  .target_date,
-                              ),
-                            )}
-                          </Typography>
-                        </Box>
-
-                        <Typography
-                          sx={{
-                            color:
-                              selected
-                                ? color
-                                : '#94a3b8',
-                            fontSize: '0.715rem',
-                            fontWeight: 400,
-                          }}
-                        >
-                          {selected
-                            ? '선택됨'
-                            : '선택'}
-                        </Typography>
-                      </MenuItem>
-                    );
-                  },
-                )}
-              </Menu>
-            </>
-          ) : null}
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={
-              openNewTargetDialog
-            }
-            disabled={
-              !projectName ||
-              !selectedProcess ||
-              targetSaving
-            }
-            sx={{
-              minWidth:
-                progressTargets.length >
-                0
-                  ? 82
-                  : 122,
-              flexShrink: 0,
-              px: 0.8,
-              py: 0.35,
-              color: '#7c3aed',
-              borderColor: '#c4b5fd',
-              bgcolor: '#faf5ff',
-              fontSize: '0.775rem',
-              fontWeight: 400,
-              '&:hover': {
-                borderColor:
-                  '#8b5cf6',
-                bgcolor: '#f3e8ff',
-              },
-            }}
-          >
-            {progressTargets.length >
-            0
-              ? '+ 차수 추가'
-              : '1차 방통 설정'}
-          </Button>
-
-          <Box
-            sx={{
-              minWidth: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent:
-                'flex-end',
-              gap: 0.6,
-              overflow: 'hidden',
-            }}
-          >
-            {activeTargetItem ? (
-              <>
-                <Typography
-                  sx={{
-                    color: '#334155',
-                    fontSize: '0.785rem',
-                    fontWeight: 400,
-                    whiteSpace:
-                      'nowrap',
-                  }}
-                >
-                  {formatDday(
-                    getDdayValue(
-                      activeTargetItem
-                        .target
-                        .target_date,
-                    ),
-                  )}
-                </Typography>
-
-                <Typography
-                  sx={{
-                    px: 0.65,
-                    py: 0.12,
-                    color:
-                      activeTargetItem
-                        .color,
-                    bgcolor:
-                      `${activeTargetItem.color}12`,
-                    border:
-                      `1px solid ${activeTargetItem.color}40`,
-                    borderRadius: 0.75,
-                    fontSize: '0.715rem',
-                    fontWeight: 400,
-                    whiteSpace:
-                      'nowrap',
-                  }}
-                >
-                  대상{' '}
-                  {activeTargetHouseholdCount.toLocaleString()}
-                  세대
-                </Typography>
-
-                <Typography
-                  sx={{
-                    color: '#64748b',
-                    fontSize: '0.715rem',
-                    fontWeight: 400,
-                    whiteSpace:
-                      'nowrap',
-                  }}
-                >
-                  목표일{' '}
-                  {
-                    activeTargetItem
-                      .target
-                      .target_date
-                  }
-                </Typography>
-              </>
-            ) : (
-              <Typography
-                sx={{
-                  color: '#94a3b8',
-                  fontSize: '0.765rem',
-                  fontWeight: 400,
-                  whiteSpace:
-                    'nowrap',
-                }}
-              >
-                차수를 추가해주세요.
-              </Typography>
-            )}
-          </Box>
-        </Box>
-
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent:
-              'flex-end',
-            gap: 0.4,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <Button
-            size="small"
-            variant={
-              targetLineEditMode
-                ? 'contained'
-                : 'outlined'
-            }
-            disabled={
-              !activeTargetItem ||
-              targetSaving
-            }
-            onClick={() =>
-              setTargetLineEditMode(
-                (previous) =>
-                  !previous,
-              )
-            }
-            sx={{
-              minWidth: 78,
-              px: 0.65,
-              fontSize: '0.755rem',
-              fontWeight: 400,
-              color: targetLineEditMode
-                ? '#ffffff'
-                : '#d97706',
-              borderColor:
-                '#fbbf24',
-              bgcolor: targetLineEditMode
-                ? '#f59e0b'
-                : '#fffbeb',
-              boxShadow: 'none',
-              '&:hover': {
-                bgcolor: targetLineEditMode
-                  ? '#d97706'
-                  : '#fef3c7',
-                boxShadow: 'none',
-              },
-            }}
-          >
-            {targetLineEditMode
-              ? '라인설정 종료'
-              : '라인 설정'}
-          </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            disabled={
-              !activeTargetItem ||
-              targetSaving
-            }
-            onClick={
-              openEditTargetDialog
-            }
-            sx={{
-              minWidth: 66,
-              px: 0.65,
-              color: '#475569',
-              borderColor: '#cbd5e1',
-              fontSize: '0.755rem',
-              fontWeight: 400,
-            }}
-          >
-            설정수정
-          </Button>
-
-          <Button
-            ref={
-              typeSummaryPanelAnchorRef
-            }
-            size="small"
-            variant="outlined"
-            disabled={
-              progressTargets.length ===
-              0
-            }
-            onClick={
-              toggleTargetPanelMinimized
-            }
-            sx={{
-              minWidth: 58,
-              px: 0.65,
-              color: '#475569',
-              borderColor: '#cbd5e1',
-              fontSize: '0.755rem',
-              fontWeight: 400,
-            }}
-          >
-            {targetPanelMinimized
-              ? '펼치기'
-              : '최소화'}
-          </Button>
-        </Box>
-
-        {activeTargetItem &&
-          !targetPanelMinimized && (
-          <Box
-            sx={{
-              gridColumn: '1 / -1',
-              minWidth: 0,
-              display: 'grid',
-              gridTemplateColumns:
-                'repeat(auto-fit, minmax(112px, 1fr))',
-              gap: 0.42,
-              pt: 0.15,
-            }}
-          >
-            {activeTargetItem
-              .processSummaries
-              .map(
-                ({
-                  processType,
-                  summary,
-                }) => {
-                  const isCurrent =
-                    processType ===
-                    selectedProcess;
-
-                  return (
-                    <Button
-                      key={
-                        processType
-                      }
-                      size="small"
-                      variant={
-                        isCurrent
-                          ? 'contained'
-                          : 'outlined'
-                      }
-                      onClick={() =>
-                        setSelectedProcess?.(
-                          processType,
-                        )
-                      }
-                      sx={{
-                        minWidth: 0,
-                        width: '100%',
-                        px: 0.55,
-                        py: 0.28,
-                        display: 'grid',
-                        gridTemplateColumns:
-                          'minmax(0, 1fr) auto',
-                        gap: 0.45,
-                        alignItems:
-                          'center',
-                        borderColor:
-                          activeTargetItem
-                            .color,
-                        bgcolor:
-                          isCurrent
-                            ? activeTargetItem
-                                .color
-                            : '#ffffff',
-                        color:
-                          isCurrent
-                            ? '#ffffff'
-                            : activeTargetItem
-                                .color,
-                        boxShadow: 'none',
-                        '&:hover': {
-                          borderColor:
-                            activeTargetItem
-                              .color,
-                          bgcolor:
-                            isCurrent
-                              ? activeTargetItem
-                                  .color
-                              : `${activeTargetItem.color}12`,
-                          boxShadow:
-                            'none',
-                        },
-                      }}
-                    >
-                      <Typography
-                        component="span"
-                        sx={{
-                          minWidth: 0,
-                          overflow:
-                            'hidden',
-                          textOverflow:
-                            'ellipsis',
-                          whiteSpace:
-                            'nowrap',
-                          textAlign:
-                            'left',
-                          fontSize: '0.735rem',
-                          fontWeight: 400,
-                        }}
-                      >
-                        {processLabel(processType)}
-                      </Typography>
-
-                      <Typography
-                        component="span"
-                        sx={{
-                          fontSize: '0.705rem',
-                          fontWeight: 400,
-                          whiteSpace:
-                            'nowrap',
-                        }}
-                      >
-                        잔여{' '}
-                        {summary.remainingCount.toLocaleString()}
-                      </Typography>
-                    </Button>
-                  );
-                },
-              )}
-          </Box>
-        )}
-
-        {((!targetPanelMinimized &&
-          targetLineEditMode) ||
-          targetError) && (
-          <Box
-            sx={{
-              gridColumn: '1 / -1',
-              minWidth: 0,
-            }}
-          >
-            {!targetPanelMinimized &&
-              targetLineEditMode && (
-              <Alert
-                severity="warning"
-                sx={{
-                  py: 0,
-                  px: 0.8,
-                  minHeight: 24,
-                  alignItems:
-                    'center',
-                  '& .MuiAlert-message':
-                    {
-                      py: 0.25,
-                      fontSize:
-                        12,
-                      fontWeight: 800,
-                    },
-                }}
-              >
-                라인 설정 중입니다. 각 동의 목표 최종층을 클릭하세요. 같은 층을 다시 누르면 해제됩니다.
-              </Alert>
-            )}
-
-            {targetError && (
-              <Alert
-                severity="error"
-                sx={{
-                  mt:
-                    targetLineEditMode
-                      ? 0.35
-                      : 0,
-                  py: 0,
-                  px: 0.8,
-                  minHeight: 24,
-                  '& .MuiAlert-message':
-                    {
-                      py: 0.25,
-                      fontSize:
-                        12,
-                    },
-                }}
-              >
-                {targetError}
-              </Alert>
-            )}
-          </Box>
-        )}
-      </Paper>
 
       <section className="pc-card pc-grid">
         <div className="pc-head">
           <Apartment />{processLabel(selectedProcess)} 골구도
-          <BuildingPager grid={printGridRef} names={sortedBuildings.map(([name]) => name)} onVisibleChange={setVisibleBuildings} />
-        </div>
-        <div className="pc-legend">
-          <span><i />작업 전</span><span><i className="pc-working" />작업 중</span>
-          <span><i className="pc-done" />완료</span><span><i className="pc-selected" />선택</span>
-          <span className="pc-push">{gridReady ? <>완료 {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()}세대
+          <div className="pc-legend">
+            <span><i />작업 전</span><span><i className="pc-working" />작업 중</span>
+            <span><i className="pc-done" />완료</span><span><i className="pc-selected" />선택</span>
+          </div>
+          <span className="pc-totals">{gridReady ? <>완료 {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()}세대
             <b>{Number(progressPercentage).toFixed(1)}%</b></> : '조회 중'}</span>
+          <BuildingPager grid={gridRef} names={sortedBuildings.map(([name]) => name)} />
         </div>
-      <Box className="pc-viewport"
-        sx={{
-          flexGrow: 1,
-          minHeight: 0,
-          overflowX: 'auto',
-          overflowY: 'auto',
-          bgcolor: '#ffffff',
-          borderRadius: 1,
-          scrollbarGutter: 'stable',
-        }}
-      >
         {unitTypeError && (
           <Alert
             severity="warning"
@@ -4053,11 +3353,11 @@ export default function ProgressInput({
               },
             }}
           >
-            {unitTypeError}
-          </Alert>
-        )}
-
-        {sortedBuildings.length === 0 ? (
+          {unitTypeError}
+        </Alert>
+      )}
+      <Box className="pc-viewport">
+      {sortedBuildings.length === 0 ? (
           <Box
             sx={{
               height: '100%',
@@ -4082,23 +3382,9 @@ export default function ProgressInput({
           </Box>
         ) : (
           <Box
-            ref={printGridRef}
-            className="pc-buildings"
-            style={{ '--pc-floors': Math.max(1, ...sortedBuildings.map(([,config]) => config.floors || 1)) }}
-            sx={{
-              display: 'flex',
-              flexWrap: 'nowrap',
-              alignItems: 'flex-end',
-              gap: 2,
-              width: 'max-content',
-              minWidth: '100%',
-              minHeight: '100%',
-              height: 'max-content',
-              px: 1,
-              pt: 0.25,
-              pb: 0.5,
-            }}
-          >
+        ref={gridRef}
+        className="pc-buildings"
+      >
             {sortedBuildings.map(([name, config]) => (
               <Box
                 key={name}
@@ -4186,11 +3472,7 @@ export default function ProgressInput({
         )}
       </Box>
 
-        <div className="pc-foot">
-          <b>{selectionCount.toLocaleString()}세대 선택</b>
-          <button className="pc-btn" disabled={!selectionCount || savingProgress} onClick={clearSelectedCells}>선택 해제</button>
-          {gridReady && <span className="pc-push">{selectionCount > 0 && '반영 후 '}완료 {projected.toLocaleString()}세대</span>}
-        </div>
+
       </section>
       <Dialog
         open={targetDialogOpen}

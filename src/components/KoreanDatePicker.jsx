@@ -102,6 +102,8 @@ export default function KoreanDatePicker({
   onFocus,
   onKeyDown,
   ariaLabel,
+  buttonClassName,
+  buttonContent,
 }) {
   const today = useMemo(() => getKoreaToday(), []);
   const selected = parseIsoDate(value);
@@ -161,66 +163,73 @@ export default function KoreanDatePicker({
           ...(sx || {}),
         }}
       >
-        <TextField
-          label={label}
-          size={size}
-          fullWidth
-          disabled={disabled}
-          variant={variant}
-          value={displayValue}
-          placeholder={placeholder}
-          onClick={openPicker}
-          onFocus={onFocus}
-          onKeyDown={onKeyDown}
-          inputRef={inputRef}
-          InputLabelProps={{ shrink: true, ...(InputLabelProps || {}) }}
-          inputProps={{
-            readOnly: true,
-            inputMode: 'none',
-            'aria-label': ariaLabel || label || '날짜 선택',
-            ...(inputProps || {}),
-          }}
-          InputProps={{
-            endAdornment: (
-              <InputAdornment position="end">
-                {allowClear && value && (
+        {buttonContent ? (
+          <button type="button" className={buttonClassName} onClick={openPicker} disabled={disabled}
+            aria-haspopup="dialog" aria-expanded={Boolean(anchorEl)} aria-label={ariaLabel || label || '날짜 선택'}>
+            {buttonContent}
+          </button>
+        ) : (
+          <TextField
+            label={label}
+            size={size}
+            fullWidth
+            disabled={disabled}
+            variant={variant}
+            value={displayValue}
+            placeholder={placeholder}
+            onClick={openPicker}
+            onFocus={onFocus}
+            onKeyDown={onKeyDown}
+            inputRef={inputRef}
+            InputLabelProps={{ shrink: true, ...(InputLabelProps || {}) }}
+            inputProps={{
+              readOnly: true,
+              inputMode: 'none',
+              'aria-label': ariaLabel || label || '날짜 선택',
+              ...(inputProps || {}),
+            }}
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  {allowClear && value && (
+                    <IconButton
+                      size="small"
+                      tabIndex={-1}
+                      aria-label="날짜 선택 해제"
+                      disabled={disabled}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        emitChange('');
+                      }}
+                    >
+                      ×
+                    </IconButton>
+                  )}
                   <IconButton
                     size="small"
                     tabIndex={-1}
-                    aria-label="날짜 선택 해제"
+                    aria-label={`${label || '날짜'} 달력 열기`}
                     disabled={disabled}
                     onClick={(event) => {
                       event.stopPropagation();
-                      emitChange('');
+                      openPicker(event);
                     }}
                   >
-                    ×
+                    <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />
                   </IconButton>
-                )}
-                <IconButton
-                  size="small"
-                  tabIndex={-1}
-                  aria-label={`${label || '날짜'} 달력 열기`}
-                  disabled={disabled}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openPicker(event);
-                  }}
-                >
-                  <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />
-                </IconButton>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            cursor: disabled ? 'default' : 'pointer',
-            '& .MuiInputBase-input': {
+                </InputAdornment>
+              ),
+            }}
+            sx={{
               cursor: disabled ? 'default' : 'pointer',
-              fontVariantNumeric: 'tabular-nums',
-              ...(inputSx || {}),
-            },
-          }}
-        />
+              '& .MuiInputBase-input': {
+                cursor: disabled ? 'default' : 'pointer',
+                fontVariantNumeric: 'tabular-nums',
+                ...(inputSx || {}),
+              },
+            }}
+          />
+        )}
       </Box>
 
       <Popover
@@ -240,7 +249,8 @@ export default function KoreanDatePicker({
           },
         }}
       >
-        <Box sx={{ width: 316, p: 1.2 }}>
+        <Box role={buttonContent ? 'dialog' : undefined} aria-label={buttonContent ? '날짜 선택' : undefined}
+          sx={{ width: 316, p: 1.2 }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.9 }}>
             <Stack direction="row" spacing={0.1}>
               <IconButton size="small" aria-label="이전 연도" onClick={() => setViewYear((year) => year - 1)}>
@@ -327,7 +337,7 @@ export default function KoreanDatePicker({
 
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.8 }}>
             <Typography sx={{ color: '#94a3b8', fontSize: '0.62rem' }}>
-              표시 형식 · {displayMode === 'month-day' ? 'mm-dd' : 'yy-mm-dd'}
+              {buttonContent ? '' : '표시 형식 · ' + (displayMode === 'month-day' ? 'mm-dd' : 'yy-mm-dd')}
             </Typography>
             <Button
               type="button"

@@ -3,27 +3,19 @@ import { ChevronLeft, ChevronRight } from '@mui/icons-material';
 import './ProgressWorkspace.css';
 
 // Observe the real viewport so changing panel widths and manual scrolling stay in sync.
-export default function BuildingPager({ grid, names, onVisibleChange }) {
+export default function BuildingPager({ grid, names }) {
   const [range, setRange] = useState({ first: 0, last: 0, start: true, end: true });
   const key = JSON.stringify(names);
   useEffect(() => {
     const row = grid.current;
     const view = row?.parentElement;
     if (!view) return;
-    const buildings = JSON.parse(key);
-    let lastVisible;
     let frame;
     function measure() {
       const bounds = view.getBoundingClientRect();
       const boxes = [...row.children].map(el => el.getBoundingClientRect());
-      // Never include a partially visible tower in a bulk update.
       const visible = boxes.flatMap((box,i) => box.left >= bounds.left - 1 && box.right <= bounds.right + 1 ? [i] : []);
       const nearest = Math.max(0, boxes.findIndex(box => box.right > bounds.left));
-      const signature = visible.join(',');
-      if (lastVisible !== signature) {
-        onVisibleChange?.(visible.map(i => buildings[i]));
-        lastVisible = signature;
-      }
       setRange({ first: visible[0] ?? nearest, last: visible.at(-1) ?? nearest, start: view.scrollLeft <= 1,
         end: view.scrollLeft + view.clientWidth >= view.scrollWidth - 1 });
     }
@@ -40,7 +32,7 @@ export default function BuildingPager({ grid, names, onVisibleChange }) {
       view.removeEventListener('scroll', update);
       cancelAnimationFrame(frame);
     };
-  }, [grid, key, onVisibleChange]);
+  }, [grid, key]);
   function jump(index) {
     const view = grid.current.parentElement;
     const target = grid.current.children[index];
