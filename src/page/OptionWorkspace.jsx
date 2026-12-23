@@ -13,7 +13,8 @@ import Upload from '@mui/icons-material/Upload';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import BuildingGrid from '../BuildingGrid.jsx';
 import useFittedFloors from '../hooks/useFittedFloors.js';
-import { buildFloorVisualCells, getUnitType } from '../utils/buildingUnits.js';
+import { buildFloorVisualCells } from '../utils/buildingUnits.js';
+import { resolveUnitType } from '../utils/projectUnitTypes.js';
 import { optionChanges, optionColors, optionSummary, visibleBuildings } from '../utils/optionSummary.js';
 import '../components/ProgressWorkspace.css';
 import './OptionWorkspace.css';
@@ -79,13 +80,14 @@ function Summary({ data, comparison, allOnly, empty }) {
   </div>;
 }
 
-const Tower = memo(function Tower({ tower, onInspect, active }) {
+const Tower = memo(function Tower({ tower, onInspect, active, unitTypeData }) {
   return <BuildingGrid buildingName={tower.building} config={tower.config} readOnly
+    unitTypeData={unitTypeData}
     onInspectCell={onInspect} cellDisplayData={tower.cells} progressCompleted={tower.matches}
     selectedCells={active ? new Set([active]) : undefined} />;
 });
 
-function FloorPlan({ data, active, onInspect }) {
+function FloorPlan({ data, active, onInspect, unitTypeData }) {
   const grid = useRef(null);
   const floors = Math.max(0, ...data.towers.map(tower => Number(tower.config.floors) || 0));
   useFittedFloors(grid, floors);
@@ -105,17 +107,18 @@ function FloorPlan({ data, active, onInspect }) {
   }, [floors]);
   return <div className="opt-viewport"><div className="opt-towers" ref={grid}>
     {data.towers.map(tower => <Tower key={tower.building} tower={tower}
-      active={tower.cells[active] ? active : ''} onInspect={onInspect} />)}
+      active={tower.cells[active] ? active : ''} onInspect={onInspect} unitTypeData={unitTypeData} />)}
   </div></div>;
 }
 
-function UnitPanel({ tower, cellKey, doc, options, comparison, onCompare }) {
+function UnitPanel({ tower, cellKey, doc, options, comparison, onCompare, unitTypeData }) {
   const selected = doc.units[cellKey]?.selectedOptions || [];
   const info = doc.unitInfo[cellKey];
   const code = cellKey.slice(tower.building.length + 1);
   const floor = Math.floor(Number(code) / 100);
   const cell = buildFloorVisualCells(tower.config, floor).find(c => c.type === 'valid' && c.unitCode === code);
-  const type = info?.unitType || (cell && getUnitType(tower.config, floor, cell.visualStart));
+  const type = cell && resolveUnitType(tower.config, floor, cell.visualStart,
+    unitTypeData[cellKey], info?.unitType);
   const names = comparison ? options : doc.optionNames;
   return <>
     <div className="pc-scroll">
@@ -323,7 +326,8 @@ export default function OptionWorkspace(props) {
           {!comparison && <span><i />해당 없음</span>}
         </div>}
         {!valid ? <div className="pc-message">{error || '이 현장에 등록된 동이 없습니다.'}</div> :
-          <FloorPlan key={visible.map(([name]) => name).join('|')} data={data} active={active} onInspect={inspect} />}
+          <FloorPlan key={visible.map(([name]) => name).join('|')} data={data} active={active}
+            unitTypeData={props.unitTypeData} onInspect={inspect} />}
         <div className="pc-foot">
           {busy ? <span role="status">옵션 자료를 처리하고 있습니다.</span> :
             noOptions ? <>등록된 옵션이 없습니다.
@@ -342,6 +346,7 @@ export default function OptionWorkspace(props) {
         {panel === 'excel' && <ExcelPanel {...props} />}
         {panel === 'settings' && <ComparePanel {...props} counts={data.counts} options={options} onOptions={setChosen} confirm={confirm} />}
         {active && <UnitPanel tower={tower} cellKey={active} doc={doc} comparison={comparison}
+          unitTypeData={props.unitTypeData}
           options={options} onCompare={comparison ? () => setPanel('settings') : compare} />}
       </aside>}
     </div>

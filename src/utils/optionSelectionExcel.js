@@ -8,8 +8,8 @@ import ExcelJS from 'exceljs';
 import {
   buildFloorVisualCells,
   getCellKey,
-  getUnitType,
 } from './buildingUnits.js';
+import { resolveUnitType } from './projectUnitTypes.js';
 
 const TEMPLATE_VERSION = '3';
 const CATEGORY = 'selection';
@@ -63,7 +63,7 @@ const naturalCompare = (first, second) =>
 
 const cloneCellStyle = (style) => JSON.parse(JSON.stringify(style || {}));
 
-export const createSelectionOptionUnitRows = (buildingConfigs = {}) => {
+export const createSelectionOptionUnitRows = (buildingConfigs = {}, unitTypeData = {}, unitInfo = {}) => {
   const rows = [];
   const seenCellKeys = new Set();
 
@@ -79,9 +79,8 @@ export const createSelectionOptionUnitRows = (buildingConfigs = {}) => {
           if (seenCellKeys.has(cellKey)) return;
           seenCellKeys.add(cellKey);
 
-          const unitType =
-            normalizeText(getUnitType(config, floor, cell.visualStart)) ||
-            '미지정';
+          const unitType = resolveUnitType(config, floor, cell.visualStart,
+            unitTypeData[cellKey], unitInfo[cellKey]?.unitType);
           rows.push({
             cellKey,
             building,
@@ -257,6 +256,7 @@ export const createSelectionOptionWorkbook = async ({
   templateBuffer,
   projectName,
   buildingConfigs = {},
+  unitTypeData = {},
   selectionDocument = {},
 }) => {
   const workbook = new ExcelJS.Workbook();
@@ -266,12 +266,12 @@ export const createSelectionOptionWorkbook = async ({
     throw new Error(`양식에서 ${DATA_SHEET_NAME} 시트를 찾을 수 없습니다.`);
   }
 
-  const unitRows = createSelectionOptionUnitRows(buildingConfigs);
+  const normalizedDocument = normalizeSelectionOptionDocument(selectionDocument);
+  const unitRows = createSelectionOptionUnitRows(buildingConfigs, unitTypeData, normalizedDocument.unitInfo);
   if (unitRows.length === 0) {
     throw new Error('양식에 입력할 현장 골구도 세대정보가 없습니다.');
   }
 
-  const normalizedDocument = normalizeSelectionOptionDocument(selectionDocument);
   const optionNames = normalizedDocument.optionNames.slice(0, MAX_OPTION_COUNT);
   const lastDataRow = DATA_START_ROW + unitRows.length - 1;
   const clearLastRow = Math.min(
@@ -365,9 +365,7 @@ export const createSelectionOptionWorkbook = async ({
       ? savedUnitInfo.building
       : unitRow.building;
     row.getCell(2).value = savedUnitInfo ? savedUnitInfo.unit : unitRow.unit;
-    row.getCell(3).value = savedUnitInfo
-      ? savedUnitInfo.unitType
-      : unitRow.unitType;
+    row.getCell(3).value = unitRow.unitType;
     row.getCell(1).numFmt = '@';
     row.getCell(2).numFmt = '@';
     row.getCell(3).numFmt = '@';
@@ -416,6 +414,7 @@ export const createSelectionOptionWorkbook = async ({
 export const saveSelectionOptionWorkbook = async ({
   projectName,
   buildingConfigs = {},
+  unitTypeData,
   selectionDocument = {},
   downloadFileName = '',
 }) => {
@@ -428,6 +427,7 @@ export const saveSelectionOptionWorkbook = async ({
     templateBuffer: await response.arrayBuffer(),
     projectName,
     buildingConfigs,
+    unitTypeData,
     selectionDocument,
   });
   await downloadWorkbook(

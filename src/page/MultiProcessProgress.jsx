@@ -5,6 +5,7 @@ import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 import { supabase } from '../supabaseClient';
 import useFittedFloors from '../hooks/useFittedFloors.js';
 import { resolveProcessColors } from '../utils/multiProcessColors.js';
+import { fetchProjectUnitTypes } from '../utils/projectUnitTypes.js';
 import {
   buildFloorVisualCells,
   getBuildingCellKeys,
@@ -19,7 +20,6 @@ import '../components/ProgressWorkspace.css';
 import MultiProcessPresets from '../components/MultiProcessPresets.jsx';
 import { buildProgressTargetScopes } from '../utils/progressTargetScope.js';
 const PAGE_SIZE = 1000;
-const UNIT_TYPE_PAGE_SIZE = 1000;
 
 const MIN_CELL_WIDTH = 41;
 const GRID_CELL_HEIGHT = 'var(--pc-row, 22px)';
@@ -49,60 +49,6 @@ const TARGET_SELECT_COLUMNS = `
   building_floor_targets,
   updated_at
 `;
-
-const normalizeUnitTypeBuildingName = (value) => {
-  const text = String(value || '').trim();
-
-  if (!text) return '';
-
-  if (/^\d+$/.test(text)) {
-    return `${text}동`;
-  }
-
-  return text;
-};
-
-const normalizeUnitTypeUnitCode = (value) => {
-  const text = String(value || '').trim();
-
-  if (!text) return '';
-
-  if (/^\d+$/.test(text)) {
-    return String(Number(text));
-  }
-
-  return text;
-};
-
-const fetchAllProjectUnitTypes = async (projectName) => {
-  const rows = [];
-  let offset = 0;
-
-  while (true) {
-    const { data, error } = await supabase
-      .from('project_unit_types')
-      .select('building, unit, unit_type')
-      .eq('project_name', projectName)
-      .order('building', { ascending: true })
-      .order('unit', { ascending: true })
-      .range(offset, offset + UNIT_TYPE_PAGE_SIZE - 1);
-
-    if (error) {
-      throw error;
-    }
-
-    const pageRows = data || [];
-    rows.push(...pageRows);
-
-    if (pageRows.length < UNIT_TYPE_PAGE_SIZE) {
-      break;
-    }
-
-    offset += UNIT_TYPE_PAGE_SIZE;
-  }
-
-  return rows;
-};
 
 /*
   공정별 현황 입력의 하단 타입 규칙과 동일한 형태로 정리합니다.
@@ -1064,40 +1010,7 @@ export default function MultiProcessProgress({
       }
 
       try {
-        const rows =
-          await fetchAllProjectUnitTypes(
-            projectName,
-          );
-
-        const mapped = {};
-
-        rows.forEach((row) => {
-          const buildingName =
-            normalizeUnitTypeBuildingName(
-              row?.building,
-            );
-          const unitCode =
-            normalizeUnitTypeUnitCode(
-              row?.unit,
-            );
-          const unitType =
-            String(
-              row?.unit_type || '',
-            ).trim();
-
-          if (
-            !buildingName ||
-            !unitCode ||
-            !unitType
-          ) {
-            return;
-          }
-
-          mapped[
-            `${buildingName}-${unitCode}`
-          ] = unitType;
-        });
-
+        const mapped = await fetchProjectUnitTypes(supabase, projectName);
         if (isMounted) {
           setUnitTypeData(mapped);
         }

@@ -42,6 +42,7 @@ import { createOptionTypeSummary } from '../utils/optionTypeSummary.js';
 
 import OptionWorkspace from './OptionWorkspace.jsx';
 import { updateComparisonPresets } from '../utils/optionSummary.js';
+import { fetchProjectUnitTypes } from '../utils/projectUnitTypes.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 
 const MODE_CONFIG = {
@@ -103,6 +104,7 @@ export default function OptionManagementOverview({
 }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [optionData, setOptionData] = useState({});
+  const [unitTypeData, setUnitTypeData] = useState({});
   const [selectionDocument, setSelectionDocument] = useState(() =>
     normalizeSelectionOptionDocument({}),
   );
@@ -317,8 +319,12 @@ export default function OptionManagementOverview({
 
   useEffect(() => {
     let active = true;
-    readOptions().then(data => {
+    Promise.all([
+      readOptions(),
+      isInsulation ? {} : fetchProjectUnitTypes(supabase, projectName),
+    ]).then(([data, types]) => {
       if (!active) return;
+      setUnitTypeData(types);
       if (isInsulation) setOptionData(normalizeOptionData(data?.unit_values));
       else setSelectionDocument(normalizeSelectionOptionDocument(data?.unit_values));
       setSelectedHighlight(null);
@@ -335,7 +341,7 @@ export default function OptionManagementOverview({
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [readOptions, isInsulation, refreshKey]);
+  }, [readOptions, isInsulation, projectName, refreshKey]);
 
   const refresh = () => {
     setLoading(true);
@@ -366,6 +372,7 @@ export default function OptionManagementOverview({
         : await saveSelectionOptionWorkbook({
             projectName,
             buildingConfigs,
+            unitTypeData,
             selectionDocument,
           });
       setToast({
@@ -486,6 +493,7 @@ export default function OptionManagementOverview({
 
   if (!isInsulation) {
     return <OptionWorkspace
+      unitTypeData={unitTypeData}
       comparison={mode === 'comparison'} entries={buildingEntries} projectName={projectName}
       doc={selectionDocument} pending={hasPendingChanges} fileName={sourceFileName} savedAt={savedAt}
       busy={loading || saving || excelLoading} error={message?.text} onNavigate={onNavigate}

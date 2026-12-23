@@ -1,4 +1,5 @@
 import { getPackedTypeExceptionRowCount } from '../utils/buildingTypeFooter.js';
+import { fetchProjectUnitTypes, resolveUnitType } from '../utils/projectUnitTypes.js';
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 // v52.48.5.44.61 타입별 세대 현황 패널 우측 도킹·이동범위 복구
 // v52.48.5.44.6.2 타입행 공통높이·색상 연동
@@ -50,7 +51,6 @@ import {
   getFloorCellKeys,
   getBuildingCellKeys,
   getProjectCellKeys,
-  getUnitType,
 } from '../utils/buildingUnits.js';
 
 const STATUS_LABELS = { 작업전: '작업 전', 작업중: '작업 중', 작업완료: '완료' };
@@ -81,8 +81,6 @@ const TARGET_SELECT_COLUMNS = `
   created_at,
   updated_at
 `;
-
-const UNIT_TYPE_PAGE_SIZE = 1000;
 
 const getTargetPreferenceStorageKey = (
   projectName,
@@ -418,64 +416,6 @@ const formatTypeSummaryPercentage = (
   }
 
   return `${percentage.toFixed(1)}%`;
-};
-
-const normalizeUnitTypeBuildingName = (value) => {
-  const text = String(value || '').trim();
-
-  if (!text) {
-    return '';
-  }
-
-  if (/^\d+$/.test(text)) {
-    return `${text}동`;
-  }
-
-  return text;
-};
-
-const normalizeUnitTypeUnitCode = (value) => {
-  const text = String(value || '').trim();
-
-  if (!text) {
-    return '';
-  }
-
-  if (/^\d+$/.test(text)) {
-    return String(Number(text));
-  }
-
-  return text;
-};
-
-const fetchAllProjectUnitTypes = async (projectName) => {
-  const rows = [];
-  let offset = 0;
-
-  while (true) {
-    const { data, error } = await supabase
-      .from('project_unit_types')
-      .select('building, unit, unit_type')
-      .eq('project_name', projectName)
-      .order('building', { ascending: true })
-      .order('unit', { ascending: true })
-      .range(offset, offset + UNIT_TYPE_PAGE_SIZE - 1);
-
-    if (error) {
-      throw error;
-    }
-
-    const pageRows = data || [];
-    rows.push(...pageRows);
-
-    if (pageRows.length < UNIT_TYPE_PAGE_SIZE) {
-      break;
-    }
-
-    offset += UNIT_TYPE_PAGE_SIZE;
-  }
-
-  return rows;
 };
 
 const getKoreaDateKey = (
@@ -1378,26 +1318,7 @@ export default function ProgressInput({
                     cell.unitCode,
                   );
 
-                const configType =
-                  getUnitType(
-                    config,
-                    floor,
-                    cell.visualStart,
-                  );
-
-                const legacyType =
-                  String(
-                    unitTypeData?.[
-                      cellKey
-                    ] || '',
-                  ).trim();
-
-                const unitType =
-                  String(
-                    configType ||
-                      legacyType ||
-                      '미지정',
-                  ).trim();
+                const unitType = resolveUnitType(config, floor, cell.visualStart, unitTypeData?.[cellKey]);
 
                 if (
                   !groupedByType.has(
@@ -1574,41 +1495,7 @@ export default function ProgressInput({
       setUnitTypeError('');
 
       try {
-        const rows =
-          await fetchAllProjectUnitTypes(
-            projectName,
-          );
-
-        const mapped = {};
-
-        rows.forEach((row) => {
-          const buildingName =
-            normalizeUnitTypeBuildingName(
-              row?.building,
-            );
-          const unitCode =
-            normalizeUnitTypeUnitCode(
-              row?.unit,
-            );
-          const unitType =
-            String(
-              row?.unit_type || '',
-            ).trim();
-
-          if (
-            !buildingName ||
-            !unitCode ||
-            !unitType
-          ) {
-            return;
-          }
-
-          mapped[
-            `${buildingName}-${unitCode}`
-          ] = unitType;
-        });
-
-        setUnitTypeData(mapped);
+        setUnitTypeData(await fetchProjectUnitTypes(supabase, projectName));
       } catch (error) {
         console.error(
           '세대 타입 조회 실패:',

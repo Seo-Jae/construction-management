@@ -80,6 +80,7 @@ import {
   normalizeSelectionOptionDocument,
   saveSelectionOptionWorkbook,
 } from '../utils/optionSelectionExcel.js';
+import { fetchProjectUnitTypes } from '../utils/projectUnitTypes.js';
 
 const EMPTY_FORM = {
   category:'회사양식',
@@ -888,6 +889,7 @@ export default function BusinessLibrary({
         await saveSelectionOptionWorkbook({
           projectName:activeProject,
           buildingConfigs,
+          unitTypeData:await fetchProjectUnitTypes(supabase, activeProject),
           selectionDocument:normalizeSelectionOptionDocument(data?.unit_values),
           downloadFileName,
         });
