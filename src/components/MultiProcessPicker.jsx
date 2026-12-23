@@ -46,7 +46,7 @@ export default function ProcessPicker(props) {
     <>
       <button className="pc-btn pc-picker" aria-haspopup="dialog" aria-expanded={!!anchor}
         onClick={event => setAnchor(event.currentTarget)}>
-        비교 공종 <b>{props.selected.length}개</b><ExpandMore />
+        비교 공종 선택<ExpandMore />
       </button>
       <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}

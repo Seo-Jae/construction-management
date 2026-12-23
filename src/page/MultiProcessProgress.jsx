@@ -21,8 +21,7 @@ import { buildProgressTargetScopes } from '../utils/progressTargetScope.js';
 const PAGE_SIZE = 1000;
 const UNIT_TYPE_PAGE_SIZE = 1000;
 
-// Keep the unit number and the completed trade count on the same line.
-const GRID_CELL_WIDTH = 54;
+const MIN_CELL_WIDTH = 41;
 const GRID_CELL_HEIGHT = 'var(--pc-row, 22px)';
 const GRID_CELL_GAP = 2;
 const GRID_ROW_GAP = 1;
@@ -596,6 +595,10 @@ const groupProgressTargetRows = (
     );
 };
 
+function statusLabel(status) {
+  return status === '작업완료' ? '완료' : status === '작업중' ? '작업 중' : '미완료';
+}
+
 function CellDetails({ buildingName, unitCode, selectedProcesses, cellProgress, colors }) {
   const label = useProcessLabel();
   return (
@@ -603,7 +606,7 @@ function CellDetails({ buildingName, unitCode, selectedProcesses, cellProgress, 
       <strong>{buildingName} {unitCode}호</strong>
       {selectedProcesses.map(process => {
         const item = cellProgress[process];
-        const state = item?.status === '작업완료' ? '완료' : item?.status === '작업중' ? '작업 중' : '미완료';
+        const state = statusLabel(item?.status);
         return (
           <div key={process}>
             <i style={{ backgroundColor: colors[process] }} />{label(process)}
@@ -616,24 +619,23 @@ function CellDetails({ buildingName, unitCode, selectedProcesses, cellProgress, 
 }
 
 function MultiStatusCell({ buildingName, unitCode, selectedProcesses, colors, showInProgress, progressMap, cellWidth }) {
+  const label = useProcessLabel();
   const cellProgress = progressMap[getCellKey(buildingName, unitCode)] || {};
-  const done = selectedProcesses.reduce((count, name) => count + Number(cellProgress[name]?.status === '작업완료'), 0);
   return (
     <Tooltip placement="top" arrow title={<CellDetails buildingName={buildingName} unitCode={unitCode}
       selectedProcesses={selectedProcesses} cellProgress={cellProgress} colors={colors} />}>
-      <div className="pc-unit" style={{ width: cellWidth }} data-completed={done}
-        aria-label={buildingName + ' ' + unitCode + '호, ' + selectedProcesses.length + '개 중 ' + done + '개 완료'}>
-        <span>{unitCode}</span>
-        <b className={done === selectedProcesses.length ? 'is-complete' : ''}>{done}</b>
-        <div className="pc-unit-trades" aria-hidden="true">
+      <div className="pc-unit" style={{ width: cellWidth }} role="group" aria-label={buildingName + ' ' + unitCode + '호'}>
+        <div className="pc-unit-trades">
           {selectedProcesses.map(process => {
             const status = cellProgress[process]?.status;
             const complete = status === '작업완료';
             const working = showInProgress && status === '작업중';
-            return <i key={process} className={working ? 'is-working' : undefined}
+            return <i key={process} role="img" aria-label={label(process) + ' ' + statusLabel(status)}
+              className={working ? 'is-working' : undefined}
               style={{ backgroundColor: complete || working ? colors[process] : undefined }} />;
           })}
         </div>
+        <span aria-hidden="true">{unitCode}</span>
       </div>
     </Tooltip>
   );
@@ -652,6 +654,8 @@ const MultiProcessBuildingGrid = memo(function MultiProcessBuildingGrid({
   targetLines = [],
 }) {
   const floors = Number(config?.floors) || 0;
+  // Keep a visible column for every trade, including when comparing all 11 at once.
+  const unitWidth = Math.max(MIN_CELL_WIDTH, selectedProcesses.length * 5 + 2);
   const keys = [...getBuildingCellKeys(buildingName, config)].filter(key => scopedCellKeys.has(key));
   const complete = keys.filter(key => allDone.has(key)).length;
 
@@ -780,7 +784,7 @@ const MultiProcessBuildingGrid = memo(function MultiProcessBuildingGrid({
 
               {floorCells.map((cell) => {
                 const cellWidth =
-                  GRID_CELL_WIDTH * cell.span +
+                  unitWidth * cell.span +
                   GRID_CELL_GAP * (cell.span - 1);
                 const visualKey = `${floor}-${cell.visualStart}-${cell.visualEnd}`;
 
@@ -905,7 +909,7 @@ const MultiProcessBuildingGrid = memo(function MultiProcessBuildingGrid({
               sx={{
                 display: 'grid',
                 gridTemplateColumns:
-                  `21px repeat(${unitTypeSummary.columnCount}, ${GRID_CELL_WIDTH}px)`,
+                  `21px repeat(${unitTypeSummary.columnCount}, ${unitWidth}px)`,
                 columnGap:
                   `${GRID_CELL_GAP}px`,
                 alignItems: 'center',
@@ -950,7 +954,7 @@ const MultiProcessBuildingGrid = memo(function MultiProcessBuildingGrid({
           sx={{
             display: 'grid',
             gridTemplateColumns:
-              `21px repeat(${unitTypeSummary.columnCount}, ${GRID_CELL_WIDTH}px)`,
+              `21px repeat(${unitTypeSummary.columnCount}, ${unitWidth}px)`,
             columnGap:
               `${GRID_CELL_GAP}px`,
             alignItems: 'center',
@@ -1549,8 +1553,7 @@ export default function MultiProcessProgress({
           <section className="pc-card pc-grid">
             <div className="pc-head">
               <Apartment />세대별 진척 현황
-              <span className="pc-key">호수 <b>완료 수</b></span>
-              {n > 0 && <span className="pc-totals">{scopeLabel} · {n}개 공종 모두 완료
+              {n > 0 && <span className="pc-totals">{scopeLabel} · 선택 공종 모두 완료
                 <b>{allDone.size.toLocaleString()} / {scopedCellKeys.size.toLocaleString()}세대</b>
               </span>}
             </div>
