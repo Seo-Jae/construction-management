@@ -29,6 +29,10 @@ import {
   Box,
   Button,
   Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Drawer,
   ListItemButton,
   ListItemIcon,
@@ -57,6 +61,7 @@ import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import ExcelJS from 'exceljs';
@@ -76,6 +81,7 @@ import './workspace.css';
 import DashboardToast from './components/DashboardToast.jsx';
 import DashboardPageHeader from './components/DashboardPageHeader.jsx';
 import DailyReport from './page/DailyReport.jsx';
+import { formatYYMMDD, normalizeDailyReportJob, reportDateFromKey } from './utils/dailyReportCalendar.js';
 import MonthlyWorkerStatus from './page/MonthlyWorkerStatus.jsx';
 import CumulativeWorkerStatus from './page/CumulativeWorkerStatus.jsx';
 import ProgressInput from './page/ProgressInput.jsx';
@@ -291,36 +297,12 @@ const createKoreaCalendarDate = (date = new Date()) => {
   return new Date(parts.year, parts.month - 1, parts.day);
 };
 
-const formatYYMMDD = (date) => {
-  const yy = String(date.getFullYear()).slice(2);
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  return `${yy}.${mm}.${dd}`;
-};
-
 const formatYYYYMMDD = (dateStr) => {
   if (!dateStr) return '';
   return `20${dateStr.replace(/\./g, '-')}`;
 };
 
 const jobOptions = ['소장', '관리자', '직영', '먹매김', '단열', '합지', '경량벽체', '세대천정', '공용홀천정', '몰딩', '걸레받이', '수장', '외주', '기타', '용역'];
-
-/*
-  v52.29 과거 출력일보 직종명 최소 호환.
-  공정(process)은 별도 세부공정이므로 이 함수로 변경하지 않습니다.
-*/
-const LEGACY_DAILY_REPORT_JOB_MAP = {
-  먹메김: '먹매김',
-  경량: '경량벽체',
-  경량골조: '경량벽체',
-  경량석고: '경량벽체',
-  천정: '세대천정',
-};
-
-const normalizeDailyReportJob = (value) => {
-  const normalized = String(value || '').trim();
-  return LEGACY_DAILY_REPORT_JOB_MAP[normalized] || normalized;
-};
 
 const processOptions = DEFAULT_PROJECT_PROCESSES;
 
@@ -1090,15 +1072,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [selectedDateKey, setSelectedDateKey] = useState('');
   const [selectedDateDisplay, setSelectedDateDisplay] = useState('');
 
-  const [viewYear, setViewYear] = useState(
-    () => getKoreaDateTimeParts().year,
-  );
-  const [viewMonth, setViewMonth] = useState(
-    () => getKoreaDateTimeParts().month - 1,
-  );
-  const [selectedWeekDate, setSelectedWeekDate] = useState(
-    () => createKoreaCalendarDate(),
-  );
+  const [reportDate, setReportDate] = useState(() => createKoreaCalendarDate());
+  const viewYear = reportDate.getFullYear();
+  const viewMonth = reportDate.getMonth();
 
   const [currentView, setCurrentView] = useState(() => {
     const requestedView = new URLSearchParams(
@@ -1240,6 +1216,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [manualStatus, setManualStatus] = useState({});
 
   const [workerRows, setWorkerRows] = useState([]);
+  const [savingWorkers, setSavingWorkers] = useState(false);
+  const [incomingWorkers, setIncomingWorkers] = useState(null);
   const [taskRows, setTaskRows] = useState([]);
   const [selectedWorkers, setSelectedWorkers] = useState([]);
   const [workerBulkOpen, setWorkerBulkOpen] = useState(false);
@@ -1571,28 +1549,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return next;
     });
 
-    const firstDate =
-      String(
-        uploadedRows[0]?.date || '',
-      ).split('.');
-
-    if (
-      firstDate.length === 3
-    ) {
-      const year =
-        2000 +
-        Number(firstDate[0]);
-      const month =
-        Number(firstDate[1]) - 1;
-
-      if (
-        Number.isInteger(year) &&
-        Number.isInteger(month)
-      ) {
-        setViewYear(year);
-        setViewMonth(month);
-      }
-    }
+    const firstDate = reportDateFromKey(uploadedRows[0]?.date);
+    if (firstDate) setReportDate(firstDate);
   };
 
   const [laborSheetLaunch,setLaborSheetLaunch]=useState(null);
@@ -2017,84 +1975,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     handleCloseManagementMenu();
   };
 
-  const buildWeekCards = (baseDate, db) => {
-    const startOfWeek = new Date(baseDate);
-    startOfWeek.setDate(baseDate.getDate() - baseDate.getDay()); 
-    const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
-    return Array.from({ length: 7 }).map((_, idx) => {
-      const d = new Date(startOfWeek); d.setDate(startOfWeek.getDate() + idx);
-      const dateStr = formatYYMMDD(d);
-      const dbEntry = db[dateStr] || {};
-      const workers = Array.isArray(dbEntry.workers)
-        ? dbEntry.workers
-        : [];
-
-      const jobCounts = workers.reduce((counts, worker) => {
-        const job = normalizeDailyReportJob(worker?.job);
-        if (!job) return counts;
-
-        counts[job] = (counts[job] || 0) + 1;
-        return counts;
-      }, {});
-
-      return {
-        date: dateStr,
-        dayName: dayNames[idx],
-        isToday: d.getTime() === todayMidnight.getTime(),
-        workers: workers.length,
-        jobCounts,
-      };
-    });
-  };
-
-  const weekDays = buildWeekCards(selectedWeekDate, savedData);
-
-  const generateCalendarCells = (year, month) => {
-    const firstDay = new Date(year, month, 1).getDay(); const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells = [];
-    for (let i = 0; i < firstDay; i++) cells.push(null);
-    for (let i = 1; i <= daysInMonth; i++) cells.push(i);
-    const totalCells = Math.ceil(cells.length / 7) * 7;
-    while (cells.length < totalCells) cells.push(null);
-    return cells;
-  };
-  const calendarCells = generateCalendarCells(viewYear, viewMonth);
-
-  const handlePrevMonth = () => { if (viewMonth === 0) { setViewYear(y => y - 1); setViewMonth(11); } else setViewMonth(m => m - 1); };
-  const handleNextMonth = () => { if (viewMonth === 11) { setViewYear(y => y + 1); setViewMonth(0); } else setViewMonth(m => m + 1); };
-  const handleGoToToday = () => {
-    const today = createKoreaCalendarDate();
-
-    setViewYear(today.getFullYear());
-    setViewMonth(today.getMonth());
-    setSelectedWeekDate(today);
-  };
+  const handlePrevMonth = () => setReportDate(date => new Date(date.getFullYear(), date.getMonth() - 1, 1));
+  const handleNextMonth = () => setReportDate(date => new Date(date.getFullYear(), date.getMonth() + 1, 1));
   const handleGoToMonth = (year, month) => {
-    const nextYear = Number(year);
-    const nextMonth = Number(month);
-
-    if (
-      !Number.isInteger(nextYear) ||
-      !Number.isInteger(nextMonth) ||
-      nextMonth < 0 ||
-      nextMonth > 11
-    ) {
-      return;
-    }
-
-    const isAlreadySelectedMonth =
-      selectedWeekDate.getFullYear() === nextYear &&
-      selectedWeekDate.getMonth() === nextMonth;
-
-    setViewYear(nextYear);
-    setViewMonth(nextMonth);
-    setSelectedWeekDate(
-      isAlreadySelectedMonth
-        ? new Date(selectedWeekDate)
-        : new Date(nextYear, nextMonth, 1),
-    );
+    const y = Number(year);
+    const m = Number(month);
+    if (!Number.isInteger(y) || !Number.isInteger(m) || m < 0 || m > 11) return;
+    if (y !== viewYear || m !== viewMonth) setReportDate(new Date(y, m, 1));
   };
-  const handleDayClick = (day) => { if (!day) return; setSelectedWeekDate(new Date(viewYear, viewMonth, day)); };
   const isClosed = (dateStr) => {
     if (!dateStr) return false;
 
@@ -2126,17 +2014,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     return false;
   };
-  const handleToggleDeadline = async (dateStr) => {
-    const currentlyClosed = isClosed(dateStr);
-
-    const confirmed = window.confirm(
-      currentlyClosed
-        ? `[${dateStr}] 마감을 취소하시겠습니까?`
-        : `[${dateStr}] 마감 처리하시겠습니까?`,
-    );
-
-    if (!confirmed) return;
-
+  const handleToggleDeadline = async (dateStr, currentlyClosed) => {
+    if (currentlyClosed !== isClosed(dateStr)) {
+      showDashboardToast('마감 상태가 변경되었습니다. 일보를 다시 확인해 주세요.', 'warning');
+      return;
+    }
     const newStatus = currentlyClosed ? 'open' : 'closed';
 
     try {
@@ -2540,7 +2422,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       },
     );
 
-    workers.slice(0, 80).forEach((worker, index) => {
+    workers.forEach((worker, index) => {
       if (index < 40) {
         const row = 18 + index;
 
@@ -2610,6 +2492,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     if (workers.length === 0) {
       showDashboardToast(
         `[${dateStr}] 일자에 등록된 인원이 없습니다.`,
+        'warning',
+      );
+      return;
+    }
+    // The daily XLSX has two 40-row lists. Never silently drop the rest of the roster.
+    if (workers.length > 80) {
+      showDashboardToast(
+        `일별 양식은 80명까지 지원합니다. ${dateStr} 전체 ${workers.length}명은 미리보기에서 확인해 주세요.`,
         'warning',
       );
       return;
@@ -2684,7 +2574,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const normalizeWorker = (worker, index = 0) => ({
     ...worker,
-    id: worker?.id ?? `${Date.now()}-${index}-${Math.random()}`,
+    id: worker?.id ?? `saved-${index}`,
     job: normalizeDailyReportJob(worker?.job) || null,
     name: worker?.name ?? '',
     process: worker?.process || worker?.job || null,
@@ -2694,7 +2584,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     night: worker?.night ?? 0,
   });
 
-  const handleOpenModal = (day) => {
+  const handleOpenModal = (day, focusRow) => {
     if (isClosed(day.date)) {
       showDashboardToast(
         '마감된 일자입니다. 관리자에게 연락하여 주시기 바랍니다.',
@@ -2729,24 +2619,21 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     setSelectedWorkers([]);
     setWorkerBulkOpen(false);
     setModalOpen(true);
+    if (Number.isInteger(focusRow)) {
+      requestAnimationFrame(() => focusWorkerGridCell(focusRow, 4));
+    }
   };
-  const handleCloseModal = () => { setModalOpen(false); setSelectedWorkers([]); setSelectedTasks([]); };
+  const handleCloseModal = () => {
+    if (savingWorkers) return;
+    setModalOpen(false);
+    setIncomingWorkers(null);
+    setSelectedWorkers([]);
+    setSelectedTasks([]);
+  };
   const handleCardTaskChange = (date, field, value) => { if (isClosed(date)) return; setSavedData(prev => ({ ...prev, [date]: { ...(prev[date] || { workers: [], tasks: [] }), [field]: value } })); };
   const handleTaskBlur = async (dateKey) => { await syncDataToDB(dateKey); };
   const handleSetNoTask = async (dateKey) => {
     if (isClosed(dateKey)) return;
-
-    const confirmedNoTask = window.confirm(
-      '"작업없음" 처리하시겠습니까?',
-    );
-
-    if (!confirmedNoTask) return;
-
-    const confirmedClose = window.confirm(
-      '마감처리 됩니다.\n\nY(확인) / N(취소)',
-    );
-
-    if (!confirmedClose) return;
 
     const overrides = {
       workers: [],
@@ -2755,6 +2642,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       tomorrowTask: '작업없음',
     };
 
+    try {
+      if (!await syncDataToDB(dateKey, overrides, 'closed')) throw new Error('일보 저장 실패');
+    } catch (error) {
+      console.error('작업 없음 처리 오류', error);
+      showDashboardToast('작업 없음 처리를 저장하지 못했습니다. 다시 시도해 주세요.', 'error');
+      return;
+    }
     setSavedData((prev) => ({
       ...prev,
       [dateKey]: {
@@ -2768,7 +2662,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       [dateKey]: 'closed',
     }));
 
-    await syncDataToDB(dateKey, overrides, 'closed');
+    window.dispatchEvent(new Event('daily-reports-changed'));
+    showDashboardToast('작업 없음으로 마감했습니다.', 'success');
   };
   const handleFetchPreviousCardTasks = async (currentDateKey) => {
     if (isClosed(currentDateKey)) return;
@@ -2800,23 +2695,34 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return;
     }
 
-    const overrides = {
-      workers: workerRows,
-      tasks: taskRows,
-    };
-
-    setSavedData((prev) => ({
-      ...prev,
-      [selectedDateKey]: {
-        ...(prev[selectedDateKey] || {}),
-        ...overrides,
-      },
-    }));
-
-    await syncDataToDB(selectedDateKey, overrides);
-    window.dispatchEvent(new Event('daily-reports-changed'));
-    handleCloseModal();
-    showDashboardToast('안전하게 저장되었습니다!', 'success');
+    if (savingWorkers) return;
+    if (isClosed(selectedDateKey)) {
+      showDashboardToast('마감된 일보입니다. 마감을 취소한 후 수정해 주세요.', 'warning');
+      return;
+    }
+    const overrides = { workers: workerRows, tasks: taskRows };
+    // A reopened no-work report may now contain an actual roster.
+    const previous = savedData[selectedDateKey];
+    if (workerRows.length && !previous?.workers?.length && previous?.todayTask === '작업없음') {
+      overrides.todayTask = '';
+      if (previous.tomorrowTask === '작업없음') overrides.tomorrowTask = '';
+    }
+    setSavingWorkers(true);
+    try {
+      if (!await syncDataToDB(selectedDateKey, overrides)) throw new Error('일보 저장 실패');
+      setSavedData(prev => ({
+        ...prev,
+        [selectedDateKey]: { ...prev[selectedDateKey], ...overrides },
+      }));
+      window.dispatchEvent(new Event('daily-reports-changed'));
+      handleCloseModal();
+      showDashboardToast('근로자 명단을 저장했습니다.', 'success');
+    } catch (error) {
+      console.error('근로자 명단 저장 오류', error);
+      showDashboardToast('저장하지 못했습니다. 작성한 명단을 확인하고 다시 시도해 주세요.', 'error');
+    } finally {
+      setSavingWorkers(false);
+    }
   };
   const suppressedEnterCellRef =
     useRef('');
@@ -3227,15 +3133,19 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       ),
     );
 
-    if (
-      workerRows.length > 0 &&
-      !window.confirm('기존 내용을 지우고 가져오시겠습니까?')
-    ) {
-      setWorkerRows((prev) => [...prev, ...normalizedWorkers]);
+    if (workerRows.length) {
+      setIncomingWorkers(normalizedWorkers);
       return;
     }
 
     setWorkerRows(normalizedWorkers);
+    setSelectedWorkers([]);
+    setWorkerBulkOpen(false);
+  };
+
+  const importWorkers = (replace) => {
+    setWorkerRows(rows => replace ? incomingWorkers : [...rows, ...incomingWorkers]);
+    setIncomingWorkers(null);
     setSelectedWorkers([]);
     setWorkerBulkOpen(false);
   };
@@ -3975,7 +3885,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         }}
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
-        {isWorkPage && workspaceView !== 'approval-inbox' && (
+        {isWorkPage && workspaceView !== 'approval-inbox' &&
+          !(workspaceView === 'daily' && activeProjectName && savedDataProject === activeProjectName) && (
           <header className="erp-heading erp-page-heading">
             <h1>{pageTitle}</h1>
             <time dateTime={workAlertTodayKey}>
@@ -4179,25 +4090,20 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
           {currentView === 'daily' && activeProjectName && savedDataProject === activeProjectName && (
             <DailyReport
-              weekDays={weekDays}
-              calendarCells={calendarCells}
-              viewYear={viewYear}
-              viewMonth={viewMonth}
-              selectedWeekDate={selectedWeekDate}
+              key={activeProjectName}
+              reportDate={reportDate}
+              onSelectDate={setReportDate}
               savedData={savedData}
               isClosed={isClosed}
               handlePrevMonth={handlePrevMonth}
               handleNextMonth={handleNextMonth}
-              handleGoToToday={handleGoToToday}
               handleGoToMonth={handleGoToMonth}
-              handleDayClick={handleDayClick}
               handleOpenModal={handleOpenModal}
               handleDownloadExcel={handleDownloadExcel}
               handleDownloadMonthlyExcel={handleDownloadMonthlyExcel}
               handleToggleDeadline={handleToggleDeadline}
               handleSetNoTask={handleSetNoTask}
               todayMidnight={todayMidnight}
-              formatYYMMDD={formatYYMMDD}
               userProfile={activeUserProfile}
               onHistoricalUploadComplete={
                 handleHistoricalUploadComplete
@@ -4497,14 +4403,16 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         </Box>
       </Box>
 
-      <Modal open={modalOpen} onClose={handleCloseModal}>
-        <Box sx={modalStyle}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-            <Typography sx={{ fontSize: 17, fontWeight: 800, lineHeight: 1.5, color: '#334155' }}>내장공사 / [{selectedDateDisplay}]</Typography>
-            <IconButton onClick={handleCloseModal} size="small"><CloseIcon /></IconButton>
+      <Modal className="daily-editor erp-dialog" open={modalOpen} onClose={handleCloseModal}>
+        <Box sx={modalStyle} role="dialog" aria-modal="true" aria-labelledby="daily-editor-heading">
+          <Box className="daily-editor-title">
+            <Typography id="daily-editor-heading">근로자 추가/수정 · {selectedDateDisplay}</Typography>
+            <IconButton aria-label="명단 편집 닫기" disabled={savingWorkers} onClick={handleCloseModal} size="small"><CloseIcon /></IconButton>
           </Box>
 
           <Box
+            className="daily-editor-body"
+            inert={savingWorkers || undefined}
             sx={{
               flexGrow: 1,
               minHeight: 0,
@@ -4534,40 +4442,17 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   flexShrink: 0,
                 }}
               >
-                <Box>
-                  <Typography
-                    sx={{ fontSize: 15, fontWeight: 800, lineHeight: 1.5 }}
-                  >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Typography sx={{ fontSize: 15, fontWeight: 700 }}>
                     근로자 명단 · {workerRows.length}명
                   </Typography>
-
-                  <Box
-                    sx={{
-                      mt: 0.15,
-                    }}
-                  >
-                    <Typography
-                      sx={{
-                        color: '#64748b',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        lineHeight: 1.6,
-                      }}
-                    >
-                      TAB / Shift+TAB: 좌우 이동 · ↑↓: 같은 열의 위·아래 행 이동 · ENTER / 숫자패드 Enter: 아래 행 이동
-                    </Typography>
-
-                    <Typography
-                      sx={{
-                        color: '#94a3b8',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        lineHeight: 1.6,
-                      }}
-                    >
-                      구분·공정 목록이 열려 있을 때 ↑↓ 키는 목록 항목 선택에 사용됩니다.
-                    </Typography>
-                  </Box>
+                  <Tooltip arrow title={<>
+                    Tab과 Shift+Tab으로 좌우로 이동합니다.<br />
+                    ↑↓는 같은 열에서 위아래로, Enter는 아래 행으로 이동합니다.<br />
+                    구분·공정 목록이 열린 동안은 ↑↓로 항목을 고릅니다.
+                  </>}>
+                    <IconButton size="small" aria-label="입력 단축키"><KeyboardOutlinedIcon fontSize="small" /></IconButton>
+                  </Tooltip>
                 </Box>
 
                 <Box
@@ -4590,49 +4475,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                     }}
                   />
 
-                  <Button
-                    variant="contained"
-                    size="small"
-                    onClick={handleFetchWorkers}
-                    sx={{
-                      bgcolor: '#0284c7',
-                      fontSize: '0.7rem',
-                      boxShadow: 'none',
-                    }}
-                  >
-                    명단 가져오기
-                  </Button>
-
-                  <Button
-                    variant="contained"
-                    size="small"
-                    onClick={handleAddWorker}
-                    sx={{
-                      bgcolor: '#475569',
-                      fontSize: '0.7rem',
-                      boxShadow: 'none',
-                    }}
-                  >
-                    행 추가
-                  </Button>
-
+                  <Button variant="outlined" size="small" onClick={handleFetchWorkers}>명단 가져오기</Button>
+                  <Button variant="outlined" size="small" onClick={handleAddWorker}>행 추가</Button>
                   <Button variant="outlined" size="small" disabled={!selectedWorkers.length} onClick={handleDuplicateWorkers}>선택 행 복사</Button>
                   <Button variant={workerBulkOpen ? 'contained' : 'outlined'} size="small" disabled={!selectedWorkers.length}
                     onClick={() => setWorkerBulkOpen(open => !open)}>일괄 수정{selectedWorkers.length > 0 ? ` (${selectedWorkers.length})` : ''}</Button>
-
-                  <Button
-                    variant="contained"
-                    size="small"
-                    onClick={handleDeleteWorkers}
-                    disabled={!selectedWorkers.length}
-                    sx={{
-                      bgcolor: '#ef4444',
-                      fontSize: '0.7rem',
-                      boxShadow: 'none',
-                    }}
-                  >
-                    삭제
-                  </Button>
+                  <Button variant="outlined" size="small" color="error" onClick={handleDeleteWorkers}
+                    disabled={!selectedWorkers.length}>삭제</Button>
                 </Box>
               </Box>
 
@@ -4766,7 +4615,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                           <Typography fontWeight={700} color="#334155">등록된 근로자가 없습니다.</Typography>
                           <Typography sx={{ mt: 0.5, mb: 2, fontSize: 12 }}>전일 명단을 가져오거나 새 근로자를 추가해 주세요.</Typography>
                           <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
-                            <Button variant="outlined" size="small" onClick={handleFetchWorkers}>명단 가져오기</Button>
+                            <Button variant="outlined" size="small" onClick={handleFetchWorkers}>선택일 명단 가져오기</Button>
                             <Button variant="contained" size="small" onClick={handleAddWorker}>근로자 추가</Button>
                           </Box>
                         </TableCell>
@@ -5190,11 +5039,28 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               <span>주간 {workerRows.reduce((sum, row) => sum + (Number(row.day) || 0), 0)}</span>
               <span>야간 {workerRows.reduce((sum, row) => sum + (Number(row.night) || 0), 0)}</span>
             </Box>
-            <Button variant="contained" size="small" onClick={handleSaveModal} sx={{ bgcolor: '#0284c7', px: 3, boxShadow: 'none' }}>저장</Button>
-            <Button variant="outlined" size="small" onClick={handleCloseModal} sx={{ color: '#64748b', borderColor: '#cbd5e1', px: 3 }}>닫기</Button>
+            <Button variant="outlined" size="small" disabled={savingWorkers} onClick={handleCloseModal}>닫기</Button>
+            <Button variant="contained" size="small" disabled={savingWorkers} onClick={handleSaveModal}>
+              {savingWorkers ? '저장 중' : '저장'}
+            </Button>
           </Box>
         </Box>
       </Modal>
+      {incomingWorkers && (
+        <Dialog className="erp-dialog daily-confirm" open fullWidth maxWidth="xs"
+          onClose={() => setIncomingWorkers(null)} aria-labelledby="daily-import-title">
+          <DialogTitle id="daily-import-title">근로자 명단 가져오기</DialogTitle>
+          <DialogContent>
+            <strong>{workerFetchDate} · {incomingWorkers.length}명</strong>
+            <p>현재 명단 {workerRows.length}명에 추가하거나 가져온 명단으로 교체할 수 있습니다.</p>
+          </DialogContent>
+          <DialogActions>
+            <Button variant="outlined" onClick={() => setIncomingWorkers(null)}>취소</Button>
+            <Button variant="outlined" onClick={() => importWorkers(true)}>명단 교체</Button>
+            <Button variant="contained" onClick={() => importWorkers(false)}>기존 명단에 추가</Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </Box>
     </ProcessLabelsContext.Provider>
     </DashboardToastContext.Provider>

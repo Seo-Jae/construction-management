@@ -810,6 +810,7 @@ export default function HistoricalDailyReportUpload({
   projectName,
   companyName = '',
   onUploadComplete,
+  renderTrigger,
 }) {
   const notify = useDashboardToast();
   const fileInputRef = useRef(null);
@@ -1597,27 +1598,14 @@ export default function HistoricalDailyReportUpload({
 
   return (
     <>
-      <Button
-        variant="outlined"
-        color="success"
-        size="small"
-        fullWidth
-        disabled={!projectName}
-        onClick={handleOpen}
-        sx={{
-          minHeight: 35,
-          px: 0.45,
-          py: 0.55,
-          fontSize: '0.68rem',
-          fontWeight: 900,
-          lineHeight: 1.2,
-          whiteSpace: 'normal',
-        }}
-      >
-        이전 출력일보 업로드
-      </Button>
+      {renderTrigger ? renderTrigger(handleOpen) : (
+        <Button variant="outlined" size="small" disabled={!projectName} onClick={handleOpen}>
+          이전 출력일보 업로드
+        </Button>
+      )}
 
       <Dialog
+        className="erp-dialog"
         open={dialogOpen}
         onClose={handleClose}
         fullWidth

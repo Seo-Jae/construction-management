@@ -134,24 +134,7 @@
   body:has(.erp-interior) .MuiDialog-root :is(.MuiAlert-root,.MuiInputBase-root,.MuiTableCell-root) { font-size: 13px; }
 }
 @media screen {
-  .erp-daily-grid {
-    display: grid;
-    gap: 14px;
-    height: 100%;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: minmax(406px, 1fr);
-  }
-  .erp-interior.wooklim-admin-ui .erp-daily-grid > .MuiPaper-root { scrollbar-width: thin; min-width: 0; }
-  .erp-interior .erp-daily-grid .erp-day-heading {
-    flex-wrap: wrap; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--erp-rule); margin-bottom: 9px;
-  }
-  .erp-interior .erp-day-heading > div { flex-wrap: wrap; }
-  .erp-interior .erp-day-heading .MuiButton-root { padding: 4px 8px; min-height: 28px !important; font-size: 12px !important; }
-  .erp-interior .erp-day-heading .MuiTypography-subtitle2 { font-weight: 700; color: var(--erp-navy); }
   .erp-interior[data-view="daily"] .erp-work-content { container-type: inline-size; }
-  @container (max-width: 1240px) { .erp-daily-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @container (max-width: 935px) { .erp-daily-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @container (max-width: 630px) { .erp-daily-grid { grid-template-columns: minmax(0, 1fr); } }
   .erp-interior[data-view="organization-chart"] .erp-work-content > .MuiPaper-root { border: 1px solid var(--erp-line); }
   .erp-interior[data-view="organization-chart"] .MuiStack-root > .MuiButton-contained:only-of-type { align-self: center; }
   .erp-interior :is(.MuiButtonGroup-root,.MuiToggleButtonGroup-root) { flex-wrap: wrap; }

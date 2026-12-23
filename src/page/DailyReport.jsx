@@ -1,688 +1,324 @@
-import React, { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  Box,
-  Button,
-  Divider,
-  IconButton,
-  Paper,
-  Popover,
-  Typography,
+  Button, Dialog, DialogActions, DialogContent, DialogTitle,
+  IconButton, Menu, MenuItem, Popover,
 } from '@mui/material';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
+import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
+import ChevronLeft from '@mui/icons-material/ChevronLeft';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import Close from '@mui/icons-material/Close';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
+import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
+import GroupOutlined from '@mui/icons-material/GroupOutlined';
+import LockOutlined from '@mui/icons-material/LockOutlined';
+import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
+import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
-import AdminDashboardReportPreview from './AdminDashboardReportPreview.jsx';
+import { formatYYMMDD, reportDay, reportMonth } from '../utils/dailyReportCalendar.js';
+import './DailyReport.css';
 
-export default function DailyReport({
-  weekDays,
-  calendarCells,
-  viewYear,
-  viewMonth,
-  selectedWeekDate,
-  savedData,
-  isClosed,
-  handlePrevMonth,
-  handleNextMonth,
-  handleGoToToday,
-  handleGoToMonth,
-  handleDayClick,
-  handleOpenModal,
-  handleDownloadExcel,
-  handleDownloadMonthlyExcel,
-  handleToggleDeadline,
-  handleSetNoTask,
-  todayMidnight,
-  formatYYMMDD,
-  userProfile,
-  onHistoricalUploadComplete,
-}) {
-  const [
-    previewDateKey,
-    setPreviewDateKey,
-  ] = useState('');
-  const [
-    monthPickerAnchor,
-    setMonthPickerAnchor,
-  ] = useState(null);
-  const [
-    pickerYear,
-    setPickerYear,
-  ] = useState(viewYear);
-  const [
-    pickerMonth,
-    setPickerMonth,
-  ] = useState(viewMonth);
+const format = n => n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
 
-  const currentKoreaYear = todayMidnight.getFullYear();
-  const firstPickerYear = currentKoreaYear - 3;
-  const lastPickerYear = currentKoreaYear + 3;
-  const handleOpenMonthPicker = (event) => {
-    setPickerYear(
-      Math.min(
-        Math.max(viewYear, firstPickerYear),
-        lastPickerYear,
-      ),
-    );
-    setPickerMonth(viewMonth);
-    setMonthPickerAnchor(event.currentTarget);
+function MonthlyActions({ onDownload, onUpload }) {
+  const [anchor, setAnchor] = useState(null);
+  const run = action => {
+    setAnchor(null);
+    action();
   };
-
-  const handleCloseMonthPicker = () => {
-    setMonthPickerAnchor(null);
-  };
-
-  const handleOpenPreview = (
-    dateKey,
-  ) => {
-    setPreviewDateKey(dateKey);
-  };
-
-  const handleClosePreview = () => {
-    setPreviewDateKey('');
-  };
-
-  const previewReport =
-    previewDateKey
-      ? savedData?.[
-          previewDateKey
-        ] || null
-      : null;
-
   return (
     <>
-      <Box
-        className="erp-daily-grid"
-    >
-      <Paper sx={{ p: 1.5, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, alignItems: 'center' }}>
-          <Typography variant="subtitle2" fontWeight="bold">
-            기간 선택
-          </Typography>
-
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-            <Button
-              type="button"
-              size="small"
-              variant="outlined"
-              onClick={handleGoToToday}
-              sx={{
-                minWidth: 44,
-                height: 25,
-                px: 0.8,
-                py: 0,
-                borderColor: '#cbd5e1',
-                color: '#334155',
-                fontSize: 12,
-                fontWeight: 800,
-                lineHeight: 1,
-              }}
-            >
-              오늘
-            </Button>
-
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.15 }}>
-              <IconButton size="small" onClick={handlePrevMonth} sx={{ p: 0 }}>
-                <ChevronLeftIcon fontSize="small" />
-              </IconButton>
-
-              <Button
-                type="button"
-                size="small"
-                variant="text"
-                onClick={handleOpenMonthPicker}
-                aria-haspopup="dialog"
-                aria-expanded={Boolean(monthPickerAnchor)}
-                sx={{
-                  minWidth: 65,
-                  px: 0.35,
-                  py: 0.15,
-                  color: 'text.secondary',
-                  fontSize: '0.7rem',
-                  fontWeight: 900,
-                  lineHeight: 1.2,
-                  '&:hover': {
-                    bgcolor: '#f1f5f9',
-                    color: '#0f172a',
-                  },
-                }}
-              >
-                {`${viewYear}년 ${viewMonth + 1}월`}
-              </Button>
-
-              <IconButton size="small" onClick={handleNextMonth} sx={{ p: 0 }}>
-                <ChevronRightIcon fontSize="small" />
-              </IconButton>
-            </Box>
-          </Box>
-        </Box>
-
-        <Popover
-          open={Boolean(monthPickerAnchor)}
-          anchorEl={monthPickerAnchor}
-          onClose={handleCloseMonthPicker}
-          anchorOrigin={{
-            vertical: 'bottom',
-            horizontal: 'center',
-          }}
-          transformOrigin={{
-            vertical: 'top',
-            horizontal: 'center',
-          }}
-          slotProps={{
-            paper: {
-              sx: {
-                mt: 0.75,
-                p: 1.5,
-                border: '1px solid #e2e8f0',
-                borderRadius: 2,
-                boxShadow: '0 12px 30px rgba(15, 23, 42, 0.16)',
-              },
-            },
-          }}
-        >
-          <Typography
-            variant="caption"
-            sx={{
-              display: 'block',
-              mb: 1,
-              color: '#334155',
-              fontWeight: 900,
-            }}
-          >
-            이동할 연도와 월 선택
-          </Typography>
-
-          <Box
-            sx={{
-              mb: 1,
-              display: 'grid',
-              gridTemplateColumns: '32px minmax(0, 1fr) 32px',
-              alignItems: 'center',
-            }}
-          >
-            <IconButton
-              size="small"
-              aria-label="이전 연도"
-              disabled={pickerYear <= firstPickerYear}
-              onClick={() =>
-                setPickerYear((year) => Math.max(firstPickerYear, year - 1))
-              }
-            >
-              <ChevronLeftIcon fontSize="small" />
-            </IconButton>
-
-            <Typography
-              align="center"
-              sx={{
-                color: '#334155',
-                fontSize: '0.8rem',
-                fontWeight: 900,
-              }}
-            >
-              {pickerYear}년
-            </Typography>
-
-            <IconButton
-              size="small"
-              aria-label="다음 연도"
-              disabled={pickerYear >= lastPickerYear}
-              onClick={() =>
-                setPickerYear((year) => Math.min(lastPickerYear, year + 1))
-              }
-            >
-              <ChevronRightIcon fontSize="small" />
-            </IconButton>
-          </Box>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: 0.65,
-            }}
-          >
-            {Array.from({ length: 12 }, (_, index) => (
-              <Button
-                key={index}
-                type="button"
-                size="small"
-                variant={
-                  pickerYear === viewYear && index === pickerMonth
-                    ? 'contained'
-                    : 'outlined'
-                }
-                onClick={() => {
-                  setPickerMonth(index);
-                  handleGoToMonth(pickerYear, index);
-                  handleCloseMonthPicker();
-                }}
-                sx={{
-                  minWidth: 0,
-                  py: 0.65,
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                }}
-              >
-                {index + 1}월
-              </Button>
-            ))}
-          </Box>
-        </Popover>
-
-        <Divider sx={{ mb: 1.5 }} />
-
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', textAlign: 'center', mb: 1 }}>
-          {['일', '월', '화', '수', '목', '금', '토'].map((day, index) => (
-            <Typography
-              key={day}
-              variant="caption"
-              sx={{
-                fontSize: 12,
-                fontWeight: 'bold',
-                color: index === 0 ? '#ef4444' : index === 6 ? '#3b82f6' : '#64748b',
-              }}
-            >
-              {day}
-            </Typography>
-          ))}
-        </Box>
-
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', textAlign: 'center', rowGap: 0.5, mb: 2 }}>
-          {calendarCells.map((day, index) => {
-            const dayIndex = index % 7;
-            let isSelectedWeek = false;
-            let isTodayHighlight = false;
-            let dailyWorkers = 0;
-
-            if (day) {
-              const cellDate = new Date(viewYear, viewMonth, day);
-              isTodayHighlight = cellDate.getTime() === todayMidnight.getTime();
-
-              const startOfSelectedWeek = new Date(selectedWeekDate);
-              startOfSelectedWeek.setDate(selectedWeekDate.getDate() - selectedWeekDate.getDay());
-
-              const endOfSelectedWeek = new Date(startOfSelectedWeek);
-              endOfSelectedWeek.setDate(startOfSelectedWeek.getDate() + 6);
-
-              isSelectedWeek = cellDate >= startOfSelectedWeek && cellDate <= endOfSelectedWeek;
-
-              const dateKey = formatYYMMDD(cellDate);
-              dailyWorkers = savedData[dateKey]?.workers?.length || 0;
-            }
-
-            return (
-              <Box
-                key={`${viewYear}-${viewMonth}-${index}`}
-                onClick={() => handleDayClick(day)}
-                sx={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'flex-start',
-                  bgcolor: isSelectedWeek ? '#e0f2fe' : 'transparent',
-                  py: 0.75,
-                  minHeight: 44,
-                  cursor: day ? 'pointer' : 'default',
-                  '&:hover': {
-                    bgcolor: day && !isSelectedWeek ? '#f1f5f9' : isSelectedWeek ? '#bae6fd' : 'transparent',
-                  },
-                  borderTopLeftRadius: dayIndex === 0 ? '6px' : 0,
-                  borderBottomLeftRadius: dayIndex === 0 ? '6px' : 0,
-                  borderTopRightRadius: dayIndex === 6 ? '6px' : 0,
-                  borderBottomRightRadius: dayIndex === 6 ? '6px' : 0,
-                }}
-              >
-                {day && (
-                  <>
-                    <Box
-                      sx={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: '50%',
-                        bgcolor: isTodayHighlight ? '#ef4444' : 'transparent',
-                        color: isTodayHighlight
-                          ? 'white'
-                          : dayIndex === 0
-                            ? '#ef4444'
-                            : dayIndex === 6
-                              ? '#3b82f6'
-                              : '#334155',
-                        lineHeight: '20px',
-                        fontSize: 12,
-                        fontWeight: isTodayHighlight ? 'bold' : 'normal',
-                      }}
-                    >
-                      {day}
-                    </Box>
-
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        color: dailyWorkers > 0 ? '#0ea5e9' : '#94a3b8',
-                        fontSize: 11,
-                        fontWeight: 'bold',
-                        mt: 0.2,
-                      }}
-                    >
-                      {dailyWorkers > 0 ? `${dailyWorkers}명` : ''}
-                    </Typography>
-                  </>
-                )}
-              </Box>
-            );
-          })}
-        </Box>
-
-        <Box
-          sx={{
-            mt: 'auto',
-            display: 'grid',
-            gridTemplateColumns:
-              'repeat(2, minmax(0, 1fr))',
-            gap: 0.65,
-          }}
-        >
-          <Button
-            variant="contained"
-            color="success"
-            size="small"
-            fullWidth
-            sx={{
-              minHeight: 35,
-              px: 0.45,
-              py: 0.55,
-              fontSize: 12,
-              fontWeight: 900,
-              lineHeight: 1.2,
-              whiteSpace: 'normal',
-            }}
-            onClick={handleDownloadMonthlyExcel}
-          >
-            출력일보 금월 다운로드
-          </Button>
-
-          <HistoricalDailyReportUpload
-            projectName={
-              userProfile?.project_name || ''
-            }
-            companyName={
-              userProfile?.company || ''
-            }
-            onUploadComplete={
-              onHistoricalUploadComplete
-            }
-          />
-        </Box>
-      </Paper>
-
-      {weekDays.map((day) => {
-        const closedStatus = isClosed(day.date);
-
-        return (
-          <Paper
-            key={day.date}
-            sx={{
-              p: 1.5,
-              display: 'flex',
-              flexDirection: 'column',
-              borderTop: day.isToday ? '3px solid var(--erp-blue)' : '3px solid transparent',
-              bgcolor: closedStatus ? '#f8fafc' : 'white',
-              overflowY: 'auto',
-            }}
-          >
-            <Box className="erp-day-heading" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography
-                  variant="subtitle2"
-                  fontWeight="bold"
-                  sx={{ color: closedStatus ? '#64748b' : 'inherit' }}
-                >
-                  {day.date} ({day.dayName})
-                </Typography>
-
-                {closedStatus && (
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      color: '#ef4444',
-                      fontWeight: 'bold',
-                      bgcolor: '#fee2e2',
-                      px: 0.5,
-                      py: 0.1,
-                      borderRadius: 1,
-                    }}
-                  >
-                    마감됨
-                  </Typography>
-                )}
-              </Box>
-
-              <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                <Button
-                  onClick={() =>
-                    handleOpenPreview(
-                      day.date,
-                    )
-                  }
-                  variant="outlined"
-                  size="small"
-                  sx={{
-                    minWidth: 0,
-                    px: 1,
-                    py: 0.2,
-                    fontSize: 12,
-                    color: '#2563eb',
-                    borderColor: '#60a5fa',
-                    fontWeight: 900,
-                    bgcolor: '#eff6ff',
-                    '&:hover': {
-                      borderColor:
-                        '#2563eb',
-                      bgcolor:
-                        '#dbeafe',
-                    },
-                  }}
-                >
-                  미리보기
-                </Button>
-
-                {!closedStatus && (
-                  <Button
-                    onClick={() => handleOpenModal(day)}
-                    variant="outlined"
-                    size="small"
-                    sx={{
-                      minWidth: 0,
-                      px: 1,
-                      py: 0.2,
-                      fontSize: 12,
-                      color: '#0ea5e9',
-                      borderColor: '#0ea5e9',
-                      fontWeight: 'bold',
-                    }}
-                  >
-                    근로자 추가/수정
-                  </Button>
-                )}
-
-                <Button
-                  onClick={() => handleDownloadExcel(day)}
-                  variant="contained"
-                  color="success"
-                  size="small"
-                  sx={{ minWidth: 0, px: 1, py: 0.2, fontSize: '0.7rem' }}
-                >
-                  XLS
-                </Button>
-
-                <Button
-                  onClick={() => handleToggleDeadline(day.date)}
-                  title={
-                    closedStatus
-                      ? '마감을 취소하고 일보를 수정합니다.'
-                      : '일보를 마감 처리합니다.'
-                  }
-                  variant="outlined"
-                  size="small"
-                  sx={{
-                    minWidth: 0,
-                    px: 1,
-                    py: 0.2,
-                    fontSize: 12,
-                    fontWeight: 'bold',
-                    color: closedStatus
-                      ? '#dc2626'
-                      : '#64748b',
-                    borderColor: closedStatus
-                      ? '#f87171'
-                      : '#cbd5e1',
-                    bgcolor: closedStatus
-                      ? '#fff7f7'
-                      : 'transparent',
-                    '&:hover': {
-                      borderColor: closedStatus
-                        ? '#ef4444'
-                        : '#94a3b8',
-                      bgcolor: closedStatus
-                        ? '#fef2f2'
-                        : '#f8fafc',
-                    },
-                  }}
-                >
-                  {closedStatus ? '마감 취소' : '마감 처리'}
-                </Button>
-              </Box>
-            </Box>
-
-            <Divider sx={{ mb: 1 }} />
-
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Typography
-                  variant="caption"
-                  fontWeight="bold"
-                  sx={{
-                    color: 'white',
-                    bgcolor: closedStatus ? '#94a3b8' : '#0f766e',
-                    px: 0.5,
-                    py: 0.2,
-                    borderRadius: 1,
-                  }}
-                >
-                  내장공사
-                </Typography>
-
-                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 12 }}>
-                  {userProfile?.company || '소속없음'} · {userProfile?.manager_name || '담당자없음'}
-                </Typography>
-              </Box>
-
-              <Typography
-                variant="caption"
-                sx={{
-                  bgcolor: closedStatus ? '#94a3b8' : '#334155',
-                  color: 'white',
-                  px: 0.5,
-                  py: 0.2,
-                  borderRadius: 1,
-                  fontSize: 12,
-                }}
-              >
-                출역일보
-              </Typography>
-            </Box>
-
-            <Box sx={{ mb: 1.2 }}>
-              <Typography
-                variant="caption"
-                fontWeight="bold"
-                sx={{ color: closedStatus ? '#64748b' : '#0f766e' }}
-              >
-                투입 인원 (총원 {day.workers}명)
-              </Typography>
-            </Box>
-
-            <Box
-              sx={{
-                flexGrow: 1,
-                minHeight: 82,
-                px: 1,
-                py: 0.9,
-                border: '1px solid #e2e8f0',
-                borderRadius: 1,
-                bgcolor: closedStatus ? '#f1f5f9' : '#f8fafc',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 0.45,
-              }}
-            >
-              {Object.entries(day.jobCounts || {})
-                .filter(([, count]) => Number(count) > 0)
-                .map(([job, count]) => (
-                  <Typography
-                    key={`${day.date}-${job}`}
-                    variant="caption"
-                    sx={{
-                      color: closedStatus ? '#64748b' : '#334155',
-                      fontSize: '0.73rem',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {job}: {count}명
-                  </Typography>
-                ))}
-            </Box>
-
-            {!closedStatus && (
-              <Box
-                sx={{
-                  mt: 'auto',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  pt: 1,
-                }}
-              >
-                <Button
-                  onClick={() => handleSetNoTask(day.date)}
-                  variant="contained"
-                  color="error"
-                  size="small"
-                  sx={{
-                    fontSize: '0.7rem',
-                    py: 0.3,
-                    fontWeight: 'bold',
-                  }}
-                >
-                  작업없음
-                </Button>
-              </Box>
-            )}
-          </Paper>
-        );
-      })}
-      </Box>
-
-      <AdminDashboardReportPreview
-        open={
-          Boolean(
-            previewDateKey,
-          )
-        }
-        type="daily"
-        projectName={
-          userProfile
-            ?.project_name || ''
-        }
-        dateKey={
-          previewDateKey
-        }
-        report={
-          previewReport
-        }
-        onClose={
-          handleClosePreview
-        }
-      />
+      <Button size="small" variant="outlined" startIcon={<TableChartOutlined />} endIcon={<ExpandMore />}
+        onClick={event => setAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(anchor)}>
+        월간 관리
+      </Button>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        className="erp-menu daily-files">
+        <MenuItem onClick={() => run(onDownload)}><FileDownloadOutlined />출력일보 금월 다운로드</MenuItem>
+        <MenuItem onClick={() => run(onUpload)}><FileUploadOutlined />이전 출력일보 업로드</MenuItem>
+      </Menu>
     </>
+  );
+}
+
+function ReportCalendar({
+  date, month, today, onSelect, onPrevious, onNext, onMonth,
+}) {
+  const [anchor, setAnchor] = useState(null);
+  const [pickerYear, setPickerYear] = useState(date.getFullYear());
+  const year = date.getFullYear();
+  const index = date.getMonth();
+  const selected = formatYYMMDD(date);
+  const todayKey = formatYYMMDD(today);
+  const minYear = Math.min(today.getFullYear() - 3, year);
+  const maxYear = Math.max(today.getFullYear() + 3, year);
+  return (
+    <section className="daily-card daily-calendar" aria-label="출력 일보 달력">
+      <header className="daily-head">
+        <IconButton size="small" aria-label="이전 달" onClick={onPrevious}><ChevronLeft /></IconButton>
+        <button type="button" className="daily-month" aria-expanded={Boolean(anchor)} aria-haspopup="dialog"
+          onClick={event => { setPickerYear(year); setAnchor(event.currentTarget); }}>
+          {year}년 {index + 1}월 <ExpandMore />
+        </button>
+        <IconButton size="small" aria-label="다음 달" onClick={onNext}><ChevronRight /></IconButton>
+      </header>
+      <Popover open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} transformOrigin={{ vertical: 'top', horizontal: 'center' }}>
+        <div className="daily-picker" role="dialog" aria-label="이동할 연도와 월 선택">
+          <div className="daily-head">
+            <IconButton size="small" aria-label="이전 연도" disabled={pickerYear <= minYear}
+              onClick={() => setPickerYear(pickerYear - 1)}><ChevronLeft /></IconButton>
+            <strong>{pickerYear}년</strong>
+            <IconButton size="small" aria-label="다음 연도" disabled={pickerYear >= maxYear}
+              onClick={() => setPickerYear(pickerYear + 1)}><ChevronRight /></IconButton>
+          </div>
+          <div className="daily-months">
+            {Array.from({ length: 12 }, (_, m) => (
+              <Button key={m} size="small" variant={year === pickerYear && m === index ? 'contained' : 'outlined'}
+                onClick={() => { onMonth(pickerYear, m); setAnchor(null); }}>{m + 1}월</Button>
+            ))}
+          </div>
+        </div>
+      </Popover>
+      <div className="daily-days">
+        {Array.from('일월화수목금토', name => <span key={name}>{name}</span>)}
+        {month.cells.map((cell, i) => {
+          if (!cell) return <span key={i} aria-hidden="true" />;
+          const { key, count, num, noWork } = cell;
+          const label = count ? format(count) + '명' : noWork ? '작업 없음' : '';
+          return (
+            <button type="button" key={key} onClick={() => onSelect(new Date(year, index, num))}
+              aria-label={`${index + 1}월 ${num}일 ${label}`.trim()}
+              aria-current={todayKey === key ? 'date' : undefined}
+              aria-pressed={selected === key} data-filled={count > 0}>
+              <span>{num}</span><small>{noWork ? '휴무' : label}</small>
+            </button>
+          );
+        })}
+      </div>
+      <footer>
+        <EventAvailableOutlined />월 누계 <strong>{format(month.total)}명</strong>
+        <Button variant="outlined" size="small" onClick={() => onSelect(today)}>오늘</Button>
+      </footer>
+    </section>
+  );
+}
+
+function JobTotals({ day }) {
+  return (
+    <section className="daily-card daily-jobs" aria-label="공종별 투입">
+      <header className="daily-head">
+        <GroupOutlined /><h2>공종별 투입</h2><strong>{format(day.rows.length)}명</strong>
+      </header>
+      {day.jobs.length > 0 ? (
+        <dl>
+          {day.jobs.map(([job, count]) => (
+            <div key={job}><dt>{job}</dt><dd>{format(count)}명</dd></div>
+          ))}
+        </dl>
+      ) : <p>투입 인원이 없습니다.</p>}
+    </section>
+  );
+}
+
+function ShiftTotals({ day }) {
+  return (
+    <div className="daily-totals">
+      <span>총 <b>{format(day.rows.length)}명</b></span>
+      <span>주간 <b>{format(day.dayTotal)}</b></span>
+      <span>야간 <b>{format(day.nightTotal)}</b></span>
+    </div>
+  );
+}
+
+function WorkerTable({ day, active, onSelect, preview = false }) {
+  if (!day.rows.length) {
+    return (
+      <div className="daily-empty">
+        <AssignmentOutlined />
+        {day.noWork ? '작업 없음으로 등록된 일자입니다.' : '등록된 근로자가 없습니다.'}
+      </div>
+    );
+  }
+  return (
+    <div className="daily-table-scroll">
+      <table aria-label={day.date + ' 근로자 명단'}>
+        <thead>
+          <tr>
+            <th>No.</th><th>구분</th><th>성명</th><th>공정</th><th>위치</th>
+            {preview && <th>작업내용</th>}<th>주간</th><th>야간</th>
+          </tr>
+        </thead>
+        <tbody>
+          {day.rows.map((row, i) => (
+            <tr key={i} data-selected={!preview && active === i}
+              onClick={preview ? undefined : () => onSelect(i)}>
+              <td>{i + 1}</td><td>{row.job}</td>
+              <td>{preview ? row.name : (
+                <button type="button" aria-pressed={active === i}>{row.name}</button>
+              )}</td>
+              <td>{row.process || '–'}</td><td>{row.location || '–'}</td>
+              {preview && <td className="daily-work">{row.workContent || '–'}</td>}
+              <td>{format(row.day)}</td><td>{format(row.night)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DailyPreview({ day, projectName, onClose, onDownload }) {
+  return (
+    <Dialog open fullWidth maxWidth="lg" className="erp-dialog daily-preview" onClose={onClose}
+      aria-labelledby="daily-preview-title">
+      <DialogTitle id="daily-preview-title">
+        출력 일보 미리보기
+        <IconButton size="small" aria-label="미리보기 닫기" onClick={onClose}><Close /></IconButton>
+      </DialogTitle>
+      <DialogContent>
+        <div className="daily-print-caption">
+          <strong>{projectName} · 내장공사</strong><span>{day.date} ({day.dayName})</span>
+        </div>
+        <WorkerTable day={day} preview />
+      </DialogContent>
+      <DialogActions>
+        <ShiftTotals day={day} />
+        <Button variant="outlined" onClick={onClose}>닫기</Button>
+        <Button variant="contained" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function DayRoster({
+  day, label, closed, onEdit, onDownload, onDeadline, onNoTask, projectName,
+}) {
+  const [active, setActive] = useState(0);
+  const [preview, setPreview] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [pending, setPending] = useState(false);
+  const selected = day.rows[active];
+  const status = closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
+  const lockLabel = closed ? '마감 취소' : '마감 처리';
+  const clearing = confirm === 'clear';
+  const noTask = confirm === 'no-task';
+  const confirmLabel = clearing ? '계속' : noTask ? '작업 없음으로 마감' : lockLabel;
+  const apply = async () => {
+    if (clearing) {
+      setConfirm('no-task');
+      return;
+    }
+    setPending(true);
+    try {
+      if (noTask) await onNoTask(day.date);
+      else await onDeadline(day.date, confirm === 'reopen');
+    } finally {
+      setConfirm('');
+      setPending(false);
+    }
+  };
+
+  return (
+    <section className="daily-card daily-roster" aria-label="선택한 날의 출력 명단">
+      <header className="daily-head">
+        <CalendarMonthOutlined />
+        <h2 aria-live="polite">{label}</h2>
+        <span className="daily-status" data-closed={closed} data-empty={!day.rows.length}>
+          {closed && <LockOutlined />}{status}
+        </span>
+        <div className="daily-actions">
+          <Button variant="outlined" size="small" startIcon={<VisibilityOutlined />} onClick={() => setPreview(true)}>
+            미리보기
+          </Button>
+          <Button variant="outlined" size="small" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
+        </div>
+      </header>
+      <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
+      {selected && (
+        <div className="daily-detail" aria-live="polite">
+          <AssignmentOutlined />
+          <div>
+            <strong>{selected.name} · 작업내용</strong>
+            <p>{selected.workContent || '입력한 작업내용이 없습니다.'}</p>
+          </div>
+          {!closed && <Button variant="outlined" size="small" startIcon={<EditOutlined />}
+            onClick={() => onEdit(day, active)}>수정</Button>}
+        </div>
+      )}
+      <footer>
+        <ShiftTotals day={day} />
+        <div className="daily-actions">
+          {!closed && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
+          <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
+            onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>
+          {!closed && <Button size="small" variant="contained" startIcon={<EditOutlined />}
+            onClick={() => onEdit(day)}>근로자 추가/수정</Button>}
+        </div>
+      </footer>
+      {preview && <DailyPreview day={day} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
+      {confirm && (
+        <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
+          aria-labelledby="daily-confirm-title" onClose={pending ? undefined : () => setConfirm('')}>
+          <DialogTitle id="daily-confirm-title">{clearing || noTask ? '작업 없음' : confirm === 'reopen' ? '마감 취소' : '일보 마감'}</DialogTitle>
+          <DialogContent>
+            <strong>{projectName} · {day.date} ({day.dayName})</strong>
+            <p>{clearing ? '작업 없음으로 처리하시겠습니까?'
+              : noTask ? '근로자 명단과 작업 기록을 비우고 이 날짜를 마감합니다. 진행하시겠습니까?'
+              : confirm === 'reopen' ? '마감을 취소하고 일보를 수정할 수 있도록 하시겠습니까?'
+              : '이 날짜의 출력 일보를 마감하시겠습니까?'}</p>
+            <ShiftTotals day={day} />
+          </DialogContent>
+          <DialogActions>
+            <Button variant="outlined" disabled={pending} onClick={() => setConfirm('')}>취소</Button>
+            <Button variant="contained" disabled={pending || (confirm === 'reopen') !== closed}
+              onClick={apply}>{pending ? '처리 중' : confirmLabel}</Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+export default function DailyReport({
+  reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
+  handleOpenModal, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
+  todayMidnight, userProfile, onHistoricalUploadComplete,
+}) {
+  const year = reportDate.getFullYear();
+  const monthIndex = reportDate.getMonth();
+  const month = useMemo(() => reportMonth(year, monthIndex, savedData), [year, monthIndex, savedData]);
+  const day = useMemo(() => reportDay(reportDate, savedData), [reportDate, savedData]);
+  const projectName = userProfile.project_name;
+  return (
+    <div className="daily-report">
+      <header className="erp-heading erp-page-heading daily-title">
+        <h1>출력 일보 작성</h1>
+        <span>내장공사</span>
+        <span className="daily-project">{projectName}</span>
+        <HistoricalDailyReportUpload
+          projectName={projectName}
+          companyName={userProfile.company || ''}
+          onUploadComplete={onHistoricalUploadComplete}
+          renderTrigger={open => <MonthlyActions onDownload={handleDownloadMonthlyExcel} onUpload={open} />}
+        />
+      </header>
+      <div className="daily-split">
+        <div className="daily-side">
+          <ReportCalendar date={reportDate} month={month} today={todayMidnight}
+            onSelect={onSelectDate} onPrevious={handlePrevMonth} onNext={handleNextMonth} onMonth={handleGoToMonth} />
+          <JobTotals day={day} />
+        </div>
+        <DayRoster key={day.date} day={day} projectName={projectName} closed={isClosed(day.date)}
+          label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
+          onEdit={handleOpenModal} onDownload={() => handleDownloadExcel(day)}
+          onDeadline={handleToggleDeadline} onNoTask={handleSetNoTask} />
+      </div>
+    </div>
   );
 }
