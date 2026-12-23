@@ -1,0 +1,61 @@
+.lc-page .wf-panel { flex-basis: clamp(336px, 32%, 448px); }
+.lc-page .lc-tools, .lc-filter, .lc-links, .lc-steps li, .lc-alert-toggle, .lc-alerts {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+}
+.lc-page .lc-toolbar > .MuiSvgIcon-root { color: var(--erp-muted); font-size: 16px; }
+.lc-page .lc-toolbar .MuiButton-root, .lc-page .wf-actions .MuiButton-root {
+  padding: 5px 11px; min-height: 32px; white-space: nowrap;
+}
+.lc-page .lc-alert-toggle {
+  padding: 3px 6px; font: 500 12px var(--erp-font); border: 1px solid #e5d1af;
+  background: #fffaef; color: #805513; border-radius: 3px;
+}
+.lc-alert-toggle .MuiSvgIcon-root { font-size: 15px; }
+.lc-alerts { padding: 9px 12px; border-bottom: 1px solid #eddaba; background: #fff9eb; color: #715321; }
+.lc-alerts span + span { border-left: 1px solid #e4cda9; padding-left: 7px; }
+.lc-filter { padding: 9px 12px; border-bottom: 1px solid var(--erp-line); }
+.lc-filter .wf-search .MuiTextField-root { width: 174px; }
+.lc-filter select {
+  height: 32px; max-width: 138px; color: var(--erp-ink); background: white;
+  padding: 2px 8px; border: 1px solid var(--erp-line); font: inherit; border-radius: 3px;
+}
+.lc-table { min-width: 465px; }
+.lc-table .lc-kind { width: 14%; }
+.lc-page .wf-panel h3 { border-top: 1px solid var(--erp-rule); }
+.lc-steps { margin: 0; padding: 4px 15px 8px; list-style: none; }
+.lc-steps li { flex-wrap: nowrap; position: relative; min-height: 42px; color: var(--erp-muted); }
+.lc-steps li:not(:last-child)::before { content: ''; left: 11px; position: absolute; top: 50%; height: 100%; width: 1px; background: var(--erp-line); }
+.lc-steps li > span { display: grid; place-items: center; background: #eef2f6; border-radius: 50%; height: 23px; width: 23px; font-size: 12px; z-index: 1; }
+.lc-steps li b { margin-left: auto; font-size: 12px; font-weight: 500; }
+.lc-steps li.done { color: var(--erp-ink); }
+.lc-steps li.done > span { background: #e1f3ee; color: #10735a; }
+.lc-steps li.next, .lc-steps li.next b { font-weight: 700; color: var(--erp-blue); }
+.lc-steps li.next > span { color: white; background: var(--erp-blue); }
+.lc-reason { padding: 10px 12px; margin: 5px 14px 14px; border-radius: 3px; border: 1px solid var(--erp-line); background: #f6f9fd; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lc-reason div { margin-top: 5px; }
+.lc-page .wf-actions > .MuiButton-root { flex: 1; }
+.lc-links { width: 100%; justify-content: space-between; gap: 2px; }
+.lc-page .lc-links .MuiButton-root { padding-inline: 5px; min-width: auto; }
+@container workforce (max-width: 1190px) {
+  .lc-filter, .lc-page .wf-toolbar { padding: 7px 9px; gap: 6px; }
+  .lc-filter .wf-filters button { padding-inline: 8px; }
+  .lc-filter .wf-search .MuiTextField-root { width: 140px; }
+  .lc-page .lc-toolbar .MuiButton-root { padding-inline: 9px; }
+  .lc-page .wf-panel { flex-basis: 320px; }
+  .lc-steps li { min-height: 36px; }
+}
+@container workforce (max-width: 990px) {
+  .lc-page .lc-toolbar > .MuiSvgIcon-root { display: none; }
+  .lc-filter .wf-search { flex: 1; }
+  .lc-filter .wf-search .MuiTextField-root { flex: 1 1 135px; }
+  .lc-page .lc-toolbar .MuiButton-startIcon { display: none; }
+}
+@container workforce (max-width: 815px) {
+  .lc-page .wf-panel { flex-basis: 297px; }
+  .lc-page .lc-links .MuiButton-startIcon { display: none; }
+  .lc-page .wf-actions .MuiButton-root { padding-inline: 6px; }
+}
+@container workforce (max-width: 690px) {
+  .lc-page .wf-panel { flex: 0 0 auto; }
+  .lc-page .wf-toolbar .wf-end { margin-left: 0; }
+}

@@ -1,4 +1,4 @@
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -17,13 +17,8 @@ import {
   DialogContent,
   DialogTitle,
   Fade,
-  FormControl,
   FormControlLabel,
   IconButton,
-  InputLabel,
-  MenuItem,
-  Paper,
-  Select,
   Snackbar,
   Stack,
   Table,
@@ -37,9 +32,7 @@ import {
   Typography,
 } from '@mui/material';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
-import PersonAddAlt1RoundedIcon from '@mui/icons-material/PersonAddAlt1Rounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
-import AssignmentLateRoundedIcon from '@mui/icons-material/AssignmentLateRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
@@ -52,7 +45,12 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import { createLaborContractPrintWindow } from '../utils/laborContractPrint';
-import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
+import { WorkforceFilters, WorkforceMonth, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
+import './LaborContractManagement.css';
 
 const PAGE_SIZE = 1000;
 const CONTRACT_TEMPLATE_VERSION = 'LABOR_CONTRACT_V1';
@@ -498,18 +496,6 @@ const isValidResidentNumber = (value) =>
     normalizeResidentNumber(value),
   );
 
-const maskResidentNumber = (value) => {
-  const normalized = normalizeResidentNumber(value);
-
-  if (!normalized) {
-    return '-';
-  }
-
-  return normalized.length >= 8
-    ? `${normalized.slice(0, 8)}******`
-    : normalized;
-};
-
 const isUnavailableValue = (value) =>
   normalizeName(value) === normalizeName(UNAVAILABLE_VALUE);
 
@@ -564,11 +550,80 @@ const isSensitivePrintDataReady = (values) =>
       ).trim(),
     )
   );
+const panelStatuses = {
+  required: '미작성', form_ready: '양식 입력', pdf_generated: '서명 대기',
+  scan_verified: '확인 대기', manager_confirmed: '완료', rejected: '반려', excluded: '제외',
+};
 
-export default function LaborContractManagement({
-  projectName = '',
-  userProfile = null,
-}) {
+function ContractStatus({ row }) {
+  return <span className="wf-badge" data-state={row.status}>{panelStatuses[row.status] || getStatusMeta(row.status).label}</span>;
+}
+
+function ContractRejection({ project, id }) {
+  const [reason, setReason] = useState('처리 이력을 확인하고 있습니다.');
+  useEffect(() => {
+    let active = true;
+    async function loadReason() {
+      try {
+        const { data, error } = await supabase.rpc('labor_get_contract_events', {
+          p_project_name: project, p_requirement_id: id,
+        });
+        if (error) throw error;
+        const latest = (data || []).filter(item => item.next_status === 'rejected')
+          .sort((a, b) => Date.parse(b.performed_at) - Date.parse(a.performed_at))[0];
+        if (active) setReason(latest?.reason || '등록된 반려 사유가 없습니다.');
+      } catch {
+        if (active) setReason('반려 사유를 불러오지 못했습니다. 처리 이력을 확인해 주세요.');
+      }
+    }
+    loadReason();
+    return () => { active = false; };
+  }, [id, project]);
+  return <div className="lc-reason"><strong>반려 사유</strong><div>{reason}</div></div>;
+}
+
+function ContractDetail({ row, month, project, actions, onClose }) {
+  const stages = [
+    ['양식 입력', row.contract_form?.imported_at],
+    ['PDF 생성', row.pdf_generated_at],
+    ['서명본 확인', row.scan_verified_at],
+    ['관리자 확인', row.manager_confirmed_at],
+  ];
+  const waiting = ['required', 'form_ready', 'pdf_generated', 'scan_verified'].indexOf(row.status);
+  return (
+    <WorkforcePanel title="계약서 작성 상세" icon={<DescriptionOutlined />} actions={actions} onClose={onClose}>
+      <div className="wf-id">
+        <strong>{row.name}</strong>{row.job}
+        <span className="wf-end"><ContractStatus row={row} /></span>
+      </div>
+      <dl className="wf-facts">
+        <dt>근로자번호</dt><dd>{row.worker_code || '미등록'}</dd>
+        <dt>연락처</dt><dd>{maskPhone(row.phone)}</dd>
+        <dt>계약 대상월</dt><dd>{formatMonthLabel(month)}</dd>
+        <dt>계약 시작일</dt><dd>{getFixedContractStartDate(row, month).replaceAll('-', '.')}</dd>
+        <dt>작성 사유</dt><dd>{row.requirement_type === 'continuous' ? '연속 근무자' : '신규 근로자'}</dd>
+      </dl>
+      <h3>계약 진행 내역</h3>
+      <ol className="lc-steps">
+        {stages.map(([label, time], index) => {
+          const rejected = row.status === 'rejected' && index === 3;
+          const active = waiting === index;
+          const complete = time && !rejected && !active;
+          return (
+            <li key={label} className={complete ? 'done' : active || rejected ? 'next' : ''}>
+              <span>{complete ? <CheckRounded /> : index + 1}</span>
+              {label}
+              <b>{rejected ? '반려' : active ? '대기' : time ? formatDateTime(time) : '–'}</b>
+            </li>
+          );
+        })}
+      </ol>
+      {row.status === 'rejected' && <ContractRejection project={project} id={row.requirement_id} />}
+    </WorkforcePanel>
+  );
+}
+
+export default function LaborContractManagement({ projectName = '' }) {
   const [
     selectedMonth,
     setSelectedMonth,
@@ -621,10 +676,9 @@ export default function LaborContractManagement({
     setSuccessMessage,
   ] = useState('');
 
-  const [
-    notificationsMinimized,
-    setNotificationsMinimized,
-  ] = useState(false);
+  const [notificationsMinimized, setNotificationsMinimized] = useState(true);
+  const [selectedId, setSelectedId] = useState();
+  const rowRequest = useRef(0);
 
   const [
     searchText,
@@ -874,11 +928,13 @@ export default function LaborContractManagement({
   const loadStoredRows =
     useCallback(
       async () => {
+        const request = ++rowRequest.current;
         if (
           !projectName ||
           !accessInfo
         ) {
           setStoredRows([]);
+          setLoadingStoredRows(false);
           return [];
         }
 
@@ -903,6 +959,7 @@ export default function LaborContractManagement({
             },
           ),
         ]);
+        if (request !== rowRequest.current) return [];
 
         if (
           requirementResult.error ||
@@ -2712,14 +2769,9 @@ export default function LaborContractManagement({
       return sortRowsByContractStart(
         storedRows.filter(
           (row) => {
-            if (
-              workerTypeFilter !==
-                'all' &&
-              row.requirement_type !==
-                workerTypeFilter
-            ) {
-              return false;
-            }
+            if (workerTypeFilter === 'missing') {
+              if (!['required', 'rejected'].includes(row.status)) return false;
+            } else if (workerTypeFilter !== 'all' && row.requirement_type !== workerTypeFilter) return false;
 
             if (
               statusFilter !==
@@ -2883,399 +2935,63 @@ export default function LaborContractManagement({
       [storedRows],
     );
 
-  const summaryCards = [
-    {
-      title: '저장된 작성 대상',
-      value:
-        `${summary.total.toLocaleString()}명`,
-      icon:
-        <GroupsRoundedIcon />,
-      color: '#1d4ed8',
-      background: '#eff6ff',
-    },
-    {
-      title: '신규 근로자',
-      value:
-        `${summary.newCount.toLocaleString()}명`,
-      icon:
-        <PersonAddAlt1RoundedIcon />,
-      color: '#047857',
-      background: '#ecfdf5',
-    },
-    {
-      title: '연속 근무자',
-      value:
-        `${summary.continuous.toLocaleString()}명`,
-      icon:
-        <AssignmentLateRoundedIcon />,
-      color: '#7c3aed',
-      background: '#f5f3ff',
-    },
-    {
-      title: '미작성·반려 경고',
-      value:
-        `${summary.warning.toLocaleString()}명`,
-      icon:
-        <WarningAmberRoundedIcon />,
-      color: '#dc2626',
-      background: '#fef2f2',
-    },
+  const loading = loadingReports || loadingStoredRows;
+  const alerts = [
+    analyzedWorkers.length > summary.total && '출력 일보에 추가 인원이 있습니다. 작성 대상 반영을 눌러 주세요.',
+    summary.warning > 0 && ('미작성·반려 ' + summary.warning + '명'),
+    summary.formReady > 0 && ('PDF 생성 가능 ' + summary.formReady + '명'),
+  ].filter(Boolean);
+  const filterOptions = [
+    ['all', '전체', summary.total], ['new', '신규', summary.newCount],
+    ['continuous', '연속', summary.continuous], ['missing', '미작성·반려', summary.warning],
   ];
-
-  const loading =
-    loadingReports ||
-    loadingStoredRows;
-
-  const notificationCount = [
-    Boolean(
-      accessInfo &&
-      analyzedWorkers.length > storedRows.length,
-    ),
-    Boolean(
-      accessInfo &&
-      summary.warning > 0,
-    ),
-    Boolean(
-      accessInfo &&
-      summary.formReady > 0,
-    ),
-  ].filter(Boolean).length;
-
-  const actionControlSx = {
-    minWidth: 112,
-    height: 40,
-    flexShrink: 0,
-    px: 1.1,
-    py: 0,
-    fontSize: '0.7rem',
-    fontWeight: 800,
-    lineHeight: 1.15,
-    whiteSpace: 'nowrap',
+  const selected = selectedId === undefined ? filteredRows[0] : filteredRows.find(row => row.requirement_id === selectedId);
+  const closePanel = () => setSelectedId(null);
+  const switchMonth = month => {
+    if (month === selectedMonth) return;
+    rowRequest.current += 1;
+    setStoredRows([]);
+    setSelectedId(undefined);
+    setSelectedMonth(month);
   };
+  const upload = () => contractFileInputRef.current?.click();
+  const canPrint = storedRows.some(row => row.contract_form && ['form_ready', 'rejected'].includes(row.status));
+  const locked = loading || !accessChecked || !accessInfo || syncing || templateUpdating;
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-      }}
-    >
-      <input
-        ref={contractFileInputRef}
-        type="file"
-        accept=".xlsx"
-        hidden
-        onChange={handleContractFileSelected}
-      />
-
-      <input
-        ref={updateContractFileInputRef}
-        type="file"
-        accept=".xlsx"
-        hidden
-        onChange={handleUpdatePersonnelRegisterFileSelected}
-      />
-
-      <Paper
-        variant="outlined"
-        sx={{
-          p: 1,
-          border: 'none',
-        }}
-      >
-        <Stack
-          direction={{
-            xs: 'column',
-            xl: 'row',
-          }}
-          justifyContent="space-between"
-          alignItems={{
-            xs: 'stretch',
-            xl: 'center',
-          }}
-          spacing={1}
-        >
-          <Box
-            sx={{
-              minWidth: {
-                xs: 0,
-                xl: 300,
-              },
-              flexShrink: 0,
-            }}
-          >
-            <Stack
-              direction="row"
-              spacing={0.7}
-              useFlexGap
-              alignItems="center"
-              flexWrap="wrap"
-            >
-              <Box sx={{ flex: 1 }} />
-
-              {accessInfo && (
-                <Chip
-                  size="small"
-                  color={
-                    canManage
-                      ? 'secondary'
-                      : 'default'
-                  }
-                  label={
-                    ACCESS_ROLE_LABELS[
-                      accessInfo
-                        .access_role
-                    ] ||
-                    accessInfo
-                      .access_role
-                  }
-                />
-              )}
-            </Stack>
-
-            <Typography
-              sx={{
-                mt: 0.15,
-                color: '#64748b',
-                fontSize: '0.74rem',
-                whiteSpace: {
-                  xs: 'normal',
-                  sm: 'nowrap',
-                },
-              }}
-            >
-              현장별 인적사항 대장 1개만 보관하면 선택 월의 계약조건은 홈페이지에서 자동으로 적용됩니다.
-            </Typography>
-          </Box>
-
-          <Stack
-            direction="row"
-            spacing={0.6}
-            useFlexGap
-            alignItems="center"
-            flexWrap="wrap"
-            sx={{
-              minWidth: 0,
-              width: {
-                xs: '100%',
-                xl: 'auto',
-              },
-              justifyContent: {
-                xs: 'flex-start',
-                xl: 'flex-end',
-              },
-              rowGap: 0.6,
-              overflowX: 'visible',
-            }}
-          >
-            <KoreanMonthSelect
-              size="small"
-              label="계약 대상 월"
-              value={selectedMonth}
-              onChange={(event) =>
-                setSelectedMonth(
-                  event.target.value,
-                )
-              }
-              sx={{
-                ...actionControlSx,
-                width: 126,
-                minWidth: 126,
-                '& .MuiInputBase-root': {
-                  height: 40,
-                  fontSize: '0.76rem',
-                },
-                '& .MuiInputLabel-root': {
-                  fontSize: '0.76rem',
-                },
-              }}
-            />
-
-            <Button
-              variant="contained"
-              onClick={
-                handleSync
-              }
-              disabled={
-                syncing ||
-                !accessInfo
-              }
-              sx={{
-                ...actionControlSx,
-                minWidth: 108,
-              }}
-            >
-              {syncing
-                ? '반영 중'
-                : '작성 대상 반영'}
-            </Button>
-
-            <Tooltip title="처음에는 현장 인적사항 대장을 만들고, 이후에는 같은 파일을 선택해 신규 근로자만 마지막에 추가합니다.">
-              <span>
-                <Button
-                  variant="outlined"
-                  color="info"
-                  onClick={() => setRegisterActionOpen(true)}
-                  disabled={
-                    templateUpdating ||
-                    !accessInfo ||
-                    storedRows.length === 0
-                  }
-                  sx={{
-                    ...actionControlSx,
-                    minWidth: 154,
-                  }}
-                >
-                  {templateUpdating
-                    ? '처리 중'
-                    : '인적사항 대장 생성/갱신'}
-                </Button>
-              </span>
-            </Tooltip>
-
-            <Tooltip title="현장 인적사항 대장 1개를 올리면 현재 선택 월의 대상자만 자동으로 대조합니다.">
-              <span>
-                <Button
-                  variant="outlined"
-                  color="secondary"
-                  onClick={() => contractFileInputRef.current?.click()}
-                  disabled={!accessInfo || storedRows.length === 0}
-                  sx={{
-                    ...actionControlSx,
-                    minWidth: 130,
-                  }}
-                >
-                  인적사항 대장 업로드
-                </Button>
-              </span>
-            </Tooltip>
-
-            <Button
-              variant="contained"
-              color="error"
-              onClick={() =>
-                openContractPrintDialog()
-              }
-              disabled={
-                !accessInfo ||
-                !storedRows.some(
-                  (row) =>
-                    row.contract_form &&
-                    [
-                      'form_ready',
-                      'rejected',
-                    ].includes(
-                      row.status,
-                  ),
-                )
-              }
-              sx={{
-                ...actionControlSx,
-                minWidth: 116,
-              }}
-            >
-              계약서 PDF 생성
-            </Button>
-
-            {canManage && (
-              <Tooltip title="시스템 도입 전에 이미 작성한 과거 월 계약서를 선택하여 작성완료로 일괄 처리합니다.">
-                <span>
-                  <Button
-                    variant="outlined"
-                    color="success"
-                    onClick={() =>
-                      openBatchStatusAction(
-                        null,
-                        'manager_confirmed',
-                        '기존 작성분 완료 처리',
-                        { mode: 'legacy' },
-                      )
-                    }
-                    disabled={
-                      !canUseLegacyCompletion ||
-                      !storedRows.some(
-                        (row) =>
-                          ![
-                            'manager_confirmed',
-                            'excluded',
-                          ].includes(row.status),
-                      )
-                    }
-                    sx={{
-                      ...actionControlSx,
-                      minWidth: 126,
-                    }}
-                  >
-                    기존 작성분 완료
-                  </Button>
-                </span>
-              </Tooltip>
-            )}
-
-            <Tooltip title="새로고침">
-              <IconButton
-                aria-label="새로고침"
-                onClick={() =>
-                  setRefreshKey(
-                    (previous) =>
-                      previous + 1,
-                  )
-                }
-                disabled={loading}
-                sx={{
-                  width: 40,
-                  height: 40,
-                  flexShrink: 0,
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 1,
-                  color: '#475569',
-                  '&:hover': {
-                    borderColor: '#94a3b8',
-                    bgcolor: '#f8fafc',
-                  },
-                }}
-              >
-                <RefreshRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        </Stack>
-
-        <Stack
-          direction={{
-            xs: 'column',
-            lg: 'row',
-          }}
-          spacing={{
-            xs: 0.25,
-            lg: 1.4,
-          }}
-          useFlexGap
-          flexWrap="wrap"
-          sx={{
-            mt: 0.8,
-            pt: 0.7,
-            borderTop: '1px solid #e2e8f0',
-            color: '#64748b',
-          }}
-        >
-          <Typography sx={{ fontSize: 12 }}>
-            <Box component="span" sx={{ color: '#334155', fontWeight: 900 }}>기본 순서:</Box>{' '}
-            작성 대상 반영 → 인적사항 대장 생성/갱신 → 인적사항 대장 업로드 → 계약서 PDF 생성
-          </Typography>
-          <Typography sx={{ fontSize: 12 }}>
-            <Box component="span" sx={{ color: '#0369a1', fontWeight: 900 }}>현장별 엑셀 1개</Box>{' '}
-            계약월이 바뀌어도 같은 대장을 사용하며, 새 근로자만 마지막 행에 누적
-          </Typography>
-          <Typography sx={{ fontSize: 12 }}>
-            <Box component="span" sx={{ color: '#047857', fontWeight: 900 }}>새로고침 후:</Box>{' '}
-            인적사항 대장 업로드 → 계약서 PDF 생성
-          </Typography>
-        </Stack>
-      </Paper>
+    <Box className="wf-page lc-page">
+      <input ref={contractFileInputRef} type="file" accept=".xlsx" hidden onChange={handleContractFileSelected} />
+      <input ref={updateContractFileInputRef} type="file" accept=".xlsx" hidden onChange={handleUpdatePersonnelRegisterFileSelected} />
+      <WorkforceTitle title="근로계약서 작성" project={projectName}>
+        <WorkforceMonth value={selectedMonth} onChange={switchMonth} />
+      </WorkforceTitle>
+      <div className="wf-toolbar lc-toolbar">
+        <Button size="small" variant="contained" startIcon={<GroupsRoundedIcon />}
+          onClick={handleSync} disabled={locked}>{syncing ? '반영 중' : '작성 대상 반영'}</Button>
+        <ChevronRight />
+        <Tooltip title="현장 인적사항 대장 한 개를 계속 사용합니다. 갱신하면 신규 근로자만 추가됩니다.">
+          <span><Button size="small" variant="outlined" startIcon={<TableChartOutlined />}
+            onClick={() => setRegisterActionOpen(true)} disabled={locked || !summary.total}>
+            {templateUpdating ? '처리 중' : '인적사항 대장 생성·갱신'}
+          </Button></span>
+        </Tooltip>
+        <Button size="small" variant="outlined" startIcon={<UploadFileOutlinedIcon />}
+          onClick={upload} disabled={locked || !summary.total}>대장 업로드</Button>
+        <ChevronRight />
+        <Button size="small" variant="outlined" startIcon={<PictureAsPdfOutlinedIcon />}
+          onClick={() => openContractPrintDialog()} disabled={locked || !canPrint}>계약서 PDF 생성</Button>
+        <div className="wf-end lc-tools">
+          {canManage && <Tooltip title="도입 전에 작성한 과거 월 계약서를 선택해 완료 처리합니다.">
+            <span><Button variant="outlined" size="small" startIcon={<FactCheckOutlinedIcon />}
+              disabled={locked || !canUseLegacyCompletion || !storedRows.some(row => !['manager_confirmed', 'excluded'].includes(row.status))}
+              onClick={() => openBatchStatusAction(null, 'manager_confirmed', '기존 작성분 완료 처리', { mode: 'legacy' })}>
+              기존 작성분 완료
+            </Button></span>
+          </Tooltip>}
+          <IconButton aria-label="새로고침" size="small" disabled={loading || syncing || !accessChecked}
+            onClick={() => setRefreshKey(prev => prev + 1)}><RefreshRoundedIcon /></IconButton>
+        </div>
+      </div>
 
       {!accessChecked && (
         <Alert
@@ -3371,701 +3087,105 @@ export default function LaborContractManagement({
         </Alert>
       </Snackbar>
 
-      {notificationCount > 0 && (
-        notificationsMinimized ? (
-          <Paper
-            variant="outlined"
-            sx={{
-              minHeight: 32,
-              px: 1.2,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderColor: '#bfdbfe',
-              bgcolor: '#eff6ff',
-            }}
-          >
-            <Typography
-              sx={{
-                color: '#1e40af',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-              }}
-            >
-              알림 {notificationCount}건이 최소화되어 있습니다.
-            </Typography>
-
-            <Button
-              size="small"
-              onClick={() =>
-                setNotificationsMinimized(false)
-              }
-              sx={{
-                minWidth: 70,
-                py: 0.15,
-                fontSize: '0.7rem',
-                fontWeight: 900,
-              }}
-            >
-              알림 펼치기
-            </Button>
-          </Paper>
-        ) : (
-          <Box
-            sx={{
-              position: 'relative',
-              display: 'grid',
-              gap: 1,
-            }}
-          >
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() =>
-                setNotificationsMinimized(true)
-              }
-              sx={{
-                position: 'absolute',
-                top: 6,
-                right: 44,
-                zIndex: 2,
-                minWidth: 82,
-                height: 28,
-                bgcolor: '#ffffff',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-              }}
-            >
-              알림 최소화
-            </Button>
-
-            {accessInfo &&
-              analyzedWorkers.length >
-                storedRows.length && (
-                <Alert
-                  severity="warning"
-                  icon={
-                    <WarningAmberRoundedIcon />
-                  }
-                  sx={{ pr: 16 }}
-                >
-                  출력일보 분석 인원은 {analyzedWorkers.length.toLocaleString()}명이고, DB에 저장된 작성 대상은 {storedRows.length.toLocaleString()}명입니다. 상단의 ‘작성 대상 반영’을 눌러 신규 인원을 저장해주세요.
-                </Alert>
-              )}
-
-            {accessInfo &&
-              summary.warning > 0 && (
-                <Alert
-                  severity="warning"
-                  sx={{
-                    py: 0.35,
-                    pr: 16,
-                    fontWeight: 800,
-                  }}
-                >
-                  {formatMonthLabel(
-                    selectedMonth,
-                  )} 양식 미입력 또는 반려 대상자가 {summary.warning.toLocaleString()}명 있습니다.
-                </Alert>
-              )}
-
-            {accessInfo && summary.formReady > 0 && (
-              <Alert
-                severity="info"
-                sx={{
-                  py: 0.35,
-                  pr: 16,
-                  fontWeight: 800,
-                }}
-              >
-                작성자료 입력이 끝나 PDF 출력이 가능한 인원이 {summary.formReady.toLocaleString()}명 있습니다.
-              </Alert>
+      {accessInfo && accessChecked && (
+        <div className="wf-split">
+          <section className="wf-card">
+            <header className="wf-head">
+              <GroupsRoundedIcon /><h2>계약 대상자</h2>
+              <span>조회 <b>{filteredRows.length}명</b> / 전체 {summary.total}명</span>
+              <div className="wf-end lc-tools">
+                {alerts.length > 0 && (
+                  <button type="button" className="lc-alert-toggle" aria-expanded={!notificationsMinimized}
+                    onClick={() => setNotificationsMinimized(value => !value)}>
+                    <WarningAmberRoundedIcon />알림 {alerts.length}건 {notificationsMinimized ? '보기' : '접기'}
+                  </button>
+                )}
+              </div>
+            </header>
+            {!!alerts.length && !notificationsMinimized && (
+              <div className="lc-alerts">{alerts.map(text => <span key={text}>{text}</span>)}</div>
             )}
-          </Box>
-        )
-      )}
-
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs:
-              'repeat(2, minmax(0, 1fr))',
-            lg:
-              'repeat(4, minmax(0, 1fr))',
-          },
-          gap: 0.8,
-        }}
-      >
-        {summaryCards.map(
-          (card) => (
-            <Paper
-              key={card.title}
-              variant="outlined"
-              sx={{
-                p: 1.1,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.9,
-                borderColor: '#dbe4ee',
-                bgcolor: card.background,
-              }}
-            >
-              <Box
-                sx={{
-                  width: 35,
-                  height: 35,
-                  borderRadius: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: card.color,
-                  bgcolor: '#ffffff',
-                  '& svg': {
-                    fontSize: 21,
-                  },
-                }}
-              >
-                {card.icon}
-              </Box>
-
-              <Box>
-                <Typography
-                  sx={{
-                    color: '#64748b',
-                    fontSize: 12,
-                    fontWeight: 800,
-                  }}
-                >
-                  {card.title}
-                </Typography>
-
-                <Typography
-                  sx={{
-                    color: card.color,
-                    fontSize: '1rem',
-                    lineHeight: 1.2,
-                    fontWeight: 900,
-                  }}
-                >
-                  {card.value}
-                </Typography>
-              </Box>
-            </Paper>
-          ),
-        )}
-      </Box>
-
-      <Paper
-        variant="outlined"
-        sx={{
-          p: 0.9,
-          borderColor: '#cbd5e1',
-        }}
-      >
-        <Stack
-          direction={{
-            xs: 'column',
-            lg: 'row',
-          }}
-          spacing={0.8}
-          alignItems={{
-            xs: 'stretch',
-            lg: 'center',
-          }}
-        >
-          <TextField
-            size="small"
-            label="성명·연락처 검색"
-            value={searchText}
-            onChange={(event) =>
-              setSearchText(
-                event.target.value,
-              )
-            }
-            sx={{
-              width: {
-                xs: '100%',
-                lg: 280,
-              },
-            }}
-          />
-
-          <FormControl
-            size="small"
-            sx={{
-              minWidth: 155,
-            }}
-          >
-            <InputLabel>
-              작성 대상 구분
-            </InputLabel>
-
-            <Select
-              label="작성 대상 구분"
-              value={workerTypeFilter}
-              onChange={(event) =>
-                setWorkerTypeFilter(
-                  event.target.value,
-                )
-              }
-            >
-              <MenuItem value="all">
-                전체
-              </MenuItem>
-
-              <MenuItem value="new">
-                신규 근로자
-              </MenuItem>
-
-              <MenuItem value="continuous">
-                연속 근무자
-              </MenuItem>
-            </Select>
-          </FormControl>
-
-          <FormControl
-            size="small"
-            sx={{
-              minWidth: 145,
-            }}
-          >
-            <InputLabel>
-              작성 상태
-            </InputLabel>
-
-            <Select
-              label="작성 상태"
-              value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(
-                  event.target.value,
-                )
-              }
-            >
-              <MenuItem value="all">
-                전체
-              </MenuItem>
-
-              {Object.entries(
-                STATUS_META,
-              ).map(
-                ([
-                  value,
-                  meta,
-                ]) => (
-                  <MenuItem
-                    key={value}
-                    value={value}
-                  >
-                    {meta.label}
-                  </MenuItem>
-                ),
-              )}
-            </Select>
-          </FormControl>
-
-          <Typography
-            sx={{
-              ml: {
-                lg: 'auto',
-              },
-              color: '#64748b',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            출력일보 분석 {analyzedWorkers.length.toLocaleString()}명 · 저장된 대상 {storedRows.length.toLocaleString()}명 · 조회 결과 {filteredRows.length.toLocaleString()}명
-          </Typography>
-        </Stack>
-      </Paper>
-
-      <Paper
-        variant="outlined"
-        sx={{
-          minHeight: 0,
-          flex: 1,
-          overflow: 'hidden',
-          borderColor: '#cbd5e1',
-        }}
-      >
-        {loading ? (
-          <Box
-            sx={{
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-            }}
-          >
-            <CircularProgress size={22} />
-
-            <Typography
-              sx={{
-                color: '#64748b',
-                fontSize: '0.8rem',
-              }}
-            >
-              출력일보와 저장된 계약상태를 불러오고 있습니다.
-            </Typography>
-          </Box>
-        ) : (
-          <TableContainer
-            sx={{
-              height: '100%',
-            }}
-          >
-            <Table
-              stickyHeader
-              size="small"
-              sx={{
-                '& th, & td': {
-                  borderRight:
-                    '1px solid #e2e8f0',
-                  fontSize: '0.68rem',
-                  whiteSpace: 'nowrap',
-                },
-                '& th': {
-                  bgcolor: '#f8fafc',
-                  fontWeight: 900,
-                },
-              }}
-            >
-              <TableHead>
-                <TableRow>
-                  {[
-                    '작성여부',
-                    '근로자번호',
-                    '성명',
-                    '연락처',
-                    '계약시작일',
-                    '계약대상월',
-                    '작성사유',
-                    '양식입력일',
-                    'PDF 생성일',
-                    '서명본 확인일',
-                    '관리자 확인일',
-                    '처리',
-                  ].map(
-                    (header) => (
-                      <TableCell
-                        key={header}
-                      >
-                        {header}
-                      </TableCell>
-                    ),
+            <div className="lc-filter">
+              <WorkforceFilters label="작성 대상 구분" value={workerTypeFilter} options={filterOptions}
+                onChange={value => { setWorkerTypeFilter(value); setStatusFilter('all'); setSelectedId(undefined); }} />
+              <div className="wf-search wf-end">
+                <TextField type="search" size="small" placeholder="성명·연락처 검색" value={searchText}
+                  slotProps={{ htmlInput: { 'aria-label': '성명·연락처·근로자번호 검색' } }}
+                  onChange={event => { setSearchText(event.target.value); setSelectedId(undefined); }} />
+                <select value={statusFilter} aria-label="작성 상태" onChange={event => {
+                  setStatusFilter(event.target.value); setSelectedId(undefined);
+                }}>
+                  <option value="all">전체 상태</option>
+                  {Object.entries(STATUS_META).map(([id, meta]) => <option value={id} key={id}>{meta.label}</option>)}
+                </select>
+              </div>
+            </div>
+            {loading ? <div className="wf-loading" role="status"><CircularProgress size={20} />계약 대상자를 불러오는 중입니다.</div> : (
+              <div className="wf-grid">
+                <table className="wf-table lc-table" aria-label="근로계약 작성 대상자">
+                  <colgroup><col /><col /><col className="lc-kind" /><col /><col /></colgroup>
+                  <thead><tr><th>성명</th><th>직종</th><th>구분</th><th>계약 시작일</th><th>작성 상태</th></tr></thead>
+                  <tbody>
+                    {filteredRows.map(row => (
+                      <tr key={row.requirement_id} data-selected={row === selected}
+                        onClick={() => setSelectedId(row === selected ? null : row.requirement_id)}>
+                        <th scope="row"><button type="button" aria-expanded={row === selected}>{row.name}</button></th>
+                        <td>{row.job || '미등록'}</td>
+                        <td>{row.requirement_type === 'continuous' ? '연속' : '신규'}</td>
+                        <td>{getFixedContractStartDate(row, selectedMonth).replaceAll('-', '.')}</td>
+                        <td><ContractStatus row={row} /></td>
+                      </tr>
+                    ))}
+                    {!filteredRows.length && <tr><td colSpan={5} className="wf-empty">
+                      {summary.total ? '조회 조건에 맞는 근로자가 없습니다.' : analyzedWorkers.length
+                        ? '출력 일보에서 ' + analyzedWorkers.length + '명을 확인했습니다. 상단의 작성 대상 반영을 눌러 주세요.'
+                        : '이달 출력 일보에 등록된 근로자가 없습니다.'}
+                    </td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <footer className="wf-footer">
+              <span>출력 일보 <b>{analyzedWorkers.length}명</b> · 작성 대상 <b>{summary.total}명</b></span>
+              <span>{ACCESS_ROLE_LABELS[accessInfo.access_role] || accessInfo.access_role}</span>
+              <span className="wf-end">완료 <b>{summary.completed} / {summary.total}명</b></span>
+            </footer>
+          </section>
+          {!loading && selected && (
+            <ContractDetail key={selected.requirement_id} row={selected} month={selectedMonth} project={projectName} onClose={closePanel}
+              actions={<>
+                <div className="lc-links">
+                  <Button size="small" startIcon={<EditOutlinedIcon />} onClick={() => {
+                    setWorkerEditForm({ ...selected }); setWorkerEditOpen(true);
+                  }}>정보 수정</Button>
+                  <Button size="small" startIcon={<HistoryRoundedIcon />} onClick={() => handleOpenEvents(selected)}>처리 이력</Button>
+                  {!['manager_confirmed', 'excluded'].includes(selected.status) && (
+                    <Button size="small" startIcon={<BlockOutlinedIcon />}
+                      onClick={() => openStatusAction(selected, 'excluded', '작성 대상 제외')}>대상 제외</Button>
                   )}
-                </TableRow>
-              </TableHead>
-
-              <TableBody>
-                {filteredRows.map(
-                  (row) => {
-                    const statusMeta =
-                      getStatusMeta(
-                        row.status,
-                      );
-
-                    return (
-                      <TableRow
-                        key={
-                          row.requirement_id
-                        }
-                        hover
-                        sx={{
-                          bgcolor:
-                            row.status ===
-                            'rejected'
-                              ? '#fff1f2'
-                              : row.status ===
-                                'required'
-                                ? '#fff7ed'
-                                : row.status ===
-                                  'form_ready'
-                                  ? '#eff6ff'
-                                  : row.status ===
-                                  'manager_confirmed'
-                                  ? '#f0fdf4'
-                                  : 'inherit',
-                        }}
-                      >
-                        <TableCell>
-                          <Chip
-                            size="small"
-                            color={
-                              statusMeta.color
-                            }
-                            variant={
-                              row.status ===
-                              'required'
-                                ? 'outlined'
-                                : 'filled'
-                            }
-                            label={
-                              statusMeta.label
-                            }
-                            sx={{
-                              fontWeight: 900,
-                            }}
-                          />
-                        </TableCell>
-
-                        <TableCell
-                          sx={{
-                            fontWeight: 800,
-                          }}
-                        >
-                          {row.worker_code}
-                        </TableCell>
-
-                        <TableCell
-                          sx={{
-                            fontWeight: 900,
-                          }}
-                        >
-                          {row.name}
-                        </TableCell>
-
-                        <TableCell>
-                          {maskPhone(
-                            row.phone,
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          {formatShortDate(
-                            getFixedContractStartDate(
-                              row,
-                              selectedMonth,
-                            ),
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          {formatMonthLabel(
-                            String(
-                              row.contract_month,
-                            ).slice(0, 7),
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          <Chip
-                            size="small"
-                            color={
-                              row.requirement_type ===
-                              'continuous'
-                                ? 'secondary'
-                                : 'warning'
-                            }
-                            label={
-                              row.requirement_type ===
-                              'continuous'
-                                ? '연속근무자'
-                                : '신규근로자'
-                            }
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          {formatDateTime(
-                            row.contract_form?.imported_at,
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          {formatDateTime(
-                            row.pdf_generated_at,
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          {formatDateTime(
-                            row.scan_verified_at,
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          {formatDateTime(
-                            row.manager_confirmed_at,
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          <Stack
-                            direction="row"
-                            spacing={0.25}
-                            alignItems="center"
-                          >
-                            <Tooltip title="근로자 정보 수정">
-                              <IconButton
-                                size="small"
-                                onClick={() => {
-                                  setWorkerEditForm({
-                                    ...row,
-                                  });
-
-                                  setWorkerEditOpen(
-                                    true,
-                                  );
-                                }}
-                              >
-                                <EditOutlinedIcon fontSize="inherit" />
-                              </IconButton>
-                            </Tooltip>
-
-                            {(row.status ===
-                              'form_ready' ||
-                              row.status ===
-                                'rejected' ||
-                              row.status ===
-                                'pdf_generated') && (
-                              <Tooltip title="계약서 PDF 생성·재출력">
-                                <IconButton
-                                  size="small"
-                                  color="primary"
-                                  onClick={() =>
-                                    openContractPrintDialog(
-                                      row,
-                                    )
-                                  }
-                                >
-                                  <PictureAsPdfOutlinedIcon fontSize="inherit" />
-                                </IconButton>
-                              </Tooltip>
-                            )}
-
-                            {row.status ===
-                              'pdf_generated' && (
-                              <Tooltip title="서명본 업로드 확인">
-                                <IconButton
-                                  size="small"
-                                  color="secondary"
-                                  onClick={() =>
-                                    openBatchStatusAction(
-                                      row,
-                                      'scan_verified',
-                                      '서명본 업로드 확인',
-                                    )
-                                  }
-                                >
-                                  <UploadFileOutlinedIcon fontSize="inherit" />
-                                </IconButton>
-                              </Tooltip>
-                            )}
-
-                            {canManage &&
-                              row.status ===
-                                'scan_verified' && (
-                                <>
-                                  <Tooltip title="관리자 확인">
-                                    <IconButton
-                                      size="small"
-                                      color="success"
-                                      onClick={() =>
-                                        openBatchStatusAction(
-                                          row,
-                                          'manager_confirmed',
-                                          '관리자 확인',
-                                        )
-                                      }
-                                    >
-                                      <TaskAltRoundedIcon fontSize="inherit" />
-                                    </IconButton>
-                                  </Tooltip>
-
-                                  <Tooltip title="반려">
-                                    <IconButton
-                                      size="small"
-                                      color="error"
-                                      onClick={() =>
-                                        openStatusAction(
-                                          row,
-                                          'rejected',
-                                          '계약서 반려',
-                                        )
-                                      }
-                                    >
-                                      <ReplayRoundedIcon fontSize="inherit" />
-                                    </IconButton>
-                                  </Tooltip>
-                                </>
-                              )}
-
-                            {![
-                              'manager_confirmed',
-                              'excluded',
-                            ].includes(
-                              row.status,
-                            ) && (
-                              <Tooltip title="이번 달 대상 제외">
-                                <IconButton
-                                  size="small"
-                                  onClick={() =>
-                                    openStatusAction(
-                                      row,
-                                      'excluded',
-                                      '작성 대상 제외',
-                                    )
-                                  }
-                                >
-                                  <BlockOutlinedIcon fontSize="inherit" />
-                                </IconButton>
-                              </Tooltip>
-                            )}
-
-                            <Tooltip title="처리 이력">
-                              <IconButton
-                                size="small"
-                                onClick={() =>
-                                  handleOpenEvents(
-                                    row,
-                                  )
-                                }
-                              >
-                                <HistoryRoundedIcon fontSize="inherit" />
-                              </IconButton>
-                            </Tooltip>
-                          </Stack>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  },
+                </div>
+                {selected.status === 'required' && <Button size="small" variant="outlined" startIcon={<UploadFileOutlinedIcon />}
+                  onClick={upload} disabled={locked}>대장 업로드</Button>}
+                {['form_ready', 'rejected', 'pdf_generated'].includes(selected.status) && (
+                  <Button size="small" variant="outlined" startIcon={<PictureAsPdfOutlinedIcon />}
+                    onClick={() => openContractPrintDialog(selected)}>
+                    {selected.status === 'form_ready' ? 'PDF 생성' : 'PDF 재출력'}
+                  </Button>
                 )}
-
-                {filteredRows.length ===
-                  0 && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={14}
-                      align="center"
-                      sx={{
-                        py: 6,
-                        color: '#94a3b8',
-                      }}
-                    >
-                      {accessInfo
-                        ? '저장된 작성 대상이 없습니다. 출력일보 분석 후 ‘작성 대상 반영’을 눌러주세요.'
-                        : '노임관리 접근권한을 등록해주세요.'}
-                    </TableCell>
-                  </TableRow>
+                {selected.status === 'pdf_generated' && (
+                  <Button size="small" variant="contained" startIcon={<TaskAltRoundedIcon />}
+                    onClick={() => openBatchStatusAction(selected, 'scan_verified', '서명본 업로드 확인')}>서명본 확인</Button>
                 )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Paper>
-
-      <Typography
-        sx={{
-          color: '#94a3b8',
-          fontSize: '0.62rem',
-          textAlign: 'right',
-        }}
-      >
-        접속자: {userProfile?.manager_name || '-'} · 현장: {projectName || '-'}
-      </Typography>
+                {canManage && selected.status === 'scan_verified' && <>
+                  <Button size="small" variant="outlined" startIcon={<ReplayRoundedIcon />}
+                    onClick={() => openStatusAction(selected, 'rejected', '계약서 반려')}>반려</Button>
+                  <Button size="small" variant="contained" startIcon={<TaskAltRoundedIcon />}
+                    onClick={() => openBatchStatusAction(selected, 'manager_confirmed', '관리자 확인')}>관리자 확인</Button>
+                </>}
+              </>} />
+          )}
+        </div>
+      )}
 
       <Dialog
         open={registerActionOpen}

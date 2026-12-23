@@ -1,907 +1,146 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Autocomplete,
-  Box,
-  IconButton,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TextField,
-  Typography,
-} from '@mui/material';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
+import { useMemo, useState } from 'react';
+import { IconButton } from '@mui/material';
+import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
+import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
+import RestartAlt from '@mui/icons-material/RestartAlt';
+import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
+import { WorkerSearch, WorkforceMonth, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
+import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
+import { buildMonth, normalizeSearch } from '../utils/workforceAttendance.js';
 
-const pad2 = (value) => String(value).padStart(2, '0');
-const TOTAL_DAY_COLUMNS = 31;
+const weekdays = [...'일월화수목금토'];
+const dayStyle = (day, today) => [
+  day.weekDay === 0 ? 'wf-sun' : day.weekDay === 6 ? 'wf-sat' : '',
+  day.key === today ? 'wf-today' : '',
+].join(' ');
 
-const createDateKey = (year, monthIndex, day) => {
-  const yy = String(year).slice(2);
-  return `${yy}.${pad2(monthIndex + 1)}.${pad2(day)}`;
-};
-
-const normalizeWorkerName = (name) =>
-  String(name || '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLowerCase();
-
-const DAILY_REPORT_JOB_ORDER = [
-  '소장',
-  '관리자',
-  '직영',
-  '먹매김',
-  '단열',
-  '합지',
-  '경량벽체',
-  '세대천정',
-  '공용홀천정',
-  '몰딩',
-  '걸레받이',
-  '수장',
-  '외주',
-  '기타',
-];
-
-const getJobOrder = (job) => {
-  const index = DAILY_REPORT_JOB_ORDER.indexOf(
-    String(job || '').trim(),
+function WorkerCalendar({ worker, days, today, year, month, onClose }) {
+  const dates = [...worker.days];
+  return (
+    <WorkforcePanel title="근로자 출역 상세" icon={<CalendarMonthOutlined />} onClose={onClose}>
+      <div className="wf-id"><strong>{worker.name}</strong>{worker.job}<b className="wf-end">{dates.length}일</b></div>
+      <h3>{year}년 {month}월</h3>
+      <div className="wf-calendar">
+        {weekdays.map((label, i) => <b key={label} className={dayStyle({ weekDay: i }, today)}>{label}</b>)}
+        {days.map(day => {
+          const worked = worker.days.has(day.num);
+          return (
+            <span key={day.key} style={day.num === 1 ? { gridColumnStart: day.weekDay + 1 } : undefined}
+              aria-current={day.key === today ? 'date' : undefined}
+              className={dayStyle(day, today) + (worked ? ' wf-worked' : '')}>
+              {day.num}{worked && <span className="wf-sr">일 출역</span>}
+            </span>
+          );
+        })}
+      </div>
+      <div className="wf-legend"><span>출역일</span>{days.some(d => d.key === today) && <span>오늘</span>}</div>
+      <dl className="wf-facts">
+        <dt>첫 투입일</dt><dd>{month}월 {dates[0]}일</dd>
+        <dt>최근 투입일</dt><dd>{month}월 {dates.at(-1)}일</dd>
+      </dl>
+    </WorkforcePanel>
   );
-
-  return index === -1
-    ? DAILY_REPORT_JOB_ORDER.length
-    : index;
-};
-
-const getWeekendStyle = (year, monthIndex, day) => {
-  const dayOfWeek = new Date(year, monthIndex, day).getDay();
-
-  if (dayOfWeek === 0) {
-    return {
-      color: '#dc2626',
-      bgcolor: '#fff1f2',
-    };
-  }
-
-  if (dayOfWeek === 6) {
-    return {
-      color: '#2563eb',
-      bgcolor: '#eff6ff',
-    };
-  }
-
-  return {
-    color: '#334155',
-    bgcolor: '#ffffff',
-  };
-};
+}
 
 export default function MonthlyWorkerStatus({
-  projectName = '',
-  savedData = {},
-  viewYear,
-  viewMonth,
-  handlePrevMonth,
-  handleNextMonth,
-  handleGoToMonth,
+  projectName, savedData, viewYear, viewMonth, handleGoToMonth, todayMidnight,
 }) {
-  const [searchName, setSearchName] = useState('');
-  const [searchJob, setSearchJob] = useState('');
-
-  const daysInMonth = new Date(
-    viewYear,
-    viewMonth + 1,
-    0,
-  ).getDate();
-
-  const monthNumber = viewMonth + 1;
-  const workers = useMemo(() => {
-    const workerMap = new Map();
-
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      const dateKey = createDateKey(
-        viewYear,
-        viewMonth,
-        day,
-      );
-      const dailyWorkers = Array.isArray(
-        savedData?.[dateKey]?.workers,
-      )
-        ? savedData[dateKey].workers
-        : [];
-
-      dailyWorkers.forEach((worker) => {
-        const name = String(worker?.name || '').trim();
-        const job = String(worker?.job || '').trim();
-
-        if (!name) return;
-
-        /*
-          같은 이름이 다른 직종으로 등록된 경우를 구분하기 위해
-          직종과 성명을 합친 값을 근로자 식별 기준으로 사용합니다.
-        */
-        const workerKey = `${job}::${normalizeWorkerName(name)}`;
-
-        if (!workerMap.has(workerKey)) {
-          workerMap.set(workerKey, {
-            key: workerKey,
-            job: job || '미지정',
-            name,
-            attendance: {},
-          });
-        }
-
-        /*
-          월별 투입현황은 날짜별 근로 여부를 표시합니다.
-          같은 사람이 하루에 중복 등록돼도 해당 날짜는 1일로 집계합니다.
-        */
-        workerMap.get(workerKey).attendance[day] = 1;
-      });
-    }
-
-    return Array.from(workerMap.values()).sort((a, b) => {
-      const jobOrderCompare =
-        getJobOrder(a.job) - getJobOrder(b.job);
-
-      if (jobOrderCompare !== 0) {
-        return jobOrderCompare;
-      }
-
-      const jobCompare = a.job.localeCompare(
-        b.job,
-        'ko',
-        { numeric: true },
-      );
-
-      if (jobCompare !== 0) {
-        return jobCompare;
-      }
-
-      return a.name.localeCompare(
-        b.name,
-        'ko',
-        { numeric: true },
-      );
-    });
-  }, [daysInMonth, savedData, viewMonth, viewYear]);
-
-  const normalizedNameSearch =
-    normalizeWorkerName(searchName);
-
-  const normalizedJobSearch =
-    normalizeWorkerName(searchJob);
-
-  const workerNameOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          workers
-            .map((worker) => worker.name)
-            .filter(Boolean),
-        ),
-      ).sort((a, b) =>
-        a.localeCompare(b, 'ko', { numeric: true }),
-      ),
-    [workers],
-  );
-
-  const workerJobOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          workers
-            .map((worker) => worker.job)
-            .filter(Boolean),
-        ),
-      ).sort((a, b) => {
-        const orderCompare =
-          getJobOrder(a) - getJobOrder(b);
-
-        if (orderCompare !== 0) {
-          return orderCompare;
-        }
-
-        return a.localeCompare(
-          b,
-          'ko',
-          { numeric: true },
-        );
-      }),
-    [workers],
-  );
-
-  const filteredWorkers = useMemo(
-    () =>
-      workers.filter((worker) => {
-        const nameMatched =
-          !normalizedNameSearch ||
-          normalizeWorkerName(
-            worker.name,
-          ).includes(
-            normalizedNameSearch,
-          );
-
-        const jobMatched =
-          !normalizedJobSearch ||
-          normalizeWorkerName(
-            worker.job,
-          ).includes(
-            normalizedJobSearch,
-          );
-
-        return (
-          nameMatched &&
-          jobMatched
-        );
-      }),
-    [
-      normalizedJobSearch,
-      normalizedNameSearch,
-      workers,
-    ],
-  );
-
-  const hasSearchCondition =
-    Boolean(
-      normalizedNameSearch ||
-        normalizedJobSearch,
-    );
-
-  const dayColumns = Array.from(
-    { length: TOTAL_DAY_COLUMNS },
-    (_, index) => {
-      const columnDate = new Date(
-        viewYear,
-        viewMonth,
-        index + 1,
-      );
-      const isOverflow = index >= daysInMonth;
-
-      return {
-        key: `${columnDate.getFullYear()}-${columnDate.getMonth()}-${columnDate.getDate()}`,
-        day: columnDate.getDate(),
-        monthIndex: columnDate.getMonth(),
-        year: columnDate.getFullYear(),
-        isOverflow,
-        label: isOverflow
-          ? `${columnDate.getMonth() + 1}/${columnDate.getDate()}`
-          : columnDate.getDate(),
-      };
-    },
-  );
-
-  const attendanceSubtotal = useMemo(() => {
-    const dailyTotals = Array.from(
-      { length: TOTAL_DAY_COLUMNS },
-      (_, index) => {
-        if (index >= daysInMonth) return null;
-
-        const day = index + 1;
-
-        return filteredWorkers.reduce(
-          (total, worker) =>
-            total + Number(worker.attendance[day] || 0),
-          0,
-        );
-      },
-    );
-
-    return {
-      dailyTotals,
-      grandTotal: dailyTotals.reduce(
-        (total, dailyTotal) => total + dailyTotal,
-        0,
-      ),
-    };
-  }, [daysInMonth, filteredWorkers]);
-
-  const stickyHeaderStyle = {
-    position: 'sticky',
-    zIndex: 5,
-    bgcolor: '#002060',
-    borderRight: '1px solid #808080',
-    borderBottom: '1px solid #808080',
-    fontWeight: 900,
-    color: '#ffffff',
-    py: 0.7,
-    px: 0.5,
-    whiteSpace: 'nowrap',
-  };
+  const [name, setName] = useState('');
+  const [job, setJob] = useState('');
+  const [selected, setSelected] = useState(null);
+  const today = formatYYMMDD(todayMidnight);
+  const month = viewMonth + 1;
+  const { days, workers } = useMemo(() => buildMonth(viewYear, viewMonth, savedData),
+    [viewYear, viewMonth, savedData]);
+  const names = useMemo(() => [...new Set(workers.map(w => w.name))].sort((a, b) => a.localeCompare(b, 'ko')), [workers]);
+  const jobs = useMemo(() => [...new Set(workers.map(w => w.job))], [workers]);
+  const rows = useMemo(() => workers.filter(w =>
+    normalizeSearch(w.name).includes(normalizeSearch(name)) && normalizeSearch(w.job).includes(normalizeSearch(job))
+  ), [workers, name, job]);
+  const totals = useMemo(() => {
+    const counts = days.map(() => 0);
+    for (const worker of rows) for (const day of worker.days) counts[day - 1]++;
+    return counts;
+  }, [rows, days]);
+  const total = totals.reduce((sum, count) => sum + count, 0);
+  const worker = rows.find(w => w.key === selected);
+  const day = days.find(d => d.num === selected);
+  const toggle = key => setSelected(prev => prev === key ? null : key);
+  const close = () => setSelected(null);
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1.2,
-      }}
-    >
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1,
-          flexShrink: 0,
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 0.5,
-            px: 1.5,
-            py: 1.2,
-            border: '1px solid #94a3b8',
-            borderRadius: 1,
-            bgcolor: '#ffffff',
-          }}
-        >
-              <Typography
-                sx={{
-                  fontSize: 17,
-                  fontWeight: 800,
-                  color: '#0f172a',
-                  textAlign: 'center',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {projectName || '현장명 미등록'}
-              </Typography>
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 0.2,
-            }}
-          >
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.4,
-              }}
-            >
-              <IconButton
-                size="small"
-                onClick={handlePrevMonth}
-                aria-label="이전 달"
-                sx={{ p: 0.15 }}
-              >
-                <ChevronLeftIcon fontSize="small" />
-              </IconButton>
-
-              <KoreanMonthSelect
-                value={`${viewYear}-${pad2(monthNumber)}`}
-                onChange={(event) => {
-                  const [year, month] = event.target.value.split('-').map(Number);
-                  handleGoToMonth(year, month - 1);
-                }}
-                variant="standard"
-                sx={{
-                  width: 170,
-                  '& .MuiInputBase-input': {
-                    textAlign: 'center',
-                    fontSize: 14,
-                    fontWeight: 800,
-                    color: '#475569',
-                  },
-                  '& .MuiInput-root::before, & .MuiInput-root::after': { borderBottom: 'none' },
-                  '& .MuiInput-root:hover:not(.Mui-disabled)::before': { borderBottom: 'none' },
-                }}
-              />
-
-              <IconButton
-                size="small"
-                onClick={handleNextMonth}
-                aria-label="다음 달"
-                sx={{ p: 0.15 }}
-              >
-                <ChevronRightIcon fontSize="small" />
-              </IconButton>
-            </Box>
-          </Box>
-
-        </Box>
-
-        <Box
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1,
-            px: 1.5,
-            py: 1.2,
-            border: '1px solid #94a3b8',
-            borderRadius: 1,
-            bgcolor: '#ffffff',
-          }}
-        >
-          <Typography
-            sx={{
-              color: '#000000',
-              fontSize: 14,
-              fontWeight: 700,
-            }}
-          >
-            등록 근로자 {workers.length.toLocaleString()}명
-            {hasSearchCondition
-              ? ` · 조회 결과 ${filteredWorkers.length.toLocaleString()}명`
-              : ''}
-          </Typography>
-
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 0.8,
-              flexWrap: 'wrap',
-              maxWidth: '100%',
-            }}
-          >
-            <Autocomplete
-              freeSolo
-              openOnFocus
-              options={workerNameOptions}
-              inputValue={searchName}
-              onInputChange={(_event, nextValue) => {
-                setSearchName(nextValue);
-              }}
-              onChange={(_event, nextValue) => {
-                setSearchName(nextValue || '');
-              }}
-              filterOptions={(options, state) => {
-                const keyword = normalizeWorkerName(
-                  state.inputValue,
-                );
-
-                if (!keyword) {
-                  return options.slice(0, 8);
-                }
-
-                return options
-                  .filter((name) =>
-                    normalizeWorkerName(name).includes(keyword),
-                  )
-                  .slice(0, 8);
-              }}
-              noOptionsText="검색된 근로자가 없습니다."
-              sx={{
-                width: 230,
-                maxWidth: '100%',
-                '& .MuiInputBase-root': {
-                  minHeight: 34,
-                  bgcolor: '#ffffff',
-                  fontSize: '0.78rem',
-                },
-                '& .MuiInputLabel-root': {
-                  fontSize: '0.76rem',
-                },
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  size="small"
-                  label="근로자 조회(성명)"
-                  placeholder="성명 입력"
-                />
-              )}
-            />
-
-            <Autocomplete
-              freeSolo
-              openOnFocus
-              options={workerJobOptions}
-              inputValue={searchJob}
-              onInputChange={(_event, nextValue) => {
-                setSearchJob(nextValue);
-              }}
-              onChange={(_event, nextValue) => {
-                setSearchJob(nextValue || '');
-              }}
-              filterOptions={(options, state) => {
-                const keyword = normalizeWorkerName(
-                  state.inputValue,
-                );
-
-                if (!keyword) {
-                  return options.slice(0, 10);
-                }
-
-                return options
-                  .filter((job) =>
-                    normalizeWorkerName(job).includes(keyword),
-                  )
-                  .slice(0, 10);
-              }}
-              noOptionsText="검색된 직종이 없습니다."
-              sx={{
-                width: 200,
-                maxWidth: '100%',
-                '& .MuiInputBase-root': {
-                  minHeight: 34,
-                  bgcolor: '#ffffff',
-                  fontSize: '0.78rem',
-                },
-                '& .MuiInputLabel-root': {
-                  fontSize: '0.76rem',
-                },
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  size="small"
-                  label="직종 조회"
-                  placeholder="예: 직영"
-                />
-              )}
-            />
-          </Box>
-        </Box>
-      </Box>
-
-      <TableContainer
-        component={Paper}
-        variant="outlined"
-        sx={{
-          flexGrow: 1,
-          minHeight: 0,
-          overflow: 'auto',
-          borderColor: '#808080',
-          '&&': { borderColor: '#808080 !important' },
-          boxShadow: 'none',
-          bgcolor: '#ffffff',
-        }}
-      >
-        <Table
-          stickyHeader
-          size="small"
-          sx={{
-            minWidth: 300 + TOTAL_DAY_COLUMNS * 34,
-            tableLayout: 'fixed',
-            borderCollapse: 'separate',
-            borderSpacing: 0,
-            '&& .MuiTableCell-root': {
-              borderColor: '#808080 !important',
-              borderBottom: '1px solid #808080',
-            },
-            '&& .MuiTableCell-head': {
-              bgcolor: '#002060',
-              color: '#ffffff',
-              fontWeight: 700,
-              '&[data-overflow="true"]': { bgcolor: '#d1d5db', color: '#64748b' },
-            },
-          }}
-        >
-          <TableHead>
-            <TableRow>
-              <TableCell
-                align="center"
-                sx={{
-                  ...stickyHeaderStyle,
-                  left: 0,
-                  width: 44,
-                  minWidth: 44,
-                  maxWidth: 44,
-                  zIndex: 8,
-                }}
-              >
-                No.
-              </TableCell>
-
-              <TableCell
-                align="center"
-                sx={{
-                  ...stickyHeaderStyle,
-                  left: 44,
-                  width: 88,
-                  minWidth: 88,
-                  maxWidth: 88,
-                  zIndex: 8,
-                }}
-              >
-                직종
-              </TableCell>
-
-              <TableCell
-                align="center"
-                sx={{
-                  ...stickyHeaderStyle,
-                  left: 132,
-                  width: 112,
-                  minWidth: 112,
-                  maxWidth: 112,
-                  zIndex: 8,
-                  boxShadow: '2px 0 0 #808080',
-                }}
-              >
-                성명
-              </TableCell>
-
-              {dayColumns.map((column) => {
-                return (
-                  <TableCell
-                    key={column.key}
-                    data-overflow={column.isOverflow ? 'true' : undefined}
-                    align="center"
-                    sx={{
-                      ...stickyHeaderStyle,
-                      position: 'sticky',
-                      top: 0,
-                      width: 34,
-                      minWidth: 34,
-                      maxWidth: 34,
-                      color: column.isOverflow
-                        ? '#64748b'
-                        : '#ffffff',
-                      bgcolor: column.isOverflow
-                        ? '#d1d5db'
-                        : '#002060',
-                      px: 0,
-                    }}
-                  >
-                    {column.label}
-                  </TableCell>
-                );
-              })}
-
-              <TableCell
-                align="center"
-                sx={{
-                  ...stickyHeaderStyle,
-                  right: 0,
-                  width: 56,
-                  minWidth: 56,
-                  maxWidth: 56,
-                  zIndex: 8,
-                  boxShadow: '-2px 0 0 #808080',
-                }}
-              >
-                합계
-              </TableCell>
-            </TableRow>
-          </TableHead>
-
-          <TableBody>
-            {filteredWorkers.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={TOTAL_DAY_COLUMNS + 4}
-                  align="center"
-                  sx={{
-                    py: 7,
-                    color: '#64748b',
-                    fontSize: '0.82rem',
-                  }}
-                >
-                  {hasSearchCondition
-                    ? '검색 조건에 맞는 근로자가 없습니다.'
-                    : '해당 월에 등록된 근로자가 없습니다.'}
-                </TableCell>
-              </TableRow>
-            ) : (
-              <React.Fragment>
-                {filteredWorkers.map((worker, index) => {
-                  const totalAttendance = dayColumns.reduce(
-                    (total, column) =>
-                      column.isOverflow
-                        ? total
-                        : total +
-                          Number(worker.attendance[column.day] || 0),
-                    0,
-                  );
-
-                  return (
-                  <TableRow
-                    key={worker.key}
-                  >
-                    <TableCell
-                      align="center"
-                      sx={{
-                        position: 'sticky',
-                        left: 0,
-                        zIndex: 3,
-                        width: 44,
-                        minWidth: 44,
-                        maxWidth: 44,
-                        px: 0.4,
-                        py: 0.65,
-                        bgcolor: '#ffffff',
-                        borderRight: '1px solid #808080',
-                        fontSize: '0.7rem',
-                      }}
-                    >
-                      {index + 1}
-                    </TableCell>
-
-                    <TableCell
-                      align="center"
-                      sx={{
-                        position: 'sticky',
-                        left: 44,
-                        zIndex: 3,
-                        width: 88,
-                        minWidth: 88,
-                        maxWidth: 88,
-                        px: 0.4,
-                        py: 0.65,
-                        bgcolor: '#ffffff',
-                        borderRight: '1px solid #808080',
-                        fontSize: '0.7rem',
-                      }}
-                    >
-                      {worker.job}
-                    </TableCell>
-
-                    <TableCell
-                      align="center"
-                      sx={{
-                        position: 'sticky',
-                        left: 132,
-                        zIndex: 3,
-                        width: 112,
-                        minWidth: 112,
-                        maxWidth: 112,
-                        px: 0.4,
-                        py: 0.65,
-                        bgcolor: '#ffffff',
-                        borderRight: '1px solid #808080',
-                        boxShadow: '2px 0 0 #808080',
-                        fontSize: '0.7rem',
-                      }}
-                    >
-                      {worker.name}
-                    </TableCell>
-
-                    {dayColumns.map((column) => {
-                      const attended = column.isOverflow
-                        ? 0
-                        : Number(
-                            worker.attendance[column.day] || 0,
-                          );
-                      const weekendStyle = getWeekendStyle(
-                        column.year,
-                        column.monthIndex,
-                        column.day,
-                      );
-
-                      return (
-                        <TableCell
-                          key={`${worker.key}-${column.key}`}
-                          align="center"
-                          sx={{
-                            width: 34,
-                            minWidth: 34,
-                            maxWidth: 34,
-                            px: 0,
-                            py: 0.65,
-                            borderRight: '1px solid #808080',
-                            bgcolor: column.isOverflow
-                              ? '#e5e7eb'
-                              : weekendStyle.bgcolor,
-                            color: attended
-                              ? '#0f172a'
-                              : '#cbd5e1',
-                            fontSize: '0.7rem',
-                            fontWeight: attended ? 800 : 400,
-                          }}
-                        >
-                          {column.isOverflow ? '' : attended || ''}
-                        </TableCell>
-                      );
-                    })}
-
-                    <TableCell
-                      align="center"
-                      sx={{
-                        position: 'sticky',
-                        right: 0,
-                        zIndex: 3,
-                        width: 56,
-                        minWidth: 56,
-                        maxWidth: 56,
-                        px: 0.4,
-                        py: 0.65,
-                        bgcolor: '#f8fafc',
-                        borderLeft: '1px solid #808080',
-                        fontSize: '0.72rem',
-                        fontWeight: 900,
-                        color: '#0369a1',
-                      }}
-                    >
-                      {totalAttendance}
-                    </TableCell>
-                  </TableRow>
-                );
-                })}
-
-                <TableRow>
-                  <TableCell
-                    colSpan={3}
-                    align="center"
-                    sx={{
-                      position: 'sticky',
-                      left: 0,
-                      zIndex: 4,
-                      px: 0.5,
-                      py: 0.72,
-                      bgcolor: '#e0f2fe',
-                      borderTop: '2px solid #808080',
-                      borderRight: '1px solid #808080',
-                      boxShadow: '2px 0 0 #808080',
-                      fontSize: '0.74rem',
-                      fontWeight: 900,
-                      color: '#075985',
-                    }}
-                  >
-                    소계
-                  </TableCell>
-
-                  {attendanceSubtotal.dailyTotals.map(
-                    (dailyTotal, index) => (
-                      <TableCell
-                        key={`subtotal-${index + 1}`}
-                        align="center"
-                        sx={{
-                          width: 34,
-                          minWidth: 34,
-                          maxWidth: 34,
-                          px: 0,
-                          py: 0.72,
-                          bgcolor: dailyTotal === null
-                            ? '#d1d5db'
-                            : '#e0f2fe',
-                          borderTop: '2px solid #808080',
-                          borderRight: '1px solid #808080',
-                          fontSize: '0.72rem',
-                          fontWeight: 900,
-                          color: dailyTotal === null
-                            ? '#94a3b8'
-                            : '#075985',
-                        }}
-                      >
-                        {dailyTotal === null ? '' : dailyTotal}
-                      </TableCell>
-                    ),
-                  )}
-
-                  <TableCell
-                    align="center"
-                    sx={{
-                      position: 'sticky',
-                      right: 0,
-                      zIndex: 4,
-                      width: 56,
-                      minWidth: 56,
-                      maxWidth: 56,
-                      px: 0.4,
-                      py: 0.72,
-                      bgcolor: '#bae6fd',
-                      borderTop: '2px solid #808080',
-                      borderLeft: '1px solid #808080',
-                      fontSize: '0.76rem',
-                      fontWeight: 900,
-                      color: '#075985',
-                    }}
-                  >
-                    {attendanceSubtotal.grandTotal}
-                  </TableCell>
-                </TableRow>
-              </React.Fragment>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Box>
+    <div className="wf-page wf-monthly">
+      <WorkforceTitle title="금월 투입 현황" project={projectName}>
+        <WorkforceMonth value={viewYear + '-' + String(month).padStart(2, '0')} onChange={value => {
+          const [y, m] = value.split('-').map(Number);
+          close();
+          handleGoToMonth(y, m - 1);
+        }} />
+      </WorkforceTitle>
+      <div className="wf-toolbar">
+        <div className="wf-metrics"><GroupsOutlined />등록 근로자 <strong>{workers.length.toLocaleString()}명</strong>
+          {(name || job) && <>조회 <strong>{rows.length.toLocaleString()}명</strong></>}
+          <span>{name || job ? '조회 누계' : '월 누계'} <b>{total.toLocaleString()}인일</b></span>
+        </div>
+        <div className="wf-search wf-end">
+          <WorkerSearch label="성명 검색" options={names} value={name} onChange={setName} />
+          <WorkerSearch label="직종 검색" options={jobs} value={job} onChange={setJob} />
+          <IconButton size="small" aria-label="조회 조건 초기화" onClick={() => { setName(''); setJob(''); close(); }}><RestartAlt /></IconButton>
+        </div>
+      </div>
+      <div className="wf-split">
+        <section className="wf-card">
+          <header className="wf-head"><TableChartOutlined /><h2>일별 투입 현황</h2>
+            <span className="wf-end">투입일 <b>{totals.filter(Boolean).length}일</b></span>
+          </header>
+          <div className="wf-grid">
+            <table className="wf-table wf-month" aria-label="금월 근로자별 일별 투입 현황"
+              style={{ minWidth: 'calc(var(--wf-job) + var(--wf-person) + var(--wf-sum) + ' + days.length + ' * var(--wf-day))' }}>
+              <colgroup><col className="wf-job" /><col className="wf-person" /><col span={days.length} /><col className="wf-sum" /></colgroup>
+              <thead><tr>
+                <th className="wf-job">직종</th><th className="wf-person">성명</th>
+                {days.map(d => (
+                  <th key={d.key} className={dayStyle(d, today)} aria-current={d.key === today ? 'date' : undefined}>
+                    <button type="button" aria-label={d.num + '일 투입 명단'} aria-pressed={day === d}
+                      onClick={() => toggle(d.num)}>{d.num}<small>{weekdays[d.weekDay]}</small></button>
+                  </th>
+                ))}
+                <th className="wf-sum">합계</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(w => (
+                  <tr key={w.key} data-selected={worker === w} onClick={() => toggle(w.key)}>
+                    <td className="wf-job">{w.job}</td>
+                    <th className="wf-person" scope="row"><button type="button" aria-expanded={worker === w}>{w.name}</button></th>
+                    {days.map(d => <td className={dayStyle(d, today)} key={d.key}>{w.days.has(d.num) ? 1 : ''}</td>)}
+                    <td className="wf-sum">{w.days.size}</td>
+                  </tr>
+                ))}
+                {!rows.length && <tr><td className="wf-empty" colSpan={days.length + 3}>
+                  {workers.length ? '검색 조건에 맞는 근로자가 없습니다.' : '해당 월에 등록된 근로자가 없습니다.'}
+                </td></tr>}
+              </tbody>
+              <tfoot><tr>
+                <th colSpan={2} className="wf-fixed">일별 소계</th>
+                {totals.map((count, i) => <td key={days[i].key}>{count || (days[i].key > today ? '' : '–')}</td>)}
+                <td className="wf-sum">{total.toLocaleString()}</td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </section>
+        {worker && <WorkerCalendar worker={worker} days={days} month={month} year={viewYear} today={today} onClose={close} />}
+        {day && (
+          <WorkforcePanel title="일별 투입 명단" icon={<GroupsOutlined />} onClose={close}>
+            <div className="wf-id">{month}월 {day.num}일 ({weekdays[day.weekDay]})<b className="wf-end">{totals[day.num - 1]}명</b></div>
+            {rows.filter(w => w.days.has(day.num)).map(w => (
+              <button type="button" key={w.key} className="wf-roster" onClick={() => toggle(w.key)}>
+                <span>{w.job}</span><b>{w.name}</b><CalendarMonthOutlined />
+              </button>
+            ))}
+            {!totals[day.num - 1] && <p className="wf-empty">해당하는 투입 인원이 없습니다.</p>}
+          </WorkforcePanel>
+        )}
+      </div>
+    </div>
   );
 }

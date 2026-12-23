@@ -3259,8 +3259,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         }}
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
-        {isWorkPage && workspaceView !== 'approval-inbox' &&
-          !(workspaceView === 'daily' && activeProjectName && savedDataProject === activeProjectName) && (
+        {isWorkPage && !['approval-inbox', 'daily-cumulative-workers'].includes(workspaceView) &&
+          !(workspaceView === 'labor-contract' && activeProjectName) &&
+          !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
           <header className="erp-heading erp-page-heading">
             <h1>{pageTitle}</h1>
             <time dateTime={workAlertTodayKey}>
@@ -3490,12 +3491,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'daily-monthly-workers' &&
             activeProjectName && savedDataProject === activeProjectName && (
               <MonthlyWorkerStatus
+                key={activeProjectName}
                 projectName={activeProjectName}
                 savedData={savedData}
                 viewYear={viewYear}
                 viewMonth={viewMonth}
-                handlePrevMonth={handlePrevMonth}
-                handleNextMonth={handleNextMonth}
+                todayMidnight={todayMidnight}
                 handleGoToMonth={handleGoToMonth}
               />
             )}
@@ -3503,6 +3504,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView ===
             'daily-cumulative-workers' && (
               <CumulativeWorkerStatus
+                key={cumulativeProjectScope}
+                todayMidnight={todayMidnight}
                 projectScope={
                   cumulativeProjectScope
                 }
@@ -3692,8 +3695,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             'labor-contract' &&
             activeProjectName && (
               <LaborContractManagement
+                key={activeProjectName}
                 projectName={activeProjectName}
-                userProfile={activeUserProfile}
               />
             )}
 
