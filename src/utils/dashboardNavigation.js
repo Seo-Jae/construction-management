@@ -3,6 +3,11 @@ export function isWeeklyOverviewHidden(role, view) {
   return role === '담당자' && (view === 'weekly-overview' || view === 'weekly-overview-archive');
 }
 
+// Pause the insulation screen without removing its saved data, permissions or favorites.
+export function isDashboardViewHidden(role, view) {
+  return view === 'option-insulation-status' || isWeeklyOverviewHidden(role, view);
+}
+
 // Use the same destination for the top menu and returning from another business area.
 // A role determines priority only. Only existing view permissions can add a menu.
 export function dashboardNavigation(role, canView) {

@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardNavigation, isWeeklyOverviewHidden } from '../src/utils/dashboardNavigation.js';
+import { dashboardNavigation, isDashboardViewHidden, isWeeklyOverviewHidden } from '../src/utils/dashboardNavigation.js';
+
+test('only the insulation option screen is paused for every role, including during session restore', () => {
+  for (const role of ['', '담당자', '관리자', '최고관리자', '안전관리자']) {
+    assert.equal(isDashboardViewHidden(role, 'option-insulation-status'), true);
+    for (const view of ['option-selection-status', 'option-comparison', 'progress-input', 'progress-multi']) {
+      assert.equal(isDashboardViewHidden(role, view), false);
+    }
+  }
+});
 
 test('staff keep weekly report submission but not the weekly overview or its archive', () => {
   for (const view of ['weekly-overview', 'weekly-overview-archive']) {
