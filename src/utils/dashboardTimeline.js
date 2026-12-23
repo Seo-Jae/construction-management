@@ -14,6 +14,16 @@ export function parseDateKeyToUtc(value) {
   return time;
 }
 
+export function formatRemainingDays(endDate, todayKey) {
+  const end = parseDateKeyToUtc(endDate);
+  const today = parseDateKeyToUtc(todayKey);
+  if (end === null || today === null) return '–';
+  const days = (end - today) / DAY;
+  if (days < 0) return '종료';
+  if (days === 0) return '오늘 종료';
+  return days.toLocaleString('ko-KR') + '일';
+}
+
 // Use day boundaries in the Korean calendar, independent of the browser's time zone.
 // The display date and the project's final day are both inclusive.
 export function dashboardTimeline(projects, todayKey) {

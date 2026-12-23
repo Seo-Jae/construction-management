@@ -50,6 +50,7 @@ import MainProcessSettingsDialog from '../components/MainProcessSettingsDialog.j
 import MainToolbar from '../components/MainToolbar.jsx';
 import './MainDashboard.css';
 import { getMainCalendarDays } from '../utils/mainCalendarDays.js';
+import { formatRemainingDays } from '../utils/dashboardTimeline.js';
 import { supabase } from '../supabaseClient';
 import { dashboardRead } from '../utils/dashboardReads.js';
 import { monthReports } from '../utils/dashboardMonth.js';
@@ -811,12 +812,11 @@ function CalendarIssueDetails({ panel, issueDate, issues, onCreate, onEdit, onDe
 }
 
 function CalendarPanel({
-  panel, viewYear, viewMonth, handlePrevMonth, handleNextMonth, reportDates,
+  panel, today, viewYear, viewMonth, handlePrevMonth, handleNextMonth, reportDates,
   issues, issuesLoading, issuesErrorMessage, canWriteIssues,
   onCreateIssue, onEditIssue, onDeleteIssue,
 }) {
   const [selectedDate, setSelectedDate] = useState('');
-  const today = getKoreaDateParts();
   const cells = getMainCalendarDays(viewYear, viewMonth);
   const byDate = new Map();
   for (const issue of issues) {
@@ -1769,8 +1769,9 @@ export default function MainDashboard({
     if (!setupError || errorMessage) loadProgress({ force: true });
   };
 
-  const schedule =
-    projectSchedule;
+  const schedule = projectSchedule;
+  const today = getKoreaDateParts();
+  const todayKey = createIsoDate(today.year, today.month - 1, today.day);
 
   return (
     <div className="field-layout" data-panel={activePanel || undefined}>
@@ -1878,6 +1879,7 @@ export default function MainDashboard({
               <dl className="field-schedule-dates">
                 <dt>시작일</dt><dd>{schedule.startDate}</dd>
                 <dt>종료일</dt><dd>{schedule.endDate}</dd>
+                <dt>남은 일수</dt><dd className="field-remaining-days">{formatRemainingDays(schedule.endDate, todayKey)}</dd>
               </dl>
             </div>
           </div>
@@ -1889,6 +1891,7 @@ export default function MainDashboard({
       <Box className="main-workspace-grid">
         <CalendarPanel panel={panel}
           key={viewYear + '-' + viewMonth}
+          today={today}
           viewYear={viewYear}
           viewMonth={viewMonth}
           handlePrevMonth={handlePrevMonth}

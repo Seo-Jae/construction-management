@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardTimeline, parseDateKeyToUtc } from '../src/utils/dashboardTimeline.js';
+import { dashboardTimeline, formatRemainingDays, parseDateKeyToUtc } from '../src/utils/dashboardTimeline.js';
+
+test('공사 종료일까지의 남은 일수는 오늘을 제외하고 연도 경계와 윤일을 반영한다', () => {
+  assert.equal(formatRemainingDays('2026.12.31', '2026-12-23'), '8일');
+  assert.equal(formatRemainingDays('2027.01.01', '2026-12-31'), '1일');
+  assert.equal(formatRemainingDays('2028.03.01', '2028-02-28'), '2일');
+});
+
+test('종료일 당일과 종료 후, 일정 미등록을 구분한다', () => {
+  assert.equal(formatRemainingDays('2026.12.23', '2026-12-23'), '오늘 종료');
+  assert.equal(formatRemainingDays('2026.12.22', '2026-12-23'), '종료');
+  assert.equal(formatRemainingDays('일정 미등록', '2026-12-23'), '–');
+  assert.equal(formatRemainingDays('2026.02.29', '2026-02-28'), '–');
+});
 
 test('dashboard dates accept the project and report formats and reject invalid calendar days', () => {
   assert.equal(parseDateKeyToUtc('24.02.29'), Date.UTC(2024, 1, 29));

@@ -91,8 +91,9 @@
   display: grid; grid-template-columns: auto auto; justify-content: space-between; max-width: 214px;
   margin: 0 auto; padding-top: 8px; row-gap: 4px; line-height: 1.5;
 }
-.field-schedule-dates { font-size: 13px; }
+.field-schedule-dates { font-size: 13px; text-align: left; }
 .field-schedule-dates dd { margin: 0; text-align: right; color: var(--erp-ink); }
+.field-schedule-dates .field-remaining-days { color: var(--erp-blue); font-weight: 700; }
 .main-workspace .field-panel-head {
   display: flex; align-items: center; flex: none; gap: 6px; min-height: clamp(44px, 5.6vh, 56px);
   border-bottom: 1px solid var(--erp-rule); padding: 0; white-space: nowrap;
@@ -147,6 +148,7 @@
 .field-process-bars[data-split] { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .field-progress-list {
   grid-auto-rows: minmax(clamp(15px, 2.3vh, 22px), 1fr);
+  padding-block: 2px;
   overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
 }
 :is(.field-process-bars, .field-progress-list) button {
@@ -156,9 +158,15 @@
 :is(.field-process-bars, .field-progress-list) button:hover { background: var(--erp-tint); }
 :is(.field-process-bars, .field-progress-list) button > span:first-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 :is(.field-process-bars, .field-progress-list) b { text-align: right; white-space: nowrap; }
-.field-track { height: clamp(6px,1vh,12px); background: #ebf1f6; }
-.field-track i { display: block; height: 100%; background: var(--field-bar); }
-.field-progress-list .MuiLinearProgress-root { height: 6px; border-radius: 2px; background-color: #e8eff3; }
+.field-track { position: relative; --track-height: clamp(6px,1vh,12px); background: #ebf1f6; }
+.field-track i { position: absolute; inset: 0 auto 0 0; background: var(--field-bar); }
+.field-progress-list .MuiLinearProgress-root { height: auto; border-radius: 2px; background-color: #e8eff3; }
+/* Borders snap to device pixels, so fractional row positions cannot vary the track thickness. */
+.field-track::after, .field-progress-list .MuiLinearProgress-root::after {
+  content: ""; display: block;
+  zoom: var(--wooklim-dashboard-overlay-inverse-scale, 1);
+  border-top: var(--track-height, 6px) solid transparent;
+}
 .field-progress-list .MuiLinearProgress-colorSuccess .MuiLinearProgress-bar { background-color: #24947c; }
 .field-progress-list b { font-size: 13px; }
 .field-progress-list button { grid-template-columns: minmax(6.2em, 20%) 1fr minmax(65px, 12%); line-height: 1.2; }
@@ -231,25 +239,33 @@
   .field-calendar { padding-block: 0; }
   .field-calendar .field-day span:first-child { font-size: 11px; }
 }
-@media (max-height: 850px) {
-  .field-profile { --photo-size: 56px; gap: 7px; line-height: 1.25; }
+@media (max-height: 900px) {
+  .field-profile { --photo-size: clamp(42px, 20vh - 100px, 56px); gap: 5px; line-height: 1.25; }
   .field-assignment { padding-top: 6px; }
-  .field-assignment .field-schedule-dates { padding-top: 4px; row-gap: 2px; }
+  .field-assignment .field-schedule-dates { padding-top: 4px; row-gap: 2px; line-height: 1.35; }
   .field-identity strong { font-size: 15px; }
   .field-identity div { margin-top: 3px; }
 }
 @media (max-height: 705px) {
-  .field-profile { --photo-size: 40px; gap: 4px; }
+  .field-profile { --photo-size: 34px; gap: 4px; }
   .field-assignment { padding-top: 4px; }
   .field-assignment .field-schedule-dates { padding-top: 2px; row-gap: 0; font-size: 12px; }
   .field-identity div { margin-top: 1px; }
 }
-@media (max-height: 650px) {
+@media (max-height: 670px) {
   .main-workspace .field-user .field-panel-head { min-height: 28px; }
   .field-profile { --photo-size: clamp(28px, 20vh - 92px, 38px); gap: 3px; }
   .field-identity strong { font-size: 14px; }
   .field-identity span, .field-assignment { font-size: 12px; }
   .field-profile .field-photo-button .field-photo-edit { padding: 2px; font-size: 12px; }
+}
+@media (max-height: 630px) {
+  @container (width > 650px) {
+    .field-user:not(:only-child) .field-profile {
+      display: grid; grid-template-columns: var(--photo-size) minmax(0, 1fr); column-gap: 8px; align-content: center;
+    }
+    .field-assignment { grid-column: 1 / -1; }
+  }
 }
 @container (max-width: 1180px) {
   .main-workspace .field-panel-head { --control-size: 30px; gap: 4px; }
