@@ -3973,7 +3973,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         }}
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
-        {isWorkPage && (
+        {isWorkPage && workspaceView !== 'approval-inbox' && (
           <header className="erp-heading erp-page-heading">
             <h1>{pageTitle}</h1>
             <time dateTime={workAlertTodayKey}>
@@ -4101,7 +4101,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView === 'approval-inbox' &&
             canAccessView('approval-inbox') && (
-            <ApprovalInbox />
+            <ApprovalInbox title={pageTitle} />
           )}
 
           {currentView === 'weekly-overview' &&

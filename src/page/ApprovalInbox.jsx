@@ -1,31 +1,19 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Alert, Button, CircularProgress, TextField } from '@mui/material';
+import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
+import CheckIcon from '@mui/icons-material/Check';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import CloseIcon from '@mui/icons-material/Close';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import ReportSnapshot from '../components/ApprovalReportSnapshot.jsx';
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
 import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Collapse,
-  Divider,
-  IconButton,
-  MenuItem,
-  Paper,
-  Select,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import { supabase } from '../supabaseClient';
+  INBOX_FILTERS, RECENT_DAY_OPTIONS, getInboxItemFilter, getInboxRows, inboxReducer, initialInbox,
+} from '../utils/approvalInboxView.js';
 import { invokeApprovalFunction } from '../utils/approvalFunction.js';
 import {
   deleteApprovalDocumentAsSuperAdmin,
@@ -34,161 +22,53 @@ import {
 import ApprovalReportViewer, {
   downloadApprovalReportExcel,
 } from './ApprovalReportViewer.jsx';
+import './ApprovalInbox.css';
 
 const REQUEST_STATUS = {
-  pending: {
-    label: '결재 진행중',
-    color: '#0369a1',
-    bgcolor: '#e0f2fe',
-  },
-  approved: {
-    label: '최종 승인',
-    color: '#15803d',
-    bgcolor: '#dcfce7',
-  },
-  rejected: {
-    label: '반려',
-    color: '#b91c1c',
-    bgcolor: '#fee2e2',
-  },
-  cancelled: {
-    label: '취소',
-    color: '#64748b',
-    bgcolor: '#e2e8f0',
-  },
+  pending: '결재 진행 중', approved: '최종 승인', rejected: '반려', cancelled: '취소',
 };
-
 const STEP_STATUS = {
-  waiting: {
-    label: '앞 단계 승인 대기',
-    color: '#64748b',
-    bgcolor: '#f1f5f9',
-  },
-  pending: {
-    label: '결재 대기',
-    color: '#9a3412',
-    bgcolor: '#ffedd5',
-  },
-  approved: {
-    label: '승인',
-    color: '#15803d',
-    bgcolor: '#dcfce7',
-  },
-  rejected: {
-    label: '반려',
-    color: '#b91c1c',
-    bgcolor: '#fee2e2',
-  },
-  cancelled: {
-    label: '종료',
-    color: '#64748b',
-    bgcolor: '#e2e8f0',
-  },
+  waiting: '앞 단계 승인 대기', pending: '결재 대기', approved: '승인', rejected: '반려', cancelled: '종료',
 };
+const REPORT_TYPE_LABEL = { weekly: '주간 업무 보고', proposal: '품의 보고' };
 
-const REQUESTER_ITEM_STATUS = {
-  pending: {
-    label: '승인 진행중',
-    color: '#0369a1',
-    bgcolor: '#e0f2fe',
-  },
-  approved: {
-    label: '승인 완료',
-    color: '#15803d',
-    bgcolor: '#dcfce7',
-  },
-  rejected: {
-    label: '반려됨',
-    color: '#b91c1c',
-    bgcolor: '#fee2e2',
-  },
-  cancelled: {
-    label: '취소됨',
-    color: '#64748b',
-    bgcolor: '#e2e8f0',
-  },
-};
+const nameWithPosition = step =>
+  [step?.approver_name, step?.approver_position].filter(Boolean).join(' ') || '-';
 
-const REPORT_TYPE_LABEL = {
-  weekly: '주간 업무 보고',
-  proposal: '품의 보고',
-};
+function StatusTag({ item }) {
+  const group = getInboxItemFilter(item);
+  const label = group === 'approval-completed' && item.approval_requests?.status !== 'approved'
+    ? '내 승인 완료' : INBOX_FILTERS.find(filter => filter.value === group)?.label;
+  return <span className="approval-tag" data-status={group}>
+    {label || REQUEST_STATUS[item.approval_requests?.status] || STEP_STATUS[item.status] || '-'}
+  </span>;
+}
 
-const INBOX_FILTERS = [
-  { value: 'all', label: '전체' },
-  { value: 'approval-waiting', label: '결재대기' },
-  { value: 'approval-requested', label: '결재요청' },
-  { value: 'approval-completed', label: '결재완료' },
-  { value: 'rejected', label: '반려' },
-];
-
-const RECENT_DAY_OPTIONS = [
-  { value: 7, label: '최근 7일' },
-  { value: 14, label: '최근 14일' },
-  { value: 21, label: '최근 21일' },
-  { value: 0, label: '전체기간' },
-];
-
-const getInboxItemFilter = (item) => {
-  const request = item?.approval_requests;
-
-  if (
-    item?.item_kind === 'approver' &&
-    item?.status === 'pending' &&
-    request?.status === 'pending'
-  ) {
-    return 'approval-waiting';
-  }
-
-  if (
-    item?.item_kind === 'requester' &&
-    request?.status === 'pending'
-  ) {
-    return 'approval-requested';
-  }
-
-  if (
-    (item?.item_kind === 'approver' &&
-      item?.status === 'approved') ||
-    (item?.item_kind === 'requester' &&
-      request?.status === 'approved')
-  ) {
-    return 'approval-completed';
-  }
-
-  if (
-    item?.status === 'rejected' ||
-    request?.status === 'rejected'
-  ) {
-    return 'rejected';
-  }
-
-  return 'other';
-};
-
-const getInboxItemDate = (item) => {
-  const request = item?.approval_requests || {};
-  const candidates =
-    request.status === 'approved'
-      ? [
-          request.completed_at,
-          item?.acted_at,
-          request.updated_at,
-          request.submitted_at,
-          request.created_at,
-        ]
-      : [
-          item?.acted_at,
-          request.updated_at,
-          request.submitted_at,
-          request.created_at,
-          item?.created_at,
-        ];
-
-  const value = candidates.find(Boolean);
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date : null;
-};
+function ApprovalSteps({ steps, currentId, rejectedStep }) {
+  return (
+    <>
+      <h3>결재 순서</h3>
+      {steps.length === 0 && <p>등록된 결재 단계가 없습니다.</p>}
+      <ol className="approval-steps">
+        {steps.map(step => (
+          <li key={step.id} data-status={step.status}>
+            <span className="approval-number" aria-label={step.step_order + '단계'}>
+              {step.status === 'approved' ? <CheckIcon /> : step.step_order}
+            </span>
+            <div>
+              <div className="approval-step-top">
+                <strong>{nameWithPosition(step)}</strong>
+                <span>{step.id === currentId ? '내 차례' : STEP_STATUS[step.status] || '-'}</span>
+              </div>
+              {step.acted_at && <time>{formatDateTime(step.acted_at)}</time>}
+              {step !== rejectedStep && step.comment?.trim() && <p>의견 · {step.comment}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
 
 const getEdgeFunctionErrorMessage = async (error) => {
   const fallback =
@@ -242,34 +122,24 @@ const getEdgeFunctionErrorMessage = async (error) => {
   }
 };
 
-const formatDateTime = (value) => {
+const dateTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function formatDateTime(value) {
   if (!value) return '-';
-
   const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '-' : dateTime.format(date).replaceAll('-', '.');
+}
 
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
-
-  return new Intl.DateTimeFormat('ko-KR', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-};
-
-export default function ApprovalInbox() {
+export default function ApprovalInbox({ title = '결재함' }) {
   const notify = useDashboardToast();
-  const [userLabel, setUserLabel] = useState('');
-  const [userRole, setUserRole] = useState('');
-  const [items, setItems] = useState([]);
-  const [stepsByRequest, setStepsByRequest] = useState({});
+  const [inbox, dispatch] = useReducer(inboxReducer, initialInbox);
+  const { items, stepsByRequest, days, filter, selectedId, userRole, userLabel } = inbox;
   const [comments, setComments] = useState({});
-  const [expandedRequestId, setExpandedRequestId] =
-    useState('');
+  const loadSequence = useRef(0);
+  const listRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [actingRequestId, setActingRequestId] =
     useState('');
@@ -279,79 +149,76 @@ export default function ApprovalInbox() {
     useState('');
   const [deletingRequestId, setDeletingRequestId] =
     useState('');
-  const [viewFilter, setViewFilter] = useState('all');
-  const [recentDays, setRecentDays] = useState(7);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const requestedId = useMemo(
-    () =>
-      new URLSearchParams(window.location.search).get(
-        'request',
-      ) || '',
-    [],
-  );
-
   const loadInbox = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setLoading(true);
-    setErrorMessage('');
-
     try {
       const result = await fetchApprovalInboxData();
-
-      setUserLabel(result.displayName || '사용자');
-      setUserRole(result.role || '');
-      setItems(result.items);
-      setStepsByRequest(result.stepsByRequest);
-
-      if (
-        requestedId &&
-        result.items.some(
-          (row) => row.request_id === requestedId,
-        )
-      ) {
-        setExpandedRequestId(requestedId);
-      }
+      if (sequence !== loadSequence.current) return;
+      const requestedId = new URLSearchParams(window.location.search).get('request');
+      dispatch({ type: 'loaded', result, requestedId, today: new Date() });
+      setErrorMessage('');
     } catch (error) {
+      if (sequence !== loadSequence.current) return;
       console.error('결재함 조회 실패:', error);
-      setErrorMessage(
-        error?.message || '결재함을 불러오지 못했습니다.',
-      );
+      setErrorMessage(error?.message || '결재함을 불러오지 못했습니다.');
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [requestedId]);
+  }, []);
 
   useEffect(() => {
-    loadInbox();
-
-    const timer = window.setInterval(
-      loadInbox,
-      20 * 1000,
-    );
-
-    const handleFocus = () => {
-      loadInbox();
-    };
-
-    const handleApprovalChanged = () => {
-      loadInbox();
-    };
-
-    window.addEventListener('focus', handleFocus);
-    window.addEventListener(
-      'approval-workflow-changed',
-      handleApprovalChanged,
-    );
-
+    const initial = window.setTimeout(loadInbox, 0);
+    const timer = window.setInterval(loadInbox, 20 * 1000);
+    window.addEventListener('focus', loadInbox);
+    window.addEventListener('approval-workflow-changed', loadInbox);
     return () => {
+      loadSequence.current += 1;
+      window.clearTimeout(initial);
       window.clearInterval(timer);
-      window.removeEventListener('focus', handleFocus);
-      window.removeEventListener(
-        'approval-workflow-changed',
-        handleApprovalChanged,
-      );
+      window.removeEventListener('focus', loadInbox);
+      window.removeEventListener('approval-workflow-changed', loadInbox);
     };
   }, [loadInbox]);
+
+  const { counts, visible } = useMemo(() => getInboxRows(inbox), [inbox]);
+  const active = visible.find(item => item.id === selectedId);
+  const request = active?.approval_requests;
+  const steps = stepsByRequest[active?.request_id] || [];
+  const actionable = active && getInboxItemFilter(active) === 'approval-waiting';
+  const supported = ['weekly', 'proposal'].includes(request?.report_type);
+  const rejected = request?.status === 'rejected';
+  const rejectedStep = rejected && steps.find(step => step.status === 'rejected');
+  const pendingStep = steps.find(step => step.status === 'pending');
+
+  useEffect(() => {
+    if (selectedId != null) {
+      listRef.current?.querySelector('[aria-expanded="true"]')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selectedId]);
+
+  const close = useCallback(() => {
+    dispatch({ type: 'close' });
+    const origin = listRef.current?.querySelector('[aria-expanded="true"]');
+    requestAnimationFrame(() => origin?.focus({ preventScroll: true }));
+  }, []);
+
+  useEffect(() => {
+    if (!active || previewRequest) return;
+    const onKey = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing &&
+          !document.querySelector('.MuiModal-root:not([aria-hidden="true"])')) close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [active, close, previewRequest]);
+
+  const changeFilter = (nextFilter, nextDays) => {
+    dispatch({ type: 'filter', filter: nextFilter, days: nextDays, today: new Date() });
+    listRef.current?.scrollTo(0, 0);
+  };
 
   const handleDownloadReport = async (request) => {
     if (!request?.id) {
@@ -398,18 +265,12 @@ export default function ApprovalInbox() {
         setPreviewRequest(null);
       }
 
-      setExpandedRequestId((current) =>
-        current === request.id ? '' : current,
-      );
-
       window.dispatchEvent(
         new Event('approval-workflow-changed'),
       );
       window.dispatchEvent(
         new Event('report-documents-changed'),
       );
-
-      await loadInbox();
     } catch (error) {
       console.error('결재 내역 삭제 실패:', error);
       setErrorMessage(
@@ -457,8 +318,6 @@ export default function ApprovalInbox() {
       window.dispatchEvent(
         new Event('approval-workflow-changed'),
       );
-
-      await loadInbox();
     } catch (error) {
       console.error('결재 처리 실패:', error);
       const detailedMessage =
@@ -484,758 +343,147 @@ export default function ApprovalInbox() {
       ),
   ).length;
 
-  const recentItems = useMemo(() => {
-    if (recentDays === 0) return items;
-
-    const startDate = new Date();
-    startDate.setHours(0, 0, 0, 0);
-    startDate.setDate(startDate.getDate() - (recentDays - 1));
-
-    return items.filter((item) => {
-      const itemDate = getInboxItemDate(item);
-      return itemDate ? itemDate >= startDate : false;
-    });
-  }, [items, recentDays]);
-
-  const filterCounts = useMemo(
-    () =>
-      recentItems.reduce(
-        (counts, item) => {
-          counts.all += 1;
-          const filter = getInboxItemFilter(item);
-          if (
-            Object.prototype.hasOwnProperty.call(counts, filter)
-          ) {
-            counts[filter] += 1;
-          }
-          return counts;
-        },
-        {
-          all: 0,
-          'approval-waiting': 0,
-          'approval-requested': 0,
-          'approval-completed': 0,
-          rejected: 0,
-        },
-      ),
-    [recentItems],
-  );
-
-  const visibleItems = useMemo(
-    () =>
-      viewFilter === 'all'
-        ? recentItems
-        : recentItems.filter(
-            (item) => getInboxItemFilter(item) === viewFilter,
-          ),
-    [recentItems, viewFilter],
-  );
-
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1.2,
-      }}
-    >
-      <Paper
-        variant="outlined"
-        sx={{
-          px: 1.5,
-          py: 1.2,
-          border: 'none',
-          bgcolor: '#ffffff',
-          boxShadow: 'none',
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1,
-          }}
-        >
-          <Box sx={{ flex: 1 }} />
+    <div className="approval-inbox">
+      <header className="erp-heading approval-heading">
+        <h1>{title}</h1>
+        <div className="approval-tools">
+          <label>
+            <CalendarTodayOutlinedIcon />
+            <select aria-label="조회 기간" value={days}
+              onChange={event => changeFilter(filter, Number(event.target.value))}>
+              {RECENT_DAY_OPTIONS.map(option =>
+                <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <Button variant="outlined" size="small" onClick={loadInbox} disabled={loading}
+            startIcon={loading ? <CircularProgress size={14} /> : <RefreshIcon />}>새로고침</Button>
+        </div>
+      </header>
 
-          <Tooltip title="결재함 새로고침">
-            <IconButton
-              size="small"
-              onClick={loadInbox}
-              disabled={loading}
-              sx={{
-                border: '1px solid #cbd5e1',
-                borderRadius: 1,
-              }}
-            >
-              {loading ? (
-                <CircularProgress size={17} />
-              ) : (
-                <RefreshIcon fontSize="small" />
+      <div className="approval-filters" role="group" aria-label="결재 상태">
+        {INBOX_FILTERS.map(({ value, label }) => (
+          <button type="button" key={value} aria-pressed={filter === value} data-status={value}
+            onClick={() => changeFilter(value, days)}>
+            <span>{label}</span><strong>{counts[value].toLocaleString()}</strong>
+          </button>
+        ))}
+      </div>
+      {errorMessage && <Alert severity="error" onClose={() => setErrorMessage('')}>{errorMessage}</Alert>}
+
+      <div className="approval-split" data-open={Boolean(active)}>
+        <section className="approval-list" aria-label="결재 목록">
+          <header><h2>결재 목록</h2><span>결재 대기 우선 · 최신순</span></header>
+          <div className="approval-rows" ref={listRef} aria-busy={loading}>
+            {!visible.length && (
+              <div className="approval-empty" role="status">
+                <InboxOutlinedIcon />
+                {loading ? '결재 문서를 불러오는 중입니다.' : errorMessage && !inbox.loaded
+                  ? '새로고침으로 다시 조회해 주세요.' : '선택한 조건에 해당하는 결재 내역이 없습니다.'}
+              </div>
+            )}
+            {visible.map(item => {
+              const doc = item.approval_requests;
+              return (
+                <button type="button" key={item.id} className="approval-row"
+                  aria-expanded={active === item} aria-controls={active === item ? 'approval-detail' : undefined}
+                  onClick={() => dispatch({ type: 'toggle', id: item.id })}>
+                  <StatusTag item={item} />
+                  <span className="approval-row-info">
+                    <strong>{doc?.report_title || '제목 없음'}</strong>
+                    <span>
+                      <span>{doc?.requester_name || '-'}</span>
+                      <time>{formatDateTime(doc?.created_at)}</time>
+                      {doc?.project_name && <span>{doc.project_name}</span>}
+                    </span>
+                  </span>
+                  <ChevronRightIcon />
+                </button>
+              );
+            })}
+          </div>
+          <footer className="approval-summary">
+            <span><PersonOutlineIcon />{userLabel || '-'}</span>
+            <span>처리할 결재 <b>{pendingCount.toLocaleString()}건</b></span>
+            <span>처리 결과 <b>{requesterResultCount.toLocaleString()}건</b></span>
+            <small>전체 기간 기준</small>
+          </footer>
+        </section>
+
+        {request && (
+          <aside id="approval-detail" className="approval-detail" aria-label="결재 상세">
+            <header>
+              <h2>결재 상세</h2>
+              <button type="button" aria-label="결재 상세 닫기" onClick={close}><CloseIcon /></button>
+            </header>
+            <div className="approval-body" key={active.id}>
+              <div className="approval-kind">
+                <StatusTag item={active} />
+                <span>{REPORT_TYPE_LABEL[request.report_type] || request.report_type}</span>
+                <span>{active.item_kind === 'requester' ? '내가 요청한 보고' : '내 결재 항목'}</span>
+              </div>
+              <h3 className="approval-title" aria-live="polite">{request.report_title || '제목 없음'}</h3>
+              <dl className="approval-meta">
+                <dt>현장명</dt><dd>{request.project_name || '-'}</dd>
+                <dt>요청자</dt><dd>{request.requester_name || '-'} {request.requester_position}</dd>
+                <dt>요청 일시</dt><dd>{formatDateTime(request.created_at)}</dd>
+                <dt>문서 상태</dt><dd>{REQUEST_STATUS[request.status] || '-'}</dd>
+                {request.status === 'pending' && <><dt>현재 결재자</dt><dd>{nameWithPosition(pendingStep)}</dd></>}
+              </dl>
+              <div className="approval-files">
+                <Button variant="outlined" size="small" startIcon={<VisibilityOutlinedIcon />}
+                  onClick={() => setPreviewRequest({ ...request, approval_steps: steps })}
+                  disabled={!supported}>문서 미리보기</Button>
+                <Button variant="outlined" size="small" startIcon={<FileDownloadOutlinedIcon />}
+                  onClick={() => handleDownloadReport({ ...request, approval_steps: steps })}
+                  disabled={!!downloadingRequestId || !supported}>
+                  {downloadingRequestId === request.id ? '생성 중' : 'XLS 다운로드'}
+                </Button>
+                {userRole === '최고관리자' && (
+                  <Button variant="outlined" size="small" color="error"
+                    disabled={!!deletingRequestId || !!actingRequestId || loading}
+                    onClick={() => handleDeleteDocument(request)}>
+                    {deletingRequestId === request.id ? '삭제 중' : '삭제'}
+                  </Button>
+                )}
+              </div>
+              {rejected && (
+                <div className="approval-rejected">
+                  <strong>반려자 · {nameWithPosition(rejectedStep)}</strong>
+                  <p>{rejectedStep?.comment?.trim() || '반려내용이 입력되지 않았습니다.'}</p>
+                </div>
               )}
-            </IconButton>
-          </Tooltip>
-        </Box>
-
-        <Box
-          sx={{
-            mt: 1,
-            pt: 1,
-            borderTop: '1px solid #e2e8f0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 0.8,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 0.45,
-            }}
-          >
-            {INBOX_FILTERS.map((filter) => (
-              <Button
-                key={filter.value}
-                size="small"
-                variant={
-                  viewFilter === filter.value
-                    ? 'contained'
-                    : 'outlined'
-                }
-                onClick={() => setViewFilter(filter.value)}
-                sx={{
-                  minWidth: 76,
-                  px: 1,
-                  py: 0.35,
-                  boxShadow: 'none',
-                  fontSize: '0.68rem',
-                  fontWeight: 900,
-                }}
-              >
-                {filter.label} {filterCounts[filter.value] || 0}
-              </Button>
-            ))}
-          </Box>
-
-          <Select
-            size="small"
-            value={recentDays}
-            onChange={(event) =>
-              setRecentDays(Number(event.target.value))
-            }
-            sx={{
-              minWidth: 112,
-              height: 31,
-              bgcolor: '#ffffff',
-              fontSize: '0.7rem',
-              fontWeight: 800,
-            }}
-          >
-            {RECENT_DAY_OPTIONS.map((option) => (
-              <MenuItem
-                key={option.value}
-                value={option.value}
-                sx={{ fontSize: '0.76rem' }}
-              >
-                {option.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </Box>
-        <Typography sx={{ mt: 1.2, color: '#64748b', fontSize: 14, lineHeight: 1.6 }}>
-          {userLabel || '-'} · 지금 처리할 결재 {pendingCount.toLocaleString()}건 · 처리 결과 {requesterResultCount.toLocaleString()}건
-        </Typography>
-      </Paper>
-
-      {errorMessage && (
-        <Alert severity="error" sx={{ fontSize: '0.72rem' }}>
-          {errorMessage}
-        </Alert>
-      )}
-
-      <Box
-        sx={{
-          flexGrow: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          pr: 0.3,
-        }}
-      >
-        {!loading && visibleItems.length === 0 ? (
-          <Paper
-            variant="outlined"
-            sx={{
-              minHeight: 240,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderColor: '#cbd5e1',
-              color: '#64748b',
-              fontSize: '0.78rem',
-            }}
-          >
-            선택한 조건에 해당하는 결재 내역이 없습니다.
-          </Paper>
-        ) : (
-          visibleItems.map((item) => {
-            const request = item.approval_requests;
-            const isRequesterItem =
-              item.item_kind === 'requester';
-            const requestStatus =
-              REQUEST_STATUS[request?.status] ||
-              REQUEST_STATUS.pending;
-            const stepStatus = isRequesterItem
-              ? REQUESTER_ITEM_STATUS[request?.status] ||
-                REQUESTER_ITEM_STATUS.pending
-              : STEP_STATUS[item.status] ||
-                STEP_STATUS.waiting;
-            const isPending =
-              !isRequesterItem &&
-              item.status === 'pending' &&
-              request?.status === 'pending';
-            const isExpanded =
-              expandedRequestId === item.request_id;
-            const allSteps =
-              stepsByRequest[item.request_id] || [];
-            const rejectedStep = allSteps.find(
-              (step) => step.status === 'rejected',
-            );
-            const currentPendingStep = allSteps.find(
-              (step) => step.status === 'pending',
-            );
-            const incompleteSteps = allSteps.filter(
-              (step) =>
-                step.status === 'pending' ||
-                step.status === 'waiting',
-            );
-
-            return (
-              <Paper
-                key={item.id}
-                variant="outlined"
-                sx={{
-                  mb: 1,
-                  p: 1.4,
-                  borderColor: isPending
-                    ? '#fdba74'
-                    : '#cbd5e1',
-                  bgcolor: '#ffffff',
-                  boxShadow: isPending
-                    ? '0 4px 14px rgba(234, 88, 12, 0.08)'
-                    : 'none',
-                }}
-              >
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 1,
-                  }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 0.5,
-                      }}
-                    >
-                      <Chip
-                        label={
-                          REPORT_TYPE_LABEL[
-                            request?.report_type
-                          ] || request?.report_type
-                        }
-                        size="small"
-                        sx={{
-                          height: 20,
-                          color: '#1d4ed8',
-                          bgcolor: '#dbeafe',
-                          fontSize: '0.6rem',
-                          fontWeight: 900,
-                        }}
-                      />
-
-                      <Chip
-                        label={
-                          isRequesterItem
-                            ? '내가 요청한 보고'
-                            : '내 결재 항목'
-                        }
-                        size="small"
-                        sx={{
-                          height: 20,
-                          color: isRequesterItem
-                            ? '#6d28d9'
-                            : '#0f766e',
-                          bgcolor: isRequesterItem
-                            ? '#ede9fe'
-                            : '#ccfbf1',
-                          fontSize: '0.6rem',
-                          fontWeight: 900,
-                        }}
-                      />
-                      <Chip
-                        label={stepStatus.label}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          color: stepStatus.color,
-                          bgcolor: stepStatus.bgcolor,
-                          fontSize: '0.6rem',
-                          fontWeight: 900,
-                        }}
-                      />
-                      <Chip
-                        label={requestStatus.label}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          color: requestStatus.color,
-                          bgcolor: requestStatus.bgcolor,
-                          fontSize: '0.6rem',
-                          fontWeight: 900,
-                        }}
-                      />
-                    </Box>
-
-                    <Typography
-                      sx={{
-                        mt: 0.65,
-                        color: '#0f172a',
-                        fontSize: '0.82rem',
-                        fontWeight: 900,
-                      }}
-                    >
-                      {request?.report_title}
-                    </Typography>
-
-                    <Typography
-                      sx={{
-                        mt: 0.25,
-                        color: '#64748b',
-                        fontSize: '0.68rem',
-                      }}
-                    >
-                      현장: {request?.project_name || '-'} ·
-                      요청자: {request?.requester_name || '-'} ·
-                      요청일: {formatDateTime(request?.created_at)}
-                    </Typography>
-
-                    {request?.status === 'pending' && (
-                      <Typography
-                        sx={{
-                          mt: 0.28,
-                          color: '#475569',
-                          fontSize: '0.66rem',
-                          lineHeight: 1.5,
-                        }}
-                      >
-                        현재 결재자:{' '}
-                        <Box
-                          component="span"
-                          sx={{
-                            color: '#c2410c',
-                            fontWeight: 900,
-                          }}
-                        >
-                          {currentPendingStep
-                            ? `${currentPendingStep.approver_name} ${currentPendingStep.approver_position}`
-                            : '-'}
-                        </Box>
-                        {' · '}
-                        미결재:{' '}
-                        {incompleteSteps.length > 0
-                          ? incompleteSteps
-                              .map(
-                                (step) =>
-                                  `${step.approver_name} ${step.approver_position}`,
-                              )
-                              .join(' → ')
-                          : '-'}
-                      </Typography>
-                    )}
-                  </Box>
-
-                  <Box
-                    sx={{
-                      flexShrink: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 0.45,
-                    }}
-                  >
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() =>
-                        setPreviewRequest({
-                          ...request,
-                          approval_steps: allSteps,
-                        })
-                      }
-                      disabled={
-                        !['weekly', 'proposal'].includes(
-                          request?.report_type,
-                        )
-                      }
-                      sx={{
-                        minWidth: 68,
-                        px: 0.8,
-                        whiteSpace: 'nowrap',
-                        fontSize: '0.66rem',
-                        fontWeight: 800,
-                      }}
-                    >
-                      미리보기
-                    </Button>
-
-                    <Button
-                      size="small"
-                      variant="contained"
-                      color="success"
-                      onClick={() =>
-                        handleDownloadReport({
-                          ...request,
-                          approval_steps: allSteps,
-                        })
-                      }
-                      disabled={
-                        downloadingRequestId === request?.id ||
-                        !['weekly', 'proposal'].includes(
-                          request?.report_type,
-                        )
-                      }
-                      sx={{
-                        minWidth: 48,
-                        px: 0.8,
-                        whiteSpace: 'nowrap',
-                        fontSize: '0.66rem',
-                        fontWeight: 900,
-                      }}
-                    >
-                      {downloadingRequestId === request?.id
-                        ? '생성 중'
-                        : 'XLS'}
-                    </Button>
-
-                    {userRole === '최고관리자' && (
-                      <Tooltip title="최고관리자 결재 내역 삭제">
-                        <span>
-                          <Button
-                            size="small"
-                            color="error"
-                            variant="outlined"
-                            onClick={() =>
-                              handleDeleteDocument(request)
-                            }
-                            disabled={
-                              deletingRequestId === request?.id
-                            }
-                            sx={{
-                              height: 29,
-                              minWidth: 42,
-                              px: 0.8,
-                              border: '1px solid #fecaca',
-                              borderRadius: 1,
-                              fontSize: '0.66rem',
-                              fontWeight: 900,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {deletingRequestId === request?.id ? (
-                              <CircularProgress
-                                size={14}
-                                color="inherit"
-                              />
-                            ) : (
-                              '삭제'
-                            )}
-                          </Button>
-                        </span>
-                      </Tooltip>
-                    )}
-
-                    <Button
-                      size="small"
-                      variant="text"
-                      endIcon={
-                        isExpanded ? (
-                          <ExpandLessIcon />
-                        ) : (
-                          <ExpandMoreIcon />
-                        )
-                      }
-                      onClick={() =>
-                        setExpandedRequestId(
-                          isExpanded
-                            ? ''
-                            : item.request_id,
-                        )
-                      }
-                      sx={{
-                        minWidth: 0,
-                        px: 0.6,
-                        whiteSpace: 'nowrap',
-                        fontSize: '0.66rem',
-                      }}
-                    >
-                      결재내역
-                    </Button>
-                  </Box>
-                </Box>
-
-                <Collapse in={isExpanded}>
+              {supported && (
+                <details className="approval-snapshot">
+                  <summary>보고 내용</summary>
                   <ReportSnapshot request={request} />
-
-                  {isRequesterItem &&
-                    request?.status === 'rejected' && (
-                      <Alert
-                        severity="error"
-                        sx={{
-                          mt: 1,
-                          fontSize: '0.7rem',
-                          '& .MuiAlert-message': {
-                            width: '100%',
-                          },
-                        }}
-                      >
-                        <Typography
-                          sx={{
-                            color: '#991b1b',
-                            fontSize: '0.72rem',
-                            fontWeight: 900,
-                          }}
-                        >
-                          반려자:{' '}
-                          {rejectedStep
-                            ? `${rejectedStep.approver_name} ${rejectedStep.approver_position}`
-                            : '-'}
-                        </Typography>
-                        <Typography
-                          sx={{
-                            mt: 0.35,
-                            color: '#7f1d1d',
-                            fontSize: '0.7rem',
-                            whiteSpace: 'pre-wrap',
-                          }}
-                        >
-                          반려내용:{' '}
-                          {String(
-                            rejectedStep?.comment || '',
-                          ).trim() ||
-                            '반려내용이 입력되지 않았습니다.'}
-                        </Typography>
-                      </Alert>
-                    )}
-
-                  <Divider sx={{ my: 1 }} />
-
-                  <Typography
-                    sx={{
-                      color: '#334155',
-                      fontSize: '0.7rem',
-                      fontWeight: 900,
-                    }}
-                  >
-                    결재 진행순서
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      mt: 0.65,
-                      display: 'flex',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 0.5,
-                    }}
-                  >
-                    {allSteps.map((step, index) => {
-                      const status =
-                        STEP_STATUS[step.status] ||
-                        STEP_STATUS.waiting;
-
-                      return (
-                        <React.Fragment key={step.id}>
-                          <Box
-                            sx={{
-                              px: 0.8,
-                              py: 0.55,
-                              borderRadius: 1,
-                              border: '1px solid #e2e8f0',
-                              bgcolor: status.bgcolor,
-                            }}
-                          >
-                            <Typography
-                              sx={{
-                                color: status.color,
-                                fontSize: '0.64rem',
-                                fontWeight: 900,
-                              }}
-                            >
-                              {step.step_order}.{' '}
-                              {step.approver_name}{' '}
-                              {step.approver_position}
-                            </Typography>
-                            <Typography
-                              sx={{
-                                mt: 0.1,
-                                color: '#64748b',
-                                fontSize: '0.58rem',
-                              }}
-                            >
-                              {status.label}
-                              {step.acted_at
-                                ? ` · ${formatDateTime(
-                                    step.acted_at,
-                                  )}`
-                                : ''}
-                            </Typography>
-
-                            {String(
-                              step.comment || '',
-                            ).trim() && (
-                              <Typography
-                                sx={{
-                                  mt: 0.25,
-                                  maxWidth: 220,
-                                  color:
-                                    step.status === 'rejected'
-                                      ? '#991b1b'
-                                      : '#475569',
-                                  fontSize: '0.58rem',
-                                  lineHeight: 1.4,
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word',
-                                }}
-                              >
-                                의견: {step.comment}
-                              </Typography>
-                            )}
-                          </Box>
-
-                          {index < allSteps.length - 1 && (
-                            <Typography
-                              sx={{
-                                color: '#94a3b8',
-                                fontSize: '0.7rem',
-                              }}
-                            >
-                              →
-                            </Typography>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </Box>
-
-                  {isPending && (
-                    <Box
-                      sx={{
-                        mt: 1.1,
-                        display: 'grid',
-                        gridTemplateColumns:
-                          'minmax(220px, 1fr) auto auto',
-                        alignItems: 'center',
-                        gap: 0.7,
-                      }}
-                    >
-                      <TextField
-                        size="small"
-                        label="결재 의견"
-                        placeholder="선택 입력"
-                        value={comments[item.request_id] || ''}
-                        onChange={(event) =>
-                          setComments((previous) => ({
-                            ...previous,
-                            [item.request_id]:
-                              event.target.value,
-                          }))
-                        }
-                        sx={{
-                          '& .MuiInputBase-root': {
-                            minHeight: 34,
-                            fontSize: '0.72rem',
-                          },
-                          '& .MuiInputLabel-root': {
-                            fontSize: '0.72rem',
-                          },
-                        }}
-                      />
-
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        color="error"
-                        onClick={() =>
-                          handleAction(
-                            item.request_id,
-                            'reject',
-                          )
-                        }
-                        disabled={
-                          actingRequestId === item.request_id
-                        }
-                        sx={{
-                          minWidth: 58,
-                          whiteSpace: 'nowrap',
-                          fontWeight: 800,
-                        }}
-                      >
-                        반려
-                      </Button>
-
-                      <Button
-                        size="small"
-                        variant="contained"
-                        color="success"
-                        onClick={() =>
-                          handleAction(
-                            item.request_id,
-                            'approve',
-                          )
-                        }
-                        disabled={
-                          actingRequestId === item.request_id
-                        }
-                        sx={{
-                          minWidth: 82,
-                          whiteSpace: 'nowrap',
-                          fontWeight: 800,
-                        }}
-                      >
-                        {actingRequestId === item.request_id ? (
-                          <CircularProgress
-                            size={14}
-                            color="inherit"
-                          />
-                        ) : (
-                          '결재 승인'
-                        )}
-                      </Button>
-                    </Box>
-                  )}
-                </Collapse>
-              </Paper>
-            );
-          })
+                </details>
+              )}
+              <ApprovalSteps steps={steps} currentId={actionable ? active.id : null} rejectedStep={rejectedStep} />
+            </div>
+            {actionable && (
+              <footer className="approval-decision" key={'decision-' + active.id}>
+                <TextField label="결재 의견" size="small" placeholder="선택 입력"
+                  value={comments[active.request_id] || ''}
+                  disabled={actingRequestId === active.request_id}
+                  onChange={event => {
+                    const value = event.target.value;
+                    setComments(previous => ({ ...previous, [active.request_id]: value }));
+                  }} />
+                <Button size="small" variant="outlined" color="error"
+                  disabled={!!actingRequestId || !!deletingRequestId || loading}
+                  onClick={() => handleAction(active.request_id, 'reject')}>반려</Button>
+                <Button size="small" variant="contained"
+                  disabled={!!actingRequestId || !!deletingRequestId || loading}
+                  startIcon={actingRequestId === active.request_id ? <CircularProgress size={14} /> : <CheckIcon />}
+                  onClick={() => handleAction(active.request_id, 'approve')}>결재 승인</Button>
+              </footer>
+            )}
+          </aside>
         )}
-      </Box>
-
-      <ApprovalReportViewer
-        open={Boolean(previewRequest)}
-        request={previewRequest}
-        onClose={() => setPreviewRequest(null)}
-      />
-    </Box>
+      </div>
+      <ApprovalReportViewer open={Boolean(previewRequest)} request={previewRequest}
+        onClose={() => setPreviewRequest(null)} />
+    </div>
   );
 }
