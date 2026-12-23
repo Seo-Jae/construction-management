@@ -278,6 +278,7 @@ export default function Sidebar({
     </Tooltip>
   );
   const hasApprovalAccess = canAccessView('approval-inbox');
+  const hasOrganizationAccess = canAccessView('organization-chart');
   const hasDailyMenu = dailyMenus.some((item) => canAccessView(item.value));
   const hasWeeklyOverviewMenu = weeklyOverviewMenus.some((item) => canAccessView(item.value));
   const hasProgressMenu = progressMenus.some((item) => canAccessView(item.value));
@@ -496,6 +497,8 @@ export default function Sidebar({
         menus={[primary, secondary, ...shortcutMenus].filter((menu) => menu && !menu.disabled && (!menu.adminOnly || isSuperAdmin) && canAccessView(menu.value))
           .map((menu) => menu.value === 'feedback' && isSuperAdmin ? { ...menu, label: '건의·오류 관리' } : menu)}
       />
+      {drawerOpen && userRole === '담당자' && (primary || hasApprovalAccess || hasOrganizationAccess) &&
+        <div className="erp-nav-group">공통 업무</div>}
       {renderDashboardLink(primary, DashboardOutlinedIcon)}
 
       {isSuperAdmin && (
@@ -739,7 +742,7 @@ export default function Sidebar({
 
       {renderDashboardLink(secondary, HomeOutlinedIcon)}
 
-      {canAccessView('organization-chart') && (
+      {hasOrganizationAccess && (
       <Tooltip
         title={drawerOpen ? '' : '조직도'}
         placement="right"

@@ -69,7 +69,7 @@ import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
 import KoreanDatePicker from './components/KoreanDatePicker.jsx';
-import { dashboardNavigation } from './utils/dashboardNavigation.js';
+import { dashboardNavigation, isWeeklyOverviewHidden } from './utils/dashboardNavigation.js';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
 import './workspace.css';
@@ -937,6 +937,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     view,
     projectName = '',
   ) => {
+    if (isWeeklyOverviewHidden(userRole, view)) return false;
     if (['messenger', 'feedback', 'business-library'].includes(view)) return true;
     if (['user-management', 'project-management', 'guide'].includes(view)) return isSuperAdmin;
 
@@ -1128,6 +1129,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     if (
       storedView &&
+      !isWeeklyOverviewHidden(userRole, storedView) &&
       !(userRole === '담당자' && storedView === 'admin-dashboard') &&
       storedView !== 'messenger' &&
       Object.prototype.hasOwnProperty.call(

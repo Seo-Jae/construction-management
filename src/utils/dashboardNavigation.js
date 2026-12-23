@@ -1,3 +1,8 @@
+// Staff still submit their own weekly reports through report-weekly.
+export function isWeeklyOverviewHidden(role, view) {
+  return role === '담당자' && (view === 'weekly-overview' || view === 'weekly-overview-archive');
+}
+
 // Use the same destination for the top menu and returning from another business area.
 // A role determines priority only. Only existing view permissions can add a menu.
 export function dashboardNavigation(role, canView) {

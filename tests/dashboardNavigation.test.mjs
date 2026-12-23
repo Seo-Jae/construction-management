@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardNavigation } from '../src/utils/dashboardNavigation.js';
+import { dashboardNavigation, isWeeklyOverviewHidden } from '../src/utils/dashboardNavigation.js';
+
+test('staff keep weekly report submission but not the weekly overview or its archive', () => {
+  for (const view of ['weekly-overview', 'weekly-overview-archive']) {
+    assert.equal(isWeeklyOverviewHidden('담당자', view), true);
+    for (const role of ['관리자', '최고관리자', '안전관리자']) {
+      assert.equal(isWeeklyOverviewHidden(role, view), false);
+    }
+  }
+  for (const view of ['main', 'approval-inbox', 'organization-chart', 'report-weekly']) {
+    assert.equal(isWeeklyOverviewHidden('담당자', view), false);
+  }
+});
 
 test('담당자 Dashboard opens the assigned site even with overview access', () => {
   assert.deepEqual(dashboardNavigation('담당자', () => true), {
