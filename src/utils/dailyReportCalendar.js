@@ -61,7 +61,7 @@ export function reportDay(date, savedData) {
       job, day, night, name: worker?.name || '미등록',
       process: worker?.process || worker?.job || '',
       location: worker?.location || '',
-      workContent: worker?.workContent || worker?.work_content || '',
+      workContent: worker?.workContent ?? worker?.work_content ?? '',
     };
   });
   return {

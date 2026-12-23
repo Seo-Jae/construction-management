@@ -2,10 +2,8 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import LaborStatementSettings from './page/LaborStatementSettings.jsx';
 import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
-import { dailyReportSuggestions, workerAutocompleteCommitValue } from './utils/dailyReportSuggestions.js';
-import { applyWorkerBulkEdit, duplicateWorkerRows } from './utils/workerRowEditing.js';
-import WorkerBulkEditor from './components/WorkerBulkEditor.jsx';
 import { buildMonthlyDailyReport } from './utils/monthlyDailyReportExcel.js';
+import { dailyReportSuggestions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.139 자재관리 상단 관리영역·자재마스터 분리
 // v52.48.5.44.118 좌측메뉴 스크롤 발생시 폭 고정
 // v52.48.5.44.106 업무자료실 현장연동 시스템양식에 골구도 전달
@@ -28,27 +26,14 @@ import {
   Autocomplete,
   Box,
   Button,
-  Checkbox,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Drawer,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   IconButton,
-  InputBase,
   Menu,
   MenuItem,
-  Modal,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Toolbar,
   Tooltip,
@@ -59,9 +44,7 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
-import CloseIcon from '@mui/icons-material/Close';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
-import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import ExcelJS from 'exceljs';
@@ -73,7 +56,6 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
-import KoreanDatePicker from './components/KoreanDatePicker.jsx';
 import { dashboardNavigation, isWeeklyOverviewHidden } from './utils/dashboardNavigation.js';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
@@ -305,17 +287,6 @@ const formatYYYYMMDD = (dateStr) => {
 const jobOptions = ['소장', '관리자', '직영', '먹매김', '단열', '합지', '경량벽체', '세대천정', '공용홀천정', '몰딩', '걸레받이', '수장', '외주', '기타', '용역'];
 
 const processOptions = DEFAULT_PROJECT_PROCESSES;
-
-const modalStyle = {
-  position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-  width: '95vw', maxWidth: '1400px', height: '82vh',
-  bgcolor: 'background.paper', boxShadow: 24, borderRadius: '8px',
-  display: 'flex', flexDirection: 'column', overflow: 'hidden',
-};
-
-const headerCellStyle = { borderRight: '1px solid #cbd5e1', fontWeight: 'bold', color: '#334155', py: 1 };
-const bodyCellStyle = { borderRight: '1px solid #cbd5e1', p: 0 }; 
-
 
 
 const viewTitles = {
@@ -1061,7 +1032,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [open, setOpen] = useState(true);
   const [managementMenuAnchor, setManagementMenuAnchor] = useState(null);
   const [workAlertOpen, setWorkAlertOpen] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
+  const dailyReportRef = useRef(null);
+  const afterDailyEdit = action => {
+    if (dailyReportRef.current) dailyReportRef.current.navigate(action);
+    else action();
+  };
   const [buildingConfigSnapshot, setBuildingConfigSnapshot] = useState(null);
   const buildingLoadFailed = buildingConfigSnapshot?.projectName === activeProjectName && buildingConfigSnapshot.failed;
   const buildingConfigsReady = buildingConfigSnapshot?.projectName === activeProjectName && !buildingLoadFailed;
@@ -1069,8 +1044,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     ? buildingConfigSnapshot.configs
     : EMPTY_BUILDING_CONFIGS;
   const [buildingSetupVersion, setBuildingSetupVersion] = useState(0);
-  const [selectedDateKey, setSelectedDateKey] = useState('');
-  const [selectedDateDisplay, setSelectedDateDisplay] = useState('');
 
   const [reportDate, setReportDate] = useState(() => createKoreaCalendarDate());
   const viewYear = reportDate.getFullYear();
@@ -1207,24 +1180,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [reportLoadError, setReportLoadError] = useState('');
   const [reportRetry, setReportRetry] = useState(0);
   const needsReportHistory = currentView === 'daily' || currentView === 'daily-monthly-workers';
-  const workerJobOptions = useMemo(() => dailyReportSuggestions(
-    savedDataProject === activeProjectName ? savedData : {}, 'job', jobOptions, normalizeDailyReportJob,
-  ), [savedData, savedDataProject, activeProjectName]);
-  const workerProcessOptions = useMemo(() => dailyReportSuggestions(
-    savedDataProject === activeProjectName ? savedData : {}, 'process', jobOptions,
-  ), [savedData, savedDataProject, activeProjectName]);
+  const workerOptions = useMemo(() => ({
+    job: dailyReportSuggestions(savedData, 'job', jobOptions, normalizeDailyReportJob),
+    process: dailyReportSuggestions(savedData, 'process', jobOptions),
+  }), [savedData]);
   const [manualStatus, setManualStatus] = useState({});
 
-  const [workerRows, setWorkerRows] = useState([]);
-  const [savingWorkers, setSavingWorkers] = useState(false);
-  const [incomingWorkers, setIncomingWorkers] = useState(null);
-  const [taskRows, setTaskRows] = useState([]);
-  const [selectedWorkers, setSelectedWorkers] = useState([]);
-  const [workerBulkOpen, setWorkerBulkOpen] = useState(false);
-  const [selectedTasks, setSelectedTasks] = useState([]);
-
-  const [workerFetchDate, setWorkerFetchDate] = useState('');
-  const [taskFetchDate, setTaskFetchDate] = useState('');
 
   const [selectedProcess, setSelectedProcess] = useState(() =>
     readDashboardSessionValue('selectedProcess') || processOptions[0],
@@ -1956,6 +1917,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   };
 
   const handleSelectManagementArea = (area) => {
+    handleCloseManagementMenu();
+    afterDailyEdit(() => switchManagementArea(area));
+  };
+
+  const switchManagementArea = (area) => {
     const { primary } = dashboardNavigation(userRole, (view) => canAccessView(view, activeProjectName));
     setManagementArea(area);
 
@@ -1971,8 +1937,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           primary?.value || 'main',
       );
     }
-
-    handleCloseManagementMenu();
   };
 
   const handlePrevMonth = () => setReportDate(date => new Date(date.getFullYear(), date.getMonth() - 1, 1));
@@ -2572,66 +2536,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     }
   };
 
-  const normalizeWorker = (worker, index = 0) => ({
-    ...worker,
-    id: worker?.id ?? `saved-${index}`,
-    job: normalizeDailyReportJob(worker?.job) || null,
-    name: worker?.name ?? '',
-    process: worker?.process || worker?.job || null,
-    location: worker?.location || '',
-    workContent: worker?.workContent || worker?.work_content || '',
-    day: worker?.day ?? 1,
-    night: worker?.night ?? 0,
-  });
-
-  const handleOpenModal = (day, focusRow) => {
-    if (isClosed(day.date)) {
-      showDashboardToast(
-        '마감된 일자입니다. 관리자에게 연락하여 주시기 바랍니다.',
-        'warning',
-      );
-      return;
-    }
-
-    setSelectedDateKey(day.date);
-    setSelectedDateDisplay(`${day.date} (${day.dayName})`);
-
-    const parts = day.date.split('.');
-    const targetDate = new Date(
-      2000 + parseInt(parts[0], 10),
-      parseInt(parts[1], 10) - 1,
-      parseInt(parts[2], 10),
-    );
-
-    targetDate.setDate(targetDate.getDate() - 1);
-    const prevDayStr = formatYYYYMMDD(formatYYMMDD(targetDate));
-
-    setWorkerFetchDate(prevDayStr);
-    setTaskFetchDate(prevDayStr);
-
-    const currentData = savedData[day.date];
-    setWorkerRows(
-      (currentData?.workers || []).map((worker, index) =>
-        normalizeWorker(worker, index),
-      ),
-    );
-    setTaskRows(currentData?.tasks || []);
-    setSelectedWorkers([]);
-    setWorkerBulkOpen(false);
-    setModalOpen(true);
-    if (Number.isInteger(focusRow)) {
-      requestAnimationFrame(() => focusWorkerGridCell(focusRow, 4));
-    }
-  };
-  const handleCloseModal = () => {
-    if (savingWorkers) return;
-    setModalOpen(false);
-    setIncomingWorkers(null);
-    setSelectedWorkers([]);
-    setSelectedTasks([]);
-  };
-  const handleCardTaskChange = (date, field, value) => { if (isClosed(date)) return; setSavedData(prev => ({ ...prev, [date]: { ...(prev[date] || { workers: [], tasks: [] }), [field]: value } })); };
-  const handleTaskBlur = async (dateKey) => { await syncDataToDB(dateKey); };
   const handleSetNoTask = async (dateKey) => {
     if (isClosed(dateKey)) return;
 
@@ -2665,563 +2569,33 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     window.dispatchEvent(new Event('daily-reports-changed'));
     showDashboardToast('작업 없음으로 마감했습니다.', 'success');
   };
-  const handleFetchPreviousCardTasks = async (currentDateKey) => {
-    if (isClosed(currentDateKey)) return;
-    const parts = currentDateKey.split('.'); const curr = new Date(2000 + parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)); curr.setDate(curr.getDate() - 1);
-    const prevDateKey = formatYYMMDD(curr); const prevData = savedData[prevDateKey];
-    if (!prevData?.todayTask && !prevData?.tomorrowTask) {
-      showDashboardToast('가져올 내용이 없습니다.', 'warning');
-      return;
-    }
-    const overrides = { ...(savedData[currentDateKey] || {}), todayTask: prevData.todayTask, tomorrowTask: prevData.tomorrowTask };
-    setSavedData(prev => ({ ...prev, [currentDateKey]: overrides })); await syncDataToDB(currentDateKey, overrides);
-  };
-  const handleSaveModal = async () => {
-    const isValid = workerRows.every(
-      (row) =>
-        row.job &&
-        row.name &&
-        row.name.trim() !== '' &&
-        row.process &&
-        row.day !== '' &&
-        row.day !== null,
-    );
-
-    if (!isValid) {
-      showDashboardToast(
-        '구분, 성명, 공정, 주간 항목을 확인해주세요.',
-        'warning',
-      );
-      return;
-    }
-
-    if (savingWorkers) return;
-    if (isClosed(selectedDateKey)) {
+  const saveDailyWorkers = async (dateKey, workers) => {
+    if (isClosed(dateKey)) {
       showDashboardToast('마감된 일보입니다. 마감을 취소한 후 수정해 주세요.', 'warning');
-      return;
+      return false;
     }
-    const overrides = { workers: workerRows, tasks: taskRows };
-    // A reopened no-work report may now contain an actual roster.
-    const previous = savedData[selectedDateKey];
-    if (workerRows.length && !previous?.workers?.length && previous?.todayTask === '작업없음') {
+    // syncDataToDB preserves the report's other fields, including the legacy task list.
+    const overrides = { workers };
+    const previous = savedData[dateKey];
+    if (workers.length && !previous?.workers?.length && previous?.todayTask === '작업없음') {
       overrides.todayTask = '';
       if (previous.tomorrowTask === '작업없음') overrides.tomorrowTask = '';
     }
-    setSavingWorkers(true);
     try {
-      if (!await syncDataToDB(selectedDateKey, overrides)) throw new Error('일보 저장 실패');
+      if (!await syncDataToDB(dateKey, overrides)) throw new Error('일보 저장 실패');
       setSavedData(prev => ({
         ...prev,
-        [selectedDateKey]: { ...prev[selectedDateKey], ...overrides },
+        [dateKey]: { ...prev[dateKey], ...overrides },
       }));
       window.dispatchEvent(new Event('daily-reports-changed'));
-      handleCloseModal();
       showDashboardToast('근로자 명단을 저장했습니다.', 'success');
+      return true;
     } catch (error) {
       console.error('근로자 명단 저장 오류', error);
       showDashboardToast('저장하지 못했습니다. 작성한 명단을 확인하고 다시 시도해 주세요.', 'error');
-    } finally {
-      setSavingWorkers(false);
+      return false;
     }
   };
-  const suppressedEnterCellRef =
-    useRef('');
-
-  const workerGridInputRefs =
-    useRef(new Map());
-
-  const getWorkerCellKey = (
-    rowIndex,
-    columnIndex,
-  ) =>
-    `${rowIndex}:${columnIndex}`;
-
-  const isEnterEvent = (
-    event,
-  ) =>
-    event.key === 'Enter' ||
-    event.code === 'NumpadEnter';
-
-  const setWorkerGridInputRef = (
-    rowIndex,
-    columnIndex,
-    node,
-  ) => {
-    const key =
-      getWorkerCellKey(
-        rowIndex,
-        columnIndex,
-      );
-
-    if (node) {
-      workerGridInputRefs.current.set(
-        key,
-        node,
-      );
-      return;
-    }
-
-    workerGridInputRefs.current.delete(
-      key,
-    );
-  };
-
-  const getWorkerGridInput = (
-    rowIndex,
-    columnIndex,
-  ) => {
-    const key =
-      getWorkerCellKey(
-        rowIndex,
-        columnIndex,
-      );
-
-    const registeredInput =
-      workerGridInputRefs.current.get(
-        key,
-      );
-
-    if (
-      registeredInput &&
-      typeof registeredInput.focus ===
-        'function'
-    ) {
-      return registeredInput;
-    }
-
-    return document.querySelector(
-      `[data-worker-grid-input="true"]` +
-        `[data-worker-row="${rowIndex}"]` +
-        `[data-worker-column="${columnIndex}"]`,
-    );
-  };
-
-  const focusWorkerGridCell = (
-    rowIndex,
-    columnIndex,
-  ) => {
-    const applyFocus = () => {
-      const target =
-        getWorkerGridInput(
-          rowIndex,
-          columnIndex,
-        );
-
-      if (
-        !target ||
-        typeof target.focus !==
-          'function'
-      ) {
-        return false;
-      }
-
-      target.focus({
-        preventScroll: true,
-      });
-
-      target.scrollIntoView?.({
-        block: 'nearest',
-        inline: 'nearest',
-      });
-
-      if (
-        typeof target.select ===
-          'function'
-      ) {
-        target.select();
-      }
-
-      return true;
-    };
-
-    const focusedImmediately =
-      applyFocus();
-
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        applyFocus();
-      }, 0);
-    });
-
-    return focusedImmediately;
-  };
-
-  const handleWorkerGridKeyDown = (
-    event,
-    rowIndex,
-    columnIndex,
-  ) => {
-    /*
-      자동완성 목록이 열린 상태의 Enter는
-      MUI의 항목 선택에 먼저 사용합니다.
-      이어지는 keyup에서는 아래 이동을 한 번 건너뜁니다.
-    */
-    if (isEnterEvent(event)) {
-      const isAutocompleteOpen =
-        event.currentTarget?.getAttribute(
-          'aria-expanded',
-        ) === 'true' ||
-        event.target?.getAttribute(
-          'aria-expanded',
-        ) === 'true';
-
-      if (
-        isAutocompleteOpen ||
-        event.defaultPrevented
-      ) {
-        suppressedEnterCellRef.current =
-          getWorkerCellKey(
-            rowIndex,
-            columnIndex,
-          );
-      }
-
-      return;
-    }
-
-    if (
-      event.key === 'ArrowUp' ||
-      event.key === 'ArrowDown'
-    ) {
-      const isAutocompleteOpen =
-        event.currentTarget?.getAttribute(
-          'aria-expanded',
-        ) === 'true' ||
-        event.target?.getAttribute(
-          'aria-expanded',
-        ) === 'true';
-
-      /*
-        구분·공정 자동완성 목록이 열려 있으면
-        방향키는 목록 항목 이동에 그대로 사용합니다.
-      */
-      if (isAutocompleteOpen) {
-        return;
-      }
-
-      const nextRowIndex =
-        event.key === 'ArrowUp'
-          ? rowIndex - 1
-          : rowIndex + 1;
-
-      if (
-        nextRowIndex < 0 ||
-        nextRowIndex >=
-          workerRows.length
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      focusWorkerGridCell(
-        nextRowIndex,
-        columnIndex,
-      );
-
-      return;
-    }
-
-    if (event.key !== 'Tab') {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    const lastColumnIndex = 6;
-
-    if (event.shiftKey) {
-      if (columnIndex > 0) {
-        focusWorkerGridCell(
-          rowIndex,
-          columnIndex - 1,
-        );
-        return;
-      }
-
-      if (rowIndex > 0) {
-        focusWorkerGridCell(
-          rowIndex - 1,
-          lastColumnIndex,
-        );
-      }
-
-      return;
-    }
-
-    if (
-      columnIndex <
-      lastColumnIndex
-    ) {
-      focusWorkerGridCell(
-        rowIndex,
-        columnIndex + 1,
-      );
-      return;
-    }
-
-    focusWorkerGridCell(
-      rowIndex + 1,
-      0,
-    );
-  };
-
-  const handleWorkerNameKeyDown = (
-    event,
-    rowIndex,
-  ) => {
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      event.stopPropagation();
-
-      focusWorkerGridCell(
-        rowIndex,
-        event.shiftKey ? 0 : 2,
-      );
-      return;
-    }
-
-    handleWorkerGridKeyDown(
-      event,
-      rowIndex,
-      1,
-    );
-  };
-
-  const handleWorkerAutocompleteKeyDown = (
-    event,
-    rowIndex,
-    columnIndex,
-    muiKeyDown,
-  ) => {
-    if (event.key === 'Tab' && (columnIndex === 0 || columnIndex === 2)) {
-      if (event.nativeEvent?.isComposing) {
-        event.preventDefault();
-        return;
-      }
-      const row = workerRows[rowIndex];
-      if (row) handleWorkerChange(row.id, columnIndex === 0 ? 'job' : 'process', workerAutocompleteCommitValue(event.target));
-    }
-    const popupWasOpen =
-      event.currentTarget?.getAttribute(
-        'aria-expanded',
-      ) === 'true' ||
-      event.target?.getAttribute(
-        'aria-expanded',
-      ) === 'true';
-
-    const isVerticalArrow =
-      event.key === 'ArrowUp' ||
-      event.key === 'ArrowDown';
-
-    /*
-      Tab은 위에서 입력값을 확정한 뒤 가로 이동시킵니다.
-
-      자동완성 목록이 닫힌 상태의 ↑↓도
-      목록을 새로 열지 않고 같은 열의 위·아래 행으로 이동합니다.
-    */
-    if (
-      event.key === 'Tab' ||
-      (
-        isVerticalArrow &&
-        !popupWasOpen
-      )
-    ) {
-      handleWorkerGridKeyDown(
-        event,
-        rowIndex,
-        columnIndex,
-      );
-
-      if (event.defaultPrevented) {
-        return;
-      }
-    }
-
-    muiKeyDown?.(event);
-
-    if (
-      isEnterEvent(event) &&
-      popupWasOpen
-    ) {
-      suppressedEnterCellRef.current =
-        getWorkerCellKey(
-          rowIndex,
-          columnIndex,
-        );
-    }
-
-    /*
-      Enter와 일반 키는 기존 처리 유지.
-      Tab 및 ↑↓는 위에서 이미 처리했거나
-      열린 자동완성 목록이 처리했으므로 중복 호출하지 않습니다.
-    */
-    if (
-      event.key !== 'Tab' &&
-      !isVerticalArrow
-    ) {
-      handleWorkerGridKeyDown(
-        event,
-        rowIndex,
-        columnIndex,
-      );
-    }
-  };
-
-  const handleWorkerGridKeyUp = (
-    event,
-    rowIndex,
-    columnIndex,
-  ) => {
-    if (!isEnterEvent(event)) {
-      return;
-    }
-
-    /*
-      한글 IME 조합 중인 Enter는 글자 확정에 사용하고,
-      조합이 끝난 keyup에서만 이동합니다.
-    */
-    if (
-      event.nativeEvent?.isComposing ||
-      event.isComposing
-    ) {
-      return;
-    }
-
-    const cellKey =
-      getWorkerCellKey(
-        rowIndex,
-        columnIndex,
-      );
-
-    if (
-      suppressedEnterCellRef.current ===
-      cellKey
-    ) {
-      suppressedEnterCellRef.current =
-        '';
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    focusWorkerGridCell(
-      rowIndex + 1,
-      columnIndex,
-    );
-  };
-
-  const handleFetchWorkers = () => {
-    const targetKey = formatYYMMDD(new Date(workerFetchDate));
-    const previousWorkers = savedData[targetKey]?.workers || [];
-
-    if (previousWorkers.length === 0) {
-      showDashboardToast('가져올 데이터가 없습니다.', 'warning');
-      return;
-    }
-
-    const normalizedWorkers = previousWorkers.map((worker, index) =>
-      normalizeWorker(
-        {
-          ...worker,
-          id: `${Date.now()}-${index}-${Math.random()}`,
-        },
-        index,
-      ),
-    );
-
-    if (workerRows.length) {
-      setIncomingWorkers(normalizedWorkers);
-      return;
-    }
-
-    setWorkerRows(normalizedWorkers);
-    setSelectedWorkers([]);
-    setWorkerBulkOpen(false);
-  };
-
-  const importWorkers = (replace) => {
-    setWorkerRows(rows => replace ? incomingWorkers : [...rows, ...incomingWorkers]);
-    setIncomingWorkers(null);
-    setSelectedWorkers([]);
-    setWorkerBulkOpen(false);
-  };
-
-  const handleAddWorker = () => {
-    setWorkerRows((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random()}`,
-        job: null,
-        name: '',
-        process: null,
-        location: '',
-        workContent: '',
-        day: 1,
-        night: 0,
-      },
-    ]);
-    requestAnimationFrame(() => focusWorkerGridCell(workerRows.length, 0));
-  };
-
-  const handleDuplicateWorkers = () => {
-    const copies = duplicateWorkerRows(workerRows, selectedWorkers);
-    if (!copies.length) return;
-    setWorkerRows(previous => [...previous, ...copies]);
-    setSelectedWorkers(copies.map(row => row.id));
-    setWorkerBulkOpen(false);
-    requestAnimationFrame(() => focusWorkerGridCell(workerRows.length, 1));
-  };
-
-  const handleDeleteWorkers = () => {
-    setWorkerRows((prev) =>
-      prev.filter((row) => !selectedWorkers.includes(row.id)),
-    );
-    setSelectedWorkers([]);
-    setWorkerBulkOpen(false);
-  };
-
-  const handleSelectAllWorkers = (event) =>
-    setSelectedWorkers(
-      event.target.checked ? workerRows.map((row) => row.id) : [],
-    );
-
-  const handleSelectWorker = (id) =>
-    setSelectedWorkers((prev) =>
-      prev.includes(id)
-        ? prev.filter((item) => item !== id)
-        : [...prev, id],
-    );
-
-  const handleWorkerChange = (id, field, value) =>
-    setWorkerRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== id) return row;
-
-        if (field === 'job') {
-          const shouldFollowJob = !row.process || row.process === row.job;
-          return {
-            ...row,
-            job: normalizeDailyReportJob(value),
-            process: shouldFollowJob ? normalizeDailyReportJob(value) : row.process,
-          };
-        }
-
-        return {
-          ...row,
-          [field]: field === 'process' ? String(value || '').trim() : value,
-        };
-      }),
-    );
-  const handleFetchTasks = () => { const targetKey = formatYYMMDD(new Date(taskFetchDate)); if (savedData[targetKey]?.tasks?.length > 0) { if (taskRows.length > 0 && !window.confirm('추가하시겠습니까?')) { setTaskRows(savedData[targetKey].tasks.map(t => ({ ...t, id: Date.now() + Math.random() }))); return; } setTaskRows(prev => [...prev, ...savedData[targetKey].tasks.map(t => ({ ...t, id: Date.now() + Math.random() }))]); } else showDashboardToast('가져올 데이터가 없습니다.', 'warning'); };
-  const handleAddTask = () => setTaskRows([...taskRows, { id: Date.now(), taskName: '', amount: '' }]);
-  const handleDeleteTasks = () => { setTaskRows(taskRows.filter(row => !selectedTasks.includes(row.id))); setSelectedTasks([]); };
-  const handleSelectAllTasks = (e) => setSelectedTasks(e.target.checked ? taskRows.map(row => row.id) : []);
-  const handleSelectTask = (id) => setSelectedTasks(selectedTasks.includes(id) ? selectedTasks.filter(item => item !== id) : [...selectedTasks, id]);
-  const handleTaskChange = (id, field, value) => setTaskRows(prev => prev.map(row => row.id === id ? { ...row, [field]: value } : row));
 
   const isCompletedProgressCell = (
     cellKey,
@@ -3722,7 +3096,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 }
                 loading={projectOptionsLoading}
                 disableClearable
-                onChange={handleSelectManagementProject}
+                onChange={(event, name) => afterDailyEdit(() => handleSelectManagementProject(event, name))}
                 noOptionsText="등록된 현장이 없습니다."
                 loadingText="현장목록 불러오는 중..."
                 isOptionEqualToValue={(
@@ -3795,7 +3169,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             />
 
             <Tooltip title="로그아웃">
-              <IconButton aria-label="로그아웃" onClick={onLogout} sx={{ color: '#475569' }}>
+              <IconButton aria-label="로그아웃" onClick={() => afterDailyEdit(onLogout)} sx={{ color: '#475569' }}>
                 <LogoutOutlinedIcon />
               </IconButton>
             </Tooltip>
@@ -3839,7 +3213,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           <Sidebar
             key={user?.id || userProfile?.auth_user_id || ''}
             currentView={currentView}
-            onViewChange={handleSidebarViewChange}
+            onViewChange={view => afterDailyEdit(() => handleSidebarViewChange(view))}
             drawerOpen={open}
             onExpandDrawer={() => setOpen(true)}
             userId={user?.id || ''}
@@ -4090,7 +3464,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
           {currentView === 'daily' && activeProjectName && savedDataProject === activeProjectName && (
             <DailyReport
-              key={activeProjectName}
+              key={JSON.stringify([activeProjectName, formatYYMMDD(reportDate)])}
+              ref={dailyReportRef}
+              workerOptions={workerOptions}
               reportDate={reportDate}
               onSelectDate={setReportDate}
               savedData={savedData}
@@ -4098,7 +3474,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               handlePrevMonth={handlePrevMonth}
               handleNextMonth={handleNextMonth}
               handleGoToMonth={handleGoToMonth}
-              handleOpenModal={handleOpenModal}
+              onSaveWorkers={saveDailyWorkers}
               handleDownloadExcel={handleDownloadExcel}
               handleDownloadMonthlyExcel={handleDownloadMonthlyExcel}
               handleToggleDeadline={handleToggleDeadline}
@@ -4402,665 +3778,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
         </Box>
       </Box>
-
-      <Modal className="daily-editor erp-dialog" open={modalOpen} onClose={handleCloseModal}>
-        <Box sx={modalStyle} role="dialog" aria-modal="true" aria-labelledby="daily-editor-heading">
-          <Box className="daily-editor-title">
-            <Typography id="daily-editor-heading">근로자 추가/수정 · {selectedDateDisplay}</Typography>
-            <IconButton aria-label="명단 편집 닫기" disabled={savingWorkers} onClick={handleCloseModal} size="small"><CloseIcon /></IconButton>
-          </Box>
-
-          <Box
-            className="daily-editor-body"
-            inert={savingWorkers || undefined}
-            sx={{
-              flexGrow: 1,
-              minHeight: 0,
-              p: 2,
-              overflow: 'hidden',
-              bgcolor: '#f1f5f9',
-            }}
-          >
-            <Paper
-              sx={{
-                height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                minHeight: 0,
-                boxSizing: 'border-box',
-                p: 1.5,
-              }}
-            >
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  mb: 1,
-                  flexWrap: 'wrap',
-                  gap: 1.5,
-                  flexShrink: 0,
-                }}
-              >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Typography sx={{ fontSize: 15, fontWeight: 700 }}>
-                    근로자 명단 · {workerRows.length}명
-                  </Typography>
-                  <Tooltip arrow title={<>
-                    Tab과 Shift+Tab으로 좌우로 이동합니다.<br />
-                    ↑↓는 같은 열에서 위아래로, Enter는 아래 행으로 이동합니다.<br />
-                    구분·공정 목록이 열린 동안은 ↑↓로 항목을 고릅니다.
-                  </>}>
-                    <IconButton size="small" aria-label="입력 단축키"><KeyboardOutlinedIcon fontSize="small" /></IconButton>
-                  </Tooltip>
-                </Box>
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    gap: 0.5,
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <KoreanDatePicker
-                    size="small"
-                    value={workerFetchDate}
-                    onChange={setWorkerFetchDate}
-                    ariaLabel="불러올 근로자 날짜"
-                    sx={{ width: 138 }}
-                    inputSx={{
-                      py: 0.2,
-                      fontSize: '0.75rem',
-                    }}
-                  />
-
-                  <Button variant="outlined" size="small" onClick={handleFetchWorkers}>명단 가져오기</Button>
-                  <Button variant="outlined" size="small" onClick={handleAddWorker}>행 추가</Button>
-                  <Button variant="outlined" size="small" disabled={!selectedWorkers.length} onClick={handleDuplicateWorkers}>선택 행 복사</Button>
-                  <Button variant={workerBulkOpen ? 'contained' : 'outlined'} size="small" disabled={!selectedWorkers.length}
-                    onClick={() => setWorkerBulkOpen(open => !open)}>일괄 수정{selectedWorkers.length > 0 ? ` (${selectedWorkers.length})` : ''}</Button>
-                  <Button variant="outlined" size="small" color="error" onClick={handleDeleteWorkers}
-                    disabled={!selectedWorkers.length}>삭제</Button>
-                </Box>
-              </Box>
-
-              {workerBulkOpen && <WorkerBulkEditor count={selectedWorkers.length} processOptions={workerProcessOptions}
-                onClose={() => setWorkerBulkOpen(false)} onApply={values => {
-                  setWorkerRows(previous => applyWorkerBulkEdit(previous, selectedWorkers, values));
-                  setWorkerBulkOpen(false);
-                }} />}
-
-              <TableContainer
-                sx={{
-                  flexGrow: 1,
-                  minHeight: 0,
-                  overflow: 'auto',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '4px',
-                  bgcolor: 'white',
-                }}
-              >
-                <Table
-                  stickyHeader
-                  size="small"
-                  sx={{
-                    minWidth: 1170,
-                    tableLayout: 'fixed',
-                    '& tbody .MuiTableCell-root': { borderBottom: '1px solid #e2e8f0' },
-                    '& tbody tr:focus-within': { bgcolor: '#e0f2fe' },
-                    '& tbody td:focus-within': { bgcolor: '#fff', boxShadow: 'inset 0 0 0 2px #0284c7' },
-                  }}
-                >
-                  <TableHead>
-                    <TableRow sx={{ bgcolor: '#f8fafc' }}>
-                      <TableCell
-                        padding="checkbox"
-                        align="center"
-                        sx={{
-                          width: 54,
-                          borderRight: '1px solid #cbd5e1',
-                          fontWeight: 'bold',
-                        }}
-                      >
-                        <Checkbox
-                          size="small"
-                          onChange={handleSelectAllWorkers}
-                          checked={
-                            workerRows.length > 0 &&
-                            selectedWorkers.length === workerRows.length
-                          }
-                          indeterminate={
-                            selectedWorkers.length > 0 &&
-                            selectedWorkers.length < workerRows.length
-                          }
-                        />
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 52 }}
-                      >
-                        No.
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 125 }}
-                      >
-                        구분
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 120 }}
-                      >
-                        성명
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 125 }}
-                      >
-                        공정
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 150 }}
-                      >
-                        위치
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 270 }}
-                      >
-                        작업내용
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{ ...headerCellStyle, width: 74 }}
-                      >
-                        주간
-                      </TableCell>
-
-                      <TableCell
-                        align="center"
-                        sx={{
-                          width: 74,
-                          py: 1,
-                          fontWeight: 'bold',
-                          color: '#334155',
-                        }}
-                      >
-                        야간
-                      </TableCell>
-                    </TableRow>
-                  </TableHead>
-
-                  <TableBody>
-                    {workerRows.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={9}
-                          align="center"
-                          sx={{
-                            py: 10,
-                            color: 'text.secondary',
-                            borderBottom: 'none',
-                          }}
-                        >
-                          <Typography fontWeight={700} color="#334155">등록된 근로자가 없습니다.</Typography>
-                          <Typography sx={{ mt: 0.5, mb: 2, fontSize: 12 }}>전일 명단을 가져오거나 새 근로자를 추가해 주세요.</Typography>
-                          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
-                            <Button variant="outlined" size="small" onClick={handleFetchWorkers}>선택일 명단 가져오기</Button>
-                            <Button variant="contained" size="small" onClick={handleAddWorker}>근로자 추가</Button>
-                          </Box>
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      workerRows.map((row, index) => (
-                        <TableRow hover key={row.id} selected={selectedWorkers.includes(row.id)}>
-                          <TableCell
-                            padding="checkbox"
-                            align="center"
-                            sx={{
-                              borderRight: '1px solid #cbd5e1',
-                            }}
-                          >
-                            <Checkbox
-                              size="small"
-                              checked={selectedWorkers.includes(row.id)}
-                              onChange={() => handleSelectWorker(row.id)}
-                            />
-                          </TableCell>
-
-                          <TableCell
-                            align="center"
-                            sx={{
-                              py: 0.5,
-                              color: '#334155',
-                              borderRight: '1px solid #cbd5e1',
-                            }}
-                          >
-                            {index + 1}
-                          </TableCell>
-
-                          <TableCell align="center" sx={bodyCellStyle}>
-                            <Autocomplete
-                              options={workerJobOptions}
-                              freeSolo
-                              autoSelect
-                              autoHighlight={false}
-                              value={row.job}
-                              onChange={(_, newValue) =>
-                                handleWorkerChange(row.id, 'job', newValue)
-                              }
-                              disableClearable
-                              size="small"
-                              renderInput={(params) => (
-                                <TextField
-                                  {...params}
-                                  variant="standard"
-                                  InputProps={{
-                                    ...params.InputProps,
-                                    disableUnderline: true,
-                                  }}
-                                  inputRef={(node) =>
-                                    setWorkerGridInputRef(
-                                      index,
-                                      0,
-                                      node,
-                                    )
-                                  }
-                                  inputProps={{
-                                    ...params.inputProps,
-                                    className: `${
-                                      params.inputProps?.className || ''
-                                    } excel-input`,
-                                    'data-worker-grid-input': 'true',
-                                    'data-worker-row': index,
-                                    'data-worker-column': 0,
-                                  }}
-                                  onKeyDown={(event) =>
-                                    handleWorkerAutocompleteKeyDown(
-                                      event,
-                                      index,
-                                      0,
-                                      params.inputProps
-                                        ?.onKeyDown,
-                                    )
-                                  }
-                                  onKeyUp={(event) =>
-                                    handleWorkerGridKeyUp(
-                                      event,
-                                      index,
-                                      0,
-                                    )
-                                  }
-                                  sx={{
-                                    '& input': {
-                                      py: 1,
-                                      textAlign: 'center',
-                                      fontSize: '0.78rem',
-                                    },
-                                  }}
-                                />
-                              )}
-                            />
-                          </TableCell>
-
-                          <TableCell align="center" sx={bodyCellStyle}>
-                            <InputBase
-                              className="excel-input"
-                              value={row.name}
-                              inputRef={(node) =>
-                                setWorkerGridInputRef(
-                                  index,
-                                  1,
-                                  node,
-                                )
-                              }
-                              inputProps={{
-                                'data-worker-grid-input': 'true',
-                                'data-worker-row': index,
-                                'data-worker-column': 1,
-                              }}
-                              onKeyDown={(event) =>
-                                handleWorkerNameKeyDown(
-                                  event,
-                                  index,
-                                )
-                              }
-                              onKeyUp={(event) =>
-                                handleWorkerGridKeyUp(
-                                  event,
-                                  index,
-                                  1,
-                                )
-                              }
-                              onChange={(event) =>
-                                handleWorkerChange(
-                                  row.id,
-                                  'name',
-                                  event.target.value,
-                                )
-                              }
-                              sx={{
-                                width: '100%',
-                                px: 0.7,
-                                input: {
-                                  textAlign: 'center',
-                                  fontSize: '0.78rem',
-                                },
-                              }}
-                            />
-                          </TableCell>
-
-                          <TableCell align="center" sx={bodyCellStyle}>
-                            <Autocomplete
-                              options={workerProcessOptions}
-                              freeSolo
-                              autoSelect
-                              autoHighlight={false}
-                              value={row.process}
-                              onChange={(_, newValue) =>
-                                handleWorkerChange(
-                                  row.id,
-                                  'process',
-                                  newValue,
-                                )
-                              }
-                              disableClearable
-                              size="small"
-                              renderInput={(params) => (
-                                <TextField
-                                  {...params}
-                                  variant="standard"
-                                  InputProps={{
-                                    ...params.InputProps,
-                                    disableUnderline: true,
-                                  }}
-                                  inputRef={(node) =>
-                                    setWorkerGridInputRef(
-                                      index,
-                                      2,
-                                      node,
-                                    )
-                                  }
-                                  inputProps={{
-                                    ...params.inputProps,
-                                    className: `${
-                                      params.inputProps?.className || ''
-                                    } excel-input`,
-                                    'data-worker-grid-input': 'true',
-                                    'data-worker-row': index,
-                                    'data-worker-column': 2,
-                                  }}
-                                  onKeyDown={(event) =>
-                                    handleWorkerAutocompleteKeyDown(
-                                      event,
-                                      index,
-                                      2,
-                                      params.inputProps
-                                        ?.onKeyDown,
-                                    )
-                                  }
-                                  onKeyUp={(event) =>
-                                    handleWorkerGridKeyUp(
-                                      event,
-                                      index,
-                                      2,
-                                    )
-                                  }
-                                  sx={{
-                                    '& input': {
-                                      py: 1,
-                                      textAlign: 'center',
-                                      fontSize: '0.78rem',
-                                    },
-                                  }}
-                                />
-                              )}
-                            />
-                          </TableCell>
-
-                          <TableCell align="center" sx={bodyCellStyle}>
-                            <InputBase
-                              className="excel-input"
-                              value={row.location}
-                              inputRef={(node) =>
-                                setWorkerGridInputRef(
-                                  index,
-                                  3,
-                                  node,
-                                )
-                              }
-                              inputProps={{
-                                'data-worker-grid-input': 'true',
-                                'data-worker-row': index,
-                                'data-worker-column': 3,
-                              }}
-                              onKeyDown={(event) =>
-                                handleWorkerGridKeyDown(
-                                  event,
-                                  index,
-                                  3,
-                                )
-                              }
-                              onKeyUp={(event) =>
-                                handleWorkerGridKeyUp(
-                                  event,
-                                  index,
-                                  3,
-                                )
-                              }
-                              onChange={(event) =>
-                                handleWorkerChange(
-                                  row.id,
-                                  'location',
-                                  event.target.value,
-                                )
-                              }
-                              placeholder="예: 101동 3층"
-                              sx={{
-                                width: '100%',
-                                px: 0.8,
-                                input: {
-                                  textAlign: 'center',
-                                  fontSize: '0.78rem',
-                                },
-                              }}
-                            />
-                          </TableCell>
-
-                          <TableCell align="center" sx={bodyCellStyle}>
-                            <InputBase
-                              className="excel-input"
-                              value={row.workContent}
-                              inputRef={(node) =>
-                                setWorkerGridInputRef(
-                                  index,
-                                  4,
-                                  node,
-                                )
-                              }
-                              inputProps={{
-                                'data-worker-grid-input': 'true',
-                                'data-worker-row': index,
-                                'data-worker-column': 4,
-                              }}
-                              onKeyDown={(event) =>
-                                handleWorkerGridKeyDown(
-                                  event,
-                                  index,
-                                  4,
-                                )
-                              }
-                              onKeyUp={(event) =>
-                                handleWorkerGridKeyUp(
-                                  event,
-                                  index,
-                                  4,
-                                )
-                              }
-                              onChange={(event) =>
-                                handleWorkerChange(
-                                  row.id,
-                                  'workContent',
-                                  event.target.value,
-                                )
-                              }
-                              placeholder="작업내용을 입력하세요"
-                              sx={{
-                                width: '100%',
-                                px: 1,
-                                input: {
-                                  fontSize: '0.78rem',
-                                },
-                              }}
-                            />
-                          </TableCell>
-
-                          <TableCell align="center" sx={bodyCellStyle}>
-                            <InputBase
-                              className="excel-input"
-                              type="number"
-                              value={row.day}
-                              inputRef={(node) =>
-                                setWorkerGridInputRef(
-                                  index,
-                                  5,
-                                  node,
-                                )
-                              }
-                              inputProps={{
-                                min: 0,
-                                step: 0.5,
-                                'data-worker-grid-input': 'true',
-                                'data-worker-row': index,
-                                'data-worker-column': 5,
-                              }}
-                              onKeyDown={(event) =>
-                                handleWorkerGridKeyDown(
-                                  event,
-                                  index,
-                                  5,
-                                )
-                              }
-                              onKeyUp={(event) =>
-                                handleWorkerGridKeyUp(
-                                  event,
-                                  index,
-                                  5,
-                                )
-                              }
-                              onChange={(event) =>
-                                handleWorkerChange(
-                                  row.id,
-                                  'day',
-                                  Number(event.target.value),
-                                )
-                              }
-                              sx={{
-                                width: '100%',
-                                input: {
-                                  textAlign: 'center',
-                                  fontSize: '0.78rem',
-                                },
-                              }}
-                            />
-                          </TableCell>
-
-                          <TableCell align="center" sx={{ p: 0 }}>
-                            <InputBase
-                              className="excel-input"
-                              type="number"
-                              value={row.night}
-                              inputRef={(node) =>
-                                setWorkerGridInputRef(
-                                  index,
-                                  6,
-                                  node,
-                                )
-                              }
-                              inputProps={{
-                                min: 0,
-                                step: 0.5,
-                                'data-worker-grid-input': 'true',
-                                'data-worker-row': index,
-                                'data-worker-column': 6,
-                              }}
-                              onKeyDown={(event) =>
-                                handleWorkerGridKeyDown(
-                                  event,
-                                  index,
-                                  6,
-                                )
-                              }
-                              onKeyUp={(event) =>
-                                handleWorkerGridKeyUp(
-                                  event,
-                                  index,
-                                  6,
-                                )
-                              }
-                              onChange={(event) =>
-                                handleWorkerChange(
-                                  row.id,
-                                  'night',
-                                  Number(event.target.value),
-                                )
-                              }
-                              sx={{
-                                width: '100%',
-                                input: {
-                                  textAlign: 'center',
-                                  fontSize: '0.78rem',
-                                },
-                              }}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Paper>
-          </Box>
-
-          <Box sx={{ p: 1.5, display: 'flex', alignItems: 'center', flexWrap: 'wrap', flexShrink: 0, gap: 1, borderTop: '1px solid #cbd5e1', bgcolor: '#f8fafc' }}>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, flexGrow: 1, fontSize: 13, fontWeight: 700, color: '#334155' }}>
-              <span>총 {workerRows.length}명</span>
-              <span>선택 {selectedWorkers.length}명</span>
-              <span>주간 {workerRows.reduce((sum, row) => sum + (Number(row.day) || 0), 0)}</span>
-              <span>야간 {workerRows.reduce((sum, row) => sum + (Number(row.night) || 0), 0)}</span>
-            </Box>
-            <Button variant="outlined" size="small" disabled={savingWorkers} onClick={handleCloseModal}>닫기</Button>
-            <Button variant="contained" size="small" disabled={savingWorkers} onClick={handleSaveModal}>
-              {savingWorkers ? '저장 중' : '저장'}
-            </Button>
-          </Box>
-        </Box>
-      </Modal>
-      {incomingWorkers && (
-        <Dialog className="erp-dialog daily-confirm" open fullWidth maxWidth="xs"
-          onClose={() => setIncomingWorkers(null)} aria-labelledby="daily-import-title">
-          <DialogTitle id="daily-import-title">근로자 명단 가져오기</DialogTitle>
-          <DialogContent>
-            <strong>{workerFetchDate} · {incomingWorkers.length}명</strong>
-            <p>현재 명단 {workerRows.length}명에 추가하거나 가져온 명단으로 교체할 수 있습니다.</p>
-          </DialogContent>
-          <DialogActions>
-            <Button variant="outlined" onClick={() => setIncomingWorkers(null)}>취소</Button>
-            <Button variant="outlined" onClick={() => importWorkers(true)}>명단 교체</Button>
-            <Button variant="contained" onClick={() => importWorkers(false)}>기존 명단에 추가</Button>
-          </DialogActions>
-        </Dialog>
-      )}
     </Box>
     </ProcessLabelsContext.Provider>
     </DashboardToastContext.Provider>

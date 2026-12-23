@@ -1,0 +1,225 @@
+import { memo, useCallback, useRef, useState } from 'react';
+import {
+  Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip,
+} from '@mui/material';
+import AddOutlined from '@mui/icons-material/AddOutlined';
+import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
+import KoreanDatePicker from './KoreanDatePicker.jsx';
+import ScaleAwareAutocompletePopper from './ScaleAwareAutocompletePopper.jsx';
+import WorkerBulkEditor from './WorkerBulkEditor.jsx';
+import { useDashboardToast } from '../contexts/DashboardToast.js';
+import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
+import { workerAutocompleteCommitValue } from '../utils/dailyReportSuggestions.js';
+import {
+  applyWorkerBulkEdit, changeWorkerField, duplicateWorkerRows, editableWorkers, nextWorkerCell,
+} from '../utils/workerRowEditing.js';
+
+const columns = [
+  ['job', '구분'], ['name', '성명'], ['process', '공정'], ['location', '위치'],
+  ['workContent', '작업내용'], ['day', '주간'], ['night', '야간'],
+];
+
+function previousDate(date) {
+  const previous = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
+  return '20' + formatYYMMDD(previous).replaceAll('.', '-');
+}
+
+function focusCell(root, row, column) {
+  const input = root?.querySelector(`[data-worker-row="${row}"][data-worker-column="${column}"]`);
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  input.select();
+}
+
+// Only rerender the edited row, even when a full crew is registered.
+const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSelect, onChange }) {
+  return (
+    <tr data-checked={selected}>
+      <td><input type="checkbox" aria-label={`${index + 1}행 선택`} checked={selected}
+        onChange={() => onSelect(row.id)} /></td>
+      <td>{index + 1}</td>
+      {columns.map(([field, label], col) => {
+        const update = value => onChange(index, field, value);
+        const attrs = {
+          'aria-label': `${index + 1}행 ${label}`,
+          'data-worker-grid-input': 'true', 'data-worker-row': index, 'data-worker-column': col,
+          className: 'daily-cell', autoComplete: 'off', title: String(row[field] ?? ''),
+        };
+        return (
+          <td key={field}>
+            {options[field] ? (
+              <Autocomplete freeSolo disableClearable size="small" options={options[field]}
+                slots={{ popper: ScaleAwareAutocompletePopper }}
+                slotProps={{ popper: { className: 'daily-options' } }}
+                value={row[field] || null} inputValue={row[field]}
+                onInputChange={(_, value, reason) => { if (reason === 'input') update(value); }}
+                onChange={(_, value) => update(value ?? '')}
+                renderInput={({ slotProps }) => (
+                  <div ref={slotProps.input.ref}>
+                    <input {...slotProps.htmlInput} {...attrs} />
+                  </div>
+                )}
+              />
+            ) : (
+              <input {...attrs} value={row[field]} onChange={event => update(event.target.value)}
+                {...(col >= 5 ? { type: 'number', min: 0, step: 0.5 } : {})} />
+            )}
+          </td>
+        );
+      })}
+    </tr>
+  );
+});
+
+export default function DailyWorkerGrid({
+  workers, updateWorkers, reportDate, savedData, options, footer,
+}) {
+  const toast = useDashboardToast();
+  const root = useRef(null);
+  const [fetchDate, setFetchDate] = useState(() => previousDate(reportDate));
+  const [incoming, setIncoming] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [bulk, setBulk] = useState(false);
+  const count = workers.length;
+
+  const select = useCallback(id => {
+    setSelected(prev => prev.includes(id) ? prev.filter(key => key !== id) : [...prev, id]);
+  }, []);
+  const edit = useCallback((index, field, value) => {
+    updateWorkers(previous => {
+      const next = changeWorkerField(previous[index], field, value);
+      if (next === previous[index]) return previous;
+      const rows = previous.slice();
+      rows[index] = next;
+      return rows;
+    });
+  }, [updateWorkers]);
+
+  function move(event) {
+    const input = event.target;
+    if (!input.dataset.workerGridInput || event.nativeEvent.isComposing ||
+        event.nativeEvent.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return;
+    const key = event.code === 'NumpadEnter' ? 'Enter' : event.key;
+    const open = input.getAttribute('aria-expanded') === 'true';
+    // An expanded autocomplete owns its arrows and Enter. Tab accepts the highlighted option.
+    if (open && key !== 'Tab') return;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (event.shiftKey) return;
+      const { selectionStart: start, selectionEnd: end, value } = input;
+      const full = start === 0 && end === value.length;
+      if (start !== null && !full && (start !== end || start !== (key === 'ArrowLeft' ? 0 : value.length))) return;
+    }
+    const row = Number(input.dataset.workerRow);
+    const col = Number(input.dataset.workerColumn);
+    const target = nextWorkerCell(row, col, key, event.shiftKey, count);
+    if (open && key === 'Tab') edit(row, columns[col][0], workerAutocompleteCommitValue(input));
+    if (!target && !['ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (target) focusCell(root.current, ...target);
+  }
+
+  function add() {
+    const row = { id: crypto.randomUUID(), job: '', name: '', process: '', location: '', workContent: '', day: 1, night: 0 };
+    updateWorkers(rows => [...rows, row]);
+    setBulk(false);
+    requestAnimationFrame(() => focusCell(root.current, count, 0));
+  }
+
+  function duplicate() {
+    const copies = duplicateWorkerRows(workers, selected);
+    updateWorkers(rows => [...rows, ...copies]);
+    setSelected(copies.map(row => row.id));
+    setBulk(false);
+    requestAnimationFrame(() => focusCell(root.current, count, 1));
+  }
+
+  function replace(rows) {
+    updateWorkers(() => rows);
+    setBulk(false);
+    setSelected([]);
+    setIncoming(null);
+  }
+
+  function fetchWorkers() {
+    const source = savedData[fetchDate.slice(2).replaceAll('-', '.')]?.workers;
+    if (!source?.length) return toast('선택한 날에 등록된 근로자가 없습니다.', 'warning');
+    const imported = editableWorkers(source, true);
+    if (count) setIncoming(imported);
+    else replace(imported);
+  }
+
+  return (
+    <>
+      <div className="daily-tools">
+        <div>
+          <KoreanDatePicker size="small" value={fetchDate} onChange={setFetchDate}
+            ariaLabel="불러올 근로자 날짜" sx={{ width: 124 }} inputSx={{ py: 0.5, fontSize: 13 }} />
+          <Button variant="outlined" size="small" onClick={fetchWorkers}>명단 가져오기</Button>
+        </div>
+        <div>
+          {selected.length > 0 && <strong>{selected.length}명 선택</strong>}
+          <Button variant="outlined" size="small" disabled={!selected.length} onClick={duplicate}>선택 행 복사</Button>
+          <Button variant={bulk && selected.length ? 'contained' : 'outlined'} size="small"
+            disabled={!selected.length} onClick={() => setBulk(!bulk)}>일괄 수정</Button>
+          <Button variant="outlined" size="small" color="error" disabled={!selected.length}
+            onClick={() => replace(workers.filter(row => !selected.includes(row.id)))}>삭제</Button>
+          <Tooltip arrow title={<>
+            Tab과 Shift+Tab은 좌우로, ↑↓와 Enter는 같은 열에서 이동합니다.<br />
+            구분·공정 목록이 열리면 ↑↓로 항목을 선택하고 Tab으로 확정합니다.
+          </>}>
+            <IconButton aria-label="입력 단축키" size="small"><KeyboardOutlined fontSize="small" /></IconButton>
+          </Tooltip>
+        </div>
+      </div>
+      {bulk && selected.length > 0 && <WorkerBulkEditor count={selected.length} processOptions={options.process}
+        onClose={() => setBulk(false)} onApply={values => {
+          updateWorkers(prev => applyWorkerBulkEdit(prev, selected, values));
+          setBulk(false);
+        }} />}
+      {!count ? (
+        <div className="daily-empty">
+          <button type="button" className="daily-empty-add" aria-label="첫 근로자 추가" onClick={add}>
+            <AddOutlined />
+          </button>
+          <span>등록된 근로자가 없습니다.</span>
+        </div>
+      ) : (
+        <div className="daily-grid" ref={root} onKeyDownCapture={move}>
+          <table aria-label="근로자 명단 입력">
+            <thead>
+              <tr>
+                <th><input type="checkbox" aria-label="근로자 전체 선택" checked={selected.length === count}
+                  ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < count; }}
+                  onChange={event => setSelected(event.target.checked ? workers.map(row => row.id) : [])} /></th>
+                <th>No.</th>
+                {columns.map(([field, title]) => <th key={field}>{title}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {workers.map((row, i) => <WorkerRow key={row.id} index={i} row={row} selected={selected.includes(row.id)}
+                options={options} onSelect={select} onChange={edit} />)}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {footer(<Button size="small" variant="outlined" startIcon={<AddOutlined />} onClick={add}>근로자 추가</Button>)}
+      {incoming && (
+        <Dialog className="erp-dialog daily-confirm" open fullWidth maxWidth="xs"
+          onClose={() => setIncoming(null)} aria-labelledby="daily-import-title">
+          <DialogTitle id="daily-import-title">근로자 명단 가져오기</DialogTitle>
+          <DialogContent>
+            <strong>{fetchDate} · {incoming.length}명</strong>
+            <p>현재 명단 {count}명에 추가하거나 가져온 명단으로 교체할 수 있습니다.</p>
+          </DialogContent>
+          <DialogActions>
+            <Button variant="outlined" onClick={() => setIncoming(null)}>취소</Button>
+            <Button variant="outlined" onClick={() => replace(incoming)}>명단 교체</Button>
+            <Button variant="contained" onClick={() => replace([...workers, ...incoming])}>기존 명단에 추가</Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </>
+  );
+}

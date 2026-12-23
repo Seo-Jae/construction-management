@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import {
   Button, Dialog, DialogActions, DialogContent, DialogTitle,
   IconButton, Menu, MenuItem, Popover,
@@ -8,7 +8,7 @@ import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import Close from '@mui/icons-material/Close';
-import EditOutlined from '@mui/icons-material/EditOutlined';
+import SaveOutlined from '@mui/icons-material/SaveOutlined';
 import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
@@ -19,6 +19,9 @@ import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
+import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
+import { useDashboardToast } from '../contexts/DashboardToast.js';
+import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditing.js';
 import { formatYYMMDD, reportDay, reportMonth } from '../utils/dailyReportCalendar.js';
 import './DailyReport.css';
 
@@ -197,14 +200,29 @@ function DailyPreview({ day, projectName, onClose, onDownload }) {
 }
 
 function DayRoster({
-  day, label, closed, onEdit, onDownload, onDeadline, onNoTask, projectName,
+  day, label, closed, onDownload, onDeadline, onNoTask, projectName, gridProps, revision,
+  dirty, saving, save, revert,
 }) {
   const [active, setActive] = useState(0);
   const [preview, setPreview] = useState(false);
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
+  const footer = addButton => (
+    <footer>
+      <ShiftTotals day={day} />
+      <div className="daily-actions">
+        {dirty && <Button size="small" variant="outlined" onClick={revert}>변경 취소</Button>}
+        {!closed && !dirty && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
+        {!dirty && <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
+          onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>}
+        {addButton}
+        {!closed && <Button size="small" variant="contained" startIcon={<SaveOutlined />} disabled={!dirty || saving}
+          onClick={save}>{saving ? '저장 중' : '저장'}</Button>}
+      </div>
+    </footer>
+  );
   const selected = day.rows[active];
-  const status = closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
+  const status = dirty ? '저장 전' : closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
   const lockLabel = closed ? '마감 취소' : '마감 처리';
   const clearing = confirm === 'clear';
   const noTask = confirm === 'no-task';
@@ -225,11 +243,11 @@ function DayRoster({
   };
 
   return (
-    <section className="daily-card daily-roster" aria-label="선택한 날의 출력 명단">
+    <section className="daily-card daily-roster" inert={saving || undefined} aria-busy={saving} aria-label="선택한 날의 출력 명단">
       <header className="daily-head">
         <CalendarMonthOutlined />
         <h2 aria-live="polite">{label}</h2>
-        <span className="daily-status" data-closed={closed} data-empty={!day.rows.length}>
+        <span className="daily-status" data-closed={closed} data-empty={!day.rows.length} data-dirty={dirty}>
           {closed && <LockOutlined />}{status}
         </span>
         <div className="daily-actions">
@@ -239,28 +257,21 @@ function DayRoster({
           <Button variant="outlined" size="small" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
         </div>
       </header>
-      <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
-      {selected && (
-        <div className="daily-detail" aria-live="polite">
-          <AssignmentOutlined />
-          <div>
-            <strong>{selected.name} · 작업내용</strong>
-            <p>{selected.workContent || '입력한 작업내용이 없습니다.'}</p>
-          </div>
-          {!closed && <Button variant="outlined" size="small" startIcon={<EditOutlined />}
-            onClick={() => onEdit(day, active)}>수정</Button>}
-        </div>
-      )}
-      <footer>
-        <ShiftTotals day={day} />
-        <div className="daily-actions">
-          {!closed && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
-          <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
-            onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>
-          {!closed && <Button size="small" variant="contained" startIcon={<EditOutlined />}
-            onClick={() => onEdit(day)}>근로자 추가/수정</Button>}
-        </div>
-      </footer>
+      {closed ? (
+        <>
+          <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
+          {selected && (
+            <div className="daily-detail" aria-live="polite">
+              <AssignmentOutlined />
+              <div>
+                <strong>{selected.name} · 작업내용</strong>
+                <p>{selected.workContent || '입력한 작업내용이 없습니다.'}</p>
+              </div>
+            </div>
+          )}
+          {footer(null)}
+        </>
+      ) : <DailyWorkerGrid key={revision} {...gridProps} footer={footer} />}
       {preview && <DailyPreview day={day} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
@@ -287,14 +298,76 @@ function DayRoster({
 
 export default function DailyReport({
   reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
-  handleOpenModal, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
+  ref, onSaveWorkers, workerOptions, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
   todayMidnight, userProfile, onHistoricalUploadComplete,
 }) {
   const year = reportDate.getFullYear();
   const monthIndex = reportDate.getMonth();
-  const month = useMemo(() => reportMonth(year, monthIndex, savedData), [year, monthIndex, savedData]);
-  const day = useMemo(() => reportDay(reportDate, savedData), [reportDate, savedData]);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [destination, setDestination] = useState(null);
+  const toast = useDashboardToast();
+  const key = formatYYMMDD(reportDate);
+  const saved = savedData[key];
+  const original = useMemo(() => editableWorkers(saved?.workers || []), [saved]);
+  const workers = draft ?? original;
+  const dirty = draft !== null;
+  const closed = isClosed(key);
+  const updateWorkers = useCallback(update => {
+    setDraft(previous => {
+      const next = update(previous ?? original);
+      return next === original ? null : next;
+    });
+  }, [original]);
+
+  // Never mutate stored history while typing. Only this day contributes the draft to the display.
+  const display = useMemo(() => dirty ? { ...savedData, [key]: { ...saved, workers } } : savedData,
+    [dirty, key, savedData, saved, workers]);
+  const month = useMemo(() => reportMonth(year, monthIndex, display), [year, monthIndex, display]);
+  const day = useMemo(() => reportDay(reportDate, display), [reportDate, display]);
   const projectName = userProfile.project_name;
+  const revert = () => {
+    setDraft(null);
+    setRevision(n => n + 1);
+  };
+  const save = async () => {
+    if (saving || !dirty || closed) return false;
+    const prepared = prepareWorkersForSave(workers);
+    const invalid = prepared.findIndex(row => !row.job || !String(row.name).trim() || !row.process ||
+      !Number.isFinite(row.day) || !Number.isFinite(row.night) || row.day < 0 || row.night < 0);
+    if (invalid !== -1) {
+      toast(`${invalid + 1}행의 구분, 성명, 공정과 주간·야간 공수를 확인해 주세요.`, 'warning');
+      return false;
+    }
+    setSaving(true);
+    try {
+      if (!await onSaveWorkers(key, prepared)) return false;
+      setDraft(null);
+      return true;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const navigate = action => {
+    if (saving) return;
+    if (dirty) setDestination(() => action);
+    else action();
+  };
+  useImperativeHandle(ref, () => ({ navigate }));
+  useEffect(() => {
+    if (!dirty) return;
+    const protect = event => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', protect);
+    return () => window.removeEventListener('beforeunload', protect);
+  }, [dirty]);
+  const requireSaved = action => () => {
+    if (dirty) toast('편집 중인 명단을 먼저 저장해 주세요.', 'warning');
+    else action();
+  };
   return (
     <div className="daily-report">
       <header className="erp-heading erp-page-heading daily-title">
@@ -305,20 +378,48 @@ export default function DailyReport({
           projectName={projectName}
           companyName={userProfile.company || ''}
           onUploadComplete={onHistoricalUploadComplete}
-          renderTrigger={open => <MonthlyActions onDownload={handleDownloadMonthlyExcel} onUpload={open} />}
+          renderTrigger={open => <MonthlyActions onDownload={requireSaved(handleDownloadMonthlyExcel)} onUpload={requireSaved(open)} />}
         />
       </header>
       <div className="daily-split">
         <div className="daily-side">
           <ReportCalendar date={reportDate} month={month} today={todayMidnight}
-            onSelect={onSelectDate} onPrevious={handlePrevMonth} onNext={handleNextMonth} onMonth={handleGoToMonth} />
+            onSelect={date => { if (formatYYMMDD(date) !== key) navigate(() => onSelectDate(date)); }}
+            onPrevious={() => navigate(handlePrevMonth)} onNext={() => navigate(handleNextMonth)}
+            onMonth={(y, m) => { if (year !== y || monthIndex !== m) navigate(() => handleGoToMonth(y, m)); }} />
           <JobTotals day={day} />
         </div>
-        <DayRoster key={day.date} day={day} projectName={projectName} closed={isClosed(day.date)}
+        <DayRoster day={day} projectName={projectName} closed={closed}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
-          onEdit={handleOpenModal} onDownload={() => handleDownloadExcel(day)}
+          gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate }}
+          dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}
+          onDownload={requireSaved(() => handleDownloadExcel(day))}
           onDeadline={handleToggleDeadline} onNoTask={handleSetNoTask} />
       </div>
+      {destination && (
+        <Dialog open fullWidth maxWidth="xs" className="erp-dialog daily-confirm"
+          aria-labelledby="daily-leave-title" onClose={saving ? undefined : () => setDestination(null)}>
+          <DialogTitle id="daily-leave-title">작성한 명단을 저장할까요?</DialogTitle>
+          <DialogContent>
+            <strong>{projectName} · {day.date} ({day.dayName})</strong>
+            <p>저장하지 않고 이동하면 이 날짜의 수정 내용이 사라집니다.</p>
+            <ShiftTotals day={day} />
+          </DialogContent>
+          <DialogActions>
+            <Button variant="outlined" disabled={saving} onClick={() => setDestination(null)}>취소</Button>
+            <Button variant="outlined" disabled={saving} onClick={() => {
+              setDestination(null);
+              revert();
+              destination();
+            }}>저장 안 함</Button>
+            <Button variant="contained" disabled={saving || closed} onClick={async () => {
+              const success = await save();
+              setDestination(null);
+              if (success) destination();
+            }}>저장 후 이동</Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </div>
   );
 }

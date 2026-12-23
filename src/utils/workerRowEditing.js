@@ -1,3 +1,56 @@
+import { normalizeDailyReportJob } from './dailyReportCalendar.js';
+
+export function editableWorkers(workers, copying = false) {
+  const ids = new Set();
+  return workers.map((worker, index) => {
+    let id = worker?.id ?? `saved-${index}`;
+    if (copying || ids.has(id)) id = crypto.randomUUID();
+    ids.add(id);
+    return {
+      ...worker, id, job: normalizeDailyReportJob(worker?.job), name: worker?.name ?? '',
+      process: worker?.process || worker?.job || '', location: worker?.location ?? '',
+      workContent: worker?.workContent ?? worker?.work_content ?? '',
+      day: worker?.day ?? 1, night: worker?.night ?? 0,
+    };
+  });
+}
+
+export function changeWorkerField(row, field, value) {
+  if (row[field] === value) return row;
+  if (field === 'job' && (!row.process || row.process === row.job)) {
+    return { ...row, job: value, process: value };
+  }
+  if (field === 'workContent' && Object.hasOwn(row, 'work_content')) {
+    return { ...row, workContent: value, work_content: value };
+  }
+  return { ...row, [field]: value };
+}
+
+export function prepareWorkersForSave(rows) {
+  return rows.map(row => {
+    const current = changeWorkerField(row, 'job', normalizeDailyReportJob(row.job));
+    const worker = { ...current, process: String(current.process ?? '').trim(),
+      day: current.day === '' ? '' : Number(current.day), night: Number(current.night) };
+    if (Object.hasOwn(worker, 'work_content')) worker.work_content = worker.workContent;
+    return worker;
+  });
+}
+
+export function nextWorkerCell(row, column, key, shift, count) {
+  let r = row;
+  let c = column;
+  if (key === 'Tab') {
+    c += shift ? -1 : 1;
+    if (c > 6) { c = 0; r++; }
+    if (c < 0) { c = 6; r--; }
+  } else if (key === 'ArrowUp' || (key === 'Enter' && shift)) r--;
+  else if (key === 'ArrowDown' || key === 'Enter') r++;
+  else if (key === 'ArrowLeft') c--;
+  else if (key === 'ArrowRight') c++;
+  else return null;
+  return r < 0 || r >= count || c < 0 || c > 6 ? null : [r, c];
+}
+
 export function duplicateWorkerRows(rows, selectedIds, makeId = () => crypto.randomUUID()) {
   const selected = new Set(selectedIds);
   return rows.filter(row => selected.has(row.id)).map(row => ({
