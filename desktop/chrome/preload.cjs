@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+ipcRenderer.on('desktop-frame-layout', (_event, integrated) => {
+  document.body.hidden = integrated === true;
+});
+
 contextBridge.exposeInMainWorld('desktopChrome', {
   action: action => {
     if (['reload', 'print', 'pdf', 'menu', 'update'].includes(action)) ipcRenderer.send('desktop-chrome-action', action);

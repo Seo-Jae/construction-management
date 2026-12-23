@@ -48,6 +48,32 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   for (let attempt = 0; attempt < 30 && webClicks === 0; attempt += 1) await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(webClicks, 1, 'Top update button requests a web update');
   assert.equal(programClicks, 0, 'Top update button never activates the native installer');
+  // Exercise the real isolated preload and view bounds without using a saved login.
+  const verifyFrame = async enabled => {
+    await contents.executeJavaScript(enabled
+      ? `(() => {
+          const bar = document.createElement('header');
+          bar.className = 'erp-bar'; bar.dataset.windowBar = '';
+          const button = document.createElement('button');
+          button.dataset.windowCommand = 'update';
+          bar.append(button); document.body.append(bar);
+          window.dispatchEvent(new Event('wooklim-frame-change'));
+          button.click();
+        })()`
+      : `document.querySelector('.erp-bar[data-window-bar]').remove();
+         window.dispatchEvent(new Event('wooklim-frame-change'))`);
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (pageView.getBounds().y === (enabled ? 0 : 54) &&
+        await mainWindow.webContents.executeJavaScript('document.body.hidden') === enabled) break;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.equal(pageView.getBounds().y, enabled ? 0 : 54);
+    assert.equal(pageView.getBounds().height, mainWindow.getContentSize()[1] - (enabled ? 0 : 54));
+    assert.equal(await mainWindow.webContents.executeJavaScript('document.body.hidden'), enabled);
+    assert.equal(webClicks, 1, 'Synthetic clicks do not activate a native menu action');
+  };
+  await verifyFrame(true);
+  await verifyFrame(false);
   webUpdater.activate = webActivate;
   updater.activate = programActivate;
   updater.getState = programState;

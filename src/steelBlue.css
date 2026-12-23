@@ -1,6 +1,7 @@
 /* Shared by the application frame, its portalled controls and the all-sites dashboard.
    Keep sheet editors, public sign-in and printable business forms independent. */
 :root {
+  --erp-header-height: 56px;
   --erp-navy: #132f49;
   --erp-blue: #225f90;
   --erp-ink: #162f46;
@@ -19,7 +20,35 @@
   letter-spacing: normal;
 }
 .erp-bar.MuiAppBar-root { background: var(--erp-navy); color: white; }
-.erp-bar .MuiToolbar-root { min-height: 56px; height: 56px; }
+.erp-bar .MuiToolbar-root { min-height: var(--erp-header-height); height: var(--erp-header-height); }
+.erp-current-site { max-width: 26vw; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: 14px; color: #e1edf7; }
+.erp-window-tools { display: none; }
+/* Keep the caption controls clear even when the two zoom settings differ. */
+html[data-desktop-frame] {
+  --erp-dip: calc(1px / var(--wooklim-dashboard-scale, 1) / var(--desktop-zoom, 1));
+  --erp-header-height: max(42px, calc(54 * var(--erp-dip)));
+}
+html[data-desktop-frame] .erp-bar .MuiToolbar-root {
+  padding-right: calc(148 * var(--erp-dip)); app-region: drag; user-select: none;
+}
+html[data-desktop-frame] .erp-bar :is(button, a, input, .erp-site-select, [role=button], .dashboard-header-actions, .main-toolbar, .erp-window-tools) { app-region: no-drag; }
+html[data-desktop-frame] .erp-window-tools { display: flex; align-items: center; margin-right: 6px; }
+.erp-window-tools [data-window-command=update] { display: none; color: white; font-size: 12px; white-space: nowrap; background: #834c14; }
+html[data-screen-update=available] .erp-window-tools [data-window-command=update] { display: inline-flex; }
+@media (max-width: 1120px) {
+  .erp-bar .erp-brand { padding-inline: 9px 4px; gap: 5px; }
+  .erp-bar .erp-brand strong { font-size: 15px; }
+  .erp-bar .erp-brand img { width: 30px; }
+  html[data-desktop-frame] .erp-bar .erp-tools { padding-left: 2px; }
+  html[data-desktop-frame] .erp-bar .dashboard-header-actions { gap: 0; margin: 0; padding-inline: 3px; }
+  html[data-desktop-frame] .erp-bar #management-area-button { margin: 0 3px; }
+  html[data-desktop-frame] .erp-bar .MuiIconButton-root { width: 29px; }
+  html[data-desktop-frame] .erp-bar .erp-site-select { width: 158px; padding-left: 4px; }
+  html[data-desktop-frame] .erp-bar .erp-current-site { max-width: 15vw; }
+  html[data-desktop-frame] .erp-bar .erp-tools { min-width: 105px; }
+  html[data-desktop-frame][data-screen-update=available] .erp-window-tools [data-window-command=update] { padding: 0; min-width: 15px; font-size: 0; }
+  html[data-desktop-frame][data-screen-update=available] .erp-window-tools [data-window-command=update]::before { content: '↻'; font-size: 15px; }
+}
 .erp-bar .erp-brand {
   height: 100%; flex: none; display: flex; align-items: center; gap: 10px;
   padding: 0 10px 0 20px; color: white; background: var(--erp-navy); border-right: 1px solid #ffffff36;

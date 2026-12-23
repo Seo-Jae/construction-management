@@ -1,5 +1,28 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// No native action function is exposed to the page. Only a trusted click
+// on a frame button can open the native menu or request a web update.
+ipcRenderer.on('desktop-frame-zoom', (_event, factor) => {
+  document.documentElement.style.setProperty('--desktop-zoom', String(factor));
+});
+window.addEventListener('resize', () => {
+  if (document.documentElement.hasAttribute('data-desktop-frame')) ipcRenderer.send('desktop-frame-resize');
+});
+ipcRenderer.on('desktop-frame-update', (_event, phase) => {
+  document.documentElement.dataset.screenUpdate = phase === 'available' ? 'available' : 'current';
+});
+window.addEventListener('wooklim-frame-change', () => {
+  const root = document.documentElement;
+  const active = Boolean(document.querySelector('.erp-bar[data-window-bar]'));
+  root.toggleAttribute('data-desktop-frame', active);
+  ipcRenderer.send('desktop-frame-mounted', active);
+});
+window.addEventListener('click', event => {
+  if (!event.isTrusted || !document.hasFocus()) return;
+  const action = event.target?.closest?.('.erp-bar[data-window-bar] button[data-window-command]')?.dataset.windowCommand;
+  if (action === 'menu' || action === 'update') ipcRenderer.send('desktop-frame-click', action);
+}, true);
+
 contextBridge.exposeInMainWorld('desktopPrint', { preview: () => ipcRenderer.send('desktop-print-preview') });
 contextBridge.executeInMainWorld({ func: () => { window.print = () => window.desktopPrint.preview(); } });
 

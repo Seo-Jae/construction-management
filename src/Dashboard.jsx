@@ -1,3 +1,4 @@
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import LaborStatementSettings from './page/LaborStatementSettings.jsx';
 import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
@@ -110,7 +111,7 @@ import Guide from './page/Guide.jsx';
 import FeedbackCenter from './page/FeedbackCenter.jsx';
 import BusinessLibrary from './page/BusinessLibrary.jsx';
 
-const drawerWidth = 240;
+const drawerWidth = 'clamp(188px, 18vw, 240px)';
 const SUPABASE_PAGE_SIZE = 1000;
 const PROGRESS_WRITE_CHUNK_SIZE = 500;
 const ALL_PROJECTS_OPTION = '전체현장';
@@ -545,6 +546,12 @@ const resolveUserRole = (profile) => {
 };
 
 export default function Dashboard({ user, userProfile, onLogout }) {
+  useEffect(() => {
+    // The Windows shell uses its local title bar on sign-in and offline pages.
+    const syncFrame = () => window.dispatchEvent(new Event('wooklim-frame-change'));
+    syncFrame();
+    return syncFrame;
+  }, []);
   const [mainHeaderContainer, setMainHeaderContainer] = useState(null);
   const dashboardScaleStorageKey = `${DASHBOARD_SCALE_STORAGE_KEY}:${
     user?.id || user?.email || 'anonymous'
@@ -3699,6 +3706,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       <AppBar
         position="absolute"
         className="erp-bar"
+        data-window-bar=""
         sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}
         elevation={0}
       >
@@ -3822,6 +3830,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               />
             </Box>
           )}
+          {managementArea === MANAGEMENT_AREA_CONSTRUCTION && currentView === 'main' &&
+            !hasAllProjectAccess && projectOptions.length <= 1 && (runtimeAccessReady || !isManagementRole) &&
+            <span className="erp-current-site" title={activeProjectName}>{activeProjectName}</span>}
           <Box ref={setMainHeaderContainer} className={isDashboard || isWorkPage ? 'erp-tools is-overview' : 'erp-tools'} />
 
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
@@ -3877,6 +3888,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               </IconButton>
             </Tooltip>
           </Box>
+          <div className="erp-window-tools">
+            <Button data-window-command="update" size="small">화면 업데이트</Button>
+            <Tooltip title="더보기 · 새로고침, 인쇄, PDF 저장, 업데이트">
+              <IconButton aria-label="프로그램 더보기" aria-haspopup="menu" data-window-command="menu">
+                <MoreHorizIcon />
+              </IconButton>
+            </Tooltip>
+          </div>
         </Toolbar>
       </AppBar>
 
@@ -3893,8 +3912,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             width: open ? drawerWidth : 72,
             minWidth: open ? drawerWidth : 72,
             maxWidth: open ? drawerWidth : 72,
-            top: 56,
-            height: 'calc(var(--wooklim-dashboard-viewport-height, 100vh) - 56px)',
+            top: 'var(--erp-header-height)',
+            height: 'calc(var(--wooklim-dashboard-viewport-height, 100vh) - var(--erp-header-height))',
             boxSizing: 'border-box',
             overflowX: 'hidden',
             overflowY: 'auto',
@@ -3953,7 +3972,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           bgcolor: '#ffffff',
         }}
       >
-        <Toolbar sx={{ minHeight: '56px !important' }} />
+        <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
         {isWorkPage && (
           <header className="erp-heading erp-page-heading">
             <h1>{pageTitle}</h1>

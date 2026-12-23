@@ -4,135 +4,182 @@
 .main-toolbar > .MuiIconButton-root .MuiSvgIcon-root,
 .dashboard-header-actions .MuiIconButton-root .MuiSvgIcon-root { font-size: 22px; }
 
-/* Site dashboard. Keep the profile, work queue and shortcuts in view before the calendar. */
+/* Keep the site dashboard in the available work area. On very small screens
+   the rows reflow and the page remains vertically accessible. */
 .main-workspace.erp-overview {
+  --field-gap: clamp(8px, 1.4vh, 16px);
+  --field-px: clamp(10px, 1.1vw, 20px);
+  --field-bar: #387bad;
+  --field-new: #159586;
   container-type: inline-size;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0 22px 20px;
+  display: flex; flex-direction: column;
+  width: 100%; box-sizing: border-box;
+  gap: var(--field-gap); padding: var(--field-gap) var(--field-px) 8px;
   font-variant-numeric: tabular-nums;
 }
-.main-workspace .erp-actions .MuiButton-outlined { background: white; }
+.main-workspace button:focus-visible { outline: 2px solid var(--erp-blue); outline-offset: 1px; }
+.main-workspace .erp-heading { min-height: 0; padding: 0; flex: none; }
+.main-workspace .erp-actions { margin-left: auto; }
+.main-workspace .erp-actions .MuiButton-outlined { background: #fff; }
 .main-workspace .erp-actions .MuiButton-outlined:hover { background: var(--erp-tint); }
-.main-workspace button:focus-visible, .main-workspace .main-process-grid:focus-visible {
-  outline: 2px solid var(--erp-blue);
-  outline-offset: 1px;
+.field-user { border-left: 1px solid var(--erp-line); margin-left: 10px; padding-left: 18px; display: flex; align-items: center; gap: 8px; }
+.field-user > div:first-child { display: flex; align-items: center; gap: 6px; }
+.field-user strong { font-size: 14px; }
+.field-user span { margin-left: 8px; color: var(--erp-muted); }
+.field-work, .field-measures, .field-tasks, .main-workspace-grid, .main-workspace-workforce {
+  display: grid; min-width: 0;
 }
-.field-work, .field-user, .field-tasks, .main-workspace-grid, .main-workspace-overview, .main-workspace-workforce {
-  display: grid;
-  min-width: 0;
-  gap: 14px;
+.field-work { flex: none; padding-block: clamp(8px, 1.2vh, 16px); border: 1px solid var(--erp-line); background: #fff; grid-template-columns: 1.25fr 1fr; }
+.field-measures { grid-template-columns: 1.6fr 1fr 1fr; }
+.field-tasks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.field-measures > div, .field-tasks > .MuiButtonBase-root {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  gap: 4px; border-left: 1px solid var(--erp-rule); padding: 0 var(--field-px);
+  color: var(--erp-muted); font-size: 13px; line-height: 1.35; white-space: nowrap;
 }
-.field-work {
-  background: white;
-  border: 1px solid var(--erp-line);
-  grid-template-columns: 1fr 3fr;
-  padding: 14px 0;
-  gap: 0;
-}
-.field-user { grid-template-columns: 46px minmax(0, 1fr); align-items: center; padding: 0 18px; gap: 12px; }
-.field-user > :first-child { display: contents; }
-.field-user > :first-child > :is([role=status], [role=alert]) { grid-column: 1 / -1; grid-row: 2; }
-.field-user strong, .field-user span { display: block; overflow-wrap: anywhere; }
-.field-user strong { font-size: 15px; }
-.field-user span { color: var(--erp-muted); font-size: 12px; margin-top: 3px; }
-.field-tasks { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0; }
-.field-tasks > .MuiButtonBase-root {
-  align-items: flex-start; flex-direction: column; justify-content: space-between;
-  padding: 2px 20px; border-left: 1px solid var(--erp-line);
-  font-size: 13px; color: var(--erp-ink); gap: 4px;
-}
+.field-work .main-card-progress { border: 0; gap: 9px; }
+.main-card-progress > div:first-child { display: flex; width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; align-items: center; }
+.field-work strong { font-size: 21px; font-weight: 650; line-height: 1.1; color: var(--erp-ink); }
+.field-work small { font-size: 12px; font-weight: 400; color: var(--erp-muted); }
+.field-work strong { line-height: 1.4; }
+.field-work .main-card-progress strong, .field-tasks strong { color: var(--erp-blue); }
+.main-card-progress .MuiLinearProgress-root { width: 100%; height: 6px; border-radius: 4px; }
+.main-card-progress .MuiLinearProgress-bar { background-color: var(--erp-blue); }
 .field-tasks > .MuiButtonBase-root:not(:disabled):hover { background: var(--erp-tint); }
 .field-tasks > .MuiButtonBase-root:not(:disabled)::after {
-  content: ""; position: absolute; right: 18px; top: calc(50% - 4px);
-  width: 7px; height: 7px; transform: rotate(45deg);
-  border: solid var(--erp-muted); border-width: 1px 1px 0 0;
+  content: ""; position: absolute; right: var(--field-px); top: calc(50% - 4px); width: 7px; height: 7px;
+  transform: rotate(45deg); border: solid var(--erp-muted); border-width: 1px 1px 0 0;
 }
-.field-tasks > .Mui-disabled { color: var(--erp-muted); }
-.field-tasks strong { font-size: 24px; line-height: 1.2; font-weight: 600; color: var(--erp-blue); }
-.field-tasks small { font-size: 13px; font-weight: 400; }
-.field-tasks [role=alert] { grid-column: 1 / -1; padding-left: 20px; }
-.main-workspace-grid {
-  margin-top: 15px;
-  grid-template-columns: minmax(270px, 1fr) minmax(340px, 1.55fr) minmax(250px, 1fr);
-  align-items: stretch;
-}
-.main-workspace-overview { grid-template-rows: auto auto 1fr; }
-.main-workspace-workforce {
-  margin-top: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-}
+.field-tasks [role=alert] { grid-column: 1 / -1; padding-left: 10px; }
+.main-workspace-workforce, .main-workspace-grid { gap: var(--field-gap); grid-template-rows: minmax(0, 1fr); }
+.main-workspace-workforce { flex: 1.05 1 0; min-height: 192px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.main-workspace-workforce > :only-child { grid-column: 1 / -1; }
+.main-workspace-grid { flex: 1 1 0; min-height: 216px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .main-workspace.erp-overview .MuiPaper-root {
-  box-sizing: border-box;
-  padding: 14px 16px;
-  min-width: 0;
-  border: 1px solid var(--erp-line) !important;
-  border-radius: 2px !important;
-  background: #fff !important;
-  box-shadow: none;
+  display: flex; flex-direction: column; min-height: 0; min-width: 0; box-sizing: border-box; padding: 0 var(--field-px) 8px;
+  background: #fff; border: 1px solid var(--erp-line) !important; border-radius: 3px !important; box-shadow: none;
 }
-.main-workspace .main-card .MuiSvgIcon-root, .main-workspace-workforce .MuiSvgIcon-root {
-  font-size: 18px; color: var(--erp-blue);
+.main-workspace :is(.field-panel-head,.main-card-notices > div:first-child,.main-card-processes > div:first-child) {
+  display: flex; align-items: center; flex: none; gap: 5px; min-height: clamp(39px, 5.5vh, 56px);
+  border-bottom: 1px solid var(--erp-rule); padding: 0; white-space: nowrap;
 }
-.main-workspace .main-workspace-project h2 { font-size: 16px; overflow-wrap: anywhere; }
-.main-workspace-project-stats { display: flex; gap: 10px 20px; margin-top: 10px; flex-wrap: wrap; }
-.main-workspace-project-stats span { font-size: 13px; color: var(--erp-muted); }
-.main-workspace-project-stats strong { margin-left: 4px; font-size: 16px; color: var(--erp-blue); }
-.main-workspace .main-card-progress .main-card-summary-heading > p { font-size: 21px; color: var(--erp-blue); }
-.main-workspace .main-card-progress .MuiLinearProgress-bar { background-color: var(--erp-blue); }
-.main-workspace.erp-overview .MuiChip-root { font-size: 12px !important; border-radius: 3px !important; }
-.main-workspace .main-card-notices { min-height: 0; }
-.main-workspace .main-card-notices .main-notice-list { gap: 0; margin-top: 4px; }
-.main-workspace .main-card-notices .main-notice-row {
-  height: 38px; min-height: 38px; box-sizing: border-box; border-bottom: 1px solid var(--erp-rule);
+.field-panel-head h2 { margin-right: auto !important; display: flex; align-items: center; gap: 6px; font-size: 16px; }
+.field-panel-head .MuiTypography-root, .field-panel-head strong { font-size: 13px; color: var(--erp-muted); font-weight: 500; }
+.main-workspace .MuiIconButton-root { padding: 4px; }
+.main-workspace .MuiSvgIcon-root { color: var(--erp-blue); font-size: 18px; }
+.main-workspace .Mui-disabled .MuiSvgIcon-root { opacity: .4; }
+.main-workspace .MuiButton-contained .MuiSvgIcon-root { color: inherit; }
+.field-legend { display: flex; align-items: center; gap: 16px; color: var(--erp-muted); padding-top: var(--field-gap); font-size: 13px; }
+.field-legend b { color: var(--erp-ink); margin-left: 4px; }
+.field-legend small { margin-left: auto; font-size: 12px; }
+.field-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: var(--field-bar); }
+.field-legend span + span::before { background: var(--field-new); }
+.field-chart { flex: 1; min-height: 0; display: flex; margin: 26px 6px 25px 0; gap: 10px; }
+.field-axis { display: flex; flex-direction: column; justify-content: space-between; line-height: 0; align-items: end; color: var(--erp-muted); font-size: 12px; }
+.field-bars { display: flex; flex: 1; min-width: 0; background: linear-gradient(var(--erp-rule) 1px, transparent 1px) 0 0 / 100% 25%; border-bottom: 1px solid var(--erp-line); }
+.field-bars button { position: relative; padding: 0; flex: 1; display: flex; align-items: end; justify-content: center; background: none; border: 0; color: inherit; font-size: 13px; cursor: pointer; }
+.field-bars button:hover { background-color: #225f900a; }
+.field-bar { display: block; position: relative; background: var(--field-bar); width: 51%; max-width: 62px; border-radius: 2px 2px 0 0; }
+.field-bar b,.field-weekday { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.field-bar b { bottom: calc(100% + 3px); }
+.field-weekday { top: calc(100% + 4px); color: var(--erp-muted); }
+.field-bar i { position: absolute; inset: auto 0 0; background: var(--field-new); }
+.field-process-bars,.field-progress-list { display: grid; flex: 1; min-height: 0; grid-auto-rows: minmax(0,1fr); gap: 0 20px; padding-top: 4px; }
+.field-process-bars[data-split] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+:is(.field-process-bars, .field-progress-list) button {
+  display: grid; grid-template-columns: minmax(72px,20%) 1fr minmax(65px,12%); align-items: center; gap: 12px;
+  text-align: left; font: inherit; font-size: 14px; color: inherit; border: 0; padding: 0; background: none; cursor: pointer;
 }
-.main-workspace .main-card-notices button.main-notice-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 3px;
-  border-radius: 0;
+:is(.field-process-bars, .field-progress-list) button:hover { background: var(--erp-tint); }
+:is(.field-process-bars, .field-progress-list) button > span:first-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+:is(.field-process-bars, .field-progress-list) b { text-align: right; white-space: nowrap; }
+.field-track { height: clamp(6px,1vh,12px); background: #ebf1f6; }
+.field-track i { display: block; height: 100%; background: var(--field-bar); }
+.field-progress-list .MuiLinearProgress-root { height: 6px; border-radius: 2px; background-color: #e8eff3; }
+.field-progress-list .MuiLinearProgress-colorSuccess .MuiLinearProgress-bar { background-color: #24947c; }
+.field-progress-list b { font-size: 13px; }
+.main-workspace-processes { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.main-workspace-processes .main-card-processes { flex: 1; }
+.field-details { width: 100%; border-collapse: collapse; font-size: 14px; }
+.field-details :is(th,td) { padding: 9px 7px; border-bottom: 1px solid var(--erp-rule); text-align: right; }
+.field-details :is(th,td):first-child { text-align: left; }
+.field-calendar { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); align-items: center; text-align: center; padding-block: 4px; }
+.field-calendar > strong { font-size: 12px; color: var(--erp-muted); line-height: 1.6; }
+.main-workspace .field-calendar > :nth-child(7n+1) { color: #b33333; }
+.main-workspace .field-calendar > :nth-child(7n) { color: var(--erp-blue); }
+.field-calendar .field-day { display: grid; position: relative; place-items: center; font: inherit; font-size: 14px; color: inherit; padding: 0; border: none; height: 100%; background: none; }
+.field-calendar button.field-day { cursor: pointer; }
+.field-day > span:first-child { display: grid; place-items: center; width: 2em; height: min(100%,2em); border-radius: 5px; }
+.field-day[aria-current] > span:first-child { background: var(--erp-blue); color: white; font-weight: 700; }
+.field-calendar .field-day[data-other] { color: #a7b3bf; }
+.field-calendar button.field-day:hover { background: var(--erp-tint); }
+.field-marks { display: flex; gap: 3px; position: absolute; bottom: 0; }
+.field-calendar-key { display: flex; align-items: center; font-size: 12px; gap: 5px; color: var(--erp-muted); }
+:is(.field-marks,.field-calendar-key) i { width: 5px; height: 5px; border-radius: 50%; background: #128763; }
+:is(.field-marks,.field-calendar-key) i.is-issue { background: #d94748; }
+.field-calendar-key .is-issue { margin-left: 8px; }
+.main-workspace .main-notice-list { flex: 1; min-height: 0; margin: 0; }
+.main-workspace .main-notice-list .main-notice-row {
+  flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 0; min-height: 0; border-radius: 0; border-bottom: 1px solid var(--erp-rule);
 }
-.main-workspace .main-card-notices button.main-notice-row:hover { background: var(--erp-tint); }
-.main-workspace .main-notice-row .main-notice-title {
-  min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+.main-workspace .main-notice-row .main-notice-title { min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .main-workspace .main-notice-row .main-notice-date { margin: 0; white-space: nowrap; font-size: 12px; }
-.main-workspace .main-card-calendar > div { min-width: 0; }
-.main-workspace-processes { display: flex; min-width: 0; min-height: 0; }
-.main-workspace-processes .main-card-processes {
-  flex: 1; display: flex; flex-direction: column; min-height: 0;
+.main-workspace .main-notice-row .MuiChip-root { font-size: 12px; border-radius: 3px; }
+.main-workspace .main-notice-pagination { margin-top: 3px; }
+.field-footer { display: flex; justify-content: space-between; color: var(--erp-muted); font-size: 12px; flex-wrap: wrap; }
+@container (max-width: 1110px) {
+  .field-panel-head h2,.main-workspace :is(.main-card-processes, .main-card-notices) > div:first-child .MuiTypography-root { font-size: 14px; }
+  .main-workspace .field-panel-head .MuiTypography-root,.field-panel-head strong { font-size: 12px; }
+  .main-workspace :is(.field-panel-head,.main-card-processes) .MuiButton-root { padding-inline: 5px; }
+  .field-legend small { display: none; }
+  .field-measures > div,.field-tasks > .MuiButtonBase-root { padding: 0 10px; }
+  .field-tasks > .MuiButtonBase-root:not(:disabled)::after { display: none; }
+  .field-work strong { font-size: 18px; }
+  .main-workspace .main-notice-row .main-notice-date { display: none; }
+  .main-workspace .main-notice-list .main-notice-row { grid-template-columns: auto minmax(0,1fr); }
+  .field-process-bars[data-split] button,.field-progress-list button { gap: 6px; grid-template-columns: 62px 1fr 61px; font-size: 13px; }
 }
-.main-workspace .main-card-processes .main-process-grid {
-  flex: 1 1 0;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: max-content;
-  align-content: start;
-  overflow: auto;
-  padding-right: 5px;
-  scrollbar-width: thin;
+@container (max-width: 840px) {
+  .field-panel-head h2 svg,.main-workspace :is(.main-card-processes, .main-card-notices) > div:first-child > div:first-child svg,
+  .main-workspace .erp-actions .MuiButton-startIcon,.main-workspace .main-notice-row > div:first-child { display: none; }
+  .main-workspace .main-notice-list .main-notice-row { grid-template-columns: minmax(0,1fr); }
+  .main-workspace .field-panel-head,.main-workspace .main-card-processes > div:first-child { gap: 1px; }
+  .main-workspace .MuiIconButton-root { padding: 2px; }
+  .main-workspace .field-panel-head .MuiButton-root { padding-inline: 2px; }
+  .field-user { margin-left: 0; padding-left: 6px; }
+  .field-user > div:last-child { display: none; }
+  .main-workspace .erp-heading h1 { font-size: 17px; }
+  .main-workspace .field-panel-head .MuiTypography-root { font-size: 11px; }
+  .field-measures > div,.field-tasks > .MuiButtonBase-root { padding: 0 6px; font-size: 12px; }
+  .field-calendar > strong { font-size: 11px; }
+  .main-workspace .main-card-processes > div:first-child .MuiButton-root { padding-inline: 1px; }
 }
-.main-workspace .main-process-grid .main-process-item { min-width: 0; border-radius: 2px; border-color: var(--erp-rule); }
-.main-workspace-workforce .main-weekly-progress,
-.main-workspace-workforce .main-overview-workforce { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
-
-@container (max-width: 960px) {
-  .main-workspace-grid { grid-template-columns: minmax(265px, 1fr) minmax(305px, 1.35fr); }
-  .main-workspace-processes { grid-column: 1 / -1; height: 355px; }
-  .main-workspace .main-card-processes .main-process-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .field-work { grid-template-columns: 175px minmax(0,1fr); }
-  .field-user { padding: 0 10px; gap: 8px; }
-  .field-tasks > .MuiButtonBase-root { padding: 2px 10px; }
-  .field-tasks > .MuiButtonBase-root:not(:disabled)::after { right: 10px; top: 70%; }
+@container (max-width: 650px) {
+  .main-workspace-workforce,.main-workspace-grid { flex: none; grid-template-columns: minmax(0,1fr); grid-template-rows: none; grid-auto-rows: 255px; }
+  .field-work { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .main-workspace .erp-heading { flex-wrap: wrap; }
 }
-@container (max-width: 635px) {
-  .main-workspace-grid, .field-work { grid-template-columns: minmax(0, 1fr); }
-  .field-tasks { margin-top: 12px; }
-  .field-tasks > .MuiButtonBase-root:first-child { border: none; }
-  .main-workspace .main-card-processes .main-process-grid { grid-template-columns: minmax(0,1fr); }
+@media (max-height: 735px) {
+  .main-workspace.erp-overview { --field-gap: 7px; padding-bottom: 4px; }
+  .main-workspace :is(.field-panel-head,.main-card-notices > div:first-child,.main-card-processes > div:first-child) { min-height: 34px; }
+  .field-work { padding-block: 6px; }
+  .field-calendar .field-day { font-size: 12px; }
+  .field-marks { right: 6%; bottom: 2px; }
+  .field-legend { font-size: 12px; }
+  .field-process-bars button,.field-progress-list button { font-size: 12px; }
 }
-@media (max-width: 1000px) {
-  .main-workspace.erp-overview { padding-inline: 12px; }
+@media (max-height: 665px) {
+  .main-workspace-workforce { min-height: 167px; }
+  .main-workspace-grid { min-height: 196px; }
+  .field-chart { margin-block: 20px 21px; }
+  .main-workspace .main-notice-pagination { margin: 0; }
+  .field-user .MuiAvatar-root, .main-workspace .field-user button.MuiIconButton-root[aria-label] { width: 34px !important; height: 34px !important; }
+  .field-calendar { padding-block: 0; }
+  .field-calendar .field-day span:first-child { font-size: 11px; }
+}
+@container (min-width: 651px) and (max-width: 745px) {
+  .main-workspace .main-card-calendar .field-panel-head button.MuiIconButton-root { min-width: 23px !important; width: 23px !important; height: 25px !important; }
+  .main-workspace :is(.main-card-calendar,.main-card-processes,.main-card-notices).MuiPaper-root { padding-inline: 6px; }
+  .field-panel-head h2,.main-workspace :is(.main-card-processes, .main-card-notices) > div:first-child .MuiTypography-root { font-size: 13px; }
 }

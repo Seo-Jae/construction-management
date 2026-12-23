@@ -87,7 +87,7 @@ export default function ProfilePhoto({ userId, userName }) {
 
   return <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
     <input ref={inputRef} type="file" accept={TYPES.join(',')} hidden onChange={selectPhoto} />
-    <IconButton aria-label="프로필 사진 변경" disabled={!userId || saving} onClick={() => inputRef.current?.click()}
+    <IconButton aria-label="프로필 사진 변경" title={loadError || userName || '프로필 사진 변경'} disabled={!userId || saving} onClick={() => inputRef.current?.click()}
       sx={{
         // Override the shared 30px IconButton rule only for this photo button.
         '&&&&': {
@@ -101,7 +101,6 @@ export default function ProfilePhoto({ userId, userName }) {
         <CameraAltOutlinedIcon sx={{ fontSize: 24 }} />
       </Avatar>
     </IconButton>
-    {loadError && <Typography role="status" sx={{ mt: 1, fontSize: 12, color: '#b45309' }}>{loadError}</Typography>}
     {error && !open && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
     <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
       <DialogTitle>프로필 사진 변경</DialogTitle>

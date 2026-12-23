@@ -32,6 +32,9 @@ const notifications = new Map();
 const notificationPreload = path.join(__dirname, 'notification-preload.cjs');
 const chromeUrl = pathToFileURL(path.join(__dirname, 'chrome/index.html')).href;
 const CHROME_HEIGHT = 54;
+let integrated = false;
+const trustedMainPage = event => event.sender === pageView?.webContents &&
+  event.senderFrame && event.senderFrame === event.sender.mainFrame && isAppUrl(event.senderFrame.url, home);
 const PROGRAM_RELEASES = 'https://github.com/Seo-Jae/construction-management/releases/latest';
 const ownerWindow = contents => contents === pageView?.webContents ? mainWindow : BrowserWindow.fromWebContents(contents);
 const pageContents = window => window === mainWindow ? pageView?.webContents : window?.webContents;
@@ -44,6 +47,12 @@ function publishUpdateState() {
   if (programItem) {
     programItem.label = ({ checking: '프로그램 업데이트 확인 중', downloading: `프로그램 업데이트 다운로드 ${programState.percent || 0}%`, ready: '프로그램 업데이트 적용 (재시작)', installing: '프로그램 업데이트 적용 중' })[programState.phase] || '프로그램 업데이트 확인 / 적용';
     programItem.enabled = programState.phase !== 'installing';
+  }
+  const webPhase = webUpdater?.getState().phase || 'unknown';
+  const screenItem = applicationMenu?.getMenuItemById('screen-update');
+  if (screenItem) screenItem.label = webPhase === 'available' ? '새 화면 적용' : '화면 업데이트 확인';
+  if (integrated && !pageView.webContents.isDestroyed()) {
+    pageView.webContents.send('desktop-frame-update', webPhase);
   }
   mainWindow.webContents.send('desktop-update-state', {
     ...programState,
@@ -276,7 +285,8 @@ async function runAction(action, window = BrowserWindow.getFocusedWindow() || ma
 function installMenu() {
   const item = (label, action, accelerator) => ({ label, ...(accelerator ? { accelerator } : {}), click: () => void runAction(action) });
   applicationMenu = Menu.buildFromTemplate([
-    item('처음 화면', 'home'),
+    item('처음 화면', 'home'), item('새로고침', 'reload', 'F5'),
+    { ...item('화면 업데이트 확인', 'update'), id: 'screen-update' },
     { type: 'separator' },
     item('인쇄', 'print', 'Ctrl+P'), item('PDF로 저장', 'pdf', 'Ctrl+Shift+S'), item('다운로드 폴더 열기', 'downloads'),
     { type: 'separator' },
@@ -304,7 +314,7 @@ function installMenu() {
 async function createMainWindow() {
   const workArea = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({ title: '욱림건설 통합관리', width: Math.min(1600, workArea.width), height: Math.min(1000, workArea.height), minWidth: 900, minHeight: 600, show: false,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#101e33', symbolColor: '#dbe9f8', height: CHROME_HEIGHT - 1 },
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#132f49', symbolColor: '#dbe9f8', height: CHROME_HEIGHT - 1 },
     backgroundColor: '#101e33', icon: path.join(__dirname, 'assets/app.ico'),
     webPreferences: { ...preferences, preload: path.join(__dirname, 'chrome/preload.cjs') },
   });
@@ -315,9 +325,40 @@ async function createMainWindow() {
   const layout = () => {
     if (mainWindow.isDestroyed()) return;
     const [width, height] = mainWindow.getContentSize();
-    pageView.setBounds({ x: 0, y: CHROME_HEIGHT, width, height: Math.max(0, height - CHROME_HEIGHT) });
+    const y = integrated ? 0 : CHROME_HEIGHT;
+    pageView.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
   };
+  const syncZoom = () => {
+    if (integrated && !pageView.webContents.isDestroyed()) {
+      pageView.webContents.send('desktop-frame-zoom', pageView.webContents.getZoomFactor());
+    }
+  };
+  // Use the web toolbar only while the authenticated ERP shell is mounted.
+  // The sign-in page, older deployments and offline recovery keep local chrome.
+  const setIntegrated = value => {
+    if (mainWindow.isDestroyed() || pageView.webContents.isDestroyed() || integrated === value) return;
+    integrated = value;
+    mainWindow.webContents.send('desktop-frame-layout', value);
+    layout();
+    if (integrated) {
+      syncZoom();
+      publishUpdateState();
+    }
+  };
+  ipcMain.on('desktop-frame-mounted', (event, enabled) => {
+    if (trustedMainPage(event) && typeof enabled === 'boolean') setIntegrated(enabled);
+  });
+  ipcMain.on('desktop-frame-click', (event, command) => {
+    if (integrated && trustedMainPage(event) && (command === 'menu' || command === 'update')) {
+      void runAction(command, mainWindow);
+    }
+  });
+  pageView.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) setIntegrated(false);
+  });
+  pageView.webContents.on('render-process-gone', () => setIntegrated(false));
   mainWindow.on('resize', layout);
+  ipcMain.on('desktop-frame-resize', event => { if (trustedMainPage(event)) syncZoom(); });
   layout();
   mainWindow.on('close', event => {
     if (!quitting && tray && !tray.isDestroyed()) {

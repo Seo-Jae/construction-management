@@ -1,6 +1,6 @@
 :root{color-scheme:dark;font-family:'Segoe UI','Malgun Gothic',sans-serif;background:#101e33;color:#e9f2ff}
 *{box-sizing:border-box}body{margin:0;overflow:hidden}
-.appbar{height:54px;display:flex;align-items:center;padding-left:16px;background:linear-gradient(100deg,#112b46 0%,#101e33 48%);border-bottom:1px solid #28405a;user-select:none;-webkit-app-region:drag}
+.appbar{height:54px;display:flex;align-items:center;padding-left:16px;background:#132f49;border-bottom:1px solid #28405a;user-select:none;-webkit-app-region:drag}
 .brand{display:flex;align-items:center;gap:10px;flex-shrink:0}.brand img{width:34px;height:34px;border-radius:8px;border:1px solid #294360}
 .brand strong{display:block;font-size:13px;letter-spacing:.3px;font-weight:700;line-height:19px}.brand strong span{font-weight:400;color:#a9bfd6;margin-left:4px}
 .brand small{display:block;font-size:8px;letter-spacing:1.8px;color:#7394b1;line-height:13px}

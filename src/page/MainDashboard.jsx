@@ -301,174 +301,19 @@ const getProcessState = (percentage) => {
   };
 };
 
-function ProgressSummaryCard({
-  schedule,
-  percentage,
-  failed,
-  completedCount,
-  totalCount,
-}) {
+function ProgressSummaryCard({ percentage, failed, totalCount, processCount }) {
   return (
-    <Paper
-      className="main-card main-card-progress"
-      variant="outlined"
-      sx={{
-        minHeight: 146,
-        p: 1.7,
-        borderColor: '#bfdbfe',
-        bgcolor:
-          'linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%)',
-        boxShadow: '0 3px 12px rgba(15, 23, 42, 0.05)',
-      }}
-    >
-      <Box
-        sx={{
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <Box
-          className="main-card-summary-heading"
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 0.7,
-            }}
-          >
-            <TrendingUpOutlinedIcon
-              sx={{ color: '#0284c7', fontSize: 22 }}
-            />
-            <Typography
-              sx={{
-                color: '#0f172a',
-                fontSize: 16,
-                fontWeight: 700,
-              }}
-            >
-              전체 진행률
-            </Typography>
-          </Box>
-
-          <Typography
-            sx={{
-              color: '#0369a1',
-              fontSize: '1.5rem',
-              fontWeight: 700,
-              letterSpacing: '-0.04em',
-            }}
-          >
-            {percentage === null ? (failed ? '조회 오류' : '조회 중') : `${percentage.toFixed(2)}%`}
-          </Typography>
-        </Box>
-
-        <LinearProgress
-          aria-label="전체 진행률"
-          variant={percentage === null ? 'indeterminate' : 'determinate'}
-          hidden={failed && percentage === null}
-          value={percentage === null ? undefined : Math.min(percentage, 100)}
-          sx={{
-            mt: 1.1,
-            height: 8,
-            borderRadius: 999,
-            bgcolor: '#dbeafe',
-            '& .MuiLinearProgress-bar': {
-              borderRadius: 999,
-              bgcolor: '#0ea5e9',
-            },
-          }}
-        />
-
-        <Box
-          sx={{
-            mt: 1.2,
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 0.8,
-          }}
-        >
-          <Box
-            sx={{
-              px: 1,
-              py: 0.75,
-              borderRadius: 1.2,
-              bgcolor: '#ffffff',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <Typography
-              sx={{
-                color: '#64748b',
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              시작일
-            </Typography>
-            <Typography
-              sx={{
-                mt: 0.15,
-                color: '#0f172a',
-                fontSize: 14,
-                fontWeight: 700,
-              }}
-            >
-              {schedule.startDate}
-            </Typography>
-          </Box>
-
-          <Box
-            sx={{
-              px: 1,
-              py: 0.75,
-              borderRadius: 1.2,
-              bgcolor: '#ffffff',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <Typography
-              sx={{
-                color: '#64748b',
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              종료일
-            </Typography>
-            <Typography
-              sx={{
-                mt: 0.15,
-                color: '#0f172a',
-                fontSize: 14,
-                fontWeight: 700,
-              }}
-            >
-              {schedule.endDate}
-            </Typography>
-          </Box>
-        </Box>
-
-        <Typography
-          sx={{
-            mt: 'auto',
-            pt: 0.8,
-            color: '#64748b',
-            fontSize: 12,
-            textAlign: 'right',
-          }}
-        >
-          {percentage !== null && <>평균 완료 {completedCount.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} / 전체 {totalCount.toLocaleString()}세대</>}
-        </Typography>
-      </Box>
-    </Paper>
+    <div className="field-measures">
+      <div className="main-card-progress">
+        <div>전체 진행률 <strong aria-live="polite">
+          {percentage === null ? (failed ? '조회 오류' : '조회 중') : percentage.toFixed(2) + '%'}
+        </strong></div>
+        {!(failed && percentage === null) && <LinearProgress aria-label="전체 진행률"
+          variant={percentage === null ? 'indeterminate' : 'determinate'} value={Math.min(100, percentage || 0)} />}
+      </div>
+      <div>관리 세대<strong>{totalCount.toLocaleString()} <small>세대</small></strong></div>
+      <div>관리 공정<strong>{processCount} <small>개</small></strong></div>
+    </div>
   );
 }
 
@@ -1060,24 +905,13 @@ function CalendarIssueDetailDialog({
   open,
   issueDate,
   issues,
-  onClose,
+  onClose, onCreate, onEdit, onDelete,
 }) {
   const [year, month, day] = String(issueDate || '').split('-');
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth="sm"
-    >
-      <DialogTitle
-        sx={{
-          pb: 1,
-          fontSize: '1.05rem',
-          fontWeight: 900,
-        }}
-      >
+    <Dialog className="erp-dialog" open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>
         {year && month && day
           ? `${year}년 ${Number(month)}월 ${Number(day)}일 주요일정`
           : '주요일정'}
@@ -1149,6 +983,10 @@ function CalendarIssueDetailDialog({
                 >
                   {issue.project_name || '현장 미상'}
                 </Typography>
+                {issue.can_edit && <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
+                  <IconButton size="small" aria-label="일정 수정" onClick={() => onEdit(issue)}><EditOutlinedIcon fontSize="small" /></IconButton>
+                  <IconButton size="small" aria-label="일정 삭제" color="error" onClick={() => onDelete(issue)}><DeleteOutlinedIcon fontSize="small" /></IconButton>
+                </Box>}
               </Box>
 
               <Typography
@@ -1201,6 +1039,7 @@ function CalendarIssueDetailDialog({
       </DialogContent>
 
       <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+        {onCreate && <Button variant="outlined" onClick={onCreate}>일정 추가</Button>}
         <Button onClick={onClose}>닫기</Button>
       </DialogActions>
     </Dialog>
@@ -1208,589 +1047,58 @@ function CalendarIssueDetailDialog({
 }
 
 function CalendarPanel({
-  viewYear,
-  viewMonth,
-  handlePrevMonth,
-  handleNextMonth,
-  reportDates,
-  issues,
-  issuesLoading,
-  issuesErrorMessage,
-  canWriteIssues,
-  onCreateIssue,
-  onEditIssue,
-  onDeleteIssue,
+  viewYear, viewMonth, handlePrevMonth, handleNextMonth, reportDates,
+  issues, issuesLoading, issuesErrorMessage, canWriteIssues,
+  onCreateIssue, onEditIssue, onDeleteIssue,
 }) {
-  const [selectedIssueDate, setSelectedIssueDate] = useState('');
+  const [selectedDate, setSelectedDate] = useState('');
   const today = getKoreaDateParts();
-  const isCurrentMonth =
-    today.year === viewYear &&
-    today.month === viewMonth + 1;
-  const issueDateSet = useMemo(
-    () => new Set(
-      (Array.isArray(issues) ? issues : [])
-        .map((issue) => String(issue?.issue_date || '').slice(0, 10))
-        .filter(Boolean),
-    ),
-    [issues],
-  );
-  const selectedDateIssues = useMemo(
-    () => (Array.isArray(issues) ? issues : []).filter(
-      (issue) =>
-        String(issue?.issue_date || '').slice(0, 10) ===
-        selectedIssueDate,
-    ),
-    [issues, selectedIssueDate],
-  );
-
   const cells = getMainCalendarDays(viewYear, viewMonth);
-
+  const byDate = new Map();
+  for (const issue of issues) {
+    const date = String(issue.issue_date || '').slice(0, 10);
+    if (!byDate.has(date)) byDate.set(date, []);
+    byDate.get(date).push(issue);
+  }
+  const selected = byDate.get(selectedDate) || [];
+  const close = () => setSelectedDate('');
   return (
-    <Paper
-      className="main-card main-card-calendar"
-      variant="outlined"
-      sx={{
-        minHeight: 430,
-        p: 1.5,
-        display: 'flex',
-        flexDirection: 'column',
-        borderColor: '#cbd5e1',
-        bgcolor: '#ffffff',
-        boxShadow: '0 3px 12px rgba(15, 23, 42, 0.04)',
-      }}
-    >
-      <CalendarIssueDetailDialog
-        open={
-          Boolean(selectedIssueDate) &&
-          selectedDateIssues.length > 0
-        }
-        issueDate={selectedIssueDate}
-        issues={selectedDateIssues}
-        onClose={() => setSelectedIssueDate('')}
-      />
-
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: '1fr',
-            md: '1fr',
-          },
-          gap: 1.4,
-          flex: 1,
-          minHeight: 0,
-          alignContent: 'start',
-          alignItems: 'stretch',
-        }}
-      >
-        <Box
-          sx={{
-            minWidth: 0,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 1,
-              pb: 1,
-              borderBottom: '1px solid var(--erp-rule)',
-            }}
-          >
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.7,
-              }}
-            >
-              <CalendarMonthOutlinedIcon
-                sx={{ color: '#7c3aed', fontSize: 21 }}
-              />
-              <Typography
-                sx={{
-                  color: '#0f172a',
-                  fontSize: 16,
-                  fontWeight: 700,
-                }}
-              >
-                현장 일정
-              </Typography>
-            </Box>
-
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.25,
-              }}
-            >
-              <IconButton
-                size="small"
-                onClick={handlePrevMonth}
-                aria-label="이전 달"
-              >
-                <ChevronLeftIcon fontSize="small" />
-              </IconButton>
-
-              <Typography
-                sx={{
-                  minWidth: 112,
-                  textAlign: 'center',
-                  color: '#303b3c',
-                  fontSize: 18,
-                  fontWeight: 700,
-                }}
-              >
-                {viewYear}년 {viewMonth + 1}월
-              </Typography>
-
-              <IconButton
-                size="small"
-                onClick={handleNextMonth}
-                aria-label="다음 달"
-              >
-                <ChevronRightIcon fontSize="small" />
-              </IconButton>
-            </Box>
-          </Box>
-
-          <Box
-            sx={{
-              mt: 1,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-              gap: 0.4,
-            }}
-          >
-        {['일', '월', '화', '수', '목', '금', '토'].map(
-          (label, index) => (
-            <Box
-              key={label}
-              sx={{
-                py: 0.45,
-                textAlign: 'center',
-                color:
-                  index === 0
-                    ? '#dc2626'
-                    : index === 6
-                      ? '#2563eb'
-                      : '#64748b',
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              {label}
-            </Box>
-          ),
-        )}
-
-        {cells.map(({ year, month, day, inMonth }, index) => {
-          const isoDate = createIsoDate(
-            year,
-            month,
-            day,
-          );
-          const hasReport = inMonth && reportDates.has(isoDate);
-          const hasIssue = inMonth && issueDateSet.has(isoDate);
-          const dayOfWeek = index % 7;
-          const isToday =
-            inMonth && isCurrentMonth && today.day === day;
-
-          return (
-            <Box
-              key={isoDate}
-              component={hasIssue ? 'button' : 'div'}
-              type={hasIssue ? 'button' : undefined}
-              onClick={
-                hasIssue
-                  ? () => setSelectedIssueDate(isoDate)
-                  : undefined
-              }
-              aria-label={
-                hasIssue
-                  ? `${viewYear}년 ${viewMonth + 1}월 ${day}일 주요일정 보기`
-                  : undefined
-              }
-              sx={{
-                position: 'relative',
-                width: 32,
-                height: 32,
-                justifySelf: 'center',
-                p: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: 'none',
-                borderRadius: '50%',
-                bgcolor: isToday ? 'var(--erp-blue)' : 'transparent',
-                color:
-                  !inMonth ? '#b5bbc1' : isToday ? '#ffffff' : dayOfWeek === 0
-                    ? '#dc2626'
-                    : dayOfWeek === 6
-                      ? '#2563eb'
-                      : '#334155',
-                fontFamily: 'inherit',
-                fontSize: 12,
-                fontWeight: isToday ? 700 : 500,
-                appearance: 'none',
-                cursor: hasIssue ? 'pointer' : 'default',
-                '&:hover': hasIssue
-                  ? {
-                      bgcolor: isToday ? '#475557' : '#f1f5f9',
-                    }
-                  : undefined,
-              }}
-            >
-              {day}
-
-              {(hasReport || hasIssue) && (
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    left: '50%',
-                    bottom: 3,
-                    display: 'flex',
-                    gap: 0.35,
-                    transform: 'translateX(-50%)',
-                  }}
-                >
-                  {hasReport && (
-                    <Box
-                      sx={{
-                        width: 4,
-                        height: 4,
-                        borderRadius: '50%',
-                        bgcolor: '#16a34a',
-                      }}
-                    />
-                  )}
-                  {hasIssue && (
-                    <Box
-                      sx={{
-                        width: 4,
-                        height: 4,
-                        borderRadius: '50%',
-                        bgcolor: '#e11d48',
-                      }}
-                    />
-                  )}
-                </Box>
-              )}
-            </Box>
-          );
+    <Paper className="main-card main-card-calendar" variant="outlined">
+      <header className="field-panel-head">
+        <h2><CalendarMonthOutlinedIcon />현장 일정</h2>
+        <IconButton size="small" aria-label="이전 달" onClick={handlePrevMonth}><ChevronLeftIcon /></IconButton>
+        <strong aria-live="polite">{viewYear}년 {viewMonth + 1}월</strong>
+        <IconButton size="small" aria-label="다음 달" onClick={handleNextMonth}><ChevronRightIcon /></IconButton>
+        {canWriteIssues && <Tooltip title="일정 등록"><IconButton size="small" aria-label="일정 등록"
+          onClick={() => onCreateIssue()}><AddOutlinedIcon /></IconButton></Tooltip>}
+      </header>
+      <div className="field-calendar" style={{ gridTemplateRows: 'auto repeat(' + cells.length / 7 + ', minmax(0, 1fr))' }}>
+        {Array.from('일월화수목금토').map(d => <strong key={d}>{d}</strong>)}
+        {cells.map(({ year, month, day, inMonth }) => {
+          const date = createIsoDate(year, month, day);
+          const hasReport = inMonth && reportDates.has(date);
+          const count = inMonth ? byDate.get(date)?.length || 0 : 0;
+          const isToday = today.year === year && today.month === month + 1 && today.day === day;
+          const enabled = inMonth && (count > 0 || canWriteIssues);
+          const Tag = enabled ? 'button' : 'span';
+          const action = count ? '주요일정 보기' : canWriteIssues && inMonth ? '일정 등록' : '';
+          const label = [year + '년', (month + 1) + '월', day + '일', action, hasReport && '출력일보 등록'].filter(Boolean).join(' ');
+          return <Tag key={date} className="field-day" data-other={!inMonth || undefined}
+            type={enabled ? 'button' : undefined} aria-label={label} aria-current={isToday ? 'date' : undefined}
+            onClick={enabled ? () => count ? setSelectedDate(date) : onCreateIssue(date) : undefined}>
+            <span>{day}</span>
+            <span className="field-marks">{hasReport && <i />}{count > 0 && <i className="is-issue" />}</span>
+          </Tag>;
         })}
-          </Box>
-
-          <Box
-            sx={{
-              mt: 1,
-              pt: 0.8,
-              display: 'flex',
-              alignItems: 'center',
-              borderTop: '1px solid #f1f5f9',
-            }}
-          >
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 1,
-              }}
-            >
-          {[
-            ['#16a34a', '출력일보 등록일'],
-            ['#e11d48', '주요일정 등록일 · 날짜 클릭 시 상세보기'],
-          ].map(([color, label]) => (
-            <Box
-              key={label}
-              sx={{ display: 'flex', alignItems: 'center', gap: 0.45 }}
-            >
-              <Box
-                sx={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  bgcolor: color,
-                }}
-              />
-              <Typography
-                sx={{
-                  color: '#64748b',
-                  fontSize: 12,
-                }}
-              >
-                {label}
-              </Typography>
-            </Box>
-          ))}
-            </Box>
-          </Box>
-        </Box>
-
-        <Box
-          sx={{
-            minWidth: 0,
-            alignSelf: 'stretch',
-            pl: 0,
-            pt: 2,
-            borderLeft: 'none',
-            borderTop: '1px solid #e2e8f0',
-          }}
-        >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 0.7,
-          }}
-        >
-          <EventNoteOutlinedIcon
-            sx={{ color: '#e11d48', fontSize: 20 }}
-          />
-          <Typography
-            sx={{
-              color: '#0f172a',
-              fontSize: 14,
-              fontWeight: 700,
-            }}
-          >
-            {viewYear}년 {viewMonth + 1}월 주요일정
-          </Typography>
-
-          {canWriteIssues && (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<AddOutlinedIcon sx={{ fontSize: 16 }} />}
-              onClick={onCreateIssue}
-              sx={{
-                ml: 'auto',
-                minWidth: 0,
-                px: 1,
-                py: 0.35,
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              일정 등록
-            </Button>
-          )}
-        </Box>
-
-        {issuesErrorMessage && (
-          <Alert severity="error" sx={{ mt: 1, py: 0 }}>
-            {issuesErrorMessage}
-          </Alert>
-        )}
-
-        {issuesLoading ? (
-          <Box
-            sx={{
-              minHeight: 90,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <CircularProgress size={24} />
-          </Box>
-        ) : issuesErrorMessage ? null : issues.length === 0 ? (
-          <Box
-            sx={{
-              mt: 1,
-              minHeight: 86,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '1px dashed #cbd5e1',
-              borderRadius: 1.2,
-              bgcolor: '#f8fafc',
-            }}
-          >
-            <Typography
-              sx={{ color: '#94a3b8', fontSize: 12 }}
-            >
-              등록된 주요일정이 없습니다.
-            </Typography>
-          </Box>
-        ) : (
-          <Box
-            sx={{
-              mt: 0.8,
-              maxHeight: 260,
-              overflowY: 'auto',
-              pr: 0.35,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 0.65,
-            }}
-          >
-            {issues.map((issue) => {
-              const issueDate = String(issue.issue_date || '');
-              const [year, month, day] = issueDate.split('-');
-
-              return (
-                <Box
-                  key={issue.id}
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: '52px minmax(0, 1fr)',
-                    gap: 0.75,
-                    alignItems: 'stretch',
-                  }}
-                >
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#475569',
-                    }}
-                  >
-                    <Typography
-                      sx={{ fontSize: 12, fontWeight: 700 }}
-                    >
-                      {year}
-                    </Typography>
-                    <Typography
-                      sx={{ fontSize: 12, fontWeight: 700 }}
-                    >
-                      {month}.{day}
-                    </Typography>
-                  </Box>
-
-                  <Box
-                    sx={{
-                      px: 1,
-                      py: 0.85,
-                      border: '1px solid #e2e8f0',
-                      borderRadius: 1.2,
-                      bgcolor: issue.share_all_projects
-                        ? '#f8faff'
-                        : '#ffffff',
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.55,
-                      }}
-                    >
-                      <Chip
-                        size="small"
-                        label={
-                          issue.share_all_projects
-                            ? '전체현장'
-                            : '현장'
-                        }
-                        icon={
-                          issue.share_all_projects
-                            ? <PublicOutlinedIcon />
-                            : undefined
-                        }
-                        sx={{
-                          height: 20,
-                          color: issue.share_all_projects
-                            ? '#1d4ed8'
-                            : '#047857',
-                          bgcolor: issue.share_all_projects
-                            ? '#dbeafe'
-                            : '#d1fae5',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          '& .MuiChip-icon': {
-                            color: 'inherit',
-                            fontSize: 14,
-                          },
-                        }}
-                      />
-
-                      {issue.share_all_projects && (
-                        <Typography
-                          noWrap
-                          sx={{
-                            minWidth: 0,
-                            color: '#64748b',
-                            fontSize: 12,
-                          }}
-                        >
-                          {issue.project_name}
-                        </Typography>
-                      )}
-
-                      {issue.can_edit && (
-                        <Box
-                          sx={{
-                            ml: 'auto',
-                            display: 'flex',
-                            gap: 0.15,
-                          }}
-                        >
-                          <Tooltip title="일정 수정">
-                            <IconButton
-                              size="small"
-                              onClick={() => onEditIssue(issue)}
-                              sx={{ width: 25, height: 25 }}
-                            >
-                              <EditOutlinedIcon sx={{ fontSize: 15 }} />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="일정 삭제">
-                            <IconButton
-                              size="small"
-                              onClick={() => onDeleteIssue(issue)}
-                              sx={{
-                                width: 25,
-                                height: 25,
-                                color: '#dc2626',
-                              }}
-                            >
-                              <DeleteOutlinedIcon sx={{ fontSize: 15 }} />
-                            </IconButton>
-                          </Tooltip>
-                        </Box>
-                      )}
-                    </Box>
-
-                    <Typography
-                      sx={{
-                        mt: 0.55,
-                        color: '#1e293b',
-                        fontSize: 14,
-                        fontWeight: 600,
-                        lineHeight: 1.5,
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-word',
-                      }}
-                    >
-                      {issue.content}
-                    </Typography>
-
-                    <Typography
-                      sx={{
-                        mt: 0.35,
-                        color: '#94a3b8',
-                        fontSize: 12,
-                        textAlign: 'right',
-                      }}
-                    >
-                      {issue.author_name || '작성자 미상'}
-                    </Typography>
-                  </Box>
-                </Box>
-              );
-            })}
-          </Box>
-        )}
-        </Box>
-      </Box>
+      </div>
+      <div className="field-calendar-key" role="status">
+        {issuesErrorMessage || (issuesLoading ? '일정 조회 중' : <><i />출력일보<i className="is-issue" />주요일정</>)}
+      </div>
+      <CalendarIssueDetailDialog open={Boolean(selectedDate) && selected.length > 0}
+        issueDate={selectedDate} issues={selected} onClose={close}
+        onCreate={canWriteIssues ? () => { close(); onCreateIssue(selectedDate); } : null}
+        onEdit={issue => { close(); onEditIssue(issue); }}
+        onDelete={async issue => { if (await onDeleteIssue(issue) && selected.length === 1) close(); }} />
     </Paper>
   );
 }
@@ -1802,6 +1110,7 @@ function MainProcessPanel({
   preferenceKey,
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [selectedProcesses, setSelectedProcesses] = useState(() => {
     try {
       const value = JSON.parse(localStorage.getItem(preferenceKey));
@@ -1852,6 +1161,7 @@ function MainProcessPanel({
         </Box>
 
         <Box sx={{ display: 'flex', flexShrink: 0 }}>
+        <Button size="small" onClick={() => setShowAll(true)} disabled={!visibleProcesses.length}>전체 {visibleProcesses.length}개</Button>
         <Tooltip title="공정현황 새로고침">
           <span>
             <IconButton
@@ -1880,131 +1190,34 @@ function MainProcessPanel({
           setSelectedProcesses(names); setSettingsOpen(false);
         }} />}
 
-      <Box
-        className="main-process-grid"
-        tabIndex={0}
-        role="region"
-        aria-label="주요공정 목록, 위아래로 스크롤하여 확인"
-        sx={{
-          mt: 1.1,
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: '1fr',
-            md: 'repeat(2, minmax(0, 1fr))',
-            xl: 'repeat(3, minmax(0, 1fr))',
-          },
-          gap: 1,
-        }}
-      >
-        {visibleProcesses.length === 0 && <Typography sx={{ fontSize: 13, color: '#64748b', p: 1 }}>표시할 공정이 없습니다. 톱니바퀴에서 공정을 선택해주세요.</Typography>}
-        {visibleProcesses.map((process) => {
-          const state = getProcessState(process.percentage);
-
-          return (
-            <Box
-              className="main-process-item"
-              key={process.name}
-              sx={{
-                p: 1.15,
-                border: '1px solid #e2e8f0',
-                borderRadius: 1.5,
-                bgcolor: '#ffffff',
-                transition:
-                  'border-color 0.15s ease, transform 0.15s ease',
-                '&:hover': {
-                  borderColor: '#94a3b8',
-                  transform: 'translateY(-1px)',
-                },
-              }}
-            >
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1,
-                }}
-              >
-                <Typography
-                  sx={{
-                    minWidth: 0,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    color: '#1e293b',
-                    fontSize: 14,
-                    fontWeight: 700,
-                  }}
-                >
-                  {process.name}
-                </Typography>
-
-                <Chip
-                  label={state.label}
-                  size="small"
-                  sx={{
-                    height: 20,
-                    flexShrink: 0,
-                    color: state.color,
-                    bgcolor: state.bgcolor,
-                    fontSize: 12,
-                    fontWeight: 700,
-                  }}
-                />
-              </Box>
-
-              <LinearProgress
-                variant="determinate"
-                value={Math.min(process.percentage, 100)}
-                sx={{
-                  mt: 0.9,
-                  height: 6,
-                  borderRadius: 999,
-                  bgcolor: '#e2e8f0',
-                  '& .MuiLinearProgress-bar': {
-                    borderRadius: 999,
-                    bgcolor:
-                      process.percentage >= 100
-                        ? '#16a34a'
-                        : '#14b8a6',
-                  },
-                }}
-              />
-
-              <Box
-                sx={{
-                  mt: 0.65,
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  justifyContent: 'space-between',
-                  gap: 1,
-                }}
-              >
-                <Typography
-                  sx={{
-                    color: '#64748b',
-                    fontSize: 12,
-                  }}
-                >
-                  {process.completed.toLocaleString()}
-                  /
-                  {process.total.toLocaleString()}세대
-                </Typography>
-
-                <Typography
-                  sx={{
-                    color: '#0f766e',
-                    fontSize: 14,
-                    fontWeight: 700,
-                  }}
-                >
-                  {process.percentage.toFixed(2)}%
-                </Typography>
-              </Box>
-            </Box>
-          );
+      <div className="field-progress-list">
+        {visibleProcesses.length === 0 && <span>표시할 공정을 설정에서 선택해 주세요.</span>}
+        {visibleProcesses.slice(0, 6).map(process => {
+          const label = process.name + ' · ' + getProcessState(process.percentage).label + ' · ' +
+            process.completed.toLocaleString() + ' / ' + process.total.toLocaleString() + '세대';
+          return <Tooltip key={process.name} title={label}>
+            <button type="button" onClick={() => setShowAll(true)} aria-label={label + ' 상세 보기'}>
+              <span>{process.name}</span>
+              <LinearProgress variant="determinate" value={Math.min(process.percentage, 100)} aria-label={process.name}
+                color={process.percentage >= 100 ? 'success' : 'primary'} />
+              <b>{process.percentage.toFixed(2)}%</b>
+            </button>
+          </Tooltip>;
         })}
-      </Box>
+      </div>
+      <Dialog className="erp-dialog" open={showAll} onClose={() => setShowAll(false)} fullWidth maxWidth="sm">
+        <DialogTitle>공정별 진행률</DialogTitle>
+        <DialogContent dividers>
+          <table className="field-details"><thead><tr><th>공정</th><th>상태</th><th>완료 / 전체 세대</th><th>진행률</th></tr></thead>
+            <tbody>{visibleProcesses.map(process => <tr key={process.name}>
+              <td>{process.name}</td><td>{getProcessState(process.percentage).label}</td>
+              <td>{process.completed.toLocaleString()} / {process.total.toLocaleString()}</td>
+              <td>{process.percentage.toFixed(2)}%</td>
+            </tr>)}</tbody>
+          </table>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setShowAll(false)}>닫기</Button></DialogActions>
+      </Dialog>
     </Paper>
   );
 }
@@ -2522,7 +1735,7 @@ export default function MainDashboard({
     return cancel;
   }, [loadCalendarIssues]);
 
-  const handleOpenCalendarIssueCreate = () => {
+  const handleOpenCalendarIssueCreate = (date) => {
     const today = getKoreaDateParts();
     const initialDay =
       today.year === viewYear &&
@@ -2532,7 +1745,7 @@ export default function MainDashboard({
 
     setCalendarIssueDraft({
       id: null,
-      issueDate: createIsoDate(viewYear, viewMonth, initialDay),
+      issueDate: date || createIsoDate(viewYear, viewMonth, initialDay),
       content: '',
       shareAllProjects: false,
     });
@@ -2647,6 +1860,7 @@ export default function MainDashboard({
         message: '주요일정을 삭제했습니다.',
       });
       await loadCalendarIssues();
+      return true;
     } catch (error) {
       console.error('Main 캘린더 주요일정 삭제 오류:', error);
       setToast({
@@ -2888,6 +2102,13 @@ export default function MainDashboard({
 
       <header className="erp-heading">
         <h1>{dashboardTitle}</h1>
+        <div className="field-user">
+          <ProfilePhoto key={userId} userId={userId} userName={userName} />
+          <div>
+            <strong>{[userName.trim() || '이름 미등록', userPosition.trim()].filter(Boolean).join(' ')}</strong>
+            <span>{userRole}</span>
+          </div>
+        </div>
         <div className="erp-actions">
           {canViewDaily && <Button variant="contained" size="small" startIcon={<EditOutlinedIcon />}
             onClick={() => onNavigate('daily')}>출력 일보 작성</Button>}
@@ -2899,42 +2120,23 @@ export default function MainDashboard({
       </header>
 
       <section className="field-work" aria-label="내 업무">
-        <div className="field-user">
-          <ProfilePhoto key={userId} userId={userId} userName={userName} />
-          <div>
-            <strong>{[userName.trim() || '이름 미등록', userPosition.trim()].filter(Boolean).join(' ')}</strong>
-            <span>{userRole}</span>
-          </div>
-        </div>
+        <ProgressSummaryCard percentage={overallPercentage} failed={Boolean(progressError)}
+          totalCount={totalUnits} processCount={processOptions.length} />
         <DashboardWorkSummary key={`${userId}:${projectName}:${canViewWeekly}:${canViewDaily}:${canViewContract}:${canViewApprovals}`}
           userId={userId} projectName={projectName} canWeekly={canViewWeekly} canDaily={canViewDaily} canContract={canViewContract}
           canApprove={canViewApprovals} onNavigate={onNavigate} />
       </section>
 
-      <Box className="main-workspace-grid">
-        <Box className="main-workspace-overview">
-          <Paper variant="outlined" className="main-workspace-project">
-            <h2>{projectName}</h2>
-            <div className="main-workspace-project-stats">
-              <span>관리 세대 <strong>{totalUnits.toLocaleString()}</strong></span>
-              <span>관리 공정 <strong>{processOptions.length}</strong></span>
-            </div>
-          </Paper>
-          <ProgressSummaryCard
-            schedule={schedule}
-            failed={Boolean(progressError)}
-            percentage={overallPercentage}
-            completedCount={averageCompletedUnits}
-            totalCount={totalUnits}
-          />
-          <NoticePanel
-            notices={notices}
-            canEdit={isSuperAdmin}
-            onEdit={handleOpenNoticeEditor}
-            onOpen={handleOpenNoticeViewer}
-          />
+      {(canViewWorkforce || canViewProgress) && (
+        <Box className="main-workspace-workforce">
+          {canViewWorkforce && <DashboardWorkforce userId={userId} key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
+          {canViewProgress && <DashboardWeeklyProgress key={`weekly-progress:${userId}:${projectName}`}
+            userId={userId} projectName={projectName} names={processOptions} canView />}
         </Box>
+      )}
+      <Box className="main-workspace-grid">
         <CalendarPanel
+          key={viewYear + '-' + viewMonth}
           viewYear={viewYear}
           viewMonth={viewMonth}
           handlePrevMonth={handlePrevMonth}
@@ -2968,14 +2170,12 @@ export default function MainDashboard({
             />
           )}
         </Box>
+        <NoticePanel notices={notices} canEdit={isSuperAdmin} onEdit={handleOpenNoticeEditor} onOpen={handleOpenNoticeViewer} />
       </Box>
-      {(canViewWorkforce || canViewProgress) && (
-        <Box className="main-workspace-workforce">
-          {canViewWorkforce && <DashboardWorkforce userId={userId} key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
-          {canViewProgress && <DashboardWeeklyProgress key={`weekly-progress:${userId}:${projectName}`}
-            userId={userId} projectName={projectName} names={processOptions} canView />}
-        </Box>
-      )}
+      <footer className="field-footer">
+        <span>공사 기간 · {schedule.startDate} – {schedule.endDate}</span>
+        {overallPercentage !== null && <span>평균 완료 {averageCompletedUnits.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} / 전체 {totalUnits.toLocaleString()}세대</span>}
+      </footer>
     </Box>
   );
 }

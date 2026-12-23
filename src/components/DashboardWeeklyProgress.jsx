@@ -1,6 +1,6 @@
 import { dashboardRead } from '../utils/dashboardReads.js';
 import { useEffect, useState } from 'react';
-import { Alert, Box, CircularProgress, IconButton, Paper, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, Tooltip, Typography } from '@mui/material';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -19,6 +19,7 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
   const [axisStep, setAxisStep] = useState(() => {
     try { const step = JSON.parse(localStorage.getItem(preferenceKey))?.axisStep; return Number.isSafeInteger(step) && step > 0 && Number.isSafeInteger(step * 5) ? step : 10; } catch { return 10; }
   });
+  const [detail, setDetail] = useState(false);
   const [settings, setSettings] = useState(false);
   const [offset, setOffset] = useState(0);
   const [week, setWeek] = useState(null);
@@ -68,17 +69,34 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
   const series = visible.map((name) => ({ name, color: colors[names.indexOf(name) % colors.length], values: dates.map((date) => new Set((rows || []).filter((row) => row.process_type === name && normalizeWorkforceDate(row.completion_date) === date && date <= today).map((row) => `${row.building}::${row.unit}`)).size) }));
   const x = (index) => 35 + index * 37;
   const y = (value) => 180 - Math.min(axisMaximum, value) / axisMaximum * 150;
+  const totals = series.map(item => ({ name: item.name, total: item.values.reduce((a, v) => a + v, 0) }));
+  const maximum = Math.max(1, ...totals.map(item => item.total));
   return <Paper variant="outlined" className="main-weekly-progress">
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pb: 1, borderBottom: '1px solid #e2e8f0' }}>
-      <TrendingUpOutlinedIcon sx={{ fontSize: 20, color: '#00897b' }} />
-      <Typography component="h2" sx={{ flex: 1, fontSize: 15, fontWeight: 700 }}>주요공정 현황</Typography>
-      <IconButton size="small" aria-label="주요공정 현황 범례 설정" disabled={!canView} onClick={() => setSettings(true)}><SettingsOutlinedIcon sx={{ fontSize: 18 }} /></IconButton>
-    </Box>
-    {!canView ? <Typography sx={{ py: 2, fontSize: 12 }}>공정 현황 조회 권한이 없습니다.</Typography> : error ? <Alert severity="error">공정 현황을 불러오지 못했습니다.</Alert> : !rows ? <CircularProgress size={24} sx={{ m: 2 }} /> : <>
+    <header className="field-panel-head">
+      <h2><TrendingUpOutlinedIcon />주요공정 현황</h2>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconButton aria-label="이전 주" onClick={() => setOffset(offset - 1)}><ChevronLeftIcon /></IconButton><Typography sx={{ fontSize: 11 }}>{dates[0].slice(5).replace('-', '.')} ~ {dates[6].slice(5).replace('-', '.')}</Typography><IconButton aria-label="다음 주" disabled={offset === 0} onClick={() => setOffset(offset + 1)}><ChevronRightIcon /></IconButton></Box>
+      <Button size="small" onClick={() => setDetail(true)} disabled={!rows || error}>일별 추이</Button>
+      <IconButton size="small" aria-label="주요공정 현황 범례 설정" disabled={!canView} onClick={() => setSettings(true)}><SettingsOutlinedIcon /></IconButton>
+    </header>
+    {!canView ? <Typography>공정 현황 조회 권한이 없습니다.</Typography>
+      : error ? <Alert severity="error">공정 현황을 불러오지 못했습니다.</Alert>
+      : !rows ? <CircularProgress size={24} sx={{ m: 2 }} />
+      : !visible.length ? <Typography sx={{ fontSize: 13, mt: 2 }}>설정에서 표시할 공정을 선택하세요.</Typography>
+      : <div className="field-process-bars" data-split={totals.length > 6 || undefined}>
+        {totals.map(item => <Tooltip key={item.name} title={item.name + ' · 주간 시공 ' + item.total.toLocaleString() + '세대'}>
+          <button type="button" onClick={() => setDetail(true)}>
+            <span>{item.name}</span><span className="field-track"><i style={{ width: item.total / maximum * 100 + '%' }} /></span>
+            <b>{item.total.toLocaleString()}세대</b>
+          </button>
+        </Tooltip>)}
+      </div>}
+    <Dialog open={detail} onClose={() => setDetail(false)} fullWidth maxWidth="sm" className="erp-dialog">
+      <DialogTitle>주요공정 일별 추이 · {weekStart} ~ {weekEnd}</DialogTitle>
+      <DialogContent dividers>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', maxHeight: 60, overflowY: 'auto', mt: 1 }}>{series.map((item) => <Typography key={item.name} sx={{ fontSize: 11 }}><Box component="span" sx={{ display: 'inline-block', width: 8, height: 8, bgcolor: item.color, mr: 0.5 }} />{item.name}</Typography>)}</Box>
       {!visible.length && <Typography sx={{ fontSize: 12, mt: 1 }}>톱니바퀴에서 표시할 공정을 선택하세요.</Typography>}
       <Box onPointerLeave={() => setActiveDay(null)} sx={{ position: 'relative', flex: 1, minHeight: 120, display: 'flex', alignItems: 'center' }}>
-        <svg viewBox="0 0 282 210" width="100%" style={{ maxHeight: 220 }} role="group" aria-label={`월요일부터 일요일까지 공정별 완료 세대 수, 세로축 0부터 ${axisMaximum}세대. 마우스 또는 탭 키로 날짜별 수량을 확인하세요.`}>
+        <svg viewBox="0 0 282 210" width="100%" style={{ height: 330 }} role="group" aria-label={`월요일부터 일요일까지 공정별 완료 세대 수, 세로축 0부터 ${axisMaximum}세대. 마우스 또는 탭 키로 날짜별 수량을 확인하세요.`}>
           {activeDay !== null && <rect x={x(activeDay) - 17} y="22" width="34" height="164" rx="5" fill="#eff6ff" pointerEvents="none" />}
           {Array.from({ length: 6 }, (_, index) => index * axisStep).map((value) => <g key={value}><line x1="28" x2="270" y1={y(value)} y2={y(value)} stroke="#e2e8f0" /><text x="23" y={y(value) + 3} textAnchor="end" fontSize="10" fill="#64748b">{value}</text></g>)}
           {['월', '화', '수', '목', '금', '토', '일'].map((day, index) => <text key={day} x={x(index)} y="200" textAnchor="middle" fontSize="11" fontWeight={activeDay === index ? 700 : 400} fill={activeDay === index ? '#1d4ed8' : '#64748b'}>{day}</text>)}
@@ -106,8 +124,10 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
         </Box>}
       </Box>
       {series.some((item) => item.values.some((value) => value > axisMaximum)) && <Typography sx={{ fontSize: 11, color: '#b45309' }}>{axisMaximum}세대 초과 값은 상단에 표시됩니다.</Typography>}
-    </>}
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconButton aria-label="이전 주" onClick={() => setOffset(offset - 1)}><ChevronLeftIcon /></IconButton><Typography sx={{ fontSize: 11 }}>{dates[0].slice(5)} ~ {dates[6].slice(5)}</Typography><IconButton aria-label="다음 주" disabled={offset === 0} onClick={() => setOffset(offset + 1)}><ChevronRightIcon /></IconButton></Box>
+
+      </DialogContent>
+      <DialogActions><Button onClick={() => setDetail(false)}>닫기</Button></DialogActions>
+    </Dialog>
     {settings && <MainProcessSettingsDialog names={names} selected={effectiveSelected} axisStep={axisStep} onClose={() => setSettings(false)} onSave={(next, step) => { localStorage.setItem(preferenceKey, JSON.stringify({ selected: next, axisStep: step })); setSelected(next); setAxisStep(step); setSettings(false); }} />}
   </Paper>;
 }
