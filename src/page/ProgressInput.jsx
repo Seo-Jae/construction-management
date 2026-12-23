@@ -8,7 +8,6 @@ import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 import React, {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -34,7 +33,8 @@ import { createPortal } from 'react-dom';
 import {
   Add, Apartment, CalendarMonth, Check, EditOutlined, EditRoad, ExpandLess, ExpandMore, Tune, ViewListOutlined,
 } from '@mui/icons-material';
-import BuildingPager from '../components/BuildingPager.jsx';
+import useFittedFloors from '../hooks/useFittedFloors.js';
+import '../components/ProgressWorkspace.css';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
@@ -56,38 +56,6 @@ import {
 const STATUS_LABELS = { 작업전: '작업 전', 작업중: '작업 중', 작업완료: '완료' };
 const STATUS_OPTIONS = Object.keys(STATUS_LABELS);
 
-// Account for the actual type rows, target lines, tower labels and horizontal scrollbar.
-// Measure only when layout changes, never on a household click or horizontal scroll.
-function useFittedFloors(gridRef, floors) {
-  useLayoutEffect(() => {
-    const row = gridRef.current;
-    const view = row?.parentElement;
-    if (!view || !floors) return;
-    let lastHeight, lastRowHeight;
-    function fit() {
-      if (!view.clientHeight || (view.clientHeight === lastHeight && row.offsetHeight === lastRowHeight)) return;
-      row.style.zoom = '';
-      row.style.setProperty('--pc-row', '22px');
-      const available = view.clientHeight - 2;
-      const extra = row.offsetHeight - available;
-      if (extra > 0) {
-        const height = Math.max(13, 22 - Math.ceil(extra / floors));
-        row.style.setProperty('--pc-row', height + 'px');
-        // On short windows the type labels and floor numbers must also fit.
-        if (row.offsetHeight > available && available > 0) {
-          row.style.zoom = String(available / row.offsetHeight);
-        }
-      }
-      lastHeight = view.clientHeight;
-      lastRowHeight = row.offsetHeight;
-    }
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(view);
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [gridRef, floors]);
-}
 
 const TARGET_COLORS = [
   '#dc2626',
@@ -3339,7 +3307,6 @@ export default function ProgressInput({
           </div>
           <span className="pc-totals">{gridReady ? <>완료 {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()}세대
             <b>{Number(progressPercentage).toFixed(1)}%</b></> : '조회 중'}</span>
-          <BuildingPager grid={gridRef} names={sortedBuildings.map(([name]) => name)} />
         </div>
         {unitTypeError && (
           <Alert

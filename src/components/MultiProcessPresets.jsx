@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
-import SaveIcon from '@mui/icons-material/Save';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded';
+import { Check, Close, SaveOutlined, Tune } from '@mui/icons-material';
+import DeleteOutline from '@mui/icons-material/DeleteOutlineRounded';
 import { supabase } from '../supabaseClient';
+import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
+import { resolveProcessColors } from '../utils/multiProcessColors.js';
+import { ProcessChoices } from './MultiProcessPicker.jsx';
 
-export default function MultiProcessPresets({ projectName, selectedProcesses, processOptions, colors, onApply }) {
+export default function MultiProcessPresets({
+  projectName, options, selected, colors, onSelect, onColors, onClose,
+}) {
+  const label = useProcessLabel();
+  const [activeId, setActiveId] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [presets, setPresets] = useState([]);
-  const [selectedId, setSelectedId] = useState('');
-  const [open, setOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(Boolean(projectName));
@@ -24,7 +28,7 @@ export default function MultiProcessPresets({ projectName, selectedProcesses, pr
         const rows = [];
         for (let start = 0; ; start += 1000) {
           const { data, error: loadError } = await supabase.from('multi_process_presets')
-            .select('id,name,processes,colors').eq('project_name', projectName).order('id').range(start, start + 999);
+            .select('id,name,processes,colors').eq('project_name', projectName).order('id', { ascending: false }).range(start, start + 999);
           if (loadError) throw loadError;
           rows.push(...data);
           if (data.length < 1000) break;
@@ -40,115 +44,145 @@ export default function MultiProcessPresets({ projectName, selectedProcesses, pr
     return () => { cancelled = true; mounted.current = false; };
   }, [projectName]);
 
-  const activePreset = presets.find(preset => String(preset.id) === selectedId);
-  const matches = activePreset && activePreset.processes.length === selectedProcesses.length
-    && activePreset.processes.every((process, index) => selectedProcesses[index] === process);
-
-  function apply(id) {
-    const preset = presets.find(item => String(item.id) === id);
-    if (!preset) return;
-    const available = preset.processes.filter(process => processOptions.includes(process));
-    const missing = preset.processes.filter(process => !processOptions.includes(process));
-    setSelectedId(id);
-    setNotice(missing.length ? `현재 사용할 수 없는 공종은 제외했습니다: ${missing.join(', ')}` : '');
-    onApply(available, preset.colors || {});
+  function resetFeedback() {
+    setError('');
+    setNotice('');
+    setPendingDelete(null);
   }
 
-  async function save() {
-    if (saving || !selectedProcesses.length) return;
+  function changeColor(process, color) {
+    resetFeedback();
+    const conflict = options.find(name => name !== process && colors[name] === color.toLowerCase());
+    if (conflict) {
+      setError(label(conflict) + '에 사용 중인 색상입니다. 다른 색을 선택하세요.');
+      return;
+    }
+    onColors(previous => ({ ...previous, [process]: color }));
+  }
+
+  function apply(preset) {
+    resetFeedback();
+    const available = preset.processes.filter(name => options.includes(name));
+    const missing = preset.processes.filter(name => !options.includes(name));
+    if (!available.length) {
+      setError('이 묶음에는 현재 사용할 수 있는 공종이 없습니다.');
+      return;
+    }
+    onSelect(available);
+    onColors(preset.colors || {});
+    setActiveId(preset.id);
+    setNotice(missing.length
+      ? '사용할 수 없어 제외된 공종은 ' + missing.map(label).join(', ') + '입니다.'
+      : '‘' + preset.name + '’ 묶음을 적용했습니다.');
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (saving || loading || !projectName || !selected.length) return;
+    resetFeedback();
     setSaving(true);
-    setError('');
     try {
       const { data, error: saveError } = await supabase.rpc('save_multi_process_preset_v195', {
-        p_project: projectName, p_name: name.trim(), p_processes: selectedProcesses,
-        p_colors: Object.fromEntries(selectedProcesses.filter(process => colors[process]).map(process => [process, colors[process]])),
+        p_project: projectName, p_name: name.trim(), p_processes: selected,
+        p_colors: Object.fromEntries(selected.map(process => [process, colors[process]])),
       });
       if (saveError) throw saveError;
       if (!mounted.current) return;
       const preset = Array.isArray(data) ? data[0] : data;
-      setPresets(previous => [...previous, preset]);
-      setSelectedId(String(preset.id));
-      setNotice(`‘${preset.name}’ 설정을 저장했습니다.`);
-      setOpen(false);
+      if (!preset?.id) throw new Error('저장된 묶음을 확인할 수 없습니다.');
+      setPresets(previous => [preset, ...previous]);
+      setActiveId(preset.id);
+      setNotice('‘' + preset.name + '’ 묶음을 저장했습니다.');
+      setName('');
     } catch (err) {
-      if (mounted.current) setError(`저장하지 못했습니다: ${err.message}`);
+      if (mounted.current) setError(err.message);
     } finally {
       if (mounted.current) setSaving(false);
     }
   }
 
-  async function deletePreset() {
-    if (saving || !activePreset) return;
+  async function deletePreset(preset) {
+    if (saving || preset.id !== pendingDelete) return;
     setSaving(true);
     setError('');
     try {
       const { data, error: deleteError } = await supabase.from('multi_process_presets').delete()
-        .eq('id', activePreset.id).eq('project_name', projectName).select('id');
+        .eq('id', preset.id).eq('project_name', projectName).select('id');
       if (deleteError) throw deleteError;
-      if (!data.length) throw new Error('삭제할 설정이 없거나 삭제 권한이 없습니다.');
+      if (!data?.length) throw new Error('묶음이 없거나 삭제 권한이 없습니다.');
       if (!mounted.current) return;
-      setPresets(previous => previous.filter(preset => preset.id !== activePreset.id));
-      setSelectedId('');
-      setNotice(`‘${activePreset.name}’ 설정을 삭제했습니다.`);
-      setDeleteOpen(false);
+      setPresets(previous => previous.filter(item => item.id !== preset.id));
+      setNotice('‘' + preset.name + '’ 묶음을 삭제했습니다.');
+      setPendingDelete(null);
     } catch (err) {
-      if (mounted.current) setError(`삭제하지 못했습니다: ${err.message}`);
+      if (mounted.current) setError(err.message);
     } finally {
       if (mounted.current) setSaving(false);
     }
   }
 
-  return <Box sx={{ flex: '0 1 265px', minWidth: 222 }}>
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-      <TextField select fullWidth size="small" label="공정 저장 및 설정" value={matches ? selectedId : ''}
-        disabled={loading || saving} onChange={event => apply(event.target.value)}>
-        <MenuItem value="" disabled>{loading ? '불러오는 중…' : '저장한 설정 선택'}</MenuItem>
-        {presets.map(preset => <MenuItem key={preset.id} value={String(preset.id)}>{preset.name}</MenuItem>)}
-      </TextField>
-      <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
-        <Tooltip title="공정 설정 저장">
-          <span><IconButton size="small" aria-label="공정 설정 저장"
-            disabled={!projectName || !selectedProcesses.length || loading || saving}
-            onClick={() => { setName(''); setError(''); setOpen(true); }}
-            sx={{ width: 34, height: 34, border: '1px solid #93c5fd', borderRadius: 1, color: '#2563eb' }}>
-            <SaveIcon sx={{ fontSize: 19 }} />
-          </IconButton></span>
-        </Tooltip>
-        <Tooltip title="저장된 설정 삭제">
-          <span><IconButton size="small" aria-label="저장된 설정 삭제" disabled={!matches || saving}
-            onClick={() => { setError(''); setDeleteOpen(true); }}
-            sx={{ width: 34, height: 34, border: '1px solid #fca5a5', borderRadius: 1, color: '#dc2626' }}>
-            <DeleteOutlineIcon sx={{ fontSize: 19 }} />
-          </IconButton></span>
-        </Tooltip>
-      </Box>
-    </Box>
-    {notice && <Typography role="status" variant="caption" color="text.secondary">{notice}</Typography>}
-    {error && !open && !deleteOpen && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
-    <Dialog open={deleteOpen} onClose={() => { if (!saving) setDeleteOpen(false); }} maxWidth="xs" fullWidth>
-      <DialogTitle>저장된 설정 삭제</DialogTitle>
-      <DialogContent>
-        <Typography>‘{activePreset?.name}’ 설정을 삭제하시겠습니까? 공종별 작업 실적은 유지됩니다.</Typography>
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button disabled={saving} onClick={() => setDeleteOpen(false)}>취소</Button>
-        <Button color="error" variant="contained" disabled={saving} onClick={deletePreset}>{saving ? '삭제 중…' : '삭제'}</Button>
-      </DialogActions>
-    </Dialog>
-    <Dialog open={open} onClose={() => { if (!saving) setOpen(false); }} maxWidth="xs" fullWidth>
-      <DialogTitle>공정 설정 저장</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" sx={{ mb: 2 }}>{selectedProcesses.join(', ')}</Typography>
-        <TextField autoFocus fullWidth size="small" label="설정 이름" value={name} disabled={saving}
-          onChange={event => setName(event.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }}
-          helperText="이름을 비우면 설정1, 설정2 순서로 자동 지정합니다." />
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button disabled={saving} onClick={() => setOpen(false)}>취소</Button>
-        <Button variant="contained" disabled={saving} onClick={save}>{saving ? '저장 중…' : '저장'}</Button>
-      </DialogActions>
-    </Dialog>
-  </Box>;
+  return (
+    <aside className="pc-card pc-presets" id="pc-presets" aria-label="공정 저장 및 설정"
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !saving) {
+          if (pendingDelete != null) setPendingDelete(null);
+          else onClose();
+        }
+      }}>
+      <div className="pc-head">
+        <Tune />공정 저장 및 설정
+        <button className="pc-btn pc-push" aria-label="공정 설정 닫기" onClick={onClose}><Close /></button>
+      </div>
+      <div className="pc-preset-content">
+        <div className="pc-subtitle">
+          <strong>비교 공종 <b>{selected.length}개</b></strong>
+          <button className="pc-btn" disabled={saving} onClick={() => {
+            resetFeedback();
+            onColors({});
+          }}>기본 색상</button>
+        </div>
+        <ProcessChoices options={options} selected={selected} colors={colors} disabled={saving}
+          onSelect={names => { resetFeedback(); onSelect(names); }} onColor={changeColor} />
+        <form onSubmit={save} className="pc-preset-form">
+          <input type="text" maxLength={80} value={name} disabled={saving}
+            onChange={event => setName(event.target.value)} aria-label="묶음 이름" placeholder="묶음 이름 (비우면 자동 지정)" />
+          <button type="submit" className="pc-btn pc-primary" disabled={loading || saving || !selected.length || !projectName}>
+            <SaveOutlined />묶음 저장
+          </button>
+        </form>
+        {notice && <div className="pc-preset-message" role="status">{notice}</div>}
+        {error && <div className="pc-preset-message" role="alert">{error}</div>}
+        <div className="pc-subtitle"><strong>저장한 묶음 <b>{presets.length}개</b></strong></div>
+        <div className="pc-preset-list">
+          {loading ? <p className="pc-muted">묶음을 불러오는 중입니다.</p> :
+            !presets.length && !error && <p className="pc-muted">저장한 묶음이 없습니다.</p>}
+          {presets.map(preset => {
+            const presetColors = activeId === preset.id && resolveProcessColors(options, preset.colors);
+            const matches = !!presetColors && selected.length === preset.processes.length && preset.processes.every(
+              (process, i) => process === selected[i] && presetColors[process] === colors[process]);
+            return (
+              <div className="pc-preset" key={preset.id}>
+                <div className="pc-preset-row">
+                  <button className="pc-apply" disabled={saving} aria-pressed={matches}
+                    aria-label={preset.name + ' 묶음 적용'} onClick={() => apply(preset)}>
+                    <strong>{matches && <Check />}{preset.name}</strong>
+                    <span>{preset.processes.map(label).join(' · ')}</span>
+                  </button>
+                  <button className="pc-btn" disabled={saving} aria-label={preset.name + ' 묶음 삭제'}
+                    onClick={() => { resetFeedback(); setPendingDelete(preset.id); }}><DeleteOutline /></button>
+                </div>
+                {pendingDelete === preset.id && (
+                  <div className="pc-delete-check">
+                    <span>이 묶음을 삭제할까요? 공종별 실적은 유지됩니다.</span>
+                    <button autoFocus className="pc-btn" disabled={saving} onClick={() => setPendingDelete(null)}>취소</button>
+                    <button className="pc-btn pc-primary" disabled={saving} onClick={() => deletePreset(preset)}>삭제</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </aside>
+  );
 }
