@@ -22,10 +22,6 @@
 .main-workspace .erp-actions { margin-left: auto; }
 .main-workspace .erp-actions .MuiButton-outlined { background: #fff; }
 .main-workspace .erp-actions .MuiButton-outlined:hover { background: var(--erp-tint); }
-.field-user { border-left: 1px solid var(--erp-line); margin-left: 10px; padding-left: 18px; display: flex; align-items: center; gap: 8px; }
-.field-user > div:first-child { display: flex; align-items: center; gap: 6px; }
-.field-user strong { font-size: 14px; }
-.field-user span { margin-left: 8px; color: var(--erp-muted); }
 .field-work, .field-measures, .field-tasks, .main-workspace-grid, .main-workspace-workforce {
   display: grid; min-width: 0;
 }
@@ -39,9 +35,8 @@
 }
 .field-work .main-card-progress { border: 0; gap: 9px; }
 .main-card-progress > div:first-child { display: flex; width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; align-items: center; }
-.field-work strong { font-size: 21px; font-weight: 650; line-height: 1.1; color: var(--erp-ink); }
+.field-work strong { font-size: 21px; font-weight: 650; line-height: 1.4; color: var(--erp-ink); }
 .field-work small { font-size: 12px; font-weight: 400; color: var(--erp-muted); }
-.field-work strong { line-height: 1.4; }
 .field-work .main-card-progress strong, .field-tasks strong { color: var(--erp-blue); }
 .main-card-progress .MuiLinearProgress-root { width: 100%; height: 6px; border-radius: 4px; }
 .main-card-progress .MuiLinearProgress-bar { background-color: var(--erp-blue); }
@@ -52,19 +47,76 @@
 }
 .field-tasks [role=alert] { grid-column: 1 / -1; padding-left: 10px; }
 .main-workspace-workforce, .main-workspace-grid { gap: var(--field-gap); grid-template-rows: minmax(0, 1fr); }
-.main-workspace-workforce { flex: 1.05 1 0; min-height: 192px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.main-workspace-workforce > :only-child { grid-column: 1 / -1; }
 .main-workspace-grid { flex: 1 1 0; min-height: 216px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .main-workspace.erp-overview .MuiPaper-root {
   display: flex; flex-direction: column; min-height: 0; min-width: 0; box-sizing: border-box; padding: 0 var(--field-px) 8px;
   background: #fff; border: 1px solid var(--erp-line) !important; border-radius: 3px !important; box-shadow: none;
 }
-.main-workspace :is(.field-panel-head,.main-card-notices > div:first-child,.main-card-processes > div:first-child) {
-  display: flex; align-items: center; flex: none; gap: 5px; min-height: clamp(39px, 5.5vh, 56px);
+.main-workspace-workforce {
+  flex: 1.05 1 0; min-height: 192px;
+  grid-template-columns: clamp(150px, 18%, 310px) repeat(2, minmax(0, 1fr));
+}
+.main-workspace-workforce > :nth-child(2):last-child { grid-column: 2 / -1; }
+.main-workspace-workforce:has(> :only-child) { flex: none; min-height: 0; }
+.main-workspace-workforce > :only-child { grid-column: 1 / -1; }
+.field-user:only-child .field-panel-head { display: none; }
+.field-user:only-child .field-profile { --photo-size: 48px; flex-direction: row; padding-top: 8px; justify-content: flex-start; gap: 14px; }
+.field-user:only-child .field-assignment { width: auto; border: 0; padding: 0; }
+.field-profile {
+  --photo-size: clamp(64px, 9vh, 104px);
+  display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: clamp(8px, 1.6vh, 20px); min-height: 0;
+}
+.main-workspace .field-user .field-profile .field-photo-button.MuiIconButton-root {
+  width: var(--photo-size) !important; height: var(--photo-size) !important;
+  padding: 0 !important; border: 0; border-radius: 6px !important;
+}
+.field-profile .field-photo-button .MuiAvatar-root {
+  width: 100%; height: 100%; background: #eaf1f7; border: 1px solid var(--erp-line);
+  border-radius: inherit; box-sizing: border-box;
+}
+.field-profile .MuiAvatar-root .MuiSvgIcon-root { font-size: calc(.63 * var(--photo-size)); color: #627f98; }
+.field-profile .field-photo-button .field-photo-edit {
+  background: var(--erp-blue); color: white; border-radius: 4px; box-sizing: content-box; font-size: 14px;
+  border: 2px solid white; padding: 4px; position: absolute; right: -7px; bottom: -5px;
+}
+.field-identity { min-width: 0; max-width: 100%; }
+.field-identity strong { font-size: 17px; display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.field-identity div { margin-top: 6px; display: flex; gap: 8px; align-items: center; justify-content: center; color: var(--erp-muted); }
+.field-identity span { font-size: 13px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.field-identity span:last-child { color: var(--erp-blue); background: var(--erp-tint); border: 1px solid var(--erp-line); padding: 1px 7px; border-radius: 3px; flex: none; }
+.field-assignment { color: var(--erp-muted); border-top: 1px solid var(--erp-rule); padding-top: 12px; width: 100%; overflow-wrap: anywhere; font-size: 14px; }
+.main-workspace .field-panel-head {
+  display: flex; align-items: center; flex: none; gap: 6px; min-height: clamp(44px, 5.6vh, 56px);
   border-bottom: 1px solid var(--erp-rule); padding: 0; white-space: nowrap;
 }
-.field-panel-head h2 { margin-right: auto !important; display: flex; align-items: center; gap: 6px; font-size: 16px; }
-.field-panel-head .MuiTypography-root, .field-panel-head strong { font-size: 13px; color: var(--erp-muted); font-weight: 500; }
+.field-panel-head h2, .field-heading-link { display: flex; align-items: center; gap: 6px; }
+.field-panel-head h2 { margin-right: auto !important; color: var(--erp-ink); font-size: 16px; }
+.field-panel-head .field-heading-link {
+  font: inherit; line-height: inherit; color: inherit; padding: 0; border: none; background: none; cursor: pointer;
+}
+.field-heading-link:hover:not(:disabled) { color: var(--erp-blue); text-decoration: underline; text-underline-offset: 4px; }
+.field-week-nav { display: inline-flex; align-items: center; gap: 6px; }
+.field-week-nav span, .field-panel-head strong { font-size: 14px; font-weight: 600; color: #314d65; }
+.field-week-nav span { min-width: 6.6em; text-align: center; }
+.field-week-head .field-detail-link { min-width: 5em; }
+.field-panel-head { --control-size: 34px; }
+.main-workspace .field-week-head button:not(.field-heading-link),
+.main-workspace .field-panel-head .MuiButtonBase-root {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+  border: 1px solid #a6bccf !important; border-radius: 4px !important; background: white; color: var(--erp-blue);
+  height: var(--control-size) !important; min-height: var(--control-size) !important; padding: 0 10px;
+  font-size: 14px !important; font-weight: 600 !important; line-height: 1.2; cursor: pointer;
+}
+.main-workspace .field-week-head button:not(.field-heading-link,.field-detail-link),
+.main-workspace .field-panel-head button.MuiIconButton-root:not(.wooklim-help-button) {
+  width: var(--control-size) !important; padding: 0 !important;
+}
+.main-workspace .field-panel-head button:not(.field-heading-link) svg { font-size: 20px; color: inherit; }
+.main-workspace .field-panel-head button:not(.field-heading-link):hover:not(:disabled),
+.main-workspace .field-panel-head .field-detail-link[aria-expanded=true] { background: var(--erp-selected); border-color: var(--erp-blue) !important; }
+.main-workspace .field-panel-head button:not(.field-heading-link):disabled { background: #f4f7f9; border-color: #dae2e9 !important; color: #90a2b2; cursor: default; }
+.field-day[data-selected] { outline: 1px solid var(--erp-blue); outline-offset: -1px; background-color: var(--erp-tint); }
 .main-workspace .MuiIconButton-root { padding: 4px; }
 .main-workspace .MuiSvgIcon-root { color: var(--erp-blue); font-size: 18px; }
 .main-workspace .Mui-disabled .MuiSvgIcon-root { opacity: .4; }
@@ -100,9 +152,6 @@
 .field-progress-list b { font-size: 13px; }
 .main-workspace-processes { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .main-workspace-processes .main-card-processes { flex: 1; }
-.field-details { width: 100%; border-collapse: collapse; font-size: 14px; }
-.field-details :is(th,td) { padding: 9px 7px; border-bottom: 1px solid var(--erp-rule); text-align: right; }
-.field-details :is(th,td):first-child { text-align: left; }
 .field-calendar { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); align-items: center; text-align: center; padding-block: 4px; }
 .field-calendar > strong { font-size: 12px; color: var(--erp-muted); line-height: 1.6; }
 .main-workspace .field-calendar > :nth-child(7n+1) { color: #b33333; }
@@ -129,9 +178,8 @@
 .main-workspace .main-notice-pagination { margin-top: 3px; }
 .field-footer { display: flex; justify-content: space-between; color: var(--erp-muted); font-size: 12px; flex-wrap: wrap; }
 @container (max-width: 1110px) {
-  .field-panel-head h2,.main-workspace :is(.main-card-processes, .main-card-notices) > div:first-child .MuiTypography-root { font-size: 14px; }
-  .main-workspace .field-panel-head .MuiTypography-root,.field-panel-head strong { font-size: 12px; }
-  .main-workspace :is(.field-panel-head,.main-card-processes) .MuiButton-root { padding-inline: 5px; }
+  .field-panel-head h2 { font-size: 14px; }
+  .field-panel-head strong { font-size: 12px; }
   .field-legend small { display: none; }
   .field-measures > div,.field-tasks > .MuiButtonBase-root { padding: 0 10px; }
   .field-tasks > .MuiButtonBase-root:not(:disabled)::after { display: none; }
@@ -141,19 +189,12 @@
   .field-process-bars[data-split] button,.field-progress-list button { gap: 6px; grid-template-columns: 62px 1fr 61px; font-size: 13px; }
 }
 @container (max-width: 840px) {
-  .field-panel-head h2 svg,.main-workspace :is(.main-card-processes, .main-card-notices) > div:first-child > div:first-child svg,
+  .field-panel-head h2 svg,
   .main-workspace .erp-actions .MuiButton-startIcon,.main-workspace .main-notice-row > div:first-child { display: none; }
   .main-workspace .main-notice-list .main-notice-row { grid-template-columns: minmax(0,1fr); }
-  .main-workspace .field-panel-head,.main-workspace .main-card-processes > div:first-child { gap: 1px; }
-  .main-workspace .MuiIconButton-root { padding: 2px; }
-  .main-workspace .field-panel-head .MuiButton-root { padding-inline: 2px; }
-  .field-user { margin-left: 0; padding-left: 6px; }
-  .field-user > div:last-child { display: none; }
   .main-workspace .erp-heading h1 { font-size: 17px; }
-  .main-workspace .field-panel-head .MuiTypography-root { font-size: 11px; }
   .field-measures > div,.field-tasks > .MuiButtonBase-root { padding: 0 6px; font-size: 12px; }
   .field-calendar > strong { font-size: 11px; }
-  .main-workspace .main-card-processes > div:first-child .MuiButton-root { padding-inline: 1px; }
 }
 @container (max-width: 650px) {
   .main-workspace-workforce,.main-workspace-grid { flex: none; grid-template-columns: minmax(0,1fr); grid-template-rows: none; grid-auto-rows: 255px; }
@@ -162,7 +203,7 @@
 }
 @media (max-height: 735px) {
   .main-workspace.erp-overview { --field-gap: 7px; padding-bottom: 4px; }
-  .main-workspace :is(.field-panel-head,.main-card-notices > div:first-child,.main-card-processes > div:first-child) { min-height: 34px; }
+  .main-workspace .field-panel-head { --control-size: 30px; min-height: 38px; }
   .field-work { padding-block: 6px; }
   .field-calendar .field-day { font-size: 12px; }
   .field-marks { right: 6%; bottom: 2px; }
@@ -174,12 +215,154 @@
   .main-workspace-grid { min-height: 196px; }
   .field-chart { margin-block: 20px 21px; }
   .main-workspace .main-notice-pagination { margin: 0; }
-  .field-user .MuiAvatar-root, .main-workspace .field-user button.MuiIconButton-root[aria-label] { width: 34px !important; height: 34px !important; }
+  .field-profile { --photo-size: 46px; gap: 5px; }
   .field-calendar { padding-block: 0; }
   .field-calendar .field-day span:first-child { font-size: 11px; }
 }
-@container (min-width: 651px) and (max-width: 745px) {
-  .main-workspace .main-card-calendar .field-panel-head button.MuiIconButton-root { min-width: 23px !important; width: 23px !important; height: 25px !important; }
-  .main-workspace :is(.main-card-calendar,.main-card-processes,.main-card-notices).MuiPaper-root { padding-inline: 6px; }
-  .field-panel-head h2,.main-workspace :is(.main-card-processes, .main-card-notices) > div:first-child .MuiTypography-root { font-size: 13px; }
+@media (max-height: 822px) {
+  .field-assignment { display: none; }
+  .field-profile { gap: 8px; }
+  .field-identity strong { font-size: 15px; }
+  .field-identity div { margin-top: 3px; }
+}
+@container (max-width: 1180px) {
+  .main-workspace .field-panel-head { --control-size: 30px; gap: 4px; }
+  .main-workspace .field-week-head .field-detail-link:not(.field-heading-link),
+  .main-workspace .field-panel-head .MuiButton-root { padding-inline: 6px; font-size: 13px !important; }
+  .field-week-nav { gap: 4px; }
+  .field-week-nav span { font-size: 13px; }
+  .field-identity strong,.field-panel-head h2 { font-size: 15px; }
+  .field-identity span,.field-assignment { font-size: 12px; }
+  .main-workspace.erp-overview .MuiPaper-root { padding-inline: 10px; }
+}
+@container (max-width: 1000px) {
+  .main-workspace .field-panel-head { --control-size: 28px; }
+  .main-workspace .field-week-head { display: grid; grid-template-columns: 1fr auto auto; row-gap: 3px; padding-block: 4px; }
+  .field-week-nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+  .field-panel-head h2 { font-size: 14px; }
+  .main-workspace .field-week-nav span { font-size: 13px; }
+  .field-legend { gap: 8px; font-size: 12px; padding-top: 5px; }
+  .field-legend b { margin-left: 1px; }
+  .field-process-bars button { font-size: 12px; gap: 6px; grid-template-columns: minmax(44px,32%) 1fr 54px; }
+  .field-process-bars[data-split] { gap: 0 8px; }
+  .field-process-bars[data-split] button { grid-template-columns: minmax(0,1fr) auto; gap: 3px; }
+  .field-process-bars[data-split] .field-track { display: none; }
+  .main-workspace .main-card-processes .field-panel-head, .main-workspace .main-card-calendar .field-panel-head { gap: 3px; }
+}
+@container (max-width: 790px) {
+  .main-workspace-workforce { grid-template-columns: 138px repeat(2,minmax(0,1fr)); }
+  .field-identity strong { font-size: 14px; }
+  .main-workspace .field-panel-head { --control-size: 26px; gap: 3px; }
+  .main-workspace.erp-overview .MuiPaper-root { padding-inline: 6px; }
+  .field-panel-head h2 { font-size: 13px; }
+  .field-legend { gap: 6px; }
+  .field-legend span::before { margin-right: 2px; }
+  .main-workspace .field-panel-head .MuiButton-root { padding-inline: 3px; }
+}
+@container (650px < width <= 713px) {
+  .field-full-year, .field-count-prefix { display: none; }
+  .field-week-head .field-detail-link { min-width: 0; }
+}
+@container (max-width: 650px) {
+  .main-workspace-workforce { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; }
+  .main-workspace-workforce > :nth-child(2):last-child { grid-column: auto; }
+  .field-user .field-panel-head { display: none; }
+  .field-profile { --photo-size: 52px; flex-direction: row; gap: 16px; padding-top: 10px; }
+  .field-assignment { display: none; }
+  .main-workspace .erp-actions { margin-left: 0; }
+  .main-workspace .erp-actions .MuiButton-root { padding-inline: 5px; }
+}
+
+/* Single, non-modal detail area to the right of the selected site. */
+.field-layout {
+  --rail-size: clamp(350px, 29vw, 510px);
+  height: 100%; min-height: 0; display: flex; overflow: hidden;
+  container: site / inline-size;
+}
+.field-layout .main-workspace { flex: 1 1 0; min-width: 0; }
+.field-rail { flex: none; width: 0; overflow: hidden; background: white; transition: width 180ms ease-out; }
+.field-layout[data-panel] .field-rail { width: var(--rail-size); }
+@media (prefers-reduced-motion: reduce) {
+  .field-rail { transition: none; }
+}
+@container site (max-width: 630px) {
+  .field-layout[data-panel] .field-rail, .field-layout[data-panel] .field-pane { width: 100%; }
+  .field-layout[data-panel] .main-workspace { display: none; }
+}
+.field-pane {
+  box-sizing: border-box; display: flex; flex-direction: column; border-left: 1px solid var(--erp-line);
+  height: 100%; width: var(--rail-size); min-width: 0; color: var(--erp-ink);
+  font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; outline: 0;
+}
+.field-pane-head, .field-pane-meta, .field-pane-actions, .field-issue header, .field-issue footer {
+  display: flex; align-items: center; gap: 8px; flex: none;
+}
+.field-pane-head { padding: 10px 14px 10px 18px; background: var(--erp-navy); color: #fff; }
+.field-pane-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.field-pane-head button {
+  margin-left: auto; background: none; border: 1px solid #657f96; border-radius: 3px; color: white;
+  width: 32px; height: 32px; display: grid; place-content: center; cursor: pointer;
+}
+.field-pane-head button:hover { background: #305373; }
+.field-pane-head svg { font-size: 20px; }
+.field-pane-meta, .field-pane-actions { flex-wrap: wrap; padding: 12px 16px; background: var(--erp-tint); }
+.field-pane-meta { justify-content: space-between; border-bottom: 1px solid var(--erp-line); font-size: 13px; color: var(--erp-muted); }
+.field-pane-meta strong { color: var(--erp-ink); }
+.field-pane-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; overscroll-behavior: contain; }
+.field-pane-actions { justify-content: flex-end; border-top: 1px solid var(--erp-line); }
+.field-pane .field-pane-actions .MuiButton-root { min-width: 68px; height: 34px; }
+.field-pane .MuiButton-root { font-size: 13px !important; }
+.field-pane .MuiOutlinedInput-notchedOutline { border-color: #b5c8d9; }
+.field-pane .field-pane-body :is(.MuiInputBase-root, .MuiInputBase-input, .MuiInputLabel-root, .MuiFormControlLabel-label) {
+  font-size: 14px !important; line-height: 1.55;
+}
+.field-pane .MuiInputLabel-root.MuiInputLabel-shrink { color: var(--erp-muted); font-weight: 600; }
+.field-schedule-form { display: grid; gap: 20px; padding-top: 9px; }
+.field-schedule-form .MuiFormHelperText-root { margin-inline: 0; text-align: right; }
+.field-issue { padding: 12px; border: 1px solid var(--erp-line); margin-bottom: 12px; border-radius: 3px; }
+.field-issue header { font-size: 13px; }
+.field-issue strong { flex: 1; overflow-wrap: anywhere; }
+.field-issue .MuiChip-root { background: var(--erp-selected); color: var(--erp-blue); font-weight: 600; height: 24px; }
+.field-issue p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.field-issue footer { justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--erp-rule); padding-top: 10px; font-size: 12px; color: var(--erp-muted); }
+.field-details { width: 100%; border-collapse: collapse; font-size: 13px; word-break: keep-all; }
+.field-details :is(th,td) { padding: 10px 6px; border: 1px solid var(--erp-line); text-align: right; }
+.field-details th { color: #244768; background: #edf3f9; font-weight: 650; }
+.field-details :is(th,td):first-child { text-align: left; overflow-wrap: anywhere; }
+.field-details td:not(:first-child), .field-details time { white-space: nowrap; }
+.field-details tr[aria-current], .field-details tbody tr:hover { background: #f3f8fc; }
+.field-trend { width: 100%; height: auto; max-height: min(36vh, 300px); display: block; }
+.field-trend-values { table-layout: fixed; }
+.field-trend-values caption { margin: 14px 0 8px; text-align: left; font-size: 14px; font-weight: 700; }
+.field-trend-values i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; }
+.field-trend-values td:nth-child(2) { color: var(--erp-blue); font-weight: 700; }
+.field-trend-limit { font-size: 12px; color: #90550b; }
+.field-documents { height: 100%; display: grid; gap: 10px; grid-template-rows: auto minmax(0,1fr); }
+.field-documents .MuiTab-root { min-width: 0; padding-inline: 8px; font-size: 13px; }
+.field-document-browser { display: grid; min-height: 0; }
+.field-document-browser > div:first-child { border: 1px solid var(--erp-line); }
+.field-document-detail { min-width: 0; min-height: 0; overflow: auto; padding-right: 4px; }
+.field-pane :is(.notice-columns,.field-document-browser) { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(172px, 33%) minmax(0,1fr); gap: 14px; }
+.field-pane .notice-columns > div:first-child { border: 1px solid var(--erp-line); }
+.field-pane .notice-columns .notice-article { padding: 0 6px 0 0; overflow-wrap: anywhere; }
+.field-pane .notice-article > div > .MuiTypography-root:first-of-type { font-size: 17px; font-weight: 700; }
+.field-pane .notice-article .MuiTypography-root { font-size: 14px; }
+.field-pane .notice-article > div > .MuiTypography-root:nth-of-type(2) { font-size: 12px; color: var(--erp-muted); }
+.field-pane .notice-columns button[aria-pressed] { margin-bottom: 3px; display: flex; align-items: center; gap: 6px; padding: 8px; }
+.field-pane .notice-columns button[aria-pressed=true] { border-color: var(--erp-blue) !important; }
+.field-pane .notice-columns button[aria-pressed] .MuiTypography-root { font-size: 13px; margin: 0; }
+.field-pane .notice-columns button[aria-pressed] .MuiTypography-root:last-child { margin-left: auto; font-size: 12px; white-space: nowrap; color: var(--erp-muted); }
+.field-pane .notice-columns .MuiChip-root { font-size: 12px; }
+@media (max-width: 1340px) {
+  .field-details :is(th,td) { padding: 8px 4px; }
+}
+@media (max-height: 810px) {
+  .field-trend { max-height: clamp(150px, 32vh, 255px); }
+  .field-pane .field-trend-values :is(th,td) { padding-block: 6px; }
+  .field-trend-values caption { margin-top: 6px; }
+}
+@media (max-height: 680px) {
+  .field-trend { max-height: clamp(135px, 26vh, 180px); }
+  .field-pane .field-trend-values :is(th,td) { padding-block: 4px; }
+  .field-pane-meta { padding-block: 8px; }
 }

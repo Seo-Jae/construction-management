@@ -2,6 +2,7 @@ import { dashboardRead } from '../utils/dashboardReads.js';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Avatar, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography } from '@mui/material';
 import CameraAltOutlinedIcon from '@mui/icons-material/CameraAltOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import { supabase } from '../supabaseClient';
 
 const BUCKET = 'profile-photos';
@@ -88,21 +89,14 @@ export default function ProfilePhoto({ userId, userName }) {
   return <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
     <input ref={inputRef} type="file" accept={TYPES.join(',')} hidden onChange={selectPhoto} />
     <IconButton aria-label="프로필 사진 변경" title={loadError || userName || '프로필 사진 변경'} disabled={!userId || saving} onClick={() => inputRef.current?.click()}
-      sx={{
-        // Override the shared 30px IconButton rule only for this photo button.
-        '&&&&': {
-          width: '46px !important', height: '46px !important',
-          borderRadius: '4px !important', p: '0 !important',
-          flexShrink: 0, display: 'flex', position: 'relative',
-        },
-      }}>
-      <Avatar src={photoUrl || undefined} alt={`${userName || '사용자'} 프로필 사진`}
-        sx={{ width: 46, height: 46, borderRadius: '4px', bgcolor: 'var(--erp-tint)', color: 'var(--erp-blue)' }}>
-        <CameraAltOutlinedIcon sx={{ fontSize: 24 }} />
+      className="field-photo-button">
+      <Avatar src={photoUrl || undefined} alt={`${userName || '사용자'} 프로필 사진`}>
+        <PersonOutlineIcon />
       </Avatar>
+      <CameraAltOutlinedIcon className="field-photo-edit" />
     </IconButton>
     {error && !open && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
-    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+    <Dialog className="erp-dialog" open={open} onClose={close} fullWidth maxWidth="xs">
       <DialogTitle>프로필 사진 변경</DialogTitle>
       <DialogContent dividers>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

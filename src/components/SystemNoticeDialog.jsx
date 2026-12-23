@@ -1,3 +1,4 @@
+import FieldPanel from './FieldPanel.jsx';
 // v52.48.5.44.88 공지사항 목록·상세 팝업
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -32,6 +33,7 @@ const noticeColor = (category) => {
 
 export default function SystemNoticeDetailDialog({
   open,
+  panel,
   notices,
   selectedId,
   onSelect,
@@ -71,43 +73,8 @@ export default function SystemNoticeDetailDialog({
     }
   }, [onSelect, open, selectedId, selectedNotice]);
 
-  return (
-    <Dialog className="erp-dialog"
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth="lg"
-      slotProps={{
-        paper: {
-          sx: {
-            height: { xs: '92vh', md: '82vh' },
-            maxHeight: { xs: '92vh', md: '820px' },
-          },
-        },
-      }}
-    >
-      <DialogTitle
-        sx={{
-          py: 1.5,
-          pr: 6,
-          borderBottom: '1px solid #e2e8f0',
-          color: '#0f172a',
-          fontSize: '1.05rem',
-          fontWeight: 900,
-        }}
-      >
-        공지사항
-        <IconButton
-          aria-label="공지사항 닫기"
-          onClick={onClose}
-          sx={{ position: 'absolute', top: 8, right: 8 }}
-        >
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent sx={{ p: 0, minHeight: 0, overflow: 'hidden' }}>
-        <Box
+  const content = (
+        <Box className="notice-columns"
           sx={{
             height: '100%',
             display: 'grid',
@@ -159,6 +126,7 @@ export default function SystemNoticeDetailDialog({
               return (
                 <Paper
                   key={notice.id}
+                  aria-pressed={selected}
                   component="button"
                   type="button"
                   variant="outlined"
@@ -226,7 +194,7 @@ export default function SystemNoticeDetailDialog({
             )}
           </Box>
 
-          <Box sx={{ minWidth: 0, minHeight: 0, overflowY: 'auto', p: { xs: 2, md: 3 } }}>
+          <Box key={selectedNotice?.id} className="notice-article" sx={{ minWidth: 0, minHeight: 0, overflowY: 'auto', p: { xs: 2, md: 3 } }}>
             {selectedNotice ? (
               <Box sx={{ maxWidth: 900, mx: 'auto' }}>
                 <Chip
@@ -319,6 +287,50 @@ export default function SystemNoticeDetailDialog({
             )}
           </Box>
         </Box>
+  );
+  if (panel) {
+    return <FieldPanel panel={panel} title="공지사항">
+      {content}
+    </FieldPanel>;
+  }
+
+  return (
+    <Dialog className="erp-dialog"
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="lg"
+      slotProps={{
+        paper: {
+          sx: {
+            height: { xs: '92vh', md: '82vh' },
+            maxHeight: { xs: '92vh', md: '820px' },
+          },
+        },
+      }}
+    >
+      <DialogTitle
+        sx={{
+          py: 1.5,
+          pr: 6,
+          borderBottom: '1px solid #e2e8f0',
+          color: '#0f172a',
+          fontSize: '1.05rem',
+          fontWeight: 900,
+        }}
+      >
+        공지사항
+        <IconButton
+          aria-label="공지사항 닫기"
+          onClick={onClose}
+          sx={{ position: 'absolute', top: 8, right: 8 }}
+        >
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent sx={{ p: 0, minHeight: 0, overflow: 'hidden' }}>
+        {content}
       </DialogContent>
     </Dialog>
   );

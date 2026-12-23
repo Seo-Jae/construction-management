@@ -9,12 +9,13 @@ const ITEMS = [
   { id: 'approvals', label: '결재할 문서', hint: '현재 결재 차례가 나에게 도착한 문서입니다.' },
   { id: 'received', label: '결재 수신 문서', hint: '내가 제출한 문서 중 승인·반려 결과를 받은 문서입니다. 미확인 건수가 아닌 전체 결과 건수입니다.' },
 ];
-export default function DashboardWorkSummary({ userId, projectName, canWeekly, canDaily, canContract, canApprove, onNavigate }) {
+export default function DashboardWorkSummary({ panel, userId, projectName, canWeekly, canDaily, canContract, canApprove, onNavigate }) {
   const [groups, setGroups] = useState(null);
   const [reports, setReports] = useState(null);
   const [reportError, setReportError] = useState('');
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState('');
+  const selected = panel.active.startsWith('work-') ? panel.active.slice(5) : '';
+  const setSelected = id => id ? panel.show('work-' + id) : panel.close();
   const [navigationTarget, setNavigationTarget] = useState(null);
   useEffect(() => {
     if (!userId || !projectName) return;
@@ -62,10 +63,10 @@ export default function DashboardWorkSummary({ userId, projectName, canWeekly, c
     </ButtonBase>)}
     {error && <Typography role="alert" sx={{ fontSize: 12, color: '#b45309', mt: 1 }}>{error}</Typography>}
     {reportError && <Typography role="alert" sx={{ fontSize: 12, color: '#b45309', mt: 1 }}>{reportError}</Typography>}
-    {item && <DashboardApprovalDialog documents={documents} error={selectedError} userId={userId} projectName={projectName}
+    {item && <DashboardApprovalDialog panel={panel} documents={documents} error={selectedError} userId={userId} projectName={projectName}
       mode={selected} tabs={ITEMS.map((row) => ({ ...row, disabled: !enabled(row.id) }))} onModeChange={setSelected}
       loading={enabled(selected) && !rowsFor(selected) && !selectedError} onReportNavigate={setNavigationTarget}
-      onClose={() => setSelected('')} onNavigate={() => { setSelected(''); onNavigate?.('approval-inbox'); }} />}
+      onNavigate={() => { setSelected(''); onNavigate?.('approval-inbox'); }} />}
     <Dialog className="erp-dialog" open={Boolean(navigationTarget)} onClose={() => setNavigationTarget(null)} fullWidth maxWidth="xs"
       aria-labelledby="report-navigation-title" aria-describedby="report-navigation-description" sx={mainDialogTypography}>
       <DialogTitle id="report-navigation-title">작성 화면으로 이동</DialogTitle>

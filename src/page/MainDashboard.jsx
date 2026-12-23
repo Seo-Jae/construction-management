@@ -59,7 +59,8 @@ import { getProjectCellKeys } from '../utils/buildingUnits.js';
 import MainWorkAlertDialog from './MainWorkAlertDialog.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 import SystemNoticeDetailDialog from '../components/SystemNoticeDialog.jsx';
-import { mainDialogTypography } from '../components/mainDialogTypography.js';
+import FieldPanel from '../components/FieldPanel.jsx';
+import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import {
   SYSTEM_NOTICE_BUCKET,
   fetchSystemNotices,
@@ -325,46 +326,10 @@ function NoticePanel({ notices, canEdit, onEdit, onOpen }) {
   const categoryLength = Math.max(4, ...notices.map((notice) => Array.from(notice.category || '').length));
   return (
     <Paper
-      className="main-card main-card-notices"
-      variant="outlined"
-      sx={{
-        minHeight: 300,
-        p: 1.5,
-        borderColor: '#cbd5e1',
-        bgcolor: '#ffffff',
-        boxShadow: '0 3px 12px rgba(15, 23, 42, 0.04)',
-      }}
-    >
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 0.7,
-          pb: 1,
-          borderBottom: '1px solid #e2e8f0',
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.7,
-            minWidth: 0,
-          }}
-        >
-          <CampaignOutlinedIcon
-            sx={{ color: '#2563eb', fontSize: 21 }}
-          />
-          <Typography
-            sx={{
-              color: '#0f172a',
-              fontSize: 16,
-              fontWeight: 700,
-            }}
-          >
-            공지사항
-          </Typography>
-        </Box>
+      className="main-card main-card-notices" variant="outlined">
+      <header className="field-panel-head">
+        <h2><button type="button" className="field-heading-link" onClick={() => onOpen()}>
+          <CampaignOutlinedIcon />공지사항</button></h2>
 
         {canEdit && (
           <Tooltip title="공지사항 수정">
@@ -391,7 +356,7 @@ function NoticePanel({ notices, canEdit, onEdit, onOpen }) {
             </IconButton>
           </Tooltip>
         )}
-      </Box>
+      </header>
 
       <Box
         className="main-notice-list"
@@ -773,45 +738,14 @@ function NoticeManageDialog({
   );
 }
 
-function CalendarIssueEditDialog({
-  open,
-  draft,
-  saving,
-  canShareAllProjects,
-  minDate,
-  maxDate,
-  onChange,
-  onClose,
-  onSave,
-}) {
-  const isEdit = Boolean(draft?.id);
-
+function CalendarIssueEditor({ panel, draft, saving, canShareAllProjects, minDate, maxDate, onChange, onSave }) {
   return (
-    <Dialog
-      open={open}
-      onClose={saving ? undefined : onClose}
-      fullWidth
-      maxWidth="sm"
-      sx={mainDialogTypography}
-    >
-      <DialogTitle
-        sx={{
-          pb: 1,
-          fontSize: '1.05rem',
-          fontWeight: 900,
-        }}
-      >
-        {isEdit ? '주요일정 수정' : '주요일정 등록'}
-      </DialogTitle>
-
-      <DialogContent dividers>
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.4,
-          }}
-        >
+    <FieldPanel panel={panel} title={draft.id ? '주요일정 수정' : '주요일정 등록'} busy={saving}
+      actions={<>
+        <Button variant="outlined" onClick={panel.close} disabled={saving}>취소</Button>
+        <Button variant="contained" onClick={onSave} disabled={saving}>{saving ? '저장 중…' : '저장'}</Button>
+      </>}>
+        <div className="field-schedule-form">
           <KoreanDatePicker
             size="small"
             label="일정 일자"
@@ -836,218 +770,43 @@ function CalendarIssueEditDialog({
             }
           />
 
-          {canShareAllProjects ? (
-            <Box
-              sx={{
-                px: 1.2,
-                py: 0.8,
-                border: '1px solid #bfdbfe',
-                borderRadius: 1.2,
-                bgcolor: '#eff6ff',
-              }}
-            >
-              <FormControlLabel
-                control={(
-                  <Checkbox
-                    size="small"
-                    checked={Boolean(draft?.shareAllProjects)}
-                    disabled={saving}
-                    onChange={(event) =>
-                      onChange(
-                        'shareAllProjects',
-                        event.target.checked,
-                      )
-                    }
-                  />
-                )}
-                label="전체현장에 공유"
-                sx={{
-                  m: 0,
-                  '& .MuiFormControlLabel-label': {
-                    color: '#1e3a8a',
-                    fontSize: '0.88rem',
-                    fontWeight: 900,
-                  },
-                }}
-              />
-              <Typography
-                sx={{
-                  ml: 4,
-                  color: '#64748b',
-                  fontSize: '0.88rem',
-                  lineHeight: 1.85,
-                }}
-              >
-                체크하면 한 현장에서 등록한 일정이 모든 현장의 Main 캘린더에 표시됩니다.
-              </Typography>
-            </Box>
-          ) : null}
-        </Box>
-      </DialogContent>
-
-      <DialogActions sx={{ px: 2.5, py: 1.5 }}>
-        <Button onClick={onClose} disabled={saving}>
-          취소
-        </Button>
-        <Button
-          variant="contained"
-          onClick={onSave}
-          disabled={saving}
-        >
-          {saving ? '저장 중...' : '저장'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+          {canShareAllProjects && <FormControlLabel
+            control={<Checkbox size="small" checked={Boolean(draft.shareAllProjects)} disabled={saving}
+              onChange={event => onChange('shareAllProjects', event.target.checked)} />}
+            label="전체 현장에 공유" />}
+        </div>
+    </FieldPanel>
   );
 }
 
-function CalendarIssueDetailDialog({
-  open,
-  issueDate,
-  issues,
-  onClose, onCreate, onEdit, onDelete,
-}) {
-  const [year, month, day] = String(issueDate || '').split('-');
-
+function CalendarIssueDetails({ panel, issueDate, issues, onCreate, onEdit, onDelete }) {
+  const [year, month, day] = issueDate.split('-');
   return (
-    <Dialog className="erp-dialog" open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>
-        {year && month && day
-          ? `${year}년 ${Number(month)}월 ${Number(day)}일 주요일정`
-          : '주요일정'}
-      </DialogTitle>
-
-      <DialogContent dividers>
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1,
-          }}
-        >
-          {issues.map((issue) => (
-            <Box
-              key={issue.id}
-              sx={{
-                p: 1.4,
-                border: '1px solid #e2e8f0',
-                borderRadius: 1.4,
-                bgcolor: issue.share_all_projects
-                  ? '#f8faff'
-                  : '#ffffff',
-              }}
-            >
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 0.6,
-                }}
-              >
-                <Chip
-                  size="small"
-                  label={
-                    issue.share_all_projects
-                      ? '전체현장'
-                      : '현장'
-                  }
-                  icon={
-                    issue.share_all_projects
-                      ? <PublicOutlinedIcon />
-                      : undefined
-                  }
-                  sx={{
-                    height: 22,
-                    color: issue.share_all_projects
-                      ? '#1d4ed8'
-                      : '#047857',
-                    bgcolor: issue.share_all_projects
-                      ? '#dbeafe'
-                      : '#d1fae5',
-                    fontSize: 12,
-                    fontWeight: 900,
-                    '& .MuiChip-icon': {
-                      color: 'inherit',
-                      fontSize: 14,
-                    },
-                  }}
-                />
-
-                <Typography
-                  sx={{
-                    color: '#64748b',
-                    fontSize: 12,
-                    fontWeight: 700,
-                  }}
-                >
-                  {issue.project_name || '현장 미상'}
-                </Typography>
-                {issue.can_edit && <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
-                  <IconButton size="small" aria-label="일정 수정" onClick={() => onEdit(issue)}><EditOutlinedIcon fontSize="small" /></IconButton>
-                  <IconButton size="small" aria-label="일정 삭제" color="error" onClick={() => onDelete(issue)}><DeleteOutlinedIcon fontSize="small" /></IconButton>
-                </Box>}
-              </Box>
-
-              <Typography
-                sx={{
-                  mt: 1,
-                  color: '#1e293b',
-                  fontSize: '0.82rem',
-                  fontWeight: 800,
-                  lineHeight: 1.6,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {issue.content}
-              </Typography>
-
-              <Box
-                sx={{
-                  mt: 1,
-                  pt: 0.8,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1,
-                  borderTop: '1px solid #f1f5f9',
-                }}
-              >
-                <Typography
-                  sx={{
-                    color: '#64748b',
-                    fontSize: 12,
-                    fontWeight: 700,
-                  }}
-                >
-                  작성자 · {issue.author_name || '작성자 미상'}
-                </Typography>
-
-                <Typography
-                  sx={{
-                    color: '#94a3b8',
-                    fontSize: 12,
-                  }}
-                >
-                  수정일 · {formatNoticeDate(issue.updated_at)}
-                </Typography>
-              </Box>
-            </Box>
-          ))}
-        </Box>
-      </DialogContent>
-
-      <DialogActions sx={{ px: 2.5, py: 1.5 }}>
-        {onCreate && <Button variant="outlined" onClick={onCreate}>일정 추가</Button>}
-        <Button onClick={onClose}>닫기</Button>
-      </DialogActions>
-    </Dialog>
+    <FieldPanel panel={panel} title={`${year}년 ${Number(month)}월 ${Number(day)}일 주요일정`}
+      actions={onCreate && <Button variant="contained" onClick={onCreate}>일정 추가</Button>}>
+      {!issues.length && <p>등록된 일정이 없습니다.</p>}
+      {issues.map(issue => (
+        <article key={issue.id} className="field-issue">
+          <header>
+            <Chip size="small" label={issue.share_all_projects ? '전체현장' : '현장'}
+              icon={issue.share_all_projects ? <PublicOutlinedIcon /> : undefined} />
+            <strong>{issue.project_name || '현장 미상'}</strong>
+            {issue.can_edit && <>
+              <IconButton aria-label="일정 수정" onClick={() => onEdit(issue)}><EditOutlinedIcon /></IconButton>
+              <IconButton aria-label="일정 삭제" color="error" onClick={() => onDelete(issue)}><DeleteOutlinedIcon /></IconButton>
+            </>}
+          </header>
+          <p>{issue.content}</p>
+          <footer><span>작성자 · {issue.author_name || '작성자 미상'}</span>
+            <span>수정일 · {formatNoticeDate(issue.updated_at)}</span></footer>
+        </article>
+      ))}
+    </FieldPanel>
   );
 }
 
 function CalendarPanel({
-  viewYear, viewMonth, handlePrevMonth, handleNextMonth, reportDates,
+  panel, viewYear, viewMonth, handlePrevMonth, handleNextMonth, reportDates,
   issues, issuesLoading, issuesErrorMessage, canWriteIssues,
   onCreateIssue, onEditIssue, onDeleteIssue,
 }) {
@@ -1061,14 +820,21 @@ function CalendarPanel({
     byDate.get(date).push(issue);
   }
   const selected = byDate.get(selectedDate) || [];
-  const close = () => setSelectedDate('');
+  const showDate = date => { setSelectedDate(date); panel.show('calendar'); };
+  const defaultDate = createIsoDate(viewYear, viewMonth,
+    today.year === viewYear && today.month === viewMonth + 1 ? today.day : 1);
+  const moveMonth = move => {
+    if (panel.active === 'calendar') panel.close();
+    move();
+  };
   return (
     <Paper className="main-card main-card-calendar" variant="outlined">
       <header className="field-panel-head">
-        <h2><CalendarMonthOutlinedIcon />현장 일정</h2>
-        <IconButton size="small" aria-label="이전 달" onClick={handlePrevMonth}><ChevronLeftIcon /></IconButton>
-        <strong aria-live="polite">{viewYear}년 {viewMonth + 1}월</strong>
-        <IconButton size="small" aria-label="다음 달" onClick={handleNextMonth}><ChevronRightIcon /></IconButton>
+        <h2><button type="button" className="field-heading-link" onClick={() => showDate(defaultDate)}>
+          <CalendarMonthOutlinedIcon />현장 일정</button></h2>
+        <IconButton size="small" aria-label="이전 달" onClick={() => moveMonth(handlePrevMonth)}><ChevronLeftIcon /></IconButton>
+        <strong aria-live="polite"><span className="field-full-year">{viewYear}년 </span>{viewMonth + 1}월</strong>
+        <IconButton size="small" aria-label="다음 달" onClick={() => moveMonth(handleNextMonth)}><ChevronRightIcon /></IconButton>
         {canWriteIssues && <Tooltip title="일정 등록"><IconButton size="small" aria-label="일정 등록"
           onClick={() => onCreateIssue()}><AddOutlinedIcon /></IconButton></Tooltip>}
       </header>
@@ -1085,7 +851,8 @@ function CalendarPanel({
           const label = [year + '년', (month + 1) + '월', day + '일', action, hasReport && '출력일보 등록'].filter(Boolean).join(' ');
           return <Tag key={date} className="field-day" data-other={!inMonth || undefined}
             type={enabled ? 'button' : undefined} aria-label={label} aria-current={isToday ? 'date' : undefined}
-            onClick={enabled ? () => count ? setSelectedDate(date) : onCreateIssue(date) : undefined}>
+            data-selected={panel.active === 'calendar' && selectedDate === date || undefined}
+            onClick={enabled ? () => count ? showDate(date) : onCreateIssue(date) : undefined}>
             <span>{day}</span>
             <span className="field-marks">{hasReport && <i />}{count > 0 && <i className="is-issue" />}</span>
           </Tag>;
@@ -1094,23 +861,18 @@ function CalendarPanel({
       <div className="field-calendar-key" role="status">
         {issuesErrorMessage || (issuesLoading ? '일정 조회 중' : <><i />출력일보<i className="is-issue" />주요일정</>)}
       </div>
-      <CalendarIssueDetailDialog open={Boolean(selectedDate) && selected.length > 0}
-        issueDate={selectedDate} issues={selected} onClose={close}
-        onCreate={canWriteIssues ? () => { close(); onCreateIssue(selectedDate); } : null}
-        onEdit={issue => { close(); onEditIssue(issue); }}
-        onDelete={async issue => { if (await onDeleteIssue(issue) && selected.length === 1) close(); }} />
+      {panel.active === 'calendar' && <CalendarIssueDetails panel={panel} issueDate={selectedDate} issues={selected}
+        onCreate={canWriteIssues ? () => onCreateIssue(selectedDate) : null}
+        onEdit={onEditIssue}
+        onDelete={async issue => {
+          if (await onDeleteIssue(issue) && selected.length === 1) panel.close();
+        }} />}
     </Paper>
   );
 }
 
-function MainProcessPanel({
-  processStats,
-  loading,
-  onRefresh,
-  preferenceKey,
-}) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+function MainProcessPanel({ panel, projectName, processStats, loading, onRefresh, preferenceKey }) {
+  const showAll = () => panel.show('progress');
   const [selectedProcesses, setSelectedProcesses] = useState(() => {
     try {
       const value = JSON.parse(localStorage.getItem(preferenceKey));
@@ -1120,48 +882,13 @@ function MainProcessPanel({
   const visibleProcesses = selectedProcesses === null ? processStats : processStats.filter((process) => selectedProcesses.includes(process.name));
   return (
     <Paper
-      className="main-card main-card-processes"
-      variant="outlined"
-      sx={{
-        p: 1.5,
-        borderColor: '#cbd5e1',
-        bgcolor: '#ffffff',
-        boxShadow: '0 3px 12px rgba(15, 23, 42, 0.04)',
-      }}
-    >
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          pb: 1,
-          borderBottom: '1px solid #e2e8f0',
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.7,
-          }}
-        >
-          <TrendingUpOutlinedIcon
-            sx={{ color: '#0f766e', fontSize: 21 }}
-          />
-          <Typography
-            sx={{
-              color: '#0f172a',
-              fontSize: 16,
-              fontWeight: 700,
-            }}
-          >
-            공정별 진행률
-          </Typography>
-        </Box>
-
-        <Box sx={{ display: 'flex', flexShrink: 0 }}>
-        <Button size="small" onClick={() => setShowAll(true)} disabled={!visibleProcesses.length}>전체 {visibleProcesses.length}개</Button>
+      className="main-card main-card-processes" variant="outlined">
+      <header className="field-panel-head">
+        <h2><button type="button" className="field-heading-link" onClick={showAll}>
+          <TrendingUpOutlinedIcon />공정별 진행률</button></h2>
+        <Button size="small" variant="outlined" onClick={showAll} disabled={!visibleProcesses.length}>
+          <span className="field-count-prefix">전체&nbsp;</span>{visibleProcesses.length}개
+        </Button>
         <Tooltip title="공정현황 새로고침">
           <span>
             <IconButton
@@ -1179,15 +906,15 @@ function MainProcessPanel({
           </span>
         </Tooltip>
         <Tooltip title="표시할 공정 선택">
-          <IconButton aria-label="표시할 공정 선택" onClick={() => setSettingsOpen(true)}><SettingsOutlinedIcon fontSize="small" /></IconButton>
+          <IconButton aria-label="표시할 공정 선택" onClick={() => panel.show('progress-settings')}><SettingsOutlinedIcon /></IconButton>
         </Tooltip>
-        </Box>
-      </Box>
+      </header>
 
-      {settingsOpen && <MainProcessSettingsDialog names={processStats.map((process) => process.name)} selected={selectedProcesses}
-        onClose={() => setSettingsOpen(false)} onSave={(names) => {
+      {panel.active === 'progress-settings' && <MainProcessSettingsDialog panel={panel}
+        names={processStats.map(process => process.name)} selected={selectedProcesses}
+        onSave={names => {
           localStorage.setItem(preferenceKey, JSON.stringify(names));
-          setSelectedProcesses(names); setSettingsOpen(false);
+          setSelectedProcesses(names); panel.close();
         }} />}
 
       <div className="field-progress-list">
@@ -1196,7 +923,7 @@ function MainProcessPanel({
           const label = process.name + ' · ' + getProcessState(process.percentage).label + ' · ' +
             process.completed.toLocaleString() + ' / ' + process.total.toLocaleString() + '세대';
           return <Tooltip key={process.name} title={label}>
-            <button type="button" onClick={() => setShowAll(true)} aria-label={label + ' 상세 보기'}>
+            <button type="button" onClick={showAll} aria-label={label + ' 상세 보기'}>
               <span>{process.name}</span>
               <LinearProgress variant="determinate" value={Math.min(process.percentage, 100)} aria-label={process.name}
                 color={process.percentage >= 100 ? 'success' : 'primary'} />
@@ -1205,9 +932,8 @@ function MainProcessPanel({
           </Tooltip>;
         })}
       </div>
-      <Dialog className="erp-dialog" open={showAll} onClose={() => setShowAll(false)} fullWidth maxWidth="sm">
-        <DialogTitle>공정별 진행률</DialogTitle>
-        <DialogContent dividers>
+      {panel.active === 'progress' && <FieldPanel panel={panel} title="공정별 진행률"
+        subtitle={<><strong>{projectName}</strong><span>전체 {visibleProcesses.length}개</span></>}>
           <table className="field-details"><thead><tr><th>공정</th><th>상태</th><th>완료 / 전체 세대</th><th>진행률</th></tr></thead>
             <tbody>{visibleProcesses.map(process => <tr key={process.name}>
               <td>{process.name}</td><td>{getProcessState(process.percentage).label}</td>
@@ -1215,9 +941,7 @@ function MainProcessPanel({
               <td>{process.percentage.toFixed(2)}%</td>
             </tr>)}</tbody>
           </table>
-        </DialogContent>
-        <DialogActions><Button onClick={() => setShowAll(false)}>닫기</Button></DialogActions>
-      </Dialog>
+      </FieldPanel>}
     </Paper>
   );
 }
@@ -1263,7 +987,24 @@ export default function MainDashboard({
   const [errorMessage, setErrorMessage] = useState('');
   const [notices, setNotices] = useState(DEFAULT_NOTICES);
   const noticeRequestRef = useRef(null);
-  const [noticeViewerOpen, setNoticeViewerOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState('');
+  const [panelHost, setPanelHost] = useState(null);
+  const originButton = useRef(null);
+  const editing = activePanel === 'schedule-edit' || activePanel.endsWith('-settings');
+  const closePanel = useCallback(() => {
+    setActivePanel('');
+    const origin = originButton.current;
+    originButton.current = null;
+    requestAnimationFrame(() => origin?.isConnected && origin.focus({ preventScroll: true }));
+  }, []);
+  const panel = {
+    host: panelHost, active: activePanel, close: closePanel,
+    show(name) {
+      if (editing) return;
+      if (!panelHost?.contains(document.activeElement)) originButton.current = document.activeElement;
+      setActivePanel(name);
+    },
+  };
   const [selectedNoticeId, setSelectedNoticeId] = useState('');
   const [noticeDialogOpen, setNoticeDialogOpen] =
     useState(false);
@@ -1282,8 +1023,6 @@ export default function MainDashboard({
     useState(false);
   const [calendarIssuesErrorMessage, setCalendarIssuesErrorMessage] =
     useState('');
-  const [calendarIssueDialogOpen, setCalendarIssueDialogOpen] =
-    useState(false);
   const [calendarIssueDraft, setCalendarIssueDraft] = useState({
     id: null,
     issueDate: '',
@@ -1464,7 +1203,7 @@ export default function MainDashboard({
 
   const handleOpenNoticeViewer = (noticeId) => {
     setSelectedNoticeId(noticeId || notices[0]?.id || '');
-    setNoticeViewerOpen(true);
+    panel.show('notice');
   };
 
   const handleSelectNoticeDraft = (notice) => {
@@ -1749,7 +1488,7 @@ export default function MainDashboard({
       content: '',
       shareAllProjects: false,
     });
-    setCalendarIssueDialogOpen(true);
+    panel.show('schedule-edit');
   };
 
   const handleOpenCalendarIssueEdit = (issue) => {
@@ -1759,7 +1498,7 @@ export default function MainDashboard({
       content: String(issue.content || ''),
       shareAllProjects: issue.share_all_projects === true,
     });
-    setCalendarIssueDialogOpen(true);
+    panel.show('schedule-edit');
   };
 
   const handleChangeCalendarIssueDraft = (field, value) => {
@@ -1817,7 +1556,7 @@ export default function MainDashboard({
 
       if (error) throw error;
 
-      setCalendarIssueDialogOpen(false);
+      closePanel();
       setToast({
         open: true,
         severity: 'success',
@@ -2017,15 +1756,8 @@ export default function MainDashboard({
     projectSchedule;
 
   return (
-    <Box
-      className="main-workspace erp-overview"
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        overflowY: 'auto',
-        pr: 0.4,
-      }}
-    >
+    <div className="field-layout" data-panel={activePanel || undefined}>
+      <div className="main-workspace erp-overview" inert={editing}>
       <MainWorkAlertDialog
         userId={userId}
         open={workAlertOpen}
@@ -2034,13 +1766,10 @@ export default function MainDashboard({
         onNavigate={onNavigate}
       />
 
-      <SystemNoticeDetailDialog
-        open={noticeViewerOpen}
-        notices={notices}
-        selectedId={selectedNoticeId}
-        onSelect={setSelectedNoticeId}
-        onClose={() => setNoticeViewerOpen(false)}
-      />
+      {activePanel === 'notice' && <SystemNoticeDetailDialog
+        open panel={panel} notices={notices}
+        selectedId={selectedNoticeId} onSelect={setSelectedNoticeId} onClose={closePanel}
+      />}
 
       <NoticeManageDialog
         open={noticeDialogOpen}
@@ -2073,8 +1802,7 @@ export default function MainDashboard({
         onSave={handleSaveNotice}
       />
 
-      <CalendarIssueEditDialog
-        open={calendarIssueDialogOpen}
+      {activePanel === 'schedule-edit' && <CalendarIssueEditor panel={panel}
         draft={calendarIssueDraft}
         saving={calendarIssueSaving}
         canShareAllProjects={
@@ -2083,9 +1811,8 @@ export default function MainDashboard({
         minDate={calendarMonthBounds.firstDate}
         maxDate={calendarMonthBounds.lastDate}
         onChange={handleChangeCalendarIssueDraft}
-        onClose={() => setCalendarIssueDialogOpen(false)}
         onSave={handleSaveCalendarIssue}
-      />
+      />}
 
       <DashboardToast
         message={toast.open ? toast.message : ''}
@@ -2102,13 +1829,6 @@ export default function MainDashboard({
 
       <header className="erp-heading">
         <h1>{dashboardTitle}</h1>
-        <div className="field-user">
-          <ProfilePhoto key={userId} userId={userId} userName={userName} />
-          <div>
-            <strong>{[userName.trim() || '이름 미등록', userPosition.trim()].filter(Boolean).join(' ')}</strong>
-            <span>{userRole}</span>
-          </div>
-        </div>
         <div className="erp-actions">
           {canViewDaily && <Button variant="contained" size="small" startIcon={<EditOutlinedIcon />}
             onClick={() => onNavigate('daily')}>출력 일보 작성</Button>}
@@ -2122,20 +1842,29 @@ export default function MainDashboard({
       <section className="field-work" aria-label="내 업무">
         <ProgressSummaryCard percentage={overallPercentage} failed={Boolean(progressError)}
           totalCount={totalUnits} processCount={processOptions.length} />
-        <DashboardWorkSummary key={`${userId}:${projectName}:${canViewWeekly}:${canViewDaily}:${canViewContract}:${canViewApprovals}`}
+        <DashboardWorkSummary panel={panel} key={`${userId}:${projectName}:${canViewWeekly}:${canViewDaily}:${canViewContract}:${canViewApprovals}`}
           userId={userId} projectName={projectName} canWeekly={canViewWeekly} canDaily={canViewDaily} canContract={canViewContract}
           canApprove={canViewApprovals} onNavigate={onNavigate} />
       </section>
 
-      {(canViewWorkforce || canViewProgress) && (
-        <Box className="main-workspace-workforce">
-          {canViewWorkforce && <DashboardWorkforce userId={userId} key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
-          {canViewProgress && <DashboardWeeklyProgress key={`weekly-progress:${userId}:${projectName}`}
-            userId={userId} projectName={projectName} names={processOptions} canView />}
-        </Box>
-      )}
+      <div className="main-workspace-workforce">
+        <Paper component="section" variant="outlined" className="field-user">
+          <header className="field-panel-head"><h2><BadgeOutlinedIcon />내 정보</h2></header>
+          <div className="field-profile">
+            <ProfilePhoto key={userId} userId={userId} userName={userName} />
+            <div className="field-identity">
+              <strong title={userName}>{userName.trim() || '이름 미등록'}</strong>
+              <div>{userPosition.trim() && <span>{userPosition.trim()}</span>}<span>{userRole}</span></div>
+            </div>
+            <div className="field-assignment" title={projectName}>{projectName}</div>
+          </div>
+        </Paper>
+        {canViewWorkforce && <DashboardWorkforce panel={panel} userId={userId} key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
+        {canViewProgress && <DashboardWeeklyProgress panel={panel} key={`weekly-progress:${userId}:${projectName}`}
+          userId={userId} projectName={projectName} names={processOptions} canView />}
+      </div>
       <Box className="main-workspace-grid">
-        <CalendarPanel
+        <CalendarPanel panel={panel}
           key={viewYear + '-' + viewMonth}
           viewYear={viewYear}
           viewMonth={viewMonth}
@@ -2161,7 +1890,7 @@ export default function MainDashboard({
             <Box role="status" sx={{ p: 2, fontSize: 13 }}>공정별 진행률을 불러오는 중입니다.</Box>
           )}
           {progressReady && (
-            <MainProcessPanel
+            <MainProcessPanel panel={panel} projectName={projectName}
               key={`${userId}:${projectName}`}
               preferenceKey={`main-visible-processes:${userId}:${projectName}`}
               processStats={processStats}
@@ -2176,6 +1905,8 @@ export default function MainDashboard({
         <span>공사 기간 · {schedule.startDate} – {schedule.endDate}</span>
         {overallPercentage !== null && <span>평균 완료 {averageCompletedUnits.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} / 전체 {totalUnits.toLocaleString()}세대</span>}
       </footer>
-    </Box>
+      </div>
+      <div className="field-rail" ref={setPanelHost} />
+    </div>
   );
 }

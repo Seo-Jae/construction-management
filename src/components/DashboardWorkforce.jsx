@@ -1,16 +1,16 @@
 import { dashboardRead } from '../utils/dashboardReads.js';
 import { monthReports } from '../utils/dashboardMonth.js';
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
+import { Alert, CircularProgress, Paper, Tooltip, Typography } from '@mui/material';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import FieldPanel from './FieldPanel.jsx';
+import FieldWeekHeader from './FieldWeekHeader.jsx';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { supabase } from '../supabaseClient';
 import { getDashboardReportPeriod } from '../utils/dashboardReportTasks.js';
 import { summarizeWeeklyWorkforce, workforceWeek } from '../utils/workforceSummary.js';
 
-export default function DashboardWorkforce({ userId, projectName, canView }) {
+export default function DashboardWorkforce({ userId, projectName, canView, panel }) {
   const { today } = getDashboardReportPeriod();
   const [weekOffset, setWeekOffset] = useState(0);
   const dates = workforceWeek(today, weekOffset);
@@ -19,7 +19,8 @@ export default function DashboardWorkforce({ userId, projectName, canView }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [detailOpen, setDetailOpen] = useState(false);
+  const detailOpen = panel.active === 'workforce';
+  const showDetail = () => panel.show('workforce');
   useEffect(() => {
     if (!canView || !projectName) return;
     let active = true;
@@ -66,12 +67,11 @@ export default function DashboardWorkforce({ userId, projectName, canView }) {
   const step = Math.ceil(maximum / 4);
   const sum = key => values?.reduce((acc, row) => acc + (row[key] || 0), 0);
   return <Paper variant="outlined" className="main-overview-workforce">
-    <header className="field-panel-head">
-      <h2><GroupsOutlinedIcon />인력 현황</h2>
-      {canView && <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}><IconButton aria-label="인력 현황 이전 주" onClick={() => move(-1)}><ChevronLeftIcon /></IconButton><Typography sx={{ fontSize: 11 }}>{weekStart.slice(5).replace('-', '.')} ~ {weekEnd.slice(5).replace('-', '.')}</Typography><IconButton aria-label="인력 현황 다음 주" disabled={weekOffset >= 0} onClick={() => move(1)}><ChevronRightIcon /></IconButton></Box>}
-      <Button size="small" disabled={!values || error} onClick={() => setDetailOpen(true)}>상세 보기</Button>
-      <IconButton size="small" aria-label="인력 현황 새로고침" disabled={!canView} onClick={() => { setError(false); setRefresh(value => value + 1); }}><RefreshIcon /></IconButton>
-    </header>
+    <FieldWeekHeader title="인력 현황" icon={<GroupsOutlinedIcon />} start={weekStart} end={weekEnd}
+      onMove={move} isCurrent={weekOffset === 0} canView={canView} active={detailOpen}
+      detailLabel="상세 보기" onDetail={showDetail} disabled={!values || error}
+      actionLabel="인력 현황 새로고침" actionIcon={<RefreshIcon />}
+      onAction={() => { setError(false); setRefresh(value => value + 1); }} />
     {!canView ? <Typography>인력 현황 조회 권한이 없습니다.</Typography>
       : error ? <Alert severity="error">인력 현황을 불러오지 못했습니다. 새로고침해 주세요.</Alert>
       : !values ? <CircularProgress size={24} sx={{ m: 2 }} />
@@ -87,7 +87,7 @@ export default function DashboardWorkforce({ userId, projectName, canView }) {
             const day = '월화수목금토일'[i];
             const label = row.date + ' (' + day + ') ' + (row.future ? '집계 전' : '투입 인원 ' + row.total + '명 · 신규 투입 ' + row.added + '명');
             return <Tooltip key={row.date} title={label} arrow>
-              <button type="button" aria-label={label} onClick={() => setDetailOpen(true)}>
+              <button type="button" aria-label={label} onClick={showDetail}>
                 <span className="field-bar" style={{ height: (row.total || 0) / (step * 4) * 100 + '%' }}>
                   <b>{row.future ? '–' : row.total.toLocaleString()}</b>
                   <i style={{ height: (row.total ? row.added / row.total * 100 : 0) + '%' }} />
@@ -98,21 +98,18 @@ export default function DashboardWorkforce({ userId, projectName, canView }) {
           })}</div>
         </div>
       </>}
-    <Dialog open={detailOpen && canView} onClose={() => setDetailOpen(false)} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ fontSize: 20, fontWeight: 800 }}>인력 현황 · {projectName}<Typography variant="body2">{weekStart} ~ {weekEnd}</Typography></DialogTitle>
-      <DialogContent dividers>
-        <Box sx={{ overflowX: 'auto' }}>
-          <Table size="small" sx={{ borderCollapse: 'collapse', '& .MuiTableCell-root': { border: '1px solid #cbd5e1', fontSize: '14px !important', py: 1.25, px: 1.5, whiteSpace: 'nowrap' }, '& .MuiTableCell-head': { bgcolor: '#f8fafc', fontWeight: 700 } }}>
-            <TableHead><TableRow>{['일자', '투입 인원', '주간 누계 인원', '신규 투입 인원'].map((label) => <TableCell key={label} align="center">{label}</TableCell>)}</TableRow></TableHead>
-            <TableBody>{values?.map((row) => <TableRow key={row.date}>
-              <TableCell align="center">{row.date}</TableCell>
-              <TableCell align="right">{row.future ? '-' : `${row.total.toLocaleString()}명`}</TableCell>
-              <TableCell align="right">{row.future ? '-' : `${row.cumulative.toLocaleString()}명`}</TableCell>
-              <TableCell align="right">{row.future ? '-' : `${row.added.toLocaleString()}명`}</TableCell>
-            </TableRow>)}</TableBody>
-          </Table>
-        </Box>
-      </DialogContent><DialogActions><Button onClick={() => setDetailOpen(false)}>닫기</Button></DialogActions>
-    </Dialog>
+    {detailOpen && canView && <FieldPanel panel={panel} title="인력 현황"
+      subtitle={<><strong>{projectName}</strong><span>{weekStart} – {weekEnd}</span></>}>
+      {error ? <Alert severity="error">인력 현황을 불러오지 못했습니다.</Alert>
+        : !values ? <CircularProgress size={24} />
+        : <table className="field-details">
+          <thead><tr><th>일자</th><th>투입 인원</th><th>주간 누계 인원</th><th>신규 투입 인원</th></tr></thead>
+          <tbody>{values.map((row, i) => <tr key={row.date} aria-current={row.date === today ? 'date' : undefined}>
+            <td><time dateTime={row.date}>{row.date.slice(5).replace('-', '.')} ({'월화수목금토일'[i]})</time></td>
+            {[row.total, row.cumulative, row.added].map((value, j) =>
+              <td key={j}>{row.future ? '–' : value.toLocaleString() + '명'}</td>)}
+          </tr>)}</tbody>
+        </table>}
+    </FieldPanel>}
   </Paper>;
 }
