@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Alert, Button, CircularProgress, TextField } from '@mui/material';
+import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
-import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
-import ReportSnapshot from '../components/ApprovalReportSnapshot.jsx';
 import {
   INBOX_FILTERS, RECENT_DAY_OPTIONS, getInboxItemFilter, getInboxRows, inboxReducer, initialInbox,
 } from '../utils/approvalInboxView.js';
@@ -19,24 +18,19 @@ import {
   deleteApprovalDocumentAsSuperAdmin,
   fetchApprovalInboxData,
 } from '../utils/approvalQueries.js';
-import ApprovalReportViewer, {
-  downloadApprovalReportExcel,
-} from './ApprovalReportViewer.jsx';
+import ApprovalReportViewer from './ApprovalReportViewer.jsx';
 import './ApprovalInbox.css';
 
 const REQUEST_STATUS = {
   pending: '결재 진행 중', approved: '최종 승인', rejected: '반려', cancelled: '취소',
 };
 const STEP_STATUS = {
-  waiting: '앞 단계 승인 대기', pending: '결재 대기', approved: '승인', rejected: '반려', cancelled: '종료',
+  waiting: '대기', pending: '결재 대기', approved: '승인', rejected: '반려', cancelled: '종료',
 };
-const REPORT_TYPE_LABEL = { weekly: '주간 업무 보고', proposal: '품의 보고' };
+const ACTION_LABEL = { approve: '승인', reject: '반려', delete: '삭제' };
 
-const nameWithPosition = step =>
-  [step?.approver_name, step?.approver_position].filter(Boolean).join(' ') || '-';
-
-function StatusTag({ item }) {
-  const group = getInboxItemFilter(item);
+function StatusTag({ item, detail = false }) {
+  const group = detail && item.approval_requests?.status === 'rejected' ? 'rejected' : getInboxItemFilter(item);
   const label = group === 'approval-completed' && item.approval_requests?.status !== 'approved'
     ? '내 승인 완료' : INBOX_FILTERS.find(filter => filter.value === group)?.label;
   return <span className="approval-tag" data-status={group}>
@@ -44,29 +38,73 @@ function StatusTag({ item }) {
   </span>;
 }
 
-function ApprovalSteps({ steps, currentId, rejectedStep }) {
+function ApprovalSteps({ steps, currentId }) {
   return (
     <>
       <h3>결재 순서</h3>
       {steps.length === 0 && <p>등록된 결재 단계가 없습니다.</p>}
       <ol className="approval-steps">
-        {steps.map(step => (
-          <li key={step.id} data-status={step.status}>
-            <span className="approval-number" aria-label={step.step_order + '단계'}>
-              {step.status === 'approved' ? <CheckIcon /> : step.step_order}
-            </span>
-            <div>
-              <div className="approval-step-top">
-                <strong>{nameWithPosition(step)}</strong>
-                <span>{step.id === currentId ? '내 차례' : STEP_STATUS[step.status] || '-'}</span>
-              </div>
-              {step.acted_at && <time>{formatDateTime(step.acted_at)}</time>}
-              {step !== rejectedStep && step.comment?.trim() && <p>의견 · {step.comment}</p>}
-            </div>
-          </li>
-        ))}
+        {steps.map(step => {
+          const comment = step.status !== 'rejected' && step.comment?.trim();
+          const hasHistory = !!(step.acted_at || comment);
+          const label = (
+            <>
+              <span className="approval-number" aria-label={step.step_order + '단계'}>
+                {step.status === 'approved' ? <CheckIcon /> : step.step_order}
+              </span>
+              <span>{step.approver_name || '-'}</span>
+              {hasHistory && <ExpandMoreIcon className="approval-history-icon" />}
+              <span>{step.id === currentId ? '내 차례' : STEP_STATUS[step.status] || '-'}</span>
+            </>
+          );
+          return (
+            <li key={step.id} data-status={step.status}>
+              {hasHistory ? (
+                <details>
+                  <summary className="approval-step-top">{label}</summary>
+                  <div className="approval-history">
+                    {step.acted_at && <time>{formatDateTime(step.acted_at)}</time>}
+                    {comment && <p>{comment}</p>}
+                  </div>
+                </details>
+              ) : <div className="approval-step-top">{label}</div>}
+            </li>
+          );
+        })}
       </ol>
     </>
+  );
+}
+
+function ApprovalConfirmation({ confirmation, valid, busy, onClose, onConfirm }) {
+  const { action, title, comment } = confirmation;
+  const label = ACTION_LABEL[action];
+  const deleting = action === 'delete';
+  return (
+    <Dialog className="erp-dialog approval-confirm" open onClose={onClose} fullWidth maxWidth="xs"
+      aria-labelledby="approval-confirm-title" aria-describedby="approval-confirm-message">
+      <DialogTitle id="approval-confirm-title">
+        {deleting ? '결재 내역 삭제' : '결재 ' + label}
+        <IconButton size="small" onClick={onClose} aria-label="확인창 닫기"><CloseIcon /></IconButton>
+      </DialogTitle>
+      <DialogContent>
+        <strong>{title}</strong>
+        {comment && <div className="approval-note">
+          <b>{action === 'reject' ? '반려 사유' : '결재 의견'}</b>
+          <p>{comment}</p>
+        </div>}
+        <p id="approval-confirm-message">
+          {!valid ? '문서 상태가 변경되었습니다. 창을 닫고 다시 확인해 주세요.'
+            : deleting ? '결재 내역을 삭제하시겠습니까? 결재 단계와 의견도 함께 삭제되며 복구할 수 없습니다.'
+            : '이 문서를 ' + label + '하시겠습니까?'}
+        </p>
+      </DialogContent>
+      <DialogActions disableSpacing>
+        <Button autoFocus variant="outlined" onClick={onClose}>취소</Button>
+        <Button variant="contained" color={deleting ? 'error' : 'primary'} disabled={busy || !valid}
+          onClick={onConfirm}>{label}</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -145,8 +183,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
     useState('');
   const [previewRequest, setPreviewRequest] =
     useState(null);
-  const [downloadingRequestId, setDownloadingRequestId] =
-    useState('');
+  const [confirmation, setConfirmation] = useState(null);
   const [deletingRequestId, setDeletingRequestId] =
     useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -191,7 +228,8 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const supported = ['weekly', 'proposal'].includes(request?.report_type);
   const rejected = request?.status === 'rejected';
   const rejectedStep = rejected && steps.find(step => step.status === 'rejected');
-  const pendingStep = steps.find(step => step.status === 'pending');
+  const busy = !!actingRequestId || !!deletingRequestId || loading;
+  const canDelete = userRole === '최고관리자';
 
   useEffect(() => {
     if (selectedId != null) {
@@ -206,55 +244,22 @@ export default function ApprovalInbox({ title = '결재함' }) {
   }, []);
 
   useEffect(() => {
-    if (!active || previewRequest) return;
+    if (!active || previewRequest || confirmation) return;
     const onKey = event => {
       if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing &&
           !document.querySelector('.MuiModal-root:not([aria-hidden="true"])')) close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [active, close, previewRequest]);
+  }, [active, close, previewRequest, confirmation]);
 
   const changeFilter = (nextFilter, nextDays) => {
     dispatch({ type: 'filter', filter: nextFilter, days: nextDays, today: new Date() });
     listRef.current?.scrollTo(0, 0);
   };
 
-  const handleDownloadReport = async (request) => {
-    if (!request?.id) {
-      return;
-    }
-
-    setDownloadingRequestId(request.id);
-    setErrorMessage('');
-
-    try {
-      await downloadApprovalReportExcel(request);
-    } catch (error) {
-      console.error(
-        '결재 보고서 XLS 다운로드 실패:',
-        error,
-      );
-      setErrorMessage(
-        error?.message ||
-          '보고서 파일을 다운로드하지 못했습니다.',
-      );
-    } finally {
-      setDownloadingRequestId('');
-    }
-  };
-
   const handleDeleteDocument = async (request) => {
-    if (userRole !== '최고관리자' || !request?.id) return;
-
-    if (
-      !window.confirm(
-        `[${request.report_title || '제목 없음'}]\n\n이 결재 내역을 삭제하시겠습니까?\n삭제하면 결재 단계와 의견도 함께 삭제되며 복구할 수 없습니다.`,
-      )
-    ) {
-      return;
-    }
-
+    if (!canDelete || !request?.id) return;
     setDeletingRequestId(request.id);
     setErrorMessage('');
 
@@ -281,18 +286,8 @@ export default function ApprovalInbox({ title = '결재함' }) {
     }
   };
 
-  const handleAction = async (requestId, decision) => {
-    const actionName =
-      decision === 'approve' ? '승인' : '반려';
-
-    if (
-      !window.confirm(
-        `해당 보고서를 ${actionName} 처리하시겠습니까?`,
-      )
-    ) {
-      return;
-    }
-
+  const handleAction = async (requestId, decision, comment) => {
+    const actionName = ACTION_LABEL[decision];
     setActingRequestId(requestId);
     setErrorMessage('');
 
@@ -302,7 +297,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
           action: 'act',
           requestId,
           decision,
-          comment: comments[requestId] || '',
+          comment,
         });
 
       if (error) {
@@ -326,6 +321,24 @@ export default function ApprovalInbox({ title = '결재함' }) {
     } finally {
       setActingRequestId('');
     }
+  };
+
+  const ask = action => {
+    if (busy || !request?.id) return;
+    setConfirmation({
+      action, itemId: active.id, requestId: request.id, title: request.report_title || '제목 없음',
+      comment: action === 'delete' ? '' : comments[request.id] || '',
+    });
+  };
+
+  // Periodic refreshes can remove a step while its confirmation is open.
+  const validConfirmation = confirmation && active?.id === confirmation.itemId &&
+    request?.id === confirmation.requestId && (confirmation.action === 'delete' ? canDelete : actionable);
+  const confirm = () => {
+    if (!validConfirmation || busy) return;
+    setConfirmation(null);
+    if (confirmation.action === 'delete') handleDeleteDocument(request);
+    else handleAction(confirmation.requestId, confirmation.action, confirmation.comment);
   };
 
   const pendingCount = items.filter(
@@ -414,76 +427,56 @@ export default function ApprovalInbox({ title = '결재함' }) {
           <aside id="approval-detail" className="approval-detail" aria-label="결재 상세">
             <header>
               <h2>결재 상세</h2>
+              {canDelete && <Button className="approval-delete" size="small" variant="outlined"
+                disabled={busy} onClick={() => ask('delete')}>
+                {deletingRequestId === request.id ? '삭제 중' : '삭제'}
+              </Button>}
               <button type="button" aria-label="결재 상세 닫기" onClick={close}><CloseIcon /></button>
             </header>
             <div className="approval-body" key={active.id}>
-              <div className="approval-kind">
-                <StatusTag item={active} />
-                <span>{REPORT_TYPE_LABEL[request.report_type] || request.report_type}</span>
-                <span>{active.item_kind === 'requester' ? '내가 요청한 보고' : '내 결재 항목'}</span>
-              </div>
+              <StatusTag item={active} detail />
               <h3 className="approval-title" aria-live="polite">{request.report_title || '제목 없음'}</h3>
               <dl className="approval-meta">
                 <dt>현장명</dt><dd>{request.project_name || '-'}</dd>
-                <dt>요청자</dt><dd>{request.requester_name || '-'} {request.requester_position}</dd>
+                <dt>요청자</dt><dd>{request.requester_name || '-'}</dd>
                 <dt>요청 일시</dt><dd>{formatDateTime(request.created_at)}</dd>
-                <dt>문서 상태</dt><dd>{REQUEST_STATUS[request.status] || '-'}</dd>
-                {request.status === 'pending' && <><dt>현재 결재자</dt><dd>{nameWithPosition(pendingStep)}</dd></>}
               </dl>
-              <div className="approval-files">
-                <Button variant="outlined" size="small" startIcon={<VisibilityOutlinedIcon />}
-                  onClick={() => setPreviewRequest({ ...request, approval_steps: steps })}
-                  disabled={!supported}>문서 미리보기</Button>
-                <Button variant="outlined" size="small" startIcon={<FileDownloadOutlinedIcon />}
-                  onClick={() => handleDownloadReport({ ...request, approval_steps: steps })}
-                  disabled={!!downloadingRequestId || !supported}>
-                  {downloadingRequestId === request.id ? '생성 중' : 'XLS 다운로드'}
-                </Button>
-                {userRole === '최고관리자' && (
-                  <Button variant="outlined" size="small" color="error"
-                    disabled={!!deletingRequestId || !!actingRequestId || loading}
-                    onClick={() => handleDeleteDocument(request)}>
-                    {deletingRequestId === request.id ? '삭제 중' : '삭제'}
-                  </Button>
-                )}
-              </div>
+              <Button variant="outlined" size="small" fullWidth startIcon={<VisibilityOutlinedIcon />}
+                onClick={() => setPreviewRequest({ ...request, approval_steps: steps })}
+                disabled={!supported}>문서 미리보기</Button>
+              <ApprovalSteps steps={steps} currentId={actionable ? active.id : null} />
               {rejected && (
-                <div className="approval-rejected">
-                  <strong>반려자 · {nameWithPosition(rejectedStep)}</strong>
-                  <p>{rejectedStep?.comment?.trim() || '반려내용이 입력되지 않았습니다.'}</p>
+                <div className="approval-note">
+                  <strong>반려 사유</strong>
+                  <p>{rejectedStep?.comment?.trim() || '입력된 반려 사유가 없습니다.'}</p>
                 </div>
               )}
-              {supported && (
-                <details className="approval-snapshot">
-                  <summary>보고 내용</summary>
-                  <ReportSnapshot request={request} />
-                </details>
-              )}
-              <ApprovalSteps steps={steps} currentId={actionable ? active.id : null} rejectedStep={rejectedStep} />
             </div>
             {actionable && (
               <footer className="approval-decision" key={'decision-' + active.id}>
-                <TextField label="결재 의견" size="small" placeholder="선택 입력"
-                  value={comments[active.request_id] || ''}
-                  disabled={actingRequestId === active.request_id}
+                <label htmlFor="approval-comment">결재 의견</label>
+                <textarea id="approval-comment" rows={2} placeholder="의견 또는 반려 사유를 입력하세요 (선택)"
+                  value={comments[active.request_id] || ''} disabled={actingRequestId === active.request_id}
                   onChange={event => {
                     const value = event.target.value;
                     setComments(previous => ({ ...previous, [active.request_id]: value }));
                   }} />
-                <Button size="small" variant="outlined" color="error"
-                  disabled={!!actingRequestId || !!deletingRequestId || loading}
-                  onClick={() => handleAction(active.request_id, 'reject')}>반려</Button>
-                <Button size="small" variant="contained"
-                  disabled={!!actingRequestId || !!deletingRequestId || loading}
-                  startIcon={actingRequestId === active.request_id ? <CircularProgress size={14} /> : <CheckIcon />}
-                  onClick={() => handleAction(active.request_id, 'approve')}>결재 승인</Button>
+                <Button variant="outlined" disabled={busy} onClick={() => ask('reject')}>반려</Button>
+                <Button variant="contained" disabled={busy} onClick={() => ask('approve')}
+                  startIcon={actingRequestId === active.request_id ? <CircularProgress size={14} /> : <CheckIcon />}>
+                  결재 승인
+                </Button>
               </footer>
             )}
           </aside>
         )}
       </div>
+      {confirmation && (
+        <ApprovalConfirmation confirmation={confirmation} valid={validConfirmation} busy={busy}
+          onClose={() => setConfirmation(null)} onConfirm={confirm} />
+      )}
       <ApprovalReportViewer open={Boolean(previewRequest)} request={previewRequest}
-        onClose={() => setPreviewRequest(null)} />
+        showDownload={false} onClose={() => setPreviewRequest(null)} />
     </div>
   );
 }

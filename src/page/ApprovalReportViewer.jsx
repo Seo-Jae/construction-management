@@ -1102,6 +1102,7 @@ function ProposalPreview({ request }) {
 
 export default function ApprovalReportViewer({
   weeklyPanel: WeeklyPanel,
+  showDownload = true,
   open,
   onClose,
   request,
@@ -1135,7 +1136,7 @@ export default function ApprovalReportViewer({
     request?.report_type,
   );
 
-  const downloadButton = (
+  const downloadButton = showDownload && (
     <Button
       size="small"
       variant="contained"

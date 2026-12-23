@@ -19,7 +19,7 @@
 .approval-inbox .approval-heading { min-height: 60px; flex: none; color: var(--erp-navy); }
 .approval-tools, .approval-tools label, .approval-filters button,
 .approval-split header, .approval-summary, .approval-summary span, .approval-tag,
-.approval-step-top, .approval-files, .approval-kind, .approval-decision {
+.approval-step-top {
   display: flex; align-items: center; gap: 8px;
 }
 .approval-tools { color: var(--erp-blue); }
@@ -93,13 +93,13 @@
 }
 .approval-tag[data-status=approval-waiting] { color: #115b95; background: #dcecff; }
 .approval-tag[data-status=approval-completed] { color: #116b57; background: #e3f5ef; }
-.approval-tag[data-status=rejected], .approval-rejected { color: #9f352f; background: #fef0ee; }
+.approval-tag[data-status=rejected] { color: #9f352f; background: #fef0ee; }
 .approval-row-info { display: grid; gap: 4px; min-width: 0; }
 .approval-row-info strong { font-size: 14px; }
 .approval-row-info > span {
   display: flex; align-items: center; flex-wrap: wrap; gap: 2px 13px; color: var(--erp-muted); font-size: 12px;
 }
-.approval-summary, .approval-decision {
+.approval-summary {
   flex: none; flex-wrap: wrap; gap: 8px 18px; min-height: 46px; padding: 10px 16px;
   background: #f8fafc; border-top: 1px solid var(--erp-rule);
 }
@@ -110,48 +110,78 @@
 .approval-summary b { color: var(--erp-blue); }
 .approval-summary small { margin-left: auto; font-size: 12px; }
 
-.approval-body { padding: 18px; }
-.approval-kind { flex-wrap: wrap; font-size: 12px; color: var(--erp-muted); }
-.approval-kind span:last-child { padding-left: 9px; border-left: 1px solid var(--erp-line); }
-.approval-body .approval-title { font-size: 18px; color: var(--erp-navy); margin: 12px 0 14px; }
+.approval-detail { --detail-pad: 18px; }
+.approval-detail header h2 { margin-right: auto; }
+.approval-detail .approval-delete.MuiButton-root { background-color: #fff; min-width: 56px; }
+.approval-body {
+  flex: 0 1 auto;
+  padding: var(--detail-pad);
+}
+.approval-body .approval-tag { display: inline-flex; }
+.approval-body .approval-title { font-size: 18px; color: var(--erp-navy); margin: 11px 0 12px; }
 .approval-body .approval-meta {
-  display: grid; grid-template-columns: 82px 1fr; gap: 6px 10px; margin-bottom: 16px; font-size: 13px;
+  display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; margin-bottom: 16px; font-size: 13px;
 }
-.approval-meta dt, .approval-steps time, .approval-steps p { color: var(--erp-muted); }
-.approval-files { flex-wrap: wrap; }
-.approval-files .MuiButton-root { flex: 1 0 auto; }
-.approval-files .MuiButton-root.MuiButton-colorError { flex: 0 0 auto; }
-.approval-rejected { margin-top: 12px; border-radius: 3px; font-size: 13px; padding: 10px 12px; }
-.approval-rejected p, .approval-steps p { white-space: pre-wrap; margin: 4px 0 0; }
-.approval-snapshot { margin-top: 14px; font-size: 13px; }
-.approval-snapshot summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--erp-blue); }
-.approval-body .approval-snapshot .MuiTypography-root { font-size: 13px; line-height: 1.55; }
-.approval-body h3:not(.approval-title) {
-  font-size: 14px; border-top: 1px solid var(--erp-rule); margin-top: 12px; padding-top: 14px;
-}
-.approval-body .approval-steps { padding: 0; margin-top: 6px; list-style: none; }
-.approval-steps li {
-  display: grid; grid-template-columns: 24px minmax(0,1fr); align-items: start;
-  position: relative; padding: 8px 0; gap: 10px; font-size: 13px;
-}
+.approval-meta dt, .approval-history { color: var(--erp-muted); }
+.approval-body .MuiButton-root { height: 36px; }
+.approval-body h3:not(.approval-title) { font-size: 14px; margin-top: 18px; }
+.approval-body .approval-steps { padding: 0; margin-top: 8px; list-style: none; }
+.approval-steps li { position: relative; font-size: 13px; }
 .approval-steps li:not(:last-child)::before {
-  content: ''; position: absolute; left: 12px; top: 30px; bottom: -10px; width: 1px; background: var(--erp-line);
+  content: ''; position: absolute; left: 11px; top: 19px; bottom: -19px; width: 1px;
+  background: var(--erp-line); pointer-events: none;
 }
 .approval-number {
-  display: grid; place-content: center; width: 24px; height: 24px; border-radius: 50%;
-  font-size: 12px; font-weight: 600; background: #e9eff5; color: var(--erp-muted); position: relative;
+  display: grid; place-content: center; width: 23px; height: 23px; border-radius: 50%;
+  flex: none; font-size: 12px; font-weight: 600; background: #e9eff5; color: var(--erp-muted); position: relative;
 }
 .approval-number svg { font-size: 16px; }
-.approval-step-top { justify-content: space-between; min-height: 24px; }
-.approval-step-top span { color: var(--erp-muted); }
-.approval-steps time { font-size: 12px; }
+.approval-step-top { min-height: 38px; gap: 10px; padding-block: 4px; }
+.approval-step-top > span:last-child { margin-left: auto; color: var(--erp-muted); flex: none; }
+.approval-steps summary { cursor: pointer; list-style: none; }
+.approval-steps summary::-webkit-details-marker { display: none; }
+.approval-steps summary:hover { background-color: #f6f9fc; }
+.approval-step-top .approval-history-icon { font-size: 16px; color: var(--erp-muted); margin-left: -6px; }
+.approval-steps details[open] .approval-history-icon { transform: rotate(180deg); }
+.approval-history { padding: 0 6px 7px 33px; font-size: 12px; }
+.approval-history p, .approval-note p { white-space: pre-wrap; margin: 3px 0 0; }
 .approval-steps li[data-status=approved] .approval-number { color: #15725e; background: #e4f5ef; }
-.approval-steps li[data-status=pending] .approval-number { color: white; background: var(--erp-blue); }
-.approval-steps li[data-status=pending] .approval-step-top span { color: var(--erp-blue); font-weight: 700; }
-.approval-steps li[data-status=rejected] :is(.approval-number,.approval-step-top span) { color: #af372e; }
-.approval-decision { justify-content: flex-end; padding: 14px 16px; gap: 8px; }
-.approval-decision .MuiTextField-root { flex: 1 0 172px; }
-.approval-decision input { background-color: white; }
+.approval-steps li:is([data-status=pending],[data-status=rejected]) .approval-number {
+  color: #fff; background: var(--erp-blue);
+}
+.approval-steps li:is([data-status=pending],[data-status=rejected]) .approval-step-top,
+.approval-steps li:is([data-status=pending],[data-status=rejected]) .approval-step-top > span:last-child {
+  font-weight: 700; color: var(--erp-navy);
+}
+.approval-note, .approval-decision {
+  border: 1px solid var(--erp-line); background: #f7fafd; color: var(--erp-ink);
+  border-radius: 3px; padding: 12px; font-size: 13px; line-height: 1.55;
+}
+.approval-note { margin-top: 18px; overflow-wrap: anywhere; }
+.approval-decision {
+  display: grid; grid-template-columns: 1fr 1fr; flex: none; gap: 8px;
+  margin: 0 var(--detail-pad) var(--detail-pad);
+}
+.approval-decision label { font-size: 14px; font-weight: 700; grid-column: 1 / -1; }
+.approval-decision textarea {
+  grid-column: 1 / -1; width: 100%; min-width: 0; padding: 7px 10px;
+  color: var(--erp-ink); background: #fff; border: 1px solid #b4c9db; border-radius: 3px;
+  resize: none; font: inherit;
+}
+.approval-decision textarea:focus-visible { outline: 2px solid var(--erp-blue); outline-offset: -1px; }
+.approval-decision textarea::placeholder { color: #617588; }
+.approval-decision .MuiButton-root { height: 37px; }
+.approval-decision .MuiButton-outlined { background: #fff; }
+.approval-confirm .MuiDialog-paper { width: min(420px, calc(100% - 32px)); margin: 16px; }
+.approval-confirm .MuiDialogTitle-root { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px 9px 18px; }
+.approval-confirm .MuiIconButton-root { color: var(--erp-blue); border: 1px solid var(--erp-line); background: #fff; border-radius: 3px; }
+.approval-confirm .MuiIconButton-root svg { font-size: 17px; }
+.approval-confirm .MuiDialog-paper .MuiDialogContent-root {
+  font: 14px/1.55 var(--erp-font); padding: 18px; overflow-wrap: anywhere;
+}
+.approval-confirm .approval-note { margin-top: 12px; padding: 9px 11px; }
+.approval-confirm #approval-confirm-message { margin: 10px 0 0; }
+.approval-confirm .MuiDialogActions-root .MuiButton-root { min-width: 72px; }
 
 @media (max-height: 800px), (max-width: 1100px) {
   .approval-inbox .approval-heading { padding-block: 5px; min-height: 46px; }
@@ -160,17 +190,24 @@
   .approval-filters strong { font-size: 19px; }
   .approval-filters { margin-bottom: 10px; }
   .approval-split { gap: 10px; }
-  .approval-body { padding: 12px 15px; }
+  .approval-detail { --detail-pad: 12px; }
+  .approval-body .approval-title { margin: 6px 0 8px; font-size: 16px; }
+  .approval-body .approval-meta { gap: 3px 8px; margin-bottom: 10px; }
+  .approval-body h3:not(.approval-title), .approval-note { margin-top: 10px; }
+  .approval-body .approval-steps { margin-top: 4px; }
+  .approval-body .MuiButton-root, .approval-decision .MuiButton-root { height: 32px; }
+  .approval-decision { padding: 8px 10px; gap: 6px; }
+  .approval-decision textarea { height: 37px; }
+  .approval-step-top { min-height: 31px; }
+  .approval-steps li:not(:last-child)::before { top: 15px; bottom: -15px; }
   .approval-split header { min-height: 41px; padding: 5px 12px; }
   .approval-inbox .approval-rows .approval-row { min-height: 56px; padding-block: 8px; }
-  .approval-steps li { padding-block: 6px; }
 }
 @container (max-width: 930px) {
   .approval-summary { gap: 6px 12px; font-size: 12px; padding: 8px 12px; }
   .approval-summary small { font-size: 11px; }
   .approval-summary span:first-child { padding-right: 10px; }
   .approval-inbox .approval-rows .approval-row { gap: 8px; padding-inline: 10px; }
-  .approval-decision .MuiTextField-root { flex-basis: 100%; }
 }
 @container (max-width: 710px) {
   .approval-split[data-open=true] {
@@ -181,7 +218,6 @@
   .approval-split[data-open=true] .approval-summary { min-height: 32px; padding-block: 5px; }
   .approval-inbox .approval-filters button { font-size: 12px; }
   .approval-filters strong { font-size: 18px; }
-  .approval-kind { gap: 6px; }
 }
 @container (max-width: 390px) {
   .approval-inbox .approval-filters button { font-size: 11px; }
