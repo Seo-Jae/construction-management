@@ -61,11 +61,11 @@
 .main-workspace-workforce > :only-child { grid-column: 1 / -1; }
 .field-user:only-child .field-panel-head { display: none; }
 .field-user:only-child .field-profile { --photo-size: 48px; flex-direction: row; padding-top: 8px; justify-content: flex-start; gap: 14px; }
-.field-user:only-child .field-assignment { width: auto; border: 0; padding: 0; }
+.field-user:only-child .field-assignment { width: auto; min-width: 136px; border: 0; padding: 0; }
 .field-profile {
-  --photo-size: clamp(64px, 9vh, 104px);
+  --photo-size: clamp(44px, 8.6vh, 100px);
   display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; gap: clamp(8px, 1.6vh, 20px); min-height: 0;
+  text-align: center; gap: clamp(6px, 1.3vh, 16px); min-height: 0;
 }
 .main-workspace .field-user .field-profile .field-photo-button.MuiIconButton-root {
   width: var(--photo-size) !important; height: var(--photo-size) !important;
@@ -85,7 +85,14 @@
 .field-identity div { margin-top: 6px; display: flex; gap: 8px; align-items: center; justify-content: center; color: var(--erp-muted); }
 .field-identity span { font-size: 13px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .field-identity span:last-child { color: var(--erp-blue); background: var(--erp-tint); border: 1px solid var(--erp-line); padding: 1px 7px; border-radius: 3px; flex: none; }
-.field-assignment { color: var(--erp-muted); border-top: 1px solid var(--erp-rule); padding-top: 12px; width: 100%; overflow-wrap: anywhere; font-size: 14px; }
+.field-assignment { color: var(--erp-muted); border-top: 1px solid var(--erp-rule); padding-top: 10px; width: 100%; font-size: 14px; }
+.field-assignment strong { display: block; color: var(--erp-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field-assignment .field-schedule-dates {
+  display: grid; grid-template-columns: auto auto; justify-content: space-between; max-width: 214px;
+  margin: 0 auto; padding-top: 8px; row-gap: 4px; line-height: 1.5;
+}
+.field-schedule-dates { font-size: 13px; }
+.field-schedule-dates dd { margin: 0; text-align: right; color: var(--erp-ink); }
 .main-workspace .field-panel-head {
   display: flex; align-items: center; flex: none; gap: 6px; min-height: clamp(44px, 5.6vh, 56px);
   border-bottom: 1px solid var(--erp-rule); padding: 0; white-space: nowrap;
@@ -138,6 +145,10 @@
 .field-bar i { position: absolute; inset: auto 0 0; background: var(--field-new); }
 .field-process-bars,.field-progress-list { display: grid; flex: 1; min-height: 0; grid-auto-rows: minmax(0,1fr); gap: 0 20px; padding-top: 4px; }
 .field-process-bars[data-split] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.field-progress-list {
+  grid-auto-rows: minmax(clamp(15px, 2.3vh, 22px), 1fr);
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+}
 :is(.field-process-bars, .field-progress-list) button {
   display: grid; grid-template-columns: minmax(72px,20%) 1fr minmax(65px,12%); align-items: center; gap: 12px;
   text-align: left; font: inherit; font-size: 14px; color: inherit; border: 0; padding: 0; background: none; cursor: pointer;
@@ -150,6 +161,7 @@
 .field-progress-list .MuiLinearProgress-root { height: 6px; border-radius: 2px; background-color: #e8eff3; }
 .field-progress-list .MuiLinearProgress-colorSuccess .MuiLinearProgress-bar { background-color: #24947c; }
 .field-progress-list b { font-size: 13px; }
+.field-progress-list button { grid-template-columns: minmax(6.2em, 20%) 1fr minmax(65px, 12%); line-height: 1.2; }
 .main-workspace-processes { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .main-workspace-processes .main-card-processes { flex: 1; }
 .field-calendar { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); align-items: center; text-align: center; padding-block: 4px; }
@@ -169,14 +181,14 @@
 .field-calendar-key .is-issue { margin-left: 8px; }
 .main-workspace .main-notice-list { flex: 1; min-height: 0; margin: 0; }
 .main-workspace .main-notice-list .main-notice-row {
-  flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  flex: 0 1 clamp(32px, 5vh, 50px); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
   padding: 0; min-height: 0; border-radius: 0; border-bottom: 1px solid var(--erp-rule);
 }
 .main-workspace .main-notice-row .main-notice-title { min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .main-workspace .main-notice-row .main-notice-date { margin: 0; white-space: nowrap; font-size: 12px; }
 .main-workspace .main-notice-row .MuiChip-root { font-size: 12px; border-radius: 3px; }
 .main-workspace .main-notice-pagination { margin-top: 3px; }
-.field-footer { display: flex; justify-content: space-between; color: var(--erp-muted); font-size: 12px; flex-wrap: wrap; }
+.field-footer { display: flex; justify-content: flex-end; color: var(--erp-muted); font-size: 12px; flex-wrap: wrap; }
 @container (max-width: 1110px) {
   .field-panel-head h2 { font-size: 14px; }
   .field-panel-head strong { font-size: 12px; }
@@ -184,14 +196,12 @@
   .field-measures > div,.field-tasks > .MuiButtonBase-root { padding: 0 10px; }
   .field-tasks > .MuiButtonBase-root:not(:disabled)::after { display: none; }
   .field-work strong { font-size: 18px; }
-  .main-workspace .main-notice-row .main-notice-date { display: none; }
-  .main-workspace .main-notice-list .main-notice-row { grid-template-columns: auto minmax(0,1fr); }
-  .field-process-bars[data-split] button,.field-progress-list button { gap: 6px; grid-template-columns: 62px 1fr 61px; font-size: 13px; }
+  .field-process-bars[data-split] button,.field-progress-list button { gap: 6px; grid-template-columns: 6.1em 1fr 61px; font-size: 13px; }
 }
 @container (max-width: 840px) {
   .field-panel-head h2 svg,
   .main-workspace .erp-actions .MuiButton-startIcon,.main-workspace .main-notice-row > div:first-child { display: none; }
-  .main-workspace .main-notice-list .main-notice-row { grid-template-columns: minmax(0,1fr); }
+  .main-workspace .main-notice-list .main-notice-row { grid-template-columns: minmax(0,1fr) auto; }
   .main-workspace .erp-heading h1 { font-size: 17px; }
   .field-measures > div,.field-tasks > .MuiButtonBase-root { padding: 0 6px; font-size: 12px; }
   .field-calendar > strong { font-size: 11px; }
@@ -200,6 +210,9 @@
   .main-workspace-workforce,.main-workspace-grid { flex: none; grid-template-columns: minmax(0,1fr); grid-template-rows: none; grid-auto-rows: 255px; }
   .field-work { grid-template-columns: minmax(0,1fr); gap: 10px; }
   .main-workspace .erp-heading { flex-wrap: wrap; }
+}
+@media (max-height: 810px) {
+  .main-workspace-grid { min-height: clamp(219px, 40vh - 21px, 254px); }
 }
 @media (max-height: 735px) {
   .main-workspace.erp-overview { --field-gap: 7px; padding-bottom: 4px; }
@@ -212,18 +225,31 @@
 }
 @media (max-height: 665px) {
   .main-workspace-workforce { min-height: 167px; }
-  .main-workspace-grid { min-height: 196px; }
+  .field-progress-list b { font-size: 12px; }
   .field-chart { margin-block: 20px 21px; }
   .main-workspace .main-notice-pagination { margin: 0; }
-  .field-profile { --photo-size: 46px; gap: 5px; }
   .field-calendar { padding-block: 0; }
   .field-calendar .field-day span:first-child { font-size: 11px; }
 }
-@media (max-height: 822px) {
-  .field-assignment { display: none; }
-  .field-profile { gap: 8px; }
+@media (max-height: 850px) {
+  .field-profile { --photo-size: 56px; gap: 7px; line-height: 1.25; }
+  .field-assignment { padding-top: 6px; }
+  .field-assignment .field-schedule-dates { padding-top: 4px; row-gap: 2px; }
   .field-identity strong { font-size: 15px; }
   .field-identity div { margin-top: 3px; }
+}
+@media (max-height: 705px) {
+  .field-profile { --photo-size: 40px; gap: 4px; }
+  .field-assignment { padding-top: 4px; }
+  .field-assignment .field-schedule-dates { padding-top: 2px; row-gap: 0; font-size: 12px; }
+  .field-identity div { margin-top: 1px; }
+}
+@media (max-height: 650px) {
+  .main-workspace .field-user .field-panel-head { min-height: 28px; }
+  .field-profile { --photo-size: clamp(28px, 20vh - 92px, 38px); gap: 3px; }
+  .field-identity strong { font-size: 14px; }
+  .field-identity span, .field-assignment { font-size: 12px; }
+  .field-profile .field-photo-button .field-photo-edit { padding: 2px; font-size: 12px; }
 }
 @container (max-width: 1180px) {
   .main-workspace .field-panel-head { --control-size: 30px; gap: 4px; }
@@ -232,7 +258,7 @@
   .field-week-nav { gap: 4px; }
   .field-week-nav span { font-size: 13px; }
   .field-identity strong,.field-panel-head h2 { font-size: 15px; }
-  .field-identity span,.field-assignment { font-size: 12px; }
+  .field-identity span,.field-assignment,.field-schedule-dates { font-size: 12px; }
   .main-workspace.erp-overview .MuiPaper-root { padding-inline: 10px; }
 }
 @container (max-width: 1000px) {
@@ -267,8 +293,9 @@
   .main-workspace-workforce { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; }
   .main-workspace-workforce > :nth-child(2):last-child { grid-column: auto; }
   .field-user .field-panel-head { display: none; }
-  .field-profile { --photo-size: 52px; flex-direction: row; gap: 16px; padding-top: 10px; }
-  .field-assignment { display: none; }
+  .field-profile { --photo-size: 48px; flex-direction: row; gap: 12px; padding-top: 10px; }
+  .field-user .field-assignment { width: min(44%, 200px); min-width: 122px; border-top: 0; padding: 0; }
+  .field-assignment .field-schedule-dates { padding-top: 2px; row-gap: 0; }
   .main-workspace .erp-actions { margin-left: 0; }
   .main-workspace .erp-actions .MuiButton-root { padding-inline: 5px; }
 }
@@ -343,12 +370,14 @@
 .field-document-browser > div:first-child { border: 1px solid var(--erp-line); }
 .field-document-detail { min-width: 0; min-height: 0; overflow: auto; padding-right: 4px; }
 .field-pane :is(.notice-columns,.field-document-browser) { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(172px, 33%) minmax(0,1fr); gap: 14px; }
+/* Search controls plus five compact notice rows. */
+.field-pane .notice-columns { grid-template-rows: fit-content(min(58%, 259px)) minmax(0, 1fr); }
 .field-pane .notice-columns > div:first-child { border: 1px solid var(--erp-line); }
 .field-pane .notice-columns .notice-article { padding: 0 6px 0 0; overflow-wrap: anywhere; }
 .field-pane .notice-article > div > .MuiTypography-root:first-of-type { font-size: 17px; font-weight: 700; }
 .field-pane .notice-article .MuiTypography-root { font-size: 14px; }
 .field-pane .notice-article > div > .MuiTypography-root:nth-of-type(2) { font-size: 12px; color: var(--erp-muted); }
-.field-pane .notice-columns button[aria-pressed] { margin-bottom: 3px; display: flex; align-items: center; gap: 6px; padding: 8px; }
+.field-pane .notice-columns button[aria-pressed] { margin-bottom: 3px; display: flex; align-items: center; gap: 6px; height: 33px; padding: 0 8px; }
 .field-pane .notice-columns button[aria-pressed=true] { border-color: var(--erp-blue) !important; }
 .field-pane .notice-columns button[aria-pressed] .MuiTypography-root { font-size: 13px; margin: 0; }
 .field-pane .notice-columns button[aria-pressed] .MuiTypography-root:last-child { margin-left: auto; font-size: 12px; white-space: nowrap; color: var(--erp-muted); }

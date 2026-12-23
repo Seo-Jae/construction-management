@@ -318,6 +318,8 @@ function ProgressSummaryCard({ percentage, failed, totalCount, processCount }) {
   );
 }
 
+const noticeTime = notice => Date.parse(notice.published_at || notice.updated_at || notice.created_at) || 0;
+
 function NoticePanel({ notices, canEdit, onEdit, onOpen }) {
   const [page, setPage] = useState(0);
   const pageCount = Math.max(1, Math.ceil(notices.length / 5));
@@ -793,7 +795,10 @@ function CalendarIssueDetails({ panel, issueDate, issues, onCreate, onEdit, onDe
             <strong>{issue.project_name || '현장 미상'}</strong>
             {issue.can_edit && <>
               <IconButton aria-label="일정 수정" onClick={() => onEdit(issue)}><EditOutlinedIcon /></IconButton>
-              <IconButton aria-label="일정 삭제" color="error" onClick={() => onDelete(issue)}><DeleteOutlinedIcon /></IconButton>
+              <IconButton aria-label="일정 삭제" color="error" onClick={async event => {
+                const button = event.currentTarget;
+                if (await onDelete(issue) && issues.length === 1 && button.isConnected) panel.close();
+              }}><DeleteOutlinedIcon /></IconButton>
             </>}
           </header>
           <p>{issue.content}</p>
@@ -824,7 +829,7 @@ function CalendarPanel({
   const defaultDate = createIsoDate(viewYear, viewMonth,
     today.year === viewYear && today.month === viewMonth + 1 ? today.day : 1);
   const moveMonth = move => {
-    if (panel.active === 'calendar') panel.close();
+    if (panel.active === 'calendar' || panel.active === 'schedule-edit') panel.close();
     move();
   };
   return (
@@ -863,10 +868,7 @@ function CalendarPanel({
       </div>
       {panel.active === 'calendar' && <CalendarIssueDetails panel={panel} issueDate={selectedDate} issues={selected}
         onCreate={canWriteIssues ? () => onCreateIssue(selectedDate) : null}
-        onEdit={onEditIssue}
-        onDelete={async issue => {
-          if (await onDeleteIssue(issue) && selected.length === 1) panel.close();
-        }} />}
+        onEdit={onEditIssue} onDelete={onDeleteIssue} />}
     </Paper>
   );
 }
@@ -919,7 +921,7 @@ function MainProcessPanel({ panel, projectName, processStats, loading, onRefresh
 
       <div className="field-progress-list">
         {visibleProcesses.length === 0 && <span>표시할 공정을 설정에서 선택해 주세요.</span>}
-        {visibleProcesses.slice(0, 6).map(process => {
+        {visibleProcesses.map(process => {
           const label = process.name + ' · ' + getProcessState(process.percentage).label + ' · ' +
             process.completed.toLocaleString() + ' / ' + process.total.toLocaleString() + '세대';
           return <Tooltip key={process.name} title={label}>
@@ -985,12 +987,14 @@ export default function MainDashboard({
   );
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [notices, setNotices] = useState(DEFAULT_NOTICES);
+  const [noticeRows, setNotices] = useState(DEFAULT_NOTICES);
+  const notices = useMemo(() => [...noticeRows].sort((a, b) => noticeTime(b) - noticeTime(a)), [noticeRows]);
   const noticeRequestRef = useRef(null);
   const [activePanel, setActivePanel] = useState('');
   const [panelHost, setPanelHost] = useState(null);
   const originButton = useRef(null);
-  const editing = activePanel === 'schedule-edit' || activePanel.endsWith('-settings');
+  const [calendarIssueSaving, setCalendarIssueSaving] = useState(false);
+  const panelLocked = calendarIssueSaving || activePanel.endsWith('-settings');
   const closePanel = useCallback(() => {
     setActivePanel('');
     const origin = originButton.current;
@@ -1000,7 +1004,7 @@ export default function MainDashboard({
   const panel = {
     host: panelHost, active: activePanel, close: closePanel,
     show(name) {
-      if (editing) return;
+      if (panelLocked) return;
       if (!panelHost?.contains(document.activeElement)) originButton.current = document.activeElement;
       setActivePanel(name);
     },
@@ -1023,14 +1027,23 @@ export default function MainDashboard({
     useState(false);
   const [calendarIssuesErrorMessage, setCalendarIssuesErrorMessage] =
     useState('');
-  const [calendarIssueDraft, setCalendarIssueDraft] = useState({
-    id: null,
-    issueDate: '',
-    content: '',
-    shareAllProjects: false,
-  });
-  const [calendarIssueSaving, setCalendarIssueSaving] =
-    useState(false);
+  // Keep unsaved input local to this dashboard when another detail panel opens.
+  const [calendarEditor, setCalendarEditor] = useState(null);
+  const [calendarDrafts, setCalendarDrafts] = useState({});
+  const calendarIssueDraft = calendarDrafts[calendarEditor?.key] ?? calendarEditor?.initial;
+  const clearCalendarDraft = useCallback(key => {
+    setCalendarDrafts(previous => {
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }, []);
+  const closeCalendarEditor = useCallback(() => {
+    clearCalendarDraft(calendarEditor.key);
+    setCalendarEditor(null);
+    closePanel();
+  }, [calendarEditor, clearCalendarDraft, closePanel]);
   const [toast, setToast] = useState({
     open: false,
     severity: 'success',
@@ -1482,29 +1495,32 @@ export default function MainDashboard({
         ? today.day
         : 1;
 
-    setCalendarIssueDraft({
-      id: null,
-      issueDate: date || createIsoDate(viewYear, viewMonth, initialDay),
-      content: '',
-      shareAllProjects: false,
+    const issueDate = date || createIsoDate(viewYear, viewMonth, initialDay);
+    setCalendarEditor({
+      key: 'new:' + issueDate,
+      initial: { id: null, issueDate, content: '', shareAllProjects: false },
     });
     panel.show('schedule-edit');
   };
 
   const handleOpenCalendarIssueEdit = (issue) => {
-    setCalendarIssueDraft({
-      id: issue.id,
-      issueDate: String(issue.issue_date || '').slice(0, 10),
-      content: String(issue.content || ''),
-      shareAllProjects: issue.share_all_projects === true,
+    setCalendarEditor({
+      key: 'edit:' + issue.id,
+      initial: {
+        id: issue.id,
+        issueDate: String(issue.issue_date || '').slice(0, 10),
+        content: String(issue.content || ''),
+        shareAllProjects: issue.share_all_projects === true,
+      },
     });
     panel.show('schedule-edit');
   };
 
   const handleChangeCalendarIssueDraft = (field, value) => {
-    setCalendarIssueDraft((previous) => ({
+    const { key, initial } = calendarEditor;
+    setCalendarDrafts(previous => ({
       ...previous,
-      [field]: value,
+      [key]: { ...(previous[key] ?? initial), [field]: value },
     }));
   };
 
@@ -1556,7 +1572,7 @@ export default function MainDashboard({
 
       if (error) throw error;
 
-      closePanel();
+      closeCalendarEditor();
       setToast({
         open: true,
         severity: 'success',
@@ -1564,7 +1580,7 @@ export default function MainDashboard({
           ? '주요일정을 수정했습니다.'
           : '주요일정을 등록했습니다.',
       });
-      await loadCalendarIssues();
+      void loadCalendarIssues();
     } catch (error) {
       console.error('Main 캘린더 주요일정 저장 오류:', error);
       setToast({
@@ -1593,6 +1609,7 @@ export default function MainDashboard({
 
       if (error) throw error;
 
+      clearCalendarDraft('edit:' + issue.id);
       setToast({
         open: true,
         severity: 'success',
@@ -1757,7 +1774,7 @@ export default function MainDashboard({
 
   return (
     <div className="field-layout" data-panel={activePanel || undefined}>
-      <div className="main-workspace erp-overview" inert={editing}>
+      <div className="main-workspace erp-overview" inert={panelLocked}>
       <MainWorkAlertDialog
         userId={userId}
         open={workAlertOpen}
@@ -1802,7 +1819,7 @@ export default function MainDashboard({
         onSave={handleSaveNotice}
       />
 
-      {activePanel === 'schedule-edit' && <CalendarIssueEditor panel={panel}
+      {activePanel === 'schedule-edit' && <CalendarIssueEditor key={calendarEditor.key} panel={{ ...panel, close: closeCalendarEditor }}
         draft={calendarIssueDraft}
         saving={calendarIssueSaving}
         canShareAllProjects={
@@ -1856,7 +1873,13 @@ export default function MainDashboard({
               <strong title={userName}>{userName.trim() || '이름 미등록'}</strong>
               <div>{userPosition.trim() && <span>{userPosition.trim()}</span>}<span>{userRole}</span></div>
             </div>
-            <div className="field-assignment" title={projectName}>{projectName}</div>
+            <div className="field-assignment">
+              <strong title={projectName}>{projectName}</strong>
+              <dl className="field-schedule-dates">
+                <dt>시작일</dt><dd>{schedule.startDate}</dd>
+                <dt>종료일</dt><dd>{schedule.endDate}</dd>
+              </dl>
+            </div>
           </div>
         </Paper>
         {canViewWorkforce && <DashboardWorkforce panel={panel} userId={userId} key={`workforce:${userId}:${projectName}`} projectName={projectName} canView />}
@@ -1902,7 +1925,6 @@ export default function MainDashboard({
         <NoticePanel notices={notices} canEdit={isSuperAdmin} onEdit={handleOpenNoticeEditor} onOpen={handleOpenNoticeViewer} />
       </Box>
       <footer className="field-footer">
-        <span>공사 기간 · {schedule.startDate} – {schedule.endDate}</span>
         {overallPercentage !== null && <span>평균 완료 {averageCompletedUnits.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} / 전체 {totalUnits.toLocaleString()}세대</span>}
       </footer>
       </div>
