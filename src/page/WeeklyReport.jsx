@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import WeeklyReportEditor from './WeeklyReportEditor.jsx';
 import ReportDocumentList from './ReportDocumentList.jsx';
+import './WeeklyReport.css';
 
 export default function WeeklyReport({ userProfile, buildingConfigs = {}, processOptions = [] }) {
   const [writing, setWriting] = useState(false);

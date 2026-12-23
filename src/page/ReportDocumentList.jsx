@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -34,6 +34,8 @@ import {
   fetchReportDocuments,
   toApprovalRequest,
 } from '../utils/reportDocuments.js';
+import WeeklyReportList from './WeeklyReportList.jsx';
+import { fetchWeeklyArchive, mergeWeeklyReports } from '../utils/weeklyReportArchive.js';
 import ApprovalReportViewer, {
   downloadApprovalReportExcel,
 } from './ApprovalReportViewer.jsx';
@@ -144,7 +146,7 @@ export default function ReportDocumentList({
       if (!active) return;
       setCurrentUserId(userId);
 
-      if (!userId) return;
+      if (!userId || reportType === 'weekly') return;
 
       const {
         data: profile,
@@ -170,7 +172,7 @@ export default function ReportDocumentList({
     return () => {
       active = false;
     };
-  }, []);
+  }, [reportType]);
 
   const loadDocuments = useCallback(async () => {
     if (!projectName) return;
@@ -179,8 +181,15 @@ export default function ReportDocumentList({
     setErrorMessage('');
 
     try {
-      const rows = await fetchReportDocuments({ reportType, projectName });
-      setDocuments(rows);
+      const [rows, archive] = await Promise.all([
+        fetchReportDocuments({ reportType, projectName }),
+        reportType === 'weekly' ? fetchWeeklyArchive(supabase, projectName).catch(error => {
+          console.error('주간 업무 보고 보관본 조회 실패', error);
+          setErrorMessage('기존 주간보고 보관본을 불러오지 못했습니다. 새로고침해 주세요.');
+          return [];
+        }) : null,
+      ]);
+      setDocuments(archive ? mergeWeeklyReports(rows, archive, projectName) : rows);
     } catch (error) {
       console.error(`${reportName} 목록 조회 실패:`, error);
       setErrorMessage(
@@ -351,6 +360,19 @@ export default function ReportDocumentList({
     }
   };
 
+  if (reportType === 'weekly') {
+    return (
+      <>
+        <WeeklyReportList
+          documents={documents} currentUserId={currentUserId} loading={loading} errorMessage={errorMessage}
+          downloadingId={downloadingId} onRefresh={loadDocuments} formatDate={formatDate}
+          onCreate={onCreate} onEdit={onEdit} onPreview={setPreviewDocument} onDownload={handleDownload}
+        />
+        <ApprovalReportViewer open={Boolean(previewRequest)} request={previewRequest} onClose={() => setPreviewDocument(null)} />
+      </>
+    );
+  }
+
   const tableColumnCount = reportType === 'proposal' ? 7 : 6;
 
   return (
@@ -508,11 +530,7 @@ export default function ReportDocumentList({
                 <TableCell align="center" sx={{ ...headerCellSx, width: 126 }}>결재완료된 날</TableCell>
                 <TableCell align="center" sx={{ ...headerCellSx, width: 110 }}>상태</TableCell>
                 <TableCell align="center" sx={{ ...headerCellSx, width: reportType === 'proposal' ? 164 : 128, borderRight: 'none' }}>
-                  {reportType === 'proposal'
-                    ? '보기 / 다운로드 / 삭제'
-                    : reportType === 'weekly'
-                      ? '수정 / 보기 / 다운로드'
-                      : '보기 / 다운로드'}
+                  {reportType === 'proposal' ? '보기 / 다운로드 / 삭제' : '보기 / 다운로드'}
                 </TableCell>
               </TableRow>
             </TableHead>
@@ -531,10 +549,7 @@ export default function ReportDocumentList({
                     REPORT_STATUS_META.pending;
                   const canEdit =
                     document.author_user_id === currentUserId &&
-                    (
-                      reportType === 'weekly' ||
-                      ['draft', 'rejected'].includes(document.status)
-                    );
+                    ['draft', 'rejected'].includes(document.status);
                   const canDelete = canDeleteDocument(document);
                   const isSelected = selectedDocumentIds.includes(document.id);
 

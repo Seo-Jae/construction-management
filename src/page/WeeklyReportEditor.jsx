@@ -1,21 +1,35 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import ListIcon from '@mui/icons-material/FormatListBulleted';
+import ViewIcon from '@mui/icons-material/VisibilityOutlined';
+import EditIcon from '@mui/icons-material/EditOutlined';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import DownloadIcon from '@mui/icons-material/Download';
+import SaveIcon from '@mui/icons-material/SaveOutlined';
+import SendIcon from '@mui/icons-material/SendOutlined';
+import CalendarIcon from '@mui/icons-material/DateRangeOutlined';
+import PersonIcon from '@mui/icons-material/PersonOutlined';
+import SiteIcon from '@mui/icons-material/ApartmentOutlined';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
+import StarIcon from '@mui/icons-material/Star';
+import StarBorderIcon from '@mui/icons-material/StarBorder';
+import BookmarkIcon from '@mui/icons-material/BookmarkBorder';
+import CloseIcon from '@mui/icons-material/Close';
+import TrendIcon from '@mui/icons-material/TrendingUp';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  Paper,
-  TextField,
-  Typography,
-} from '@mui/material';
+  MAX_HIGHLIGHTS, writeWeeklyForm, WEEKLY_SECTIONS,
+  readHighlights, readWeeklyForm, visibleLineCount,
+} from '../utils/weeklyReportForm.js';
+import WeeklyReportSummary, { WeeklyProgress } from './WeeklyReportSummary.jsx';
 import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import { getWeeklyProcesses, writeWeeklyProcessStats } from '../utils/projectProcesses.js';
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 import { saveReportDocumentDraft } from '../utils/reportDocuments.js';
 
+const EMPTY_PROCESSES = [];
 const REPORT_PROCESSES = [
   { label: '바닥먹매김', processType: '바닥먹' },
   { label: '단열', processType: '단열' },
@@ -29,66 +43,7 @@ const REPORT_PROCESSES = [
   { label: '2차 걸레받이', processType: '2차 걸레받이' },
 ];
 
-const normalizeProcessText = (value) =>
-  String(value || '').replace(
-    /합지석고/g,
-    '합지',
-  );
-
-const createLines = (count) => Array.from({ length: count }, () => '');
-
-const MAX_NEXT_WEEK_HIGHLIGHTS = 10;
-
-const createHighlightId = (key, index) =>
-  `${key}:${index}`;
-
-const parseHighlightId = (id) => {
-  const separatorIndex = String(id || '').lastIndexOf(':');
-
-  if (separatorIndex === -1) {
-    return {
-      key: '',
-      index: -1,
-    };
-  }
-
-  return {
-    key: String(id).slice(0, separatorIndex),
-    index: Number(
-      String(id).slice(separatorIndex + 1),
-    ),
-  };
-};
-
-const INITIAL_FORM = {
-  publicCurrent: createLines(3),
-  publicNext: createLines(3),
-  progressCurrent: createLines(3),
-  progressNext: createLines(3),
-  meetingCurrent: createLines(3),
-  meetingNext: createLines(3),
-  directiveCurrent: createLines(3),
-  directiveNext: createLines(3),
-  materialCurrent: createLines(3),
-  materialNext: createLines(3),
-  specialCurrent: createLines(5),
-  specialNext: createLines(5),
-};
-
-const EXCEL_INPUT_MAP = {
-  publicCurrent: ['B19', 'B20', 'B21'],
-  publicNext: ['E19', 'E20', 'E21'],
-  progressCurrent: ['B23', 'B24', 'B25'],
-  progressNext: ['E23', 'E24', 'E25'],
-  meetingCurrent: ['B27', 'B28', 'B29'],
-  meetingNext: ['E27', 'E28', 'E29'],
-  directiveCurrent: ['B31', 'B32', 'B33'],
-  directiveNext: ['E31', 'E32', 'E33'],
-  materialCurrent: ['B35', 'B36', 'B37'],
-  materialNext: ['E35', 'E36', 'E37'],
-  specialCurrent: ['B39', 'B40', 'B41', 'B42', 'B43'],
-  specialNext: ['E39', 'E40', 'E41', 'E42', 'E43'],
-};
+const createHighlightId = (key, index) => key + ':' + index;
 
 const pad2 = (value) => String(value).padStart(2, '0');
 
@@ -116,6 +71,8 @@ const getReportPeriod = (baseDate = new Date()) => {
   const currentWeekEnd = new Date(currentWeekStart);
   currentWeekEnd.setDate(currentWeekStart.getDate() + 6);
 
+  const nextWeekStart = new Date(currentWeekStart);
+  nextWeekStart.setDate(currentWeekStart.getDate() + 7);
   const nextWeekEnd = new Date(currentWeekStart);
   nextWeekEnd.setDate(currentWeekStart.getDate() + 13);
 
@@ -125,6 +82,7 @@ const getReportPeriod = (baseDate = new Date()) => {
   return {
     currentWeekStart,
     currentWeekEnd,
+    nextWeekStart,
     nextWeekEnd,
     previousWeekEnd,
     display: `${formatShortDate(currentWeekStart)}~${formatShortDate(nextWeekEnd)}`,
@@ -221,495 +179,64 @@ const buildProcessStats = (rows, totalUnits, period, processes = REPORT_PROCESSE
   });
 };
 
-const sectionDefinitions = [
-  {
-    title: '공무사항',
-    subtitle: '(기성, 공무)',
-    currentKey: 'publicCurrent',
-    nextKey: 'publicNext',
-    count: 3,
-  },
-  {
-    title: '공정사항',
-    subtitle: '',
-    currentKey: 'progressCurrent',
-    nextKey: 'progressNext',
-    count: 3,
-  },
-  {
-    title: '회의내용',
-    subtitle: '',
-    currentKey: 'meetingCurrent',
-    nextKey: 'meetingNext',
-    count: 3,
-  },
-  {
-    title: '지시사항',
-    subtitle: '',
-    currentKey: 'directiveCurrent',
-    nextKey: 'directiveNext',
-    count: 3,
-  },
-  {
-    title: '자재 반입계획',
-    subtitle: '',
-    currentKey: 'materialCurrent',
-    nextKey: 'materialNext',
-    count: 3,
-  },
-  {
-    title: '특이사항',
-    subtitle: '(안전 등)',
-    currentKey: 'specialCurrent',
-    nextKey: 'specialNext',
-    count: 5,
-  },
-];
+function FormSection({ definition, form, highlightedLineIds, onLineChange, onToggleHighlight }) {
+  const { title, currentKey, nextKey, count } = definition;
+  const [visible, setVisible] = useState(() => visibleLineCount(form, definition));
+  const pendingFocus = useRef(false);
+  const lastLine = useRef(null);
 
-function FormSection({
-  definition,
-  form,
-  highlightedLineIds,
-  onLineChange,
-  onToggleHighlight,
-}) {
-  const renderInputLines = (key) =>
-    form[key].map((value, index) => {
-      const lineId = createHighlightId(key, index);
-      const isHighlighted =
-        highlightedLineIds.includes(lineId);
-
-      return (
-        <Box
-          key={lineId}
-          sx={{
-            mb: 0.6,
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) 34px',
-            gap: 0.4,
-            alignItems: 'stretch',
-          }}
-        >
-          <TextField
-            fullWidth
-            size="small"
-            placeholder={`${definition.title} ${index + 1}`}
-            value={value}
-            onChange={(event) =>
-              onLineChange(
-                key,
-                index,
-                event.target.value,
-              )
-            }
-            sx={{
-              '& .MuiInputBase-input': {
-                fontSize: '0.76rem',
-              },
-            }}
-          />
-
-          <Button
-            type="button"
-            size="small"
-            variant={isHighlighted ? 'contained' : 'outlined'}
-            aria-label={
-              isHighlighted
-                ? '주요보고 선택 해제'
-                : '주요보고로 선택'
-            }
-            title={
-              isHighlighted
-                ? '주요보고 선택 해제'
-                : '주요보고 내용으로 선택'
-            }
-            onClick={() =>
-              onToggleHighlight(key, index)
-            }
-            sx={{
-              minWidth: 34,
-              width: 34,
-              px: 0,
-              color: isHighlighted
-                ? '#ffffff'
-                : '#d97706',
-              borderColor: '#f59e0b',
-              bgcolor: isHighlighted
-                ? '#f59e0b'
-                : '#ffffff',
-              fontSize: '1rem',
-              lineHeight: 1,
-              '&:hover': {
-                color: isHighlighted
-                  ? '#ffffff'
-                  : '#b45309',
-                borderColor: '#d97706',
-                bgcolor: isHighlighted
-                  ? '#d97706'
-                  : '#fffbeb',
-              },
-            }}
-          >
-            {isHighlighted ? '★' : '☆'}
-          </Button>
-        </Box>
-      );
-    });
+  useEffect(() => {
+    if (pendingFocus.current) {
+      lastLine.current?.focus();
+      pendingFocus.current = false;
+    }
+  }, [visible]);
 
   return (
-    <Box sx={{ mb: 2 }}>
-      <Typography
-        fontWeight={800}
-        sx={{
-          fontSize: '0.84rem',
-          color: '#334155',
-        }}
-      >
-        {definition.title} {definition.subtitle}
-      </Typography>
-
-      <Box
-        sx={{
-          mt: 0.75,
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 1,
-        }}
-      >
-        <Box>
-          <Typography
-            sx={{
-              mb: 0.5,
-              fontSize: '0.72rem',
-              color: '#64748b',
-            }}
-          >
-            금주 현황
-          </Typography>
-          {renderInputLines(definition.currentKey)}
-        </Box>
-
-        <Box>
-          <Typography
-            sx={{
-              mb: 0.5,
-              fontSize: '0.72rem',
-              color: '#64748b',
-            }}
-          >
-            차주 계획
-          </Typography>
-          {renderInputLines(definition.nextKey)}
-        </Box>
-      </Box>
-    </Box>
-  );
-}
-
-function PreviewLines({ values, minRows = 3 }) {
-  const normalized = Array.from({ length: minRows }, (_, index) => values[index] || '');
-
-  return (
-    <Box sx={{ display: 'grid', gridTemplateRows: `repeat(${minRows}, 28px)` }}>
-      {normalized.map((value, index) => (
-        <Box
-          key={index}
-          sx={{
-            px: 0.8,
-            display: 'flex',
-            alignItems: 'center',
-            borderBottom: index === normalized.length - 1 ? 'none' : '1px solid #d1d5db',
-            fontSize: '0.68rem',
-            whiteSpace: 'pre-wrap',
-            overflow: 'hidden',
-          }}
-        >
-          {value}
-        </Box>
-      ))}
-    </Box>
-  );
-}
-
-function WeeklyReportPreview({
-  projectName,
-  managerName,
-  period,
-  stats,
-  form,
-  nextWeekHighlights,
-}) {
-  const workRows = stats;
-
-  return (
-    <Box
-      sx={{
-        width: 820,
-        minHeight: 1120,
-        mx: 'auto',
-        bgcolor: '#ffffff',
-        color: '#111827',
-        border: '1px solid #cbd5e1',
-        boxShadow: '0 8px 30px rgba(15,23,42,0.12)',
-        fontFamily: '"Malgun Gothic", "맑은 고딕", sans-serif',
-      }}
-    >
-      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 100px 100px 100px 100px' }}>
-        <Box
-          sx={{
-            p: 2.2,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-          }}
-        >
-          <Typography
-            sx={{
-              width: '100%',
-              fontSize: '1.7rem',
-              fontWeight: 900,
-              textAlign: 'center',
-            }}
-          >
-            주간업무보고
-          </Typography>
-        </Box>
-
-        {['담당', '이사', '실장', '사장'].map((title, index) => (
-          <Box key={title} sx={{ borderLeft: '1px solid #111827' }}>
-            <Box
-              sx={{
-                height: 28,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderBottom: '1px solid #111827',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-              }}
-            >
-              {title}
-            </Box>
-            <Box
-              sx={{
-                height: 70,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                px: 0.4,
-                textAlign: 'center',
-                fontFamily: index === 0 ? '"Gungsuh", "궁서", serif' : 'inherit',
-                fontSize: index === 0 ? '18px' : '0.8rem',
-                fontWeight: index === 0 ? 800 : 400,
-              }}
-            >
-              {index === 0 ? managerName : ''}
-            </Box>
-          </Box>
-        ))}
-      </Box>
-
-      <Box sx={{ display: 'grid', gridTemplateColumns: '90px 1fr', borderTop: '1px solid #111827' }}>
-        <Box sx={{ p: 0.8, borderRight: '1px solid #111827', fontWeight: 800, fontSize: '0.76rem' }}>현장명</Box>
-        <Box sx={{ p: 0.8, fontSize: '0.76rem' }}>{projectName}</Box>
-      </Box>
-
-      <Box sx={{ display: 'grid', gridTemplateColumns: '90px 1fr', borderTop: '1px solid #111827' }}>
-        <Box sx={{ p: 0.8, borderRight: '1px solid #111827', fontWeight: 800, fontSize: '0.76rem' }}>기간</Box>
-        <Box sx={{ p: 0.8, fontSize: '0.76rem' }}>{period.display}</Box>
-      </Box>
-
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: '95px 1fr 110px 105px 1fr 110px 105px',
-          borderTop: '1px solid #111827',
-          borderBottom: '1px solid #111827',
-        }}
-      >
-        <Box sx={{ gridRow: 'span 2', ...previewHeaderCell }}>
-          구분
-        </Box>
-
-        <Box
-          sx={{
-            gridColumn: 'span 3',
-            ...previewHeaderCell,
-            bgcolor: '#ffffff',
-            color: '#111827',
-          }}
-        >
-          금주현황
-        </Box>
-
-        <Box
-          sx={{
-            gridColumn: 'span 3',
-            ...previewHeaderCell,
-            bgcolor: '#ffffff',
-            color: '#111827',
-          }}
-        >
-          주요보고
-        </Box>
-
-        {['공종명', '진도율', '1주간 작업량'].map(
-          (label) => (
-            <Box key={label} sx={previewHeaderCell}>
-              {label}
-            </Box>
-          ),
+    <div className="wr-pair">
+      <div className="wr-category">
+        <strong>{title}</strong>
+        {visible < count && (
+          <button type="button" aria-label={title + ' 줄 추가'} onClick={() => {
+            pendingFocus.current = true;
+            setVisible(lines => Math.min(lines + 1, count));
+          }}><AddIcon />추가</button>
         )}
-
-        <Box
-          sx={{
-            gridColumn: 'span 3',
-            ...previewHeaderCell,
-          }}
-        >
-          내용
-        </Box>
-
-        <Box
-          sx={{
-            gridRow: `span ${Math.max(1, workRows.length)}`,
-            px: 0.7,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            whiteSpace: 'pre-line',
-            borderRight: '1px solid #9ca3af',
-            fontSize: '0.7rem',
-            fontWeight: 800,
-          }}
-        >
-          {'공사사항\n(작업현황)'}
-        </Box>
-
-        {workRows.length === 0 && <Box sx={{ ...previewBodyCell, gridColumn: 'span 6' }}>선택된 공종이 없습니다.</Box>}
-        {workRows.map((row, index) => (
-          <React.Fragment key={row.processType}>
-            <Box sx={previewBodyCell}>{row.label}</Box>
-            <Box
-              sx={{
-                ...previewBodyCell,
-                justifyContent: 'center',
-                textAlign: 'center',
-              }}
-            >
-              {row.progressText}
-            </Box>
-            <Box
-              sx={{
-                ...previewBodyCell,
-                justifyContent: 'center',
-                textAlign: 'center',
-              }}
-            >
-              {`${row.weeklyAmount || 0}세대`}
-            </Box>
-            <Box
-              sx={{
-                gridColumn: 'span 3',
-                ...previewBodyCell,
-                minHeight: 32,
-                color: nextWeekHighlights[index]
-                  ? '#92400e'
-                  : '#94a3b8',
-                fontWeight: nextWeekHighlights[index]
-                  ? 800
-                  : 400,
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }}
-            >
-              {nextWeekHighlights[index] || ''}
-            </Box>
-          </React.Fragment>
-        ))}
-      </Box>
-
-      {sectionDefinitions.map((definition, index) => (
-        <Box
-          key={definition.currentKey}
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: '95px 1fr 1fr',
-            borderBottom: '1px solid #111827',
-            minHeight: definition.count * 28,
-          }}
-        >
-          <Box
-            sx={{
-              px: 0.7,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              whiteSpace: 'pre-line',
-              borderRight: '1px solid #9ca3af',
-              fontSize: '0.7rem',
-              fontWeight: 800,
-            }}
-          >
-            {definition.title}
-            {definition.subtitle ? `\n${definition.subtitle}` : ''}
-          </Box>
-
-          <Box sx={{ borderRight: '1px solid #9ca3af' }}>
-            <Box sx={previewSectionTitle}>□{definition.title}</Box>
-            <PreviewLines values={form[definition.currentKey]} minRows={definition.count} />
-          </Box>
-
-          <Box>
-            <Box sx={previewSectionTitle}>□{definition.title}</Box>
-            <PreviewLines values={form[definition.nextKey]} minRows={definition.count} />
-          </Box>
-        </Box>
+      </div>
+      {[currentKey, nextKey].map((key, side) => (
+        <div className="wr-fields" key={key} data-period={side ? '차주 계획' : '금주 현황'}>
+          {form[key].slice(0, visible).map((value, index) => {
+            const id = createHighlightId(key, index);
+            const selected = highlightedLineIds.includes(id);
+            const label = [title, side ? '차주 계획' : '금주 현황', index + 1].join(' ');
+            return (
+              <div className="wr-field" key={id}>
+                <button type="button" aria-label={label + ' 주요보고'} aria-pressed={selected} disabled={!value.trim()}
+                  title={selected ? '주요보고에서 해제' : '주요보고로 선택'} onClick={() => onToggleHighlight(key, index)}>
+                  {selected ? <StarIcon /> : <StarBorderIcon />}
+                </button>
+                <textarea rows={1} aria-label={label} placeholder="내용 입력" value={value}
+                  ref={!side && index === visible - 1 ? lastLine : undefined}
+                  onKeyDown={event => {
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.shiftKey) return;
+                    event.preventDefault();
+                    const fields = Array.from(event.currentTarget.closest('.wr-matrix').querySelectorAll('textarea'));
+                    fields[fields.indexOf(event.currentTarget) + 1]?.focus();
+                  }}
+                  onChange={event => onLineChange(key, index, event.target.value)} />
+              </div>
+            );
+          })}
+        </div>
       ))}
-    </Box>
+    </div>
   );
 }
-
-const previewHeaderCell = {
-  minHeight: 34,
-  px: 0.6,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  borderRight: '1px solid #9ca3af',
-  borderBottom: '1px solid #9ca3af',
-  fontSize: '0.7rem',
-  fontWeight: 800,
-  textAlign: 'center',
-};
-
-const previewBodyCell = {
-  minHeight: 28,
-  px: 0.6,
-  display: 'flex',
-  alignItems: 'center',
-  borderRight: '1px solid #d1d5db',
-  borderBottom: '1px solid #d1d5db',
-  fontSize: '0.66rem',
-};
-
-const previewSectionTitle = {
-  height: 27,
-  px: 0.8,
-  display: 'flex',
-  alignItems: 'center',
-  borderBottom: '1px solid #d1d5db',
-  fontSize: '0.68rem',
-  fontWeight: 800,
-};
 
 export default function WeeklyReportEditor({
   userProfile,
   buildingConfigs = {},
-  processOptions = [],
+  processOptions = EMPTY_PROCESSES,
   editingDocument,
   onBackToList,
 }) {
@@ -719,30 +246,18 @@ export default function WeeklyReportEditor({
   const reportProcesses = useMemo(() => getWeeklyProcesses(REPORT_PROCESSES, processOptions).map(row => ({ ...row,
     label: processLabel(row.processType) !== row.processType ? processLabel(row.processType) : row.label,
   })), [processOptions, processLabel]);
-  const [form, setForm] = useState(() =>
-    Object.fromEntries(
-      Object.entries(INITIAL_FORM).map(([key, defaultLines]) => {
-        const lines = Array.isArray(storedPayload?.form?.[key])
-          ? [...storedPayload.form[key]].slice(0, defaultLines.length)
-          : [...defaultLines];
-
-        while (lines.length < defaultLines.length) lines.push('');
-        return [key, lines];
-      }),
-    ),
-  );
+  const [form, setForm] = useState(() => readWeeklyForm(storedPayload.form));
+  const [preview, setPreview] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [progressRows, setProgressRows] = useState([]);
-  const progressRequest = useRef(0);
+  const [refreshCount, setRefreshCount] = useState(0);
   const [progressLoaded, setProgressLoaded] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(userProfile?.project_name));
   const [errorMessage, setErrorMessage] = useState('');
   const [completing, setCompleting] = useState(false);
-  const [highlightedLineIds, setHighlightedLineIds] =
-    useState(
-      Array.isArray(storedPayload.highlightedLineIds)
-        ? storedPayload.highlightedLineIds
-        : [],
-    );
+  const [highlightedLineIds, setHighlightedLineIds] = useState(() =>
+    readHighlights(form, storedPayload.highlightedLineIds).map(line => line.id),
+  );
   const [documentId, setDocumentId] = useState(editingDocument?.id || null);
   const [saving, setSaving] = useState(false);
   const wasApprovedDocument =
@@ -789,26 +304,11 @@ export default function WeeklyReportEditor({
     () => buildProcessStats(progressRows, totalUnits, period, reportProcesses),
     [progressRows, totalUnits, period, reportProcesses],
   );
-  const stats =
-    !progressLoaded && Array.isArray(storedPayload.stats)
-      ? storedPayload.stats
-      : calculatedStats;
+  const hasSavedStats = Array.isArray(storedPayload.stats);
+  const stats = progressLoaded ? calculatedStats : hasSavedStats ? storedPayload.stats : EMPTY_PROCESSES;
 
-  const nextWeekHighlights = useMemo(
-    () =>
-      highlightedLineIds
-        .map((lineId) => {
-          const { key, index } =
-            parseHighlightId(lineId);
-
-          return String(
-            form?.[key]?.[index] || '',
-          ).trim();
-        })
-        .filter(Boolean)
-        .slice(0, MAX_NEXT_WEEK_HIGHLIGHTS),
-    [form, highlightedLineIds],
-  );
+  const highlights = useMemo(() => readHighlights(form, highlightedLineIds), [form, highlightedLineIds]);
+  const nextWeekHighlights = useMemo(() => highlights.map(line => line.text), [highlights]);
 
   const reportPayload = useMemo(
     () => ({
@@ -840,62 +340,38 @@ export default function WeeklyReportEditor({
     ],
   );
 
-  const fetchProgressRows = async () => {
+  useEffect(() => {
     if (!projectName) return;
-    const request = ++progressRequest.current;
-
-    setLoading(true);
-    setErrorMessage('');
-
-    try {
+    let active = true;
+    async function loadProgress() {
+      const types = [...new Set([...reportProcesses.map(row => row.processType), '합지석고'])];
       const allRows = [];
       const pageSize = 1000;
-      let from = 0;
-
-      while (true) {
+      while (active) {
         const { data, error } = await supabase
           .from('unit_progress')
           .select('building, unit, process_type, status, completion_date')
           .eq('project_name', projectName)
-          .in(
-            'process_type',
-            Array.from(
-              new Set([
-                ...reportProcesses.map(
-                  (process) =>
-                    process.processType,
-                ),
-                '합지석고',
-              ]),
-            ),
-          )
+          .in('process_type', types)
           .order('process_type').order('building').order('unit')
-          .range(from, from + pageSize - 1);
-
+          .range(allRows.length, allRows.length + pageSize - 1);
         if (error) throw error;
-
-        const pageRows = data || [];
-        allRows.push(...pageRows);
-
-        if (pageRows.length < pageSize) break;
-        from += pageSize;
+        allRows.push(...(data || []));
+        if (!data || data.length < pageSize) break;
       }
-
-      if (request !== progressRequest.current) return;
-      setProgressRows(allRows);
-      setProgressLoaded(true);
-    } catch (error) {
-      console.error('주간 업무 보고 공정 데이터 조회 실패:', error);
-      if (request === progressRequest.current) setErrorMessage(error?.message || '공정 데이터를 불러오지 못했습니다.');
-    } finally {
-      if (request === progressRequest.current) setLoading(false);
+      return allRows;
     }
-  };
-
-  useEffect(() => {
-    fetchProgressRows();
-    return () => { progressRequest.current += 1; };
-  }, [projectName, reportProcesses]);
+    loadProgress().then(rows => {
+      if (!active) return;
+      setProgressRows(rows);
+      setProgressLoaded(true);
+    }).catch(error => {
+      if (active) setErrorMessage(error?.message || '공정 데이터를 불러오지 못했습니다.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [projectName, reportProcesses, refreshCount]);
 
   const handleLineChange = (key, index, value) => {
     setForm((previous) => ({
@@ -928,8 +404,8 @@ export default function WeeklyReportEditor({
 
     if (highlightedLineIds.includes(lineId)) {
       setHighlightedLineIds(highlightedLineIds.filter((id) => id !== lineId));
-    } else if (highlightedLineIds.length >= MAX_NEXT_WEEK_HIGHLIGHTS) {
-      notify(`주요보고 내용은 최대 ${MAX_NEXT_WEEK_HIGHLIGHTS}개까지 선택할 수 있습니다.`, 'warning');
+    } else if (highlightedLineIds.length >= MAX_HIGHLIGHTS) {
+      notify(`주요보고 내용은 최대 ${MAX_HIGHLIGHTS}개까지 선택할 수 있습니다.`, 'warning');
     } else {
       setHighlightedLineIds([...highlightedLineIds, lineId]);
     }
@@ -1021,14 +497,7 @@ export default function WeeklyReportEditor({
   const handleCompleteWeeklyReport = async () => {
     if (saving || completing) return;
 
-    const confirmed = window.confirm(
-      requiresResubmission
-        ? '수정된 주간 업무 보고를 다시 결재요청합니다. 결재완료 후 주간업무총괄도 최신 수정 내용으로 갱신됩니다.\n계속하시겠습니까?'
-        : '결재요청을 누르면 별도의 결재함을 거치지 않고 즉시 결재완료 처리되며 주간업무총괄에 등록됩니다.\n계속하시겠습니까?',
-    );
-
-    if (!confirmed) return;
-
+    setConfirmOpen(false);
     setCompleting(true);
     setErrorMessage('');
 
@@ -1100,20 +569,7 @@ export default function WeeklyReportEditor({
 
       writeWeeklyProcessStats(workbook, worksheet, stats, REPORT_PROCESSES);
 
-      for (
-        let index = 0;
-        index < MAX_NEXT_WEEK_HIGHLIGHTS;
-        index += 1
-      ) {
-        worksheet.getCell(`E${8 + index}`).value =
-          nextWeekHighlights[index] || '';
-      }
-
-      Object.entries(EXCEL_INPUT_MAP).forEach(([key, cells]) => {
-        cells.forEach((cellAddress, index) => {
-          worksheet.getCell(cellAddress).value = form[key][index] || '';
-        });
-      });
+      writeWeeklyForm(worksheet, form, nextWeekHighlights);
 
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
@@ -1134,304 +590,104 @@ export default function WeeklyReportEditor({
     }
   };
 
+  const busy = saving || completing;
+  const waitingForStats = loading || (!progressLoaded && !hasSavedStats);
+  const weekLabel = date => formatShortDate(date).slice(3);
+  const action = requiresResubmission ? '재결재 요청' : '결재 요청';
+
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'grid',
-        gridTemplateColumns: 'minmax(400px, 42%) minmax(600px, 58%)',
-        gap: 1.5,
-      }}
-    >
-      <Paper
-        variant="outlined"
-        sx={{
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          borderColor: '#cbd5e1',
-        }}
-      >
-        <Box
-          sx={{
-            p: 1.5,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.7,
-          }}
-        >
-          <Box sx={{ flexGrow: 1 }}>
-            <Typography fontWeight={900} sx={{ color: '#1e293b', fontSize: '0.96rem' }}>
-              주간 업무 보고 작성
-            </Typography>
-            <Typography sx={{ mt: 0.2, color: '#64748b', fontSize: '0.72rem' }}>
-              입력한 내용은 오른쪽 미리보기에 즉시 반영됩니다.
-            </Typography>
-          </Box>
-
-          <Button
-            size="small"
-            variant="contained"
-            onClick={handleCompleteWeeklyReport}
-            disabled={saving || completing}
-            sx={{
-              minWidth: 82,
-              px: 1.15,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              bgcolor: '#2563eb',
-              '&:hover': {
-                bgcolor: '#1d4ed8',
-              },
-            }}
-          >
-            {completing
-              ? '처리중'
-              : requiresResubmission
-                ? '재결재요청'
-                : '결재요청'}
+    <section className="wr-page">
+      <header className="wr-heading">
+        <h1>주간 업무 보고 <span className="wr-status">{requiresResubmission ? '수정 중' : '작성 중'}</span></h1>
+        <div className="wr-actions">
+          <Button variant="outlined" startIcon={<ListIcon />} disabled={busy} onClick={onBackToList}>목록</Button>
+          <Button variant="outlined" startIcon={preview ? <EditIcon /> : <ViewIcon />}
+            onClick={() => setPreview(value => !value)}>{preview ? '작성 화면' : '미리보기'}</Button>
+          <Button variant="outlined" startIcon={<RefreshIcon />} disabled={busy || loading}
+            onClick={() => { setLoading(true); setErrorMessage(''); setRefreshCount(n => n + 1); }}>
+            {loading ? '조회 중' : '새로고침'}
           </Button>
+          <Button variant="outlined" startIcon={<DownloadIcon />} disabled={busy || waitingForStats}
+            onClick={handleDownloadExcel}>엑셀</Button>
+          <Button variant="outlined" startIcon={<SaveIcon />} disabled={busy || waitingForStats}
+            onClick={() => handleSaveDraft()}>{saving && !completing ? '저장 중' : '저장'}</Button>
+          <Button variant="contained" startIcon={<SendIcon />} disabled={busy || waitingForStats}
+            onClick={() => setConfirmOpen(true)}>{completing ? '처리 중' : action}</Button>
+        </div>
+      </header>
 
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => handleSaveDraft()}
-            disabled={saving}
-            sx={{
-              minWidth: 64,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            {saving ? '저장중' : '저장'}
-          </Button>
+      <div className="wr-meta">
+        <div><span><CalendarIcon />보고 기간</span><b>{weekStartKey.replaceAll('-', '.')} ~ {toDateKey(period.nextWeekEnd).replaceAll('-', '.')}</b></div>
+        <div><span><SiteIcon />현장명</span><b>{projectName}</b></div>
+        <div><span><PersonIcon />작성자</span><b>{managerName || '–'}</b></div>
+        <div><span><HomeIcon />전체 세대</span><b>{totalUnits.toLocaleString()}세대</b></div>
+      </div>
+      {requiresResubmission && <div className="wr-notice">수정 내용을 주간업무총괄에 반영하려면 재결재를 요청하세요.</div>}
+      {errorMessage && <Alert severity="error" onClose={() => setErrorMessage('')}>{errorMessage}</Alert>}
 
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={onBackToList}
-            sx={{
-              minWidth: 64,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            목록
-          </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={fetchProgressRows}
-            disabled={loading}
-            sx={{
-              minWidth: 72,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            {loading ? (
-              <CircularProgress size={13} />
-            ) : (
-              '새로고침'
-            )}
-          </Button>
-
-          <Button
-            size="small"
-            variant="contained"
-            color="success"
-            onClick={handleDownloadExcel}
-            sx={{
-              minWidth: 48,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-            }}
-          >
-            XLS
-          </Button>
-        </Box>
-
-        <Divider />
-
-        <Box sx={{ p: 1.5, overflowY: 'auto' }}>
-          {requiresResubmission && (
-            <Alert
-              severity="warning"
-              sx={{
-                mb: 1.5,
-                fontSize: '0.74rem',
-                fontWeight: 700,
-              }}
-            >
-              결재완료된 보고서를 수정 중입니다. 수정 내용은 저장할 수 있으며,
-              주간업무총괄에 최신 내용을 반영하려면 상단의 재결재요청을 다시 눌러주세요.
-            </Alert>
-          )}
-
-          {errorMessage && (
-            <Alert severity="error" sx={{ mb: 1.5 }}>
-              {errorMessage}
-            </Alert>
-          )}
-
-          <Paper
-            variant="outlined"
-            sx={{
-              mb: 1.5,
-              p: 1.2,
-              bgcolor: '#f8fafc',
-              borderColor: '#e2e8f0',
-            }}
-          >
-            <Box sx={{ display: 'grid', gridTemplateColumns: '84px 1fr', rowGap: 0.7 }}>
-              <Typography sx={infoLabelStyle}>현장명</Typography>
-              <Typography sx={infoValueStyle}>{projectName || '-'}</Typography>
-              <Typography sx={infoLabelStyle}>작성자</Typography>
-              <Typography sx={infoValueStyle}>{managerName || '-'}</Typography>
-              <Typography sx={infoLabelStyle}>보고기간</Typography>
-              <Typography sx={infoValueStyle}>{period.display}</Typography>
-              <Typography sx={infoLabelStyle}>전체 세대</Typography>
-              <Typography sx={infoValueStyle}>{totalUnits.toLocaleString()}세대</Typography>
-            </Box>
-          </Paper>
-
-          <Typography fontWeight={900} sx={{ mb: 0.8, fontSize: '0.84rem', color: '#334155' }}>
-            자동 공정 현황
-          </Typography>
-
-          <Box
-            sx={{
-              mb: 2,
-              border: '1px solid #cbd5e1',
-              borderRadius: 1,
-              overflow: 'hidden',
-            }}
-          >
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 115px 85px', bgcolor: '#e2e8f0' }}>
-              {['공종명', '진도율', '금주량'].map((label) => (
-                <Box key={label} sx={compactHeaderStyle}>{label}</Box>
-              ))}
-            </Box>
-
-            {stats.map((row) => (
-              <Box
-                key={row.processType}
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 115px 85px',
-                  borderTop: '1px solid #e2e8f0',
-                }}
-              >
-                <Box sx={compactBodyStyle}>{row.label}</Box>
-                <Box sx={{ ...compactBodyStyle, justifyContent: 'center' }}>{row.progressText}</Box>
-                <Box sx={{ ...compactBodyStyle, justifyContent: 'center' }}>{row.weeklyAmount}</Box>
-              </Box>
+      <div className="wr-edit-layout" hidden={preview} inert={busy}>
+        <section className="wr-panel">
+          <div className="wr-matrix wr-scroll">
+            <div className="wr-pair wr-columns">
+              <span>구분</span>
+              <span>금주 현황 <small>{weekLabel(period.currentWeekStart)} ~ {weekLabel(period.currentWeekEnd)}</small></span>
+              <span>차주 계획 <small>{weekLabel(period.nextWeekStart)} ~ {weekLabel(period.nextWeekEnd)}</small></span>
+            </div>
+            {WEEKLY_SECTIONS.map(definition => (
+              <FormSection key={definition.currentKey} definition={definition} form={form}
+                highlightedLineIds={highlightedLineIds} onLineChange={handleLineChange}
+                onToggleHighlight={handleToggleHighlight} />
             ))}
-          </Box>
+          </div>
+          <div className="wr-note"><StarIcon />별표를 누른 순서대로 주요보고에 반영됩니다.</div>
+        </section>
 
-          <Paper
-            variant="outlined"
-            sx={{
-              mb: 1.5,
-              px: 1.1,
-              py: 0.85,
-              borderColor: '#fde68a',
-              bgcolor: '#fffbeb',
-            }}
-          >
-            <Typography
-              sx={{
-                color: '#92400e',
-                fontSize: '0.7rem',
-                fontWeight: 800,
-                lineHeight: 1.55,
-              }}
-            >
-              입력칸 옆의 ☆를 누르면 선택한 순서대로
-              주요보고 내용과 엑셀 E8:E17에 들어갑니다.
-              {' '}
-              ({nextWeekHighlights.length}/10)
-            </Typography>
-          </Paper>
+        <aside className="wr-summary">
+          <section className="wr-panel">
+            <div className="wr-panel-title">
+              <h2><BookmarkIcon />주요보고</h2>
+              <strong aria-live="polite">{highlights.length} / {MAX_HIGHLIGHTS}건</strong>
+            </div>
+            <div className="wr-scroll">
+              <ol className="wr-highlights">
+                {highlights.map(({ id, text }, index) => (
+                  <li key={id}>
+                    <b>{index + 1}</b><span>{text}</span>
+                    <button type="button" aria-label={'주요보고 ' + (index + 1) + '번 해제'}
+                      onClick={() => setHighlightedLineIds(ids => ids.filter(value => value !== id))}>
+                      <CloseIcon />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              {!highlights.length && <div className="wr-empty">선택한 주요보고가 없습니다.</div>}
+            </div>
+          </section>
+          <section className="wr-panel">
+            <div className="wr-panel-title">
+              <h2><TrendIcon />공정 현황</h2>
+              <span>{loading ? '조회 중…' : progressLoaded ? '자동 집계' : hasSavedStats ? '저장된 집계' : '새로고침 필요'}</span>
+            </div>
+            <div className="wr-scroll">
+              <WeeklyProgress stats={stats} loading={loading} />
+            </div>
+          </section>
+        </aside>
+      </div>
+      {preview && <div className="wr-scroll wr-preview"><WeeklyReportSummary payload={reportPayload} /></div>}
 
-          {sectionDefinitions.map((definition) => (
-            <FormSection
-              key={definition.currentKey}
-              definition={definition}
-              form={form}
-              highlightedLineIds={highlightedLineIds}
-              onLineChange={handleLineChange}
-              onToggleHighlight={handleToggleHighlight}
-            />
-          ))}
-        </Box>
-      </Paper>
-
-      <Paper
-        variant="outlined"
-        sx={{
-          minWidth: 0,
-          minHeight: 0,
-          overflow: 'auto',
-          p: 1.5,
-          bgcolor: '#e2e8f0',
-          borderColor: '#cbd5e1',
-        }}
-      >
-        <WeeklyReportPreview
-          projectName={projectName}
-          managerName={managerName}
-          period={period}
-          stats={stats}
-          form={form}
-          nextWeekHighlights={nextWeekHighlights}
-        />
-      </Paper>
-
-    </Box>
+      <Dialog open={confirmOpen} className="erp-dialog" fullWidth maxWidth="xs"
+        onClose={() => setConfirmOpen(false)} aria-labelledby="wr-confirm-title">
+        <DialogTitle id="wr-confirm-title">주간 업무 보고 {action}</DialogTitle>
+        <DialogContent className="wr-confirm">
+          <strong>{projectName} · {period.display}</strong>
+          <p>요청 즉시 결재가 완료되며 주간업무총괄에 {requiresResubmission ? '수정 내용이 반영됩니다.' : '등록됩니다.'}</p>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setConfirmOpen(false)}>취소</Button>
+          <Button variant="contained" disabled={busy || loading} onClick={handleCompleteWeeklyReport}>{action}</Button>
+        </DialogActions>
+      </Dialog>
+    </section>
   );
 }
-
-const infoLabelStyle = {
-  color: '#64748b',
-  fontSize: '0.74rem',
-  fontWeight: 700,
-};
-
-const infoValueStyle = {
-  color: '#1e293b',
-  fontSize: '0.76rem',
-  fontWeight: 700,
-};
-
-const compactHeaderStyle = {
-  minHeight: 30,
-  px: 0.8,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  borderRight: '1px solid #cbd5e1',
-  fontSize: '0.72rem',
-  fontWeight: 800,
-};
-
-const compactBodyStyle = {
-  minHeight: 29,
-  px: 0.8,
-  display: 'flex',
-  alignItems: 'center',
-  borderRight: '1px solid #e2e8f0',
-  fontSize: '0.72rem',
-};

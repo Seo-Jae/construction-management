@@ -1,3 +1,4 @@
+import { savedWeeklyHighlights, writeWeeklyForm, WEEKLY_SECTIONS } from '../utils/weeklyReportForm.js';
 import { getWeeklyProcesses, writeWeeklyProcessStats } from '../utils/projectProcesses.js';
 import React, { useState } from 'react';
 import {
@@ -38,61 +39,6 @@ const WEEKLY_REPORT_PROCESSES = [
   { label: '2차몰딩', processType: '2차몰딩' },
   { label: '1차 걸레받이', processType: '1차 걸레받이' },
   { label: '2차 걸레받이', processType: '2차 걸레받이' },
-];
-
-const WEEKLY_EXCEL_INPUT_MAP = {
-  publicCurrent: ['B19', 'B20', 'B21'],
-  publicNext: ['E19', 'E20', 'E21'],
-  progressCurrent: ['B23', 'B24', 'B25'],
-  progressNext: ['E23', 'E24', 'E25'],
-  meetingCurrent: ['B27', 'B28', 'B29'],
-  meetingNext: ['E27', 'E28', 'E29'],
-  directiveCurrent: ['B31', 'B32', 'B33'],
-  directiveNext: ['E31', 'E32', 'E33'],
-  materialCurrent: ['B35', 'B36', 'B37'],
-  materialNext: ['E35', 'E36', 'E37'],
-  specialCurrent: ['B39', 'B40', 'B41', 'B42', 'B43'],
-  specialNext: ['E39', 'E40', 'E41', 'E42', 'E43'],
-};
-
-const WEEKLY_SECTIONS = [
-  {
-    title: '공무사항',
-    subtitle: '(기성, 공무)',
-    currentKey: 'publicCurrent',
-    nextKey: 'publicNext',
-    count: 3,
-  },
-  {
-    title: '공정사항',
-    currentKey: 'progressCurrent',
-    nextKey: 'progressNext',
-    count: 3,
-  },
-  {
-    title: '회의내용',
-    currentKey: 'meetingCurrent',
-    nextKey: 'meetingNext',
-    count: 3,
-  },
-  {
-    title: '지시사항',
-    currentKey: 'directiveCurrent',
-    nextKey: 'directiveNext',
-    count: 3,
-  },
-  {
-    title: '자재 반입계획',
-    currentKey: 'materialCurrent',
-    nextKey: 'materialNext',
-    count: 3,
-  },
-  {
-    title: '특이사항',
-    currentKey: 'specialCurrent',
-    nextKey: 'specialNext',
-    count: 5,
-  },
 ];
 
 const MAX_PROPOSAL_LINES = 16;
@@ -207,18 +153,7 @@ const downloadWeeklyReport = async (request) => {
           ),
       }))
     : [];
-  const hasStoredHighlights = Array.isArray(
-    payload?.nextWeekHighlights,
-  );
-  const nextWeekHighlights = hasStoredHighlights
-    ? payload.nextWeekHighlights
-        .map((value) =>
-          normalizeProcessText(value).trim(),
-        )
-        .slice(0, 10)
-    : WEEKLY_REPORT_PROCESSES.map(
-        (process) => process.label,
-      );
+  const nextWeekHighlights = savedWeeklyHighlights(payload);
 
   const response = await fetch(
     '/templates/주간업무보고.xlsx',
@@ -287,23 +222,7 @@ const downloadWeeklyReport = async (request) => {
 
   writeWeeklyProcessStats(workbook, worksheet, stats, WEEKLY_REPORT_PROCESSES);
 
-  for (let index = 0; index < 10; index += 1) {
-    worksheet.getCell(`E${8 + index}`).value =
-      nextWeekHighlights[index] || '';
-  }
-
-  Object.entries(WEEKLY_EXCEL_INPUT_MAP).forEach(
-    ([key, addresses]) => {
-      const values = Array.isArray(form?.[key])
-        ? form[key]
-        : [];
-
-      addresses.forEach((address, index) => {
-        worksheet.getCell(address).value =
-          values[index] || '';
-      });
-    },
-  );
+  writeWeeklyForm(worksheet, form, nextWeekHighlights);
 
   const projectPart = sanitizeFilename(
     payload?.projectName ||
@@ -592,18 +511,7 @@ function WeeklyPreview({ request }) {
           ),
       }))
     : [];
-  const hasStoredHighlights = Array.isArray(
-    payload?.nextWeekHighlights,
-  );
-  const nextWeekHighlights = hasStoredHighlights
-    ? payload.nextWeekHighlights
-        .map((value) =>
-          normalizeProcessText(value).trim(),
-        )
-        .slice(0, 10)
-    : WEEKLY_REPORT_PROCESSES.map(
-        (process) => process.label,
-      );
+  const nextWeekHighlights = savedWeeklyHighlights(payload);
 
   const statMap = new Map(
     stats.map((row) => {
@@ -633,6 +541,9 @@ function WeeklyPreview({ request }) {
       ...(statMap.get(process.processType) || {}),
     }),
   );
+
+  // Each selected highlight needs a row even when only a few trades are tracked.
+  while (workRows.length < nextWeekHighlights.length) workRows.push(null);
 
   const projectName =
     payload?.projectName ||
@@ -767,18 +678,18 @@ function WeeklyPreview({ request }) {
         </Box>
 
         {workRows.map((row, index) => (
-          <React.Fragment key={row.processType}>
+          <React.Fragment key={row?.processType ?? index}>
             <Box sx={previewValueSx}>
               {index === 0 ? '공사사항' : ''}
             </Box>
-            <Box sx={previewValueSx}>{row.label}</Box>
+            <Box sx={previewValueSx}>{row?.label}</Box>
             <Box
               sx={{
                 ...previewValueSx,
                 justifyContent: 'center',
               }}
             >
-              {row.progressText || '0/0(0%)'}
+              {row && (row.progressText || '0/0(0%)')}
             </Box>
             <Box
               sx={{
@@ -786,7 +697,7 @@ function WeeklyPreview({ request }) {
                 justifyContent: 'center',
               }}
             >
-              {Number(row.weeklyAmount) || 0}세대
+              {row && `${Number(row.weeklyAmount) || 0}세대`}
             </Box>
             <Box
               sx={{
