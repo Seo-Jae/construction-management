@@ -149,6 +149,7 @@ export default function BuildingGrid({
   config,
   selectedCells = new Set(),
   onCellClick,
+  onInspectCell,
   unitData = {},
   unitTypeData = {},
   typeColorMap = {},
@@ -689,6 +690,7 @@ export default function BuildingGrid({
                 <Typography
                   component="button"
                   type="button"
+                  disabled={Boolean(onInspectCell)}
                   title={
                     readOnly
                       ? `${buildingName} ${floor}층`
@@ -936,9 +938,10 @@ export default function BuildingGrid({
                         <Box
                           component="button"
                           type="button"
-                          data-progress-state={progressCompleted == null ? undefined : selected ? 'selected' : progress?.status || '작업전'}
+                          aria-pressed={onInspectCell ? selected : undefined}
+                          data-progress-state={progressCompleted == null || onInspectCell ? undefined : selected ? 'selected' : progress?.status || '작업전'}
                           disabled={
-                            readOnly ||
+                            (readOnly && !onInspectCell) ||
                             targetEditMode ||
                             isProtectedCompleted
                           }
@@ -961,6 +964,10 @@ export default function BuildingGrid({
                                   : ''
                           }
                           onClick={() => {
+                            if (onInspectCell) {
+                              onInspectCell(cellKey);
+                              return;
+                            }
                             if (
                               readOnly ||
                               targetEditMode ||
@@ -981,7 +988,7 @@ export default function BuildingGrid({
                             border: `${GRID_BORDER_WIDTH} solid`,
                             boxSizing: 'border-box',
                             cursor:
-                              readOnly
+                              readOnly && !onInspectCell
                                 ? 'default'
                                 : targetEditMode ||
                                     isProtectedCompleted
@@ -1007,7 +1014,7 @@ export default function BuildingGrid({
                             justifyContent: 'center',
                             userSelect: 'none',
                             transition: 'filter 120ms ease, transform 120ms ease',
-                            ...statusStyle,
+                            ...(!onInspectCell && statusStyle),
                             ...customStyle,
                             '&:disabled': {
                               opacity:
@@ -1079,7 +1086,7 @@ export default function BuildingGrid({
                               position: 'relative',
                               zIndex: 1,
                               textShadow:
-                                customSegments.some((segment) => segment.active)
+                                !onInspectCell && customSegments.some((segment) => segment.active)
                                   ? '0 0 2px #ffffff, 0 0 3px #ffffff'
                                   : 'none',
                             }}

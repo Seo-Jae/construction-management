@@ -1,23 +1,4 @@
-// v52.48.5.44.117 옵션비교 인쇄 선택색상 강제표시
-// v52.48.5.44.116 옵션비교 인쇄 이중축소 제거
-// v52.48.5.44.115 옵션비교 저장 불러오기·A4 가로 인쇄
-// v52.48.5.44.114 선택옵션 미해당 세대 회색 빗금
-// v52.48.5.44.32 옵션별 비교 선택옵션 전용 전환
-// v52.48.5.44.28 선택옵션 MenuListContext 누락 백색화면 긴급수정
-// v52.48.5.44.27 선택옵션 로컬목록 위치고정·10행 스크롤 제한
-// v52.48.5.44.26 비교 옵션선택 높이축소·불필요 세로스크롤 제거
-// v52.48.5.44.25 선택옵션 세대수 단일표시·비교카드 세대수·X 해제
-// v52.48.5.44.23 옵션선택 팝업·저장옵션 연동·세대셀 다분할 비교
-// v52.48.5.44.22 옵션별 비교 상단 6칸 옵션선택 UI·임시안내 제거
-// v52.48.5.44.21 선택옵션 단일필터·엑셀순서·해당세대 색상강조
-// v52.48.5.44.18 선택옵션 동·호·타입 3열 수정가능 양식
-// v52.48.5.44.17 선택옵션 양식 다운로드·업로드·저장 연결
-// v52.48.5.44.16 타입·옵션 골구도 강조·좌우 패널 크기조절
-// v52.48.5.44.15 단열 옵션 타입별 현황·상단 박스 실높이 통일
-// v52.48.5.44.14 단열 옵션 상단정리·토스트·단일시트 무색상 전환
-// v52.48.5.44.13 옵션현황(단열) 골구도 엑셀 다운로드·업로드·저장
-// v52.48.5.44.12 옵션관리 골구도 기본화면
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -31,35 +12,15 @@ import {
   ButtonBase,
   Chip,
   CircularProgress,
-  ClickAwayListener,
   Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  GlobalStyles,
-  IconButton,
-  Menu,
-  MenuItem,
-  MenuList,
   Paper,
   Snackbar,
   Stack,
-  TextField,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
-import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
-import BookmarkAddRoundedIcon from '@mui/icons-material/BookmarkAddRounded';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
-import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
-import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded';
 import BuildingGrid from '../BuildingGrid.jsx';
@@ -67,7 +28,6 @@ import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
 import { supabase } from '../supabaseClient';
 import {
   countUniqueUnits,
-  getProjectCellKeys,
 } from '../utils/buildingUnits.js';
 import {
   parseInsulationOptionWorkbookFile,
@@ -79,6 +39,10 @@ import {
   saveSelectionOptionWorkbook,
 } from '../utils/optionSelectionExcel.js';
 import { createOptionTypeSummary } from '../utils/optionTypeSummary.js';
+
+import OptionWorkspace from './OptionWorkspace.jsx';
+import { updateComparisonPresets } from '../utils/optionSummary.js';
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 
 const MODE_CONFIG = {
   insulation: {
@@ -112,15 +76,6 @@ const HEADER_CONTROL_SX = {
   boxSizing: 'border-box',
 };
 
-const COMPARISON_OPTION_SLOT_STYLES = [
-  { backgroundColor: '#eff6ff', borderColor: '#93c5fd', segmentColor: '#60a5fa' },
-  { backgroundColor: '#fff7f7', borderColor: '#fca5a5', segmentColor: '#fb7185' },
-  { backgroundColor: '#faf5ff', borderColor: '#d8b4fe', segmentColor: '#c084fc' },
-  { backgroundColor: '#f7fee7', borderColor: '#bef264', segmentColor: '#a3e635' },
-  { backgroundColor: '#fffbeb', borderColor: '#fcd34d', segmentColor: '#fbbf24' },
-  { backgroundColor: '#ecfeff', borderColor: '#a5f3fc', segmentColor: '#22d3ee' },
-];
-
 const normalizeOptionData = (value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.entries(value).reduce((result, [cellKey, raw]) => {
@@ -144,34 +99,25 @@ export default function OptionManagementOverview({
   buildingConfigs = {},
   mode = 'insulation',
   currentUserId = '',
+  onNavigate,
 }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [optionData, setOptionData] = useState({});
   const [selectionDocument, setSelectionDocument] = useState(() =>
     normalizeSelectionOptionDocument({}),
   );
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [excelLoading, setExcelLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
+  const [beforeUpload, setBeforeUpload] = useState(null);
   const [sourceFileName, setSourceFileName] = useState('');
   const [savedAt, setSavedAt] = useState('');
   const [schemaMissing, setSchemaMissing] = useState(false);
   const [message, setMessage] = useState(null);
-  const [toast, setToast] = useState(null);
+  const [toast, setLocalToast] = useState(null);
   const [expandedUnitType, setExpandedUnitType] = useState('');
   const [selectedHighlight, setSelectedHighlight] = useState(null);
-  const [selectedSelectionOption, setSelectedSelectionOption] = useState('');
-  const [selectionOptionMenuOpen, setSelectionOptionMenuOpen] = useState(false);
-  const [comparisonOptionKeys, setComparisonOptionKeys] = useState(() =>
-    Array(COMPARISON_OPTION_SLOT_STYLES.length).fill(''),
-  );
-  const [comparisonMenuAnchor, setComparisonMenuAnchor] = useState(null);
-  const [activeComparisonSlot, setActiveComparisonSlot] = useState(-1);
-  const [comparisonPresetDialogOpen, setComparisonPresetDialogOpen] =
-    useState(false);
-  const [comparisonPresetName, setComparisonPresetName] = useState('');
-  const [comparisonPresetSaving, setComparisonPresetSaving] = useState(false);
   const [summaryPanelWidth, setSummaryPanelWidth] = useState(
     DEFAULT_SUMMARY_PANEL_WIDTH,
   );
@@ -179,13 +125,14 @@ export default function OptionManagementOverview({
   const fileInputRef = useRef(null);
   const splitPaneRef = useRef(null);
   const resizeStartRef = useRef(null);
-  const printGridRef = useRef(null);
 
   const pageConfig = MODE_CONFIG[mode] || MODE_CONFIG.insulation;
   const isInsulation = mode === 'insulation';
-  const isSelection = mode === 'selection';
-  const isComparison = mode === 'comparison';
-  const isEditableOptionMode = isInsulation || isSelection;
+  const notify = useDashboardToast();
+  const setToast = value => {
+    if (isInsulation) setLocalToast(value);
+    else if (value) notify(value.text, value.severity);
+  };
 
   const buildingEntries = useMemo(
     () =>
@@ -224,122 +171,12 @@ export default function OptionManagementOverview({
   }, [optionData]);
 
   const typeOptionSummary = useMemo(
-    () =>
-      createOptionTypeSummary({
+    () => isInsulation && createOptionTypeSummary({
         buildingConfigs,
         optionData,
       }),
-    [buildingConfigs, optionData],
+    [buildingConfigs, optionData, isInsulation],
   );
-
-  const selectionSummary = useMemo(() => {
-    const selectedRows = Object.values(selectionDocument.units || {});
-    return {
-      optionCount: selectionDocument.optionNames.length,
-      selectedUnitCount: selectedRows.length,
-      selectionCount: selectedRows.reduce(
-        (total, row) => total + (row?.selectedOptions?.length || 0),
-        0,
-      ),
-    };
-  }, [selectionDocument]);
-
-  const selectionOptionNames = selectionDocument.optionNames;
-
-  const displayedSelectionUnitCount = useMemo(() => {
-    const selectedRows = Object.values(selectionDocument.units || {});
-    if (!selectedSelectionOption) return selectedRows.length;
-
-    return selectedRows.filter((row) =>
-      Array.isArray(row?.selectedOptions) &&
-      row.selectedOptions.includes(selectedSelectionOption),
-    ).length;
-  }, [selectedSelectionOption, selectionDocument.units]);
-
-  const comparisonOptionChoices = useMemo(() => {
-    const selectionByName = new Map(
-      selectionDocument.optionNames.map((optionName) => [
-        optionName,
-        {
-          key: `selection:${optionName}`,
-          category: '선택 옵션',
-          optionName,
-          cellKeys: new Set(),
-        },
-      ]),
-    );
-
-    Object.entries(selectionDocument.units || {}).forEach(([cellKey, row]) => {
-      const selectedOptions = Array.isArray(row?.selectedOptions)
-        ? row.selectedOptions
-        : [];
-      selectedOptions.forEach((optionName) => {
-        selectionByName.get(optionName)?.cellKeys.add(cellKey);
-      });
-    });
-
-    return selectionDocument.optionNames
-      .map((optionName) => selectionByName.get(optionName))
-      .filter(Boolean);
-  }, [selectionDocument]);
-
-  const comparisonChoiceMap = useMemo(
-    () =>
-      new Map(
-        comparisonOptionChoices.map((choice) => [choice.key, choice]),
-      ),
-    [comparisonOptionChoices],
-  );
-
-  const selectedComparisonChoices = useMemo(
-    () =>
-      comparisonOptionKeys
-        .map((optionKey, slotIndex) => {
-          const choice = comparisonChoiceMap.get(optionKey);
-          return choice ? { ...choice, slotIndex } : null;
-        })
-        .filter(Boolean),
-    [comparisonChoiceMap, comparisonOptionKeys],
-  );
-
-  const comparisonPresets = Array.isArray(
-    selectionDocument?.comparisonPresets,
-  )
-    ? selectionDocument.comparisonPresets
-    : [];
-
-  const comparisonDisplayData = useMemo(() => {
-    if (!isComparison || selectedComparisonChoices.length === 0) return {};
-
-    const result = {};
-    getProjectCellKeys(buildingConfigs).forEach((cellKey) => {
-      const activeNames = [];
-      const segments = selectedComparisonChoices.map((choice) => {
-        const active = choice.cellKeys.has(cellKey);
-        if (active) activeNames.push(`${choice.category} · ${choice.optionName}`);
-        return {
-          active,
-          color:
-            COMPARISON_OPTION_SLOT_STYLES[choice.slotIndex]?.segmentColor ||
-            '#60a5fa',
-          inactiveColor: '#ffffff',
-        };
-      });
-
-      result[cellKey] = {
-        label: cellKey.slice(cellKey.lastIndexOf('-') + 1),
-        backgroundColor: '#ffffff',
-        borderColor: '#cbd5e1',
-        color: '#0f172a',
-        segments,
-        title: `${cellKey} · ${
-          activeNames.length > 0 ? activeNames.join(', ') : '선택 옵션 해당 없음'
-        }`,
-      };
-    });
-
-    return result;
-  }, [buildingConfigs, isComparison, selectedComparisonChoices]);
 
   const highlightedCellKeys = useMemo(() => {
     if (!selectedHighlight?.typeName) return new Set();
@@ -355,52 +192,6 @@ export default function OptionManagementOverview({
   }, [selectedHighlight, typeOptionSummary]);
 
   const displayData = useMemo(() => {
-    if (isSelection) {
-      const selectionUnits = selectionDocument.units || {};
-      const unitInfo = selectionDocument.unitInfo || {};
-      const result = {};
-
-      getProjectCellKeys(buildingConfigs).forEach((cellKey) => {
-        const row = selectionUnits[cellKey] || {};
-        const selectedOptions = Array.isArray(row?.selectedOptions)
-          ? row.selectedOptions.filter(Boolean)
-          : [];
-        const unitLabel =
-          String(unitInfo?.[cellKey]?.unit || '').trim() ||
-          cellKey.slice(cellKey.lastIndexOf('-') + 1);
-        const isApplicable = selectedSelectionOption
-          ? selectedOptions.includes(selectedSelectionOption)
-          : selectedOptions.length > 0;
-
-        if (isApplicable) {
-          result[cellKey] = {
-            label: unitLabel,
-            backgroundColor: '#bfdbfe',
-            borderColor: '#2563eb',
-            color: '#1e3a8a',
-            title: `${cellKey} · ${
-              selectedSelectionOption || selectedOptions.join(', ')
-            }`,
-          };
-          return;
-        }
-
-        result[cellKey] = {
-          label: unitLabel,
-          backgroundColor: '#f1f5f9',
-          backgroundImage:
-            'repeating-linear-gradient(135deg, rgba(148, 163, 184, 0.48) 0px, rgba(148, 163, 184, 0.48) 1px, transparent 1px, transparent 5px)',
-          borderColor: '#cbd5e1',
-          color: '#94a3b8',
-          title: `${cellKey} · ${
-            selectedSelectionOption || '선택 옵션'
-          } 해당 없음`,
-        };
-      });
-
-      return result;
-    }
-    if (isComparison) return comparisonDisplayData;
     if (!isInsulation) return {};
     const isOptionHighlight = Boolean(selectedHighlight?.optionName);
     const highlightStyle = isOptionHighlight
@@ -448,53 +239,10 @@ export default function OptionManagementOverview({
     return result;
   }, [
     highlightedCellKeys,
-    comparisonDisplayData,
-    isComparison,
     isInsulation,
-    isSelection,
     optionData,
     selectedHighlight,
-    selectedSelectionOption,
-    selectionDocument,
   ]);
-
-  useEffect(() => {
-    setExpandedUnitType('');
-    setSelectedHighlight(null);
-    setSelectedSelectionOption('');
-    setSelectionOptionMenuOpen(false);
-    setComparisonOptionKeys(
-      Array(COMPARISON_OPTION_SLOT_STYLES.length).fill(''),
-    );
-    setComparisonMenuAnchor(null);
-    setActiveComparisonSlot(-1);
-    setComparisonPresetDialogOpen(false);
-    setComparisonPresetName('');
-    setSummaryPanelWidth(DEFAULT_SUMMARY_PANEL_WIDTH);
-    setMessage(null);
-  }, [mode, projectName]);
-
-  useEffect(() => {
-    if (!isSelection) return;
-    setSelectedSelectionOption((current) =>
-      current && !selectionOptionNames.includes(current) ? '' : current,
-    );
-  }, [isSelection, selectionOptionNames]);
-
-  useEffect(() => {
-    if (!isComparison) return;
-    const validKeys = new Set(
-      comparisonOptionChoices.map((choice) => choice.key),
-    );
-    setComparisonOptionKeys((current) => {
-      const next = current.map((optionKey) =>
-        optionKey && validKeys.has(optionKey) ? optionKey : '',
-      );
-      return next.some((optionKey, index) => optionKey !== current[index])
-        ? next
-        : current;
-    });
-  }, [comparisonOptionChoices, isComparison]);
 
   useEffect(() => {
     if (!isResizingPanels) return undefined;
@@ -557,87 +305,43 @@ export default function OptionManagementOverview({
     setIsResizingPanels(true);
   };
 
-  const loadOptionStatusData = useCallback(async () => {
-    if ((!isEditableOptionMode && !isComparison) || !projectName) return;
-    setLoading(true);
-    setMessage(null);
+  const readOptions = useCallback(async () => {
+    const { data, error } = await supabase.from('option_status_documents')
+      .select('unit_values, source_file_name, updated_at')
+      .eq('project_name', projectName)
+      .eq('option_category', isInsulation ? 'insulation' : 'selection')
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }, [projectName, isInsulation]);
 
-    try {
-      const baseQuery = supabase
-        .from('option_status_documents')
-        .select('option_category, unit_values, source_file_name, updated_at')
-        .eq('project_name', projectName);
-      const { data, error } = isComparison
-        ? await baseQuery.in('option_category', ['insulation', 'selection'])
-        : await baseQuery
-            .eq('option_category', isInsulation ? 'insulation' : 'selection')
-            .maybeSingle();
-
-      if (error) throw error;
-      if (isComparison) {
-        const rows = Array.isArray(data) ? data : [];
-        const insulationRow = rows.find(
-          (row) => row.option_category === 'insulation',
-        );
-        const selectionRow = rows.find(
-          (row) => row.option_category === 'selection',
-        );
-        setOptionData(normalizeOptionData(insulationRow?.unit_values));
-        setSelectionDocument(
-          normalizeSelectionOptionDocument(selectionRow?.unit_values),
-        );
-        setSourceFileName('');
-        setSavedAt('');
-      } else if (isInsulation) {
-        setOptionData(normalizeOptionData(data?.unit_values));
-      } else {
-        setSelectionDocument(
-          normalizeSelectionOptionDocument(data?.unit_values),
-        );
-      }
+  useEffect(() => {
+    let active = true;
+    readOptions().then(data => {
+      if (!active) return;
+      if (isInsulation) setOptionData(normalizeOptionData(data?.unit_values));
+      else setSelectionDocument(normalizeSelectionOptionDocument(data?.unit_values));
       setSelectedHighlight(null);
       setSourceFileName(data?.source_file_name || '');
       setSavedAt(data?.updated_at || '');
       setHasPendingChanges(false);
+      setBeforeUpload(null);
       setSchemaMissing(false);
-    } catch (error) {
-      if (isMissingOptionTableError(error)) {
-        setSchemaMissing(true);
-        if (isComparison) {
-          setOptionData({});
-          setSelectionDocument(normalizeSelectionOptionDocument({}));
-        } else if (isInsulation) {
-          setOptionData({});
-        } else {
-          setSelectionDocument(normalizeSelectionOptionDocument({}));
-        }
-        setMessage({
-          severity: 'warning',
-          text: '옵션 저장용 Supabase 표가 아직 없습니다. 제공된 SQL을 먼저 실행하면 업로드 결과를 저장할 수 있습니다.',
-        });
-      } else {
-        console.error(`${pageConfig.category} 현황 불러오기 오류:`, error);
-        setMessage({
-          severity: 'error',
-          text: `${pageConfig.category} 현황을 불러오지 못했습니다: ${
-            error?.message || '알 수 없는 오류'
-          }`,
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    isComparison,
-    isEditableOptionMode,
-    isInsulation,
-    pageConfig.category,
-    projectName,
-  ]);
+    }).catch(error => {
+      if (!active) return;
+      setSchemaMissing(isMissingOptionTableError(error));
+      setMessage({ severity: 'error', text: '옵션 현황을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.' });
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [readOptions, isInsulation, refreshKey]);
 
-  useEffect(() => {
-    loadOptionStatusData();
-  }, [loadOptionStatusData, refreshKey]);
+  const refresh = () => {
+    setLoading(true);
+    setMessage(null);
+    setRefreshKey(previous => previous + 1);
+  };
 
   const handleRefresh = () => {
     if (
@@ -646,7 +350,7 @@ export default function OptionManagementOverview({
     ) {
       return;
     }
-    setRefreshKey((previous) => previous + 1);
+    refresh();
   };
 
   const handleDownloadExcel = async () => {
@@ -705,14 +409,11 @@ export default function OptionManagementOverview({
       if (isInsulation) {
         setOptionData(result.unitValues);
       } else {
-        const normalizedDocument = normalizeSelectionOptionDocument(
-          result.selectionDocument,
-        );
-        setSelectionDocument((current) => ({
-          ...normalizedDocument,
-          comparisonPresets: Array.isArray(current?.comparisonPresets)
-            ? current.comparisonPresets
-            : [],
+        const original = beforeUpload || { doc: selectionDocument, fileName: sourceFileName };
+        setBeforeUpload(original);
+        setSelectionDocument(normalizeSelectionOptionDocument({
+          ...result.selectionDocument,
+          comparisonPresets: original.doc.comparisonPresets,
         }));
       }
       setSelectedHighlight(null);
@@ -737,306 +438,71 @@ export default function OptionManagementOverview({
     }
   };
 
-  const handleSave = async () => {
-    if (schemaMissing) {
-      setToast({
-        severity: 'warning',
-        text: '제공된 Supabase SQL을 실행한 뒤 저장해주세요.',
-      });
-      return;
-    }
+  // Presets share one document with the entire site's option assignments.
+  // Never write a subset based on the display filters, or save a preview as a preset.
+  const saveOptions = async (presetChange) => {
+    if (saving || loading || schemaMissing || (presetChange && hasPendingChanges)) return false;
     setSaving(true);
-    setToast(null);
     try {
       const now = new Date().toISOString();
-      const payload = {
+      let next = optionData;
+      let fileName = sourceFileName;
+      if (!isInsulation) {
+        const latest = await readOptions();
+        if (new Date(latest?.updated_at || 0).getTime() !== new Date(savedAt || 0).getTime()) {
+          throw new Error('다른 사용자가 옵션을 변경했습니다. 새로고침 후 변경 내용을 확인해 주세요.');
+        }
+        const base = presetChange ? normalizeSelectionOptionDocument(latest?.unit_values) : selectionDocument;
+        next = presetChange ? {
+          ...base,
+          comparisonPresets: updateComparisonPresets(base.comparisonPresets, presetChange, currentUserId, now),
+        } : base;
+        if (presetChange) fileName = latest?.source_file_name || '';
+      }
+      const { error } = await supabase.from('option_status_documents').upsert({
         project_name: projectName,
         option_category: isInsulation ? 'insulation' : 'selection',
-        unit_values: isInsulation ? optionData : selectionDocument,
-        source_file_name: sourceFileName || null,
+        unit_values: next,
+        source_file_name: fileName || null,
         updated_at: now,
-      };
-      if (currentUserId) payload.updated_by = currentUserId;
-
-      const { error } = await supabase
-        .from('option_status_documents')
-        .upsert(payload, {
-          onConflict: 'project_name,option_category',
-        });
+        ...(currentUserId ? { updated_by: currentUserId } : {}),
+      }, { onConflict: 'project_name,option_category' });
       if (error) throw error;
-
+      if (!isInsulation) setSelectionDocument(next);
       setSavedAt(now);
       setHasPendingChanges(false);
-      setToast({
-        severity: 'success',
-        text: isInsulation
-          ? `단열 옵션 ${Object.keys(optionData).length.toLocaleString()}세대를 저장했습니다.`
-          : `유상옵션 ${selectionSummary.optionCount.toLocaleString()}개, 선택 ${selectionSummary.selectionCount.toLocaleString()}건을 저장했습니다.`,
-      });
+      setBeforeUpload(null);
+      setToast({ severity: 'success', text: presetChange
+        ? (presetChange.id ? '비교 묶음을 삭제했습니다.' : '비교 묶음을 저장했습니다.')
+        : '현장 전체의 옵션 현황을 저장했습니다.' });
+      return true;
     } catch (error) {
-      console.error(`${pageConfig.category} 현황 저장 오류:`, error);
-      if (isMissingOptionTableError(error)) setSchemaMissing(true);
-      setToast({
-        severity: 'error',
-        text: `${pageConfig.category} 현황을 저장하지 못했습니다: ${
-          error?.message || '알 수 없는 오류'
-        }`,
-      });
+      setToast({ severity: 'error', text: error.code ? '옵션을 저장하지 못했습니다. 권한과 연결 상태를 확인해 주세요.' : error.message });
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const openComparisonOptionMenu = (event, slotIndex) => {
-    setComparisonMenuAnchor(event.currentTarget);
-    setActiveComparisonSlot(slotIndex);
-  };
-
-  const closeComparisonOptionMenu = () => {
-    setComparisonMenuAnchor(null);
-    setActiveComparisonSlot(-1);
-  };
-
-  const selectComparisonOption = (optionKey) => {
-    if (activeComparisonSlot < 0) return;
-    setComparisonOptionKeys((current) =>
-      current.map((currentKey, index) =>
-        index === activeComparisonSlot ? optionKey : currentKey,
-      ),
-    );
-    closeComparisonOptionMenu();
-  };
-
-  const clearComparisonOption = (slotIndex) => {
-    setComparisonOptionKeys((current) =>
-      current.map((optionKey, index) =>
-        index === slotIndex ? '' : optionKey,
-      ),
-    );
-
-    if (activeComparisonSlot === slotIndex) {
-      closeComparisonOptionMenu();
-    }
-  };
-
-  const persistComparisonPresets = useCallback(
-    async (nextPresets) => {
-      if (!projectName) {
-        setToast({
-          severity: 'warning',
-          text: '현장을 먼저 선택해주세요.',
-        });
-        return false;
-      }
-
-      setComparisonPresetSaving(true);
-      try {
-        const { data: currentRow, error: readError } = await supabase
-          .from('option_status_documents')
-          .select('unit_values, source_file_name')
-          .eq('project_name', projectName)
-          .eq('option_category', 'selection')
-          .maybeSingle();
-
-        if (readError) throw readError;
-
-        const latestDocument = normalizeSelectionOptionDocument(
-          currentRow?.unit_values || selectionDocument,
-        );
-        const nextDocument = {
-          ...latestDocument,
-          comparisonPresets: nextPresets,
-        };
-        const now = new Date().toISOString();
-        const payload = {
-          project_name: projectName,
-          option_category: 'selection',
-          unit_values: nextDocument,
-          source_file_name: currentRow?.source_file_name || null,
-          updated_at: now,
-        };
-
-        if (currentUserId) payload.updated_by = currentUserId;
-
-        const { error: saveError } = await supabase
-          .from('option_status_documents')
-          .upsert(payload, {
-            onConflict: 'project_name,option_category',
-          });
-
-        if (saveError) throw saveError;
-
-        setSelectionDocument(nextDocument);
-        return true;
-      } catch (error) {
-        console.error('옵션비교 프리셋 저장 오류:', error);
-        if (isMissingOptionTableError(error)) setSchemaMissing(true);
-        setToast({
-          severity: 'error',
-          text: `옵션비교 저장정보를 반영하지 못했습니다: ${
-            error?.message || '알 수 없는 오류'
-          }`,
-        });
-        return false;
-      } finally {
-        setComparisonPresetSaving(false);
-      }
-    },
-    [
-      currentUserId,
-      projectName,
-      selectionDocument,
-    ],
-  );
-
-  const handleSaveComparisonPreset = async () => {
-    const name = comparisonPresetName.trim();
-
-    if (!name) {
-      setToast({
-        severity: 'warning',
-        text: '저장할 비교명(공정명)을 입력해주세요.',
-      });
-      return;
-    }
-
-    const optionNames = selectedComparisonChoices.map(
-      (choice) => choice.optionName,
-    );
-
-    if (optionNames.length === 0) {
-      setToast({
-        severity: 'warning',
-        text: '먼저 비교할 옵션을 하나 이상 선택해주세요.',
-      });
-      return;
-    }
-
-    const now = new Date().toISOString();
-    const normalizedName = name.toLocaleLowerCase('ko-KR');
-    const existingPreset = comparisonPresets.find(
-      (preset) =>
-        String(preset?.name || '')
-          .trim()
-          .toLocaleLowerCase('ko-KR') === normalizedName,
-    );
-
-    const preset = {
-      id:
-        existingPreset?.id ||
-        (globalThis.crypto?.randomUUID?.() ||
-          `comparison-preset-${Date.now()}`),
-      name,
-      optionNames,
-      createdAt: existingPreset?.createdAt || now,
-      updatedAt: now,
-      updatedBy: currentUserId || '',
-    };
-
-    const nextPresets = existingPreset
-      ? comparisonPresets.map((row) =>
-          row.id === existingPreset.id ? preset : row,
-        )
-      : [preset, ...comparisonPresets].slice(0, 50);
-
-    const saved = await persistComparisonPresets(nextPresets);
-    if (!saved) return;
-
-    setComparisonPresetName('');
-    setToast({
-      severity: 'success',
-      text: existingPreset
-        ? `"${name}" 비교 구성을 업데이트했습니다.`
-        : `"${name}" 비교 구성을 저장했습니다.`,
-    });
-  };
-
-  const handleLoadComparisonPreset = (preset) => {
-    const optionNames = Array.isArray(preset?.optionNames)
-      ? preset.optionNames
-      : [];
-    const validKeys = optionNames
-      .map((optionName) => `selection:${optionName}`)
-      .filter((optionKey) => comparisonChoiceMap.has(optionKey))
-      .slice(0, COMPARISON_OPTION_SLOT_STYLES.length);
-    const nextKeys = Array(COMPARISON_OPTION_SLOT_STYLES.length).fill('');
-
-    validKeys.forEach((optionKey, index) => {
-      nextKeys[index] = optionKey;
-    });
-
-    setComparisonOptionKeys(nextKeys);
-    setComparisonPresetDialogOpen(false);
-
-    const missingCount = optionNames.length - validKeys.length;
-    setToast({
-      severity: missingCount > 0 ? 'warning' : 'success',
-      text:
-        missingCount > 0
-          ? `"${preset.name}"을 불러왔습니다. 현재 양식에 없는 옵션 ${missingCount}개는 제외했습니다.`
-          : `"${preset.name}" 비교 구성을 불러왔습니다.`,
-    });
-  };
-
-  const handleDeleteComparisonPreset = async (preset) => {
-    if (
-      !window.confirm(
-        `"${preset?.name || '비교 구성'}" 저장정보를 삭제할까요?`,
-      )
-    ) {
-      return;
-    }
-
-    const nextPresets = comparisonPresets.filter(
-      (row) => row.id !== preset.id,
-    );
-    const saved = await persistComparisonPresets(nextPresets);
-    if (!saved) return;
-
-    setToast({
-      severity: 'success',
-      text: `"${preset.name}" 비교 구성을 삭제했습니다.`,
-    });
-  };
-
-  const handlePrintComparison = () => {
-    if (!isComparison) return;
-
-    /*
-      Chrome 인쇄는 A4 가로 폭을 넘어가는 웹 콘텐츠를 인쇄 단계에서
-      자동으로 한 페이지 폭에 맞춰 축소합니다.
-
-      v115에서는 이 브라우저 자동 축소 전에 JS로 zoom을 한 번 더 적용해
-      같은 콘텐츠가 사실상 두 번 축소되는 문제가 있었습니다.
-      그래서 골구도가 용지의 절반 정도만 차지했습니다.
-
-      v116부터는 화면 콘텐츠를 원래 크기로 인쇄 DOM에 전달하고,
-      A4 landscape의 실제 맞춤은 브라우저 인쇄 엔진에 맡깁니다.
-    */
-    document.body.classList.add('option-comparison-printing');
-
-    const cleanup = () => {
-      document.body.classList.remove('option-comparison-printing');
-    };
-
-    window.addEventListener('afterprint', cleanup, { once: true });
-
-    window.setTimeout(() => {
-      try {
-        window.print();
-      } catch (error) {
-        cleanup();
-        setToast({
-          severity: 'error',
-          text: '인쇄 창을 열지 못했습니다.',
-        });
-      }
-    }, 80);
-  };
+  if (!isInsulation) {
+    return <OptionWorkspace
+      comparison={mode === 'comparison'} entries={buildingEntries} projectName={projectName}
+      doc={selectionDocument} pending={hasPendingChanges} fileName={sourceFileName} savedAt={savedAt}
+      busy={loading || saving || excelLoading} error={message?.text} onNavigate={onNavigate}
+      onDownload={handleDownloadExcel} onUpload={handleUploadExcel} onSave={saveOptions}
+      previous={beforeUpload?.doc}
+      onDiscard={() => {
+        if (!beforeUpload) return;
+        setSelectionDocument(beforeUpload.doc);
+        setSourceFileName(beforeUpload.fileName);
+        setHasPendingChanges(false);
+        setBeforeUpload(null);
+      }}
+      onRefresh={refresh} />;
+  }
 
   return (
     <Box
-      className={isComparison ? 'option-comparison-print-root' : undefined}
       sx={{
         height: '100%',
         minHeight: 0,
@@ -1045,85 +511,6 @@ export default function OptionManagementOverview({
         gap: 1,
       }}
     >
-      {isComparison && (
-        <GlobalStyles
-          styles={{
-            '@page': {
-              size: 'A4 landscape',
-              margin: '5mm',
-            },
-            '@media print': {
-              'html, body': {
-                background: '#ffffff !important',
-              },
-              'body.option-comparison-printing *': {
-                visibility: 'hidden !important',
-              },
-              'body.option-comparison-printing .option-comparison-print-root, body.option-comparison-printing .option-comparison-print-root *': {
-                visibility: 'visible !important',
-                WebkitPrintColorAdjust: 'exact !important',
-                printColorAdjust: 'exact !important',
-                colorAdjust: 'exact !important',
-              },
-              'body.option-comparison-printing .option-comparison-print-root': {
-                position: 'absolute !important',
-                left: '0 !important',
-                top: '0 !important',
-                width: 'max-content !important',
-                height: 'auto !important',
-                minHeight: '0 !important',
-                overflow: 'visible !important',
-                background: '#ffffff !important',
-                zoom: '1 !important',
-                transform: 'none !important',
-                transformOrigin: 'top left !important',
-              },
-              'body.option-comparison-printing .option-comparison-print-hide': {
-                display: 'none !important',
-              },
-              'body.option-comparison-printing .option-comparison-slot-clear': {
-                display: 'none !important',
-              },
-              'body.option-comparison-printing .option-comparison-building-panel': {
-                overflow: 'visible !important',
-                minWidth: '0 !important',
-                width: 'max-content !important',
-                border: 'none !important',
-                padding: '0 !important',
-                background: '#ffffff !important',
-              },
-              'body.option-comparison-printing .option-comparison-building-content': {
-                minHeight: '0 !important',
-                paddingBottom: '0 !important',
-                transform: 'none !important',
-              },
-              'body.option-comparison-printing .option-comparison-building-content > *': {
-                transform: 'none !important',
-              },
-              'body.option-comparison-printing .wooklim-comparison-segment-active': {
-                WebkitPrintColorAdjust: 'exact !important',
-                printColorAdjust: 'exact !important',
-                colorAdjust: 'exact !important',
-                backgroundColor:
-                  'var(--wooklim-comparison-segment-color) !important',
-                boxShadow:
-                  'inset 0 0 0 999px var(--wooklim-comparison-segment-color) !important',
-                borderTop:
-                  '2px solid var(--wooklim-comparison-segment-color) !important',
-                borderBottom:
-                  '2px solid var(--wooklim-comparison-segment-color) !important',
-              },
-              'body.option-comparison-printing .wooklim-comparison-segment-inactive': {
-                backgroundColor: '#ffffff !important',
-                boxShadow: 'none !important',
-              },
-              'body.option-comparison-printing .MuiSnackbar-root': {
-                display: 'none !important',
-              },
-            },
-          }}
-        />
-      )}
 
       <Paper
         variant="outlined"
@@ -1189,8 +576,6 @@ export default function OptionManagementOverview({
             {pageConfig.category}
           </Box>
 
-          {isEditableOptionMode ? (
-            <>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1206,7 +591,7 @@ export default function OptionManagementOverview({
                 disabled={excelLoading || buildingEntries.length === 0}
                 sx={{ ...HEADER_CONTROL_SX, whiteSpace: 'nowrap' }}
               >
-                {isInsulation ? '골구도 다운로드' : '양식 다운로드'}
+                골구도 다운로드
               </Button>
               <Button
                 size="small"
@@ -1229,83 +614,19 @@ export default function OptionManagementOverview({
                     <SaveRoundedIcon />
                   )
                 }
-                onClick={handleSave}
+                onClick={() => saveOptions()}
                 disabled={saving || loading || !hasPendingChanges || schemaMissing}
                 sx={{ ...HEADER_CONTROL_SX, whiteSpace: 'nowrap' }}
               >
                 저장
               </Button>
-            </>
-          ) : !isComparison ? (
-            <TextField
-              size="small"
-              label="옵션 항목"
-              value=""
-              placeholder="옵션 항목 연결 예정"
-              disabled
-              sx={{ minWidth: 210 }}
-            />
-          ) : null}
         </Stack>
 
         <Stack
-          className={isComparison ? 'option-comparison-print-hide' : undefined}
           direction="row"
           spacing={0.55}
           alignItems="center"
         >
-          {isComparison && (
-            <>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<FolderOpenRoundedIcon />}
-                onClick={() => setComparisonPresetDialogOpen(true)}
-                disabled={loading || comparisonPresetSaving}
-                sx={{
-                  ...HEADER_CONTROL_SX,
-                  whiteSpace: 'nowrap',
-                  borderColor: '#c4b5fd',
-                  color: '#6d28d9',
-                  '&:hover': {
-                    borderColor: '#8b5cf6',
-                    bgcolor: '#f5f3ff',
-                  },
-                }}
-              >
-                옵션 불러오기
-              </Button>
-
-              <Tooltip title="A4 가로 인쇄" arrow>
-                <span>
-                  <IconButton
-                    type="button"
-                    size="small"
-                    aria-label="A4 가로 인쇄"
-                    onClick={handlePrintComparison}
-                    disabled={loading || buildingEntries.length === 0}
-                    sx={{
-                      width: '30px !important',
-                      height: '30px !important',
-                      minWidth: 30,
-                      p: '5px !important',
-                      color: '#475569',
-                      bgcolor: '#ffffff',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '4px !important',
-                      '&:hover': {
-                        color: '#2563eb',
-                        borderColor: '#93c5fd',
-                        bgcolor: '#eff6ff',
-                      },
-                    }}
-                  >
-                    <PrintRoundedIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            </>
-          )}
 
           <SystemRefreshButton
             onClick={handleRefresh}
@@ -1316,247 +637,6 @@ export default function OptionManagementOverview({
 
       {message && <Alert severity={message.severity}>{message.text}</Alert>}
 
-      {isComparison && (
-        <Box sx={{ overflowX: 'auto', overflowY: 'hidden' }}>
-          <Box
-            sx={{
-              minWidth: 1080,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(6, minmax(160px, 1fr))',
-              gap: 1.4,
-            }}
-          >
-            {COMPARISON_OPTION_SLOT_STYLES.map((slotStyle, index) => {
-              const selectedChoice = comparisonChoiceMap.get(
-                comparisonOptionKeys[index],
-              );
-              return (
-                <Box
-                  key={`comparison-option-slot-${index + 1}`}
-                  sx={{
-                    height: 64,
-                    position: 'relative',
-                  }}
-                >
-                  <ButtonBase
-                    aria-label={
-                      selectedChoice
-                        ? `비교 옵션 ${index + 1}, ${selectedChoice.optionName}, ${selectedChoice.cellKeys.size}세대`
-                        : `비교 옵션 ${index + 1} 선택`
-                    }
-                    onClick={(event) => openComparisonOptionMenu(event, index)}
-                    sx={{
-                      width: '100%',
-                      height: '100%',
-                      px: selectedChoice ? 2.7 : 2,
-                      border: `1px solid ${slotStyle.borderColor}`,
-                      borderRadius: '6px',
-                      bgcolor: slotStyle.backgroundColor,
-                      color: '#1e293b',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 0.65,
-                      boxShadow: selectedChoice
-                        ? `inset 0 0 0 1px ${slotStyle.borderColor}`
-                        : '0 1px 2px rgba(15, 23, 42, 0.04)',
-                      transition: 'box-shadow 120ms ease',
-                      '&:hover': {
-                        boxShadow: `0 3px 10px ${slotStyle.borderColor}55`,
-                      },
-                      '&:focus-visible': {
-                        outline: `2px solid ${slotStyle.borderColor}`,
-                        outlineOffset: 2,
-                      },
-                    }}
-                  >
-                    {selectedChoice ? (
-                      <Box sx={{ minWidth: 0, textAlign: 'center' }}>
-                        <Typography
-                          sx={{
-                            mb: 0.25,
-                            color: '#64748b',
-                            fontSize: '0.6rem',
-                            fontWeight: 800,
-                            lineHeight: 1,
-                          }}
-                        >
-                          옵션비교
-                        </Typography>
-                        <Typography
-                          title={`${selectedChoice.category} · ${selectedChoice.optionName}`}
-                          noWrap
-                          sx={{
-                            color: '#1e293b',
-                            fontSize: '0.82rem',
-                            fontWeight: 850,
-                            lineHeight: 1.18,
-                          }}
-                        >
-                          {selectedChoice.optionName}
-                        </Typography>
-                        <Typography
-                          sx={{
-                            mt: 0.25,
-                            color: '#475569',
-                            fontSize: '0.64rem',
-                            fontWeight: 800,
-                            lineHeight: 1,
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          {selectedChoice.cellKeys.size.toLocaleString()}세대
-                        </Typography>
-                      </Box>
-                    ) : (
-                      <>
-                        <AddCircleOutlineRoundedIcon sx={{ fontSize: 22 }} />
-                        <Typography
-                          component="span"
-                          sx={{
-                            fontSize: '0.96rem',
-                            fontWeight: 850,
-                            lineHeight: 1,
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          옵션선택
-                        </Typography>
-                      </>
-                    )}
-                  </ButtonBase>
-
-                  {selectedChoice && (
-                    <IconButton
-                      className="option-comparison-slot-clear"
-                      aria-label={`${selectedChoice.optionName} 비교 취소`}
-                      title="비교 옵션 취소"
-                      size="small"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        clearComparisonOption(index);
-                      }}
-                      sx={{
-                        position: 'absolute',
-                        top: 4,
-                        right: 4,
-                        zIndex: 2,
-                        width: 21,
-                        height: 21,
-                        color: '#ffffff',
-                        bgcolor: '#0f172a',
-                        '&:hover': {
-                          bgcolor: '#dc2626',
-                        },
-                      }}
-                    >
-                      <CloseRoundedIcon sx={{ fontSize: 15 }} />
-                    </IconButton>
-                  )}
-                </Box>
-              );
-            })}
-          </Box>
-          <Menu
-            anchorEl={comparisonMenuAnchor}
-            open={Boolean(comparisonMenuAnchor)}
-            onClose={closeComparisonOptionMenu}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-            transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{
-              paper: {
-                sx: {
-                  mt: 0.5,
-                  width: 320,
-                  maxHeight: 430,
-                  border: '1px solid #cbd5e1',
-                  boxShadow: '0 12px 28px rgba(15, 23, 42, 0.18)',
-                },
-              },
-            }}
-          >
-            {activeComparisonSlot >= 0 &&
-              comparisonOptionKeys[activeComparisonSlot] && (
-                <MenuItem
-                  onClick={() => selectComparisonOption('')}
-                  sx={{ color: '#dc2626', fontSize: '0.75rem', fontWeight: 800 }}
-                >
-                  선택 해제
-                </MenuItem>
-              )}
-            {comparisonOptionChoices.length === 0 ? (
-              <MenuItem disabled sx={{ fontSize: '0.75rem' }}>
-                저장된 옵션이 없습니다.
-              </MenuItem>
-            ) : (
-              ['선택 옵션'].map((category) => {
-                const categoryChoices = comparisonOptionChoices.filter(
-                  (choice) => choice.category === category,
-                );
-                if (categoryChoices.length === 0) return null;
-                return (
-                  <React.Fragment key={category}>
-                    <MenuItem
-                      disabled
-                      sx={{
-                        minHeight: 28,
-                        opacity: '1 !important',
-                        bgcolor: '#f8fafc',
-                        color: '#475569',
-                        fontSize: '0.66rem',
-                        fontWeight: 900,
-                      }}
-                    >
-                      {category}
-                    </MenuItem>
-                    {categoryChoices.map((choice) => {
-                      const selectedElsewhere = comparisonOptionKeys.some(
-                        (optionKey, slotIndex) =>
-                          slotIndex !== activeComparisonSlot &&
-                          optionKey === choice.key,
-                      );
-                      return (
-                        <MenuItem
-                          key={choice.key}
-                          selected={
-                            activeComparisonSlot >= 0 &&
-                            comparisonOptionKeys[activeComparisonSlot] ===
-                              choice.key
-                          }
-                          disabled={selectedElsewhere}
-                          onClick={() => selectComparisonOption(choice.key)}
-                          sx={{
-                            minHeight: 34,
-                            display: 'grid',
-                            gridTemplateColumns: 'minmax(0, 1fr) auto',
-                            gap: 1,
-                            fontSize: '0.73rem',
-                          }}
-                        >
-                          <Typography noWrap sx={{ fontSize: '0.73rem' }}>
-                            {choice.optionName}
-                          </Typography>
-                          <Typography
-                            sx={{
-                              color: '#64748b',
-                              fontSize: '0.65rem',
-                              fontVariantNumeric: 'tabular-nums',
-                            }}
-                          >
-                            {choice.cellKeys.size.toLocaleString()}세대
-                          </Typography>
-                        </MenuItem>
-                      );
-                    })}
-                  </React.Fragment>
-                );
-              })
-            )}
-          </Menu>
-        </Box>
-      )}
-
-      {isInsulation && (
         <Stack
           direction="row"
           spacing={0.8}
@@ -1596,166 +676,6 @@ export default function OptionManagementOverview({
             </Typography>
           )}
         </Stack>
-      )}
-
-      {isSelection && (
-        <Box
-          sx={{
-            minHeight: 32,
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <Typography
-            sx={{
-              position: 'absolute',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              color: '#0f172a',
-              fontSize: '0.78rem',
-              fontWeight: 900,
-              lineHeight: 1,
-              whiteSpace: 'nowrap',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            세대수 : {displayedSelectionUnitCount.toLocaleString()}세대
-          </Typography>
-
-          <ClickAwayListener
-            onClickAway={() => setSelectionOptionMenuOpen(false)}
-          >
-            <Box
-              sx={{
-                ml: 'auto',
-                width: 250,
-                minWidth: 210,
-                position: 'relative',
-                zIndex: 12,
-              }}
-            >
-              <ButtonBase
-                id="selection-option-filter-button"
-                aria-haspopup="listbox"
-                aria-expanded={selectionOptionMenuOpen ? 'true' : undefined}
-                disabled={selectionOptionNames.length === 0}
-                onClick={() =>
-                  setSelectionOptionMenuOpen((current) => !current)
-                }
-                sx={{
-                  width: '100%',
-                  height: 32,
-                  px: 1.2,
-                  border: '1px solid #2563eb',
-                  borderRadius: 1,
-                  bgcolor: '#ffffff',
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(0, 1fr) 18px',
-                  alignItems: 'center',
-                  columnGap: 0.7,
-                  textAlign: 'left',
-                  '&:hover': {
-                    bgcolor: '#f8fafc',
-                  },
-                  '&.Mui-disabled': {
-                    color: '#94a3b8',
-                    borderColor: '#cbd5e1',
-                    bgcolor: '#f8fafc',
-                  },
-                }}
-              >
-                <Typography
-                  noWrap
-                  sx={{
-                    color: 'inherit',
-                    fontSize: '0.72rem',
-                    lineHeight: 1,
-                  }}
-                >
-                  {selectedSelectionOption || '전체 옵션'}
-                </Typography>
-                <KeyboardArrowDownRoundedIcon
-                  sx={{
-                    fontSize: 18,
-                    color: '#475569',
-                    transform: selectionOptionMenuOpen
-                      ? 'rotate(180deg)'
-                      : 'none',
-                    transition: 'transform 120ms ease',
-                  }}
-                />
-              </ButtonBase>
-
-              <Typography
-                component="span"
-                sx={{
-                  position: 'absolute',
-                  top: -6,
-                  left: 10,
-                  zIndex: 1,
-                  px: 0.4,
-                  color: '#2563eb',
-                  bgcolor: '#ffffff',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  pointerEvents: 'none',
-                }}
-              >
-                표시 옵션
-              </Typography>
-
-              {selectionOptionMenuOpen && (
-                <Paper
-                  role="listbox"
-                  aria-labelledby="selection-option-filter-button"
-                  elevation={8}
-                  sx={{
-                    position: 'absolute',
-                    top: 'calc(100% + 4px)',
-                    left: 0,
-                    right: 0,
-                    maxHeight: 320,
-                    overflowX: 'hidden',
-                    overflowY: 'auto',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 1,
-                    bgcolor: '#ffffff',
-                  }}
-                >
-                  <MenuList disablePadding>
-                    {['', ...selectionOptionNames].map((optionName) => {
-                      const selected = selectedSelectionOption === optionName;
-                      return (
-                        <MenuItem
-                          key={optionName || 'all-options'}
-                          selected={selected}
-                          onClick={() => {
-                            setSelectedSelectionOption(optionName);
-                            setSelectionOptionMenuOpen(false);
-                          }}
-                          sx={{
-                            minHeight: '32px !important',
-                            height: 32,
-                            px: 1.2,
-                            fontSize: '0.7rem',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {optionName || '전체 옵션'}
-                        </MenuItem>
-                      );
-                    })}
-                  </MenuList>
-                </Paper>
-              )}
-            </Box>
-          </ClickAwayListener>
-        </Box>
-      )}
 
       <Box
         ref={splitPaneRef}
@@ -1768,7 +688,6 @@ export default function OptionManagementOverview({
         }}
       >
         <Paper
-          className={isComparison ? 'option-comparison-building-panel' : undefined}
           variant="outlined"
           sx={{
             flex: 1,
@@ -1820,8 +739,6 @@ export default function OptionManagementOverview({
             </Box>
           ) : (
             <Box
-              ref={printGridRef}
-              className={isComparison ? 'option-comparison-building-content' : undefined}
               sx={{
                 minWidth: 'max-content',
                 minHeight: '100%',
@@ -1837,16 +754,13 @@ export default function OptionManagementOverview({
                   buildingName={buildingName}
                   config={config}
                   readOnly
-                  cellDisplayData={
-                    isEditableOptionMode || isComparison ? displayData : {}
-                  }
+                  cellDisplayData={displayData}
                 />
               ))}
             </Box>
           )}
         </Paper>
 
-        {isInsulation && (
           <Box
             role="separator"
             aria-label="골구도와 타입별 현황 너비 조절"
@@ -1890,9 +804,6 @@ export default function OptionManagementOverview({
               },
             }}
           />
-        )}
-
-        {isInsulation && (
           <Box
             sx={{
               width: summaryPanelWidth,
@@ -2074,220 +985,7 @@ export default function OptionManagementOverview({
               )}
             </Box>
           </Box>
-        )}
       </Box>
-
-      <Dialog
-        open={isComparison && comparisonPresetDialogOpen}
-        onClose={() => {
-          if (!comparisonPresetSaving) {
-            setComparisonPresetDialogOpen(false);
-            setComparisonPresetName('');
-          }
-        }}
-        fullWidth
-        maxWidth="sm"
-      >
-        <DialogTitle sx={{ pb: 1, fontSize: '1rem', fontWeight: 900 }}>
-          옵션 비교 저장 · 불러오기
-        </DialogTitle>
-
-        <DialogContent dividers sx={{ p: 1.5 }}>
-          <Typography
-            sx={{
-              mb: 0.8,
-              color: '#475569',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            현재 선택한 옵션만 공정별 비교 구성으로 저장합니다.
-          </Typography>
-
-          <Stack direction="row" spacing={0.8} alignItems="stretch">
-            <TextField
-              size="small"
-              label="저장명(공정명)"
-              placeholder="예: 침실2 발코니확장"
-              value={comparisonPresetName}
-              onChange={(event) => setComparisonPresetName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleSaveComparisonPreset();
-                }
-              }}
-              disabled={comparisonPresetSaving}
-              sx={{ flex: 1 }}
-            />
-            <Button
-              variant="contained"
-              startIcon={
-                comparisonPresetSaving ? (
-                  <CircularProgress size={14} color="inherit" />
-                ) : (
-                  <BookmarkAddRoundedIcon />
-                )
-              }
-              onClick={handleSaveComparisonPreset}
-              disabled={
-                comparisonPresetSaving ||
-                selectedComparisonChoices.length === 0
-              }
-              sx={{ minWidth: 128, whiteSpace: 'nowrap' }}
-            >
-              현재 비교 저장
-            </Button>
-          </Stack>
-
-          <Box
-            sx={{
-              mt: 1,
-              minHeight: 34,
-              px: 1,
-              py: 0.7,
-              borderRadius: 1,
-              bgcolor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <Typography
-              sx={{
-                color: '#64748b',
-                fontSize: '0.62rem',
-                fontWeight: 800,
-              }}
-            >
-              현재 선택
-            </Typography>
-            <Typography
-              sx={{
-                mt: 0.15,
-                color: '#0f172a',
-                fontSize: '0.72rem',
-                fontWeight: 850,
-              }}
-            >
-              {selectedComparisonChoices.length > 0
-                ? selectedComparisonChoices
-                    .map((choice) => choice.optionName)
-                    .join(' · ')
-                : '선택된 옵션 없음'}
-            </Typography>
-          </Box>
-
-          <Divider sx={{ my: 1.4 }} />
-
-          <Typography
-            sx={{
-              mb: 0.7,
-              color: '#0f172a',
-              fontSize: '0.75rem',
-              fontWeight: 900,
-            }}
-          >
-            저장된 비교 구성 {comparisonPresets.length.toLocaleString()}개
-          </Typography>
-
-          {comparisonPresets.length === 0 ? (
-            <Box
-              sx={{
-                py: 3,
-                textAlign: 'center',
-                color: '#94a3b8',
-                fontSize: '0.72rem',
-              }}
-            >
-              저장된 옵션 비교 구성이 없습니다.
-            </Box>
-          ) : (
-            <Stack spacing={0.7}>
-              {comparisonPresets.map((preset) => (
-                <Paper
-                  key={preset.id}
-                  variant="outlined"
-                  sx={{
-                    px: 1,
-                    py: 0.8,
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(0, 1fr) auto auto',
-                    gap: 0.65,
-                    alignItems: 'center',
-                    borderColor: '#e2e8f0',
-                    boxShadow: 'none',
-                  }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography
-                      noWrap
-                      sx={{
-                        color: '#0f172a',
-                        fontSize: '0.76rem',
-                        fontWeight: 900,
-                      }}
-                    >
-                      {preset.name}
-                    </Typography>
-                    <Typography
-                      noWrap
-                      title={(preset.optionNames || []).join(' · ')}
-                      sx={{
-                        mt: 0.18,
-                        color: '#64748b',
-                        fontSize: '0.64rem',
-                        fontWeight: 700,
-                      }}
-                    >
-                      {(preset.optionNames || []).join(' · ')}
-                    </Typography>
-                  </Box>
-
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={() => handleLoadComparisonPreset(preset)}
-                    disabled={comparisonPresetSaving}
-                    sx={{ whiteSpace: 'nowrap' }}
-                  >
-                    불러오기
-                  </Button>
-
-                  <Tooltip title="저장 구성 삭제" arrow>
-                    <span>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleDeleteComparisonPreset(preset)}
-                        disabled={comparisonPresetSaving}
-                        sx={{
-                          color: '#64748b',
-                          '&:hover': {
-                            color: '#dc2626',
-                            bgcolor: '#fef2f2',
-                          },
-                        }}
-                      >
-                        <DeleteOutlineRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                </Paper>
-              ))}
-            </Stack>
-          )}
-        </DialogContent>
-
-        <DialogActions sx={{ px: 1.5, py: 1 }}>
-          <Button
-            onClick={() => {
-              setComparisonPresetDialogOpen(false);
-              setComparisonPresetName('');
-            }}
-            disabled={comparisonPresetSaving}
-          >
-            닫기
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       <Snackbar
         open={Boolean(toast)}

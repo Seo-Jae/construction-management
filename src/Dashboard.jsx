@@ -3582,27 +3582,22 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             activeProjectName && (
               <OptionManagementOverview
                 mode="insulation"
+                key={activeProjectName}
                 projectName={activeProjectName}
                 buildingConfigs={buildingConfigs}
                 currentUserId={user?.id || ''}
               />
             )}
 
-          {currentView === 'option-selection-status' &&
+          {['option-selection-status', 'option-comparison'].includes(currentView) &&
             activeProjectName && (
               <OptionManagementOverview
-                mode="selection"
+                key={activeProjectName}
+                mode={currentView === 'option-comparison' ? 'comparison' : 'selection'}
                 projectName={activeProjectName}
                 buildingConfigs={buildingConfigs}
-              />
-            )}
-
-          {currentView === 'option-comparison' &&
-            activeProjectName && (
-              <OptionManagementOverview
-                mode="comparison"
-                projectName={activeProjectName}
-                buildingConfigs={buildingConfigs}
+                currentUserId={user?.id || ''}
+                onNavigate={handleSidebarViewChange}
               />
             )}
 
