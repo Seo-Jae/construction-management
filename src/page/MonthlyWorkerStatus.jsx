@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { IconButton } from '@mui/material';
+import { Alert, Button, IconButton } from '@mui/material';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
+import { useWorkforceDirectory } from '../hooks/useWorkforceDirectory.js';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
-import { WorkerSearch, WorkforceMonth, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
+import { WorkerName, WorkforceCounts, WorkerSearch, WorkforceMonth, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
-import { buildMonth, normalizeSearch } from '../utils/workforceAttendance.js';
+import { buildMonth, normalizeSearch, workforceCounts } from '../utils/workforceAttendance.js';
 
 const weekdays = [...'일월화수목금토'];
 const dayStyle = (day, today) => [
@@ -18,7 +19,7 @@ function WorkerCalendar({ worker, days, today, year, month, onClose }) {
   const dates = [...worker.days];
   return (
     <WorkforcePanel title="근로자 출역 상세" icon={<CalendarMonthOutlined />} onClose={onClose}>
-      <div className="wf-id"><strong>{worker.name}</strong>{worker.job}<b className="wf-end">{dates.length}일</b></div>
+      <div className="wf-id"><strong><WorkerName worker={worker} /></strong>{worker.job}<b className="wf-end">{dates.length}일</b></div>
       <h3>{year}년 {month}월</h3>
       <div className="wf-calendar">
         {weekdays.map((label, i) => <b key={label} className={dayStyle({ weekDay: i }, today)}>{label}</b>)}
@@ -48,10 +49,11 @@ export default function MonthlyWorkerStatus({
   const [name, setName] = useState('');
   const [job, setJob] = useState('');
   const [selected, setSelected] = useState(null);
+  const directory = useWorkforceDirectory(projectName, 'monthly');
   const today = formatYYMMDD(todayMidnight);
   const month = viewMonth + 1;
-  const { days, workers } = useMemo(() => buildMonth(viewYear, viewMonth, savedData),
-    [viewYear, viewMonth, savedData]);
+  const { days, workers } = useMemo(() => buildMonth(viewYear, viewMonth, savedData, directory.index, projectName),
+    [viewYear, viewMonth, savedData, directory.index, projectName]);
   const names = useMemo(() => [...new Set(workers.map(w => w.name))].sort((a, b) => a.localeCompare(b, 'ko')), [workers]);
   const jobs = useMemo(() => [...new Set(workers.map(w => w.job))], [workers]);
   const rows = useMemo(() => workers.filter(w =>
@@ -62,6 +64,7 @@ export default function MonthlyWorkerStatus({
     for (const worker of rows) for (const day of worker.days) counts[day - 1]++;
     return counts;
   }, [rows, days]);
+  const counts = workforceCounts(rows);
   const total = totals.reduce((sum, count) => sum + count, 0);
   const worker = rows.find(w => w.key === selected);
   const day = days.find(d => d.num === selected);
@@ -78,10 +81,11 @@ export default function MonthlyWorkerStatus({
         }} />
       </WorkforceTitle>
       <div className="wf-toolbar">
-        <div className="wf-metrics"><GroupsOutlined />등록 근로자 <strong>{workers.length.toLocaleString()}명</strong>
-          {(name || job) && <>조회 <strong>{rows.length.toLocaleString()}명</strong></>}
-          <span>{name || job ? '조회 누계' : '월 누계'} <b>{total.toLocaleString()}인일</b></span>
-        </div>
+        {directory.loading ? <span role="status">근로자 확인 중…</span> : directory.error ?
+          <Alert severity="warning" action={<Button onClick={directory.reload}>다시 조회</Button>}>근로자DB 조회 실패 · 실인원 확인 불가</Alert> :
+          <WorkforceCounts counts={counts} filtered={!!(name || job)}>
+            <span>{name || job ? '조회 누계' : '월 누계'} <b>{total.toLocaleString()}인일</b></span>
+          </WorkforceCounts>}
         <div className="wf-search wf-end">
           <WorkerSearch label="성명 검색" options={names} value={name} onChange={setName} />
           <WorkerSearch label="직종 검색" options={jobs} value={job} onChange={setJob} />
@@ -91,6 +95,7 @@ export default function MonthlyWorkerStatus({
       <div className="wf-split">
         <section className="wf-card">
           <header className="wf-head"><TableChartOutlined /><h2>일별 투입 현황</h2>
+            {directory.index && <span className="wf-sources">근로자DB {counts.database}명 · 현장 계약 등록부 {counts.contract}명</span>}
             <span className="wf-end">투입일 <b>{totals.filter(Boolean).length}일</b></span>
           </header>
           <div className="wf-grid">
@@ -111,7 +116,7 @@ export default function MonthlyWorkerStatus({
                 {rows.map(w => (
                   <tr key={w.key} data-selected={worker === w} onClick={() => toggle(w.key)}>
                     <td className="wf-job">{w.job}</td>
-                    <th className="wf-person" scope="row"><button type="button" aria-expanded={worker === w}>{w.name}</button></th>
+                    <th className="wf-person" scope="row"><button type="button" aria-expanded={worker === w}><WorkerName worker={w} /></button></th>
                     {days.map(d => <td className={dayStyle(d, today)} key={d.key}>{w.days.has(d.num) ? 1 : ''}</td>)}
                     <td className="wf-sum">{w.days.size}</td>
                   </tr>
@@ -131,10 +136,10 @@ export default function MonthlyWorkerStatus({
         {worker && <WorkerCalendar worker={worker} days={days} month={month} year={viewYear} today={today} onClose={close} />}
         {day && (
           <WorkforcePanel title="일별 투입 명단" icon={<GroupsOutlined />} onClose={close}>
-            <div className="wf-id">{month}월 {day.num}일 ({weekdays[day.weekDay]})<b className="wf-end">{totals[day.num - 1]}명</b></div>
+            <div className="wf-id">{month}월 {day.num}일 ({weekdays[day.weekDay]})<b className="wf-end">{totals[day.num - 1]}건</b></div>
             {rows.filter(w => w.days.has(day.num)).map(w => (
               <button type="button" key={w.key} className="wf-roster" onClick={() => toggle(w.key)}>
-                <span>{w.job}</span><b>{w.name}</b><CalendarMonthOutlined />
+                <span>{w.job}</span><b><WorkerName worker={w} /></b><CalendarMonthOutlined />
               </button>
             ))}
             {!totals[day.num - 1] && <p className="wf-empty">해당하는 투입 인원이 없습니다.</p>}

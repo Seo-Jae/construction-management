@@ -4,15 +4,16 @@ import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import History from '@mui/icons-material/History';
 import Refresh from '@mui/icons-material/Refresh';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
+import { loadDirectory } from '../hooks/useWorkforceDirectory.js';
 import { supabase } from '../supabaseClient';
-import { WorkerSearch, WorkforceFilters, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
-import { buildCumulative, durationGroup, normalizeSearch, recentMonths, totalDays } from '../utils/workforceAttendance.js';
+import { WorkerName, WorkforceCounts, WorkerSearch, WorkforceFilters, WorkforcePanel, WorkforceTitle } from '../components/WorkforceView.jsx';
+import { buildCumulative, durationGroup, normalizeSearch, recentMonths, totalDays, monthlyTotals, workforceCounts } from '../utils/workforceAttendance.js';
 
 const allProjects = '전체현장';
 const filters = [['all', '전체'], ['10', '10개월'], ['11', '11개월'], ['12', '12개월'], ['over', '초과자']];
 const monthLabel = month => month.slice(0, 4) + '년 ' + Number(month.slice(5)) + '월';
 
-async function loadAttendance(scope, signal) {
+async function loadReports(scope, signal) {
   if (!scope) throw new Error('담당자 현장정보를 확인하지 못했습니다.');
   const reports = [];
   const size = 1000;
@@ -23,8 +24,15 @@ async function loadAttendance(scope, signal) {
     const { data, error } = await query.abortSignal(signal);
     if (error) throw error;
     reports.push(...data);
-    if (data.length < size) return buildCumulative(reports);
+    if (data.length < size) return reports;
   }
+}
+
+async function loadAttendance(scope, signal) {
+  const [reports, directory] = await Promise.all([
+    loadReports(scope, signal), loadDirectory(scope, 'cumulative', signal),
+  ]);
+  return buildCumulative(reports.filter(r => directory.sites.has(r.project_name)), directory.index);
 }
 
 function MonthCount({ worker }) {
@@ -35,7 +43,7 @@ function SiteHistory({ worker, onClose }) {
   const sites = [...worker.sites].sort(([a], [b]) => Number(b === worker.latestSite) - Number(a === worker.latestSite));
   return (
     <WorkforcePanel title="현장별 투입 이력" icon={<History />} onClose={onClose}>
-      <div className="wf-id"><strong>{worker.name}</strong>{worker.job}<span className="wf-end"><MonthCount worker={worker} /></span></div>
+      <div className="wf-id"><strong><WorkerName worker={worker} /></strong>{worker.job}<span className="wf-end"><MonthCount worker={worker} /></span></div>
       <h3>투입 현장 {sites.length}곳 · 누계 {totalDays(worker.months).toLocaleString()}일</h3>
       {sites.map(([site, months]) => (
         <section className="wf-history" key={site}>
@@ -79,7 +87,8 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
     return (workers || []).filter(w => normalizeSearch(w.name).includes(query) || normalizeSearch(w.job).includes(query));
   }, [workers, search]);
   const rows = useMemo(() => matches.filter(w => filter === 'all' || durationGroup(w.months.size) === filter), [matches, filter]);
-  const counts = useMemo(() => months.map(m => rows.filter(w => w.months.has(m)).length), [months, rows]);
+  const totals = useMemo(() => months.map(m => monthlyTotals(rows, m)), [months, rows]);
+  const counts = workforceCounts(rows);
   const active = rows.find(w => w.key === selected);
   const current = months.at(-1);
   const years = [...new Set(months.map(key => key.slice(0, 4)))];
@@ -91,7 +100,7 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
         <CalendarMonthOutlined />{monthLabel(months[0])} – {monthLabel(current)}
       </WorkforceTitle>
       <div className="wf-toolbar">
-        <WorkforceFilters label="누계 투입 기간" value={filter} options={options} onChange={setFilter} />
+        <WorkforceFilters label="누계 투입 기간" value={filter} options={options} onChange={setFilter} unit="건" />
         <div className="wf-end wf-search">
           <WorkerSearch label="성명·직종 검색" value={search} options={names} onChange={setSearch} />
           <IconButton size="small" aria-label="새로고침" onClick={() => setRefresh(n => n + 1)} disabled={loading}><Refresh /></IconButton>
@@ -104,7 +113,7 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
             <header className="wf-head">
               <TableChartOutlined /><h2>월별 투입일수</h2>
               {scope === allProjects && <span className="wf-site-label">타 현장 투입</span>}
-              <span className="wf-end">조회 <b>{rows.length.toLocaleString()}명</b> / 전체 {workers.length.toLocaleString()}명</span>
+              <div className="wf-end"><WorkforceCounts counts={counts} filtered={!!search || filter !== 'all'} /></div>
             </header>
             <div className="wf-grid">
               <table className="wf-table wf-compare" aria-label="최근 19개월 투입일수와 전체 누계 개월 수">
@@ -126,8 +135,8 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
                   {rows.map(w => (
                     <tr key={w.key} data-selected={w === active} onClick={() => setSelected(w === active ? null : w.key)}>
                       <td className="wf-job">{w.job}</td>
-                      <th className="wf-person" scope="row"><button type="button" aria-expanded={w === active}>{w.name}</button></th>
-                      <td className="wf-site-name">{w.latestSite}{w.sites.size > 1 && <b> 외 {w.sites.size - 1}곳</b>}</td>
+                      <th className="wf-person" scope="row"><button type="button" aria-expanded={w === active}><WorkerName worker={w} /></button></th>
+                      <td className="wf-site-name" title={[...w.sites.keys()].join(' · ')}>{w.latestSite}{w.sites.size > 1 && <b> 외 {w.sites.size - 1}곳</b>}</td>
                       {months.map(m => {
                         const other = w.sites.size > 1 && [...w.sites].some(([site, log]) => site !== w.latestSite && log.has(m));
                         return <td key={m} className={other ? 'wf-other' : m === current ? 'wf-today' : ''}
@@ -138,15 +147,27 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
                   ))}
                   {!rows.length && <tr><td className="wf-empty" colSpan={months.length + 4}>조회 조건에 맞는 근로자가 없습니다.</td></tr>}
                 </tbody>
-                <tfoot><tr>
-                  <th className="wf-fixed" colSpan={2}>월별 투입 인원</th><td>조회 기준</td>
-                  {months.map((m, i) => <td key={m}>{counts[i] || '–'}</td>)}
-                  <td className="wf-sum">{rows.length.toLocaleString()}명</td>
-                </tr></tfoot>
+                <tfoot>
+                  {[
+                    ['people', '월별 실인원', '명', counts.people],
+                    ['registrations', '직종별 등록', '건', counts.registrations],
+                    ['days', '월별 투입일수', '인일', rows.reduce((n, w) => n + totalDays(w.months), 0)],
+                  ].map(([field, label, unit, all]) => (
+                    <tr key={field}>
+                      <th className="wf-fixed" colSpan={2}>{label}</th><td>{unit}</td>
+                      {totals.map((t, i) => (
+                        <td key={months[i]} title={`${monthLabel(months[i])} · 근로자DB ${t.database}명 · 현장 계약 등록부 ${t.contract}명 · 확인 필요 ${t.pending}건`}>
+                          {t[field] ? t[field].toLocaleString() : '–'}{field === 'people' && t.pending ? '*' : ''}
+                        </td>
+                      ))}
+                      <td className="wf-sum">{all.toLocaleString()}{unit}</td>
+                    </tr>
+                  ))}
+                </tfoot>
               </table>
             </div>
             <footer className="wf-footer">
-              <span>전체 누계는 조회 기간 이전을 포함하며 같은 달은 한 번만 집계합니다.</span>
+              <span>전체 누계는 이전 기록 포함{counts.pending > 0 && ' · * 미확인은 실인원에서만 제외'}</span>
               <span className="wf-end">금월 합계 <b>{rows.reduce((n, w) => n + (w.months.get(current)?.size || 0), 0).toLocaleString()}인일</b></span>
             </footer>
           </section>

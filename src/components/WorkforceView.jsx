@@ -18,6 +18,26 @@ export function WorkforceTitle({ title, project, children }) {
   );
 }
 
+export function WorkforceCounts({ counts, filtered = false, children }) {
+  const { people, database, contract, registrations, pending } = counts;
+  return (
+    <div className="wf-metrics" title={`근로자DB ${database}명 · 현장 계약 등록부 ${contract}명${pending ? ' · 미확인 건은 실인원에서 제외하고 출역일수에 포함합니다.' : ''}`}>
+      {filtered && <b>조회 결과</b>}
+      {pending ? '확인된 실인원' : '실인원'} <strong>{people.toLocaleString()}명</strong>
+      <span>직종별 등록 <b>{registrations.toLocaleString()}건</b></span>
+      {!!pending && <span className="wf-unmatched">확인 필요 {pending.toLocaleString()}건</span>}
+      {children}
+    </div>
+  );
+}
+
+export function WorkerName({ worker }) {
+  return <>
+    {worker.name}{worker.suffix && <span className="wf-db-no" title="근로자DB 등록 순번">{worker.suffix}</span>}
+    {worker.reason && <span className="wf-unmatched" title={worker.reason} aria-label={worker.reason}> *</span>}
+  </>;
+}
+
 export function WorkforceMonth({ value, onChange }) {
   const move = delta => {
     const [year, month] = value.split('-').map(Number);
@@ -69,12 +89,12 @@ export function WorkforcePanel({ title, icon, onClose, children, actions }) {
   );
 }
 
-export function WorkforceFilters({ label, options, value, onChange }) {
+export function WorkforceFilters({ label, options, value, onChange, unit = '' }) {
   return (
     <div className="wf-filters" role="group" aria-label={label}>
       {options.map(([id, name, count]) => (
         <button type="button" key={id} aria-pressed={id === value} onClick={() => onChange(id)}>
-          {name} <strong>{count.toLocaleString()}</strong>
+          {name} <strong>{count.toLocaleString()}{unit}</strong>
         </button>
       ))}
     </div>

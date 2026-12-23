@@ -18,23 +18,89 @@ function reportWorkers(value) {
   return Array.isArray(value) ? value : [];
 }
 
-// Keep the original attendance identity. Duplicate rows or two shifts count as one date.
-function workerFor(map, row) {
+// A report row id identifies a line on one day, never the person behind it.
+const directoryKey = (site, name) => JSON.stringify([site, normalizeSearch(name)]);
+
+export function attendanceDirectory(data) {
+  const index = new Map();
+  for (const entry of data.records) {
+    const key = directoryKey(entry.site, entry.nm);
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(entry);
+  }
+  for (const group of index.values()) {
+    group.sort((a, b) => a.db_no - b.db_no || compare(a.ref, b.ref));
+  }
+  return index;
+}
+
+export function workerChoices(directory, site, name) {
+  return directory?.get(directoryKey(site, name)) || [];
+}
+
+export function reportIdentity(directory, site, row) {
+  const choices = workerChoices(directory, site, row.name).filter(v => v.kind === 'db');
+  const explicit = choices.find(v => v.ref === row.workbookWorkerId);
+  const needsChoice = new Set(choices.map(v => v.person)).size > 1;
+  const ref = explicit?.ref || (!needsChoice && !row.workbookWorkerId ? choices[0]?.ref : null);
+  return { choices, ref, needsChoice: needsChoice || (!!row.workbookWorkerId && !explicit && choices.length > 0) };
+}
+
+function resolvePerson(directory, site, row, date, job) {
+  const options = workerChoices(directory, site, row.name);
+  const ref = row.workbookWorkerId;
+  const pick = options.find(v => v.ref === ref && v.kind === 'db');
+  const unique = new Set(options.map(v => v.person)).size === 1;
+  const evidence = !ref && !unique
+    ? options.filter(v => v.matches?.some(([day, trade]) => day === date && trade === job)) : [];
+  // A previously linked ID must not silently transfer to a different namesake.
+  const hit = ref ? pick : unique ? options[0]
+    : new Set(evidence.map(v => v.person)).size === 1 ? evidence[0] : null;
+  const ambiguous = options.length > 1 || !!ref;
+  return {
+    person: hit?.person || null,
+    source: hit?.kind || 'unknown',
+    suffix: hit && !unique ? ' · ' + hit.db_no : '',
+    reason: hit ? '' : ambiguous ? '동명이인 또는 연결 정보 확인 필요' : '근로자DB 및 현장 계약 등록부 미확인',
+  };
+}
+
+// Keep a row per trade for attendance, and a separate identity for headcounts.
+function workerFor(map, row, directory, site, date) {
   const name = String(row?.name || '').trim();
   if (!name) return null;
   const job = String(row?.job || '').trim() || '미지정';
-  const key = job + '::' + normalizeSearch(name);
-  if (!map.has(key)) map.set(key, { key, job, name });
+  const identity = resolvePerson(directory, site, row, date, job);
+  const key = JSON.stringify([job, identity.person || [directory ? site : '', normalizeSearch(name), row.workbookWorkerId]]);
+  if (!map.has(key)) map.set(key, { key, job, name, ...identity });
   return map.get(key);
 }
 
-export function buildMonth(year, month, reports) {
+export function workforceCounts(rows) {
+  const people = new Set();
+  const database = new Set();
+  let pending = 0;
+  for (const row of rows) {
+    if (!row.person) { pending++; continue; }
+    people.add(row.person);
+    if (row.source === 'db') database.add(row.person);
+  }
+  return { people: people.size, database: database.size, contract: people.size - database.size,
+    registrations: rows.length, pending };
+}
+
+export function monthlyTotals(rows, month) {
+  const present = rows.filter(w => w.months.has(month));
+  return { ...workforceCounts(present), days: present.reduce((n, w) => n + w.months.get(month).size, 0) };
+}
+
+export function buildMonth(year, month, reports, directory, site = '') {
   const workers = new Map();
   const days = Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
     const date = new Date(year, month, i + 1);
     const key = formatYYMMDD(date);
     for (const row of reportWorkers(reports[key]?.workers)) {
-      const worker = workerFor(workers, row);
+      const worker = workerFor(workers, row, directory, site, key);
       if (worker) (worker.days ??= new Set()).add(i + 1);
     }
     return { num: i + 1, weekDay: date.getDay(), key };
@@ -64,15 +130,16 @@ function addDay(months, month, day) {
   months.get(month).add(day);
 }
 
-export function buildCumulative(reports) {
+export function buildCumulative(reports, directory) {
   const workers = new Map();
   for (const report of reports) {
     const date = reportDate(report.date);
     if (!date) continue;
     const month = date.getFullYear() + '-' + pad(date.getMonth() + 1);
     const project = String(report.project_name || '').trim() || '현장 미등록';
+    const dateKey = formatYYMMDD(date);
     for (const row of reportWorkers(report.workers)) {
-      const worker = workerFor(workers, row);
+      const worker = workerFor(workers, row, directory, project, dateKey);
       if (!worker) continue;
       worker.months ??= new Map();
       worker.sites ??= new Map();

@@ -36,6 +36,11 @@
 .wf-metrics strong { color: var(--erp-blue); font-size: 16px; }
 .wf-metrics > span { border-left: 1px solid var(--erp-line); margin-left: 6px; padding-left: 14px; font-weight: 400; color: var(--erp-muted); }
 .wf-metrics b { color: var(--erp-ink); }
+.wf-head .wf-metrics { font-size: 13px; gap: 5px; }
+.wf-head .wf-metrics strong { font-size: 14px; }
+.wf-sources { font-size: 12px; margin-left: 4px; }
+.wf-metrics .wf-unmatched, .wf-table .wf-unmatched, .wf-panel .wf-unmatched { color: #995205; font-weight: 600; }
+.wf-db-no { color: var(--erp-blue); font-size: 12px; }
 .wf-metrics svg, .wf-head > svg { color: var(--erp-blue); }
 .wf-search .MuiAutocomplete-root { width: 170px; min-width: 110px; flex: 1 1 auto; }
 .wf-search .MuiInputBase-root { height: 32px; font-size: 13px; }
@@ -81,6 +86,10 @@
   border-color: #c6d8e9; border-top-width: 1px; border-bottom: none;
 }
 .wf-table tfoot .wf-sum { background: #cce4f7; }
+.wf-compare tfoot tr :is(td,th) { height: 29px; padding: 0; line-height: 1; font-size: 12px; }
+.wf-compare tfoot tr:first-child :is(td,th) { bottom: 58px; }
+.wf-compare tfoot tr:nth-child(2) :is(td,th) { bottom: 29px; }
+.wf-compare tfoot tr:last-child :is(td,th) { background: #d8eaf9; }
 .wf-table button, .wf-roster { background: none; border: 0; padding: 0; font: inherit; color: inherit; width: 100%; min-height: 28px; }
 .wf-table button:hover { text-decoration: underline; }
 .wf-table tbody th { font-weight: 600; }
@@ -170,6 +179,7 @@
   .wf-metrics { flex-wrap: wrap; }
 }
 @container workforce-grid (max-width: 1030px) {
+  .wf-compare tfoot tr td:not(.wf-sum) { font-size: 11px; letter-spacing: -.5px; padding-inline: 0; }
   .wf-compare { min-width: 765px; --wf-job: 72px; --wf-person: 80px; --wf-sum: 78px; }
   .wf-compare .wf-site { width: 144px; }
   .wf-compare thead tr + tr th span { display: none; }
@@ -179,6 +189,9 @@
   .wf-table tfoot td { font-size: 12px; }
 }
 @container workforce-grid (max-width: 860px) {
+  .wf-compare .wf-site { width: 78px; }
+  .wf-compare td.wf-site-name { padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-compare tfoot tr td:not(.wf-sum) { letter-spacing: -.8px; }
   .wf-month { --wf-job: 67px; --wf-person: 74px; --wf-sum: 49px; --wf-day: 20px; }
   .wf-month tfoot td:not(.wf-sum) { font-size: 11px; letter-spacing: -.4px; }
 }

@@ -1,8 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMonth, buildCumulative, recentMonths, totalDays, durationGroup } from '../src/utils/workforceAttendance.js';
+import { buildMonth, buildCumulative, recentMonths, totalDays, durationGroup,
+  workforceCounts, monthlyTotals, attendanceDirectory, reportIdentity } from '../src/utils/workforceAttendance.js';
+import { changeWorkerField, editableWorkers, prepareWorkersForSave } from '../src/utils/workerRowEditing.js';
 
 const worker = { name: '김예시', job: '합지' };
+
+const folder = attendanceDirectory({ records: [
+  { site: '가', nm: '김예시', ref: 'a', person: 'a', kind: 'db', db_no: 1, job: '합지', matches: [['25.11.04','직영']] },
+  { site: '가', nm: '김예시', ref: 'b', person: 'b', kind: 'db', db_no: 2, job: '합지' },
+  { site: '가', nm: '이예시', ref: 'c', person: 'c', kind: 'contract' },
+  { site: '나', nm: '김예시', ref: 'd', person: 'a', kind: 'db' },
+] });
+
+test('동명이인의 같은 날 같은 직종도 구분하고 복수 직종은 실인원만 한 번 집계', () => {
+  const a = { ...worker, workbookWorkerId:'a' };
+  const b = { ...worker, workbookWorkerId:'b' };
+  const data = {
+    '25.11.01': { workers:[a,b,{...a,id:77}] },
+    '25.11.02': { workers:[{...a,job:'직영'}, {job:'합지', name:'이예시'}] },
+    '25.11.04': { workers:[{...worker,job:'직영'}] },
+  };
+  const rows = buildMonth(2025,10,data,folder,'가').workers;
+  assert.deepEqual(workforceCounts(rows),{people:3,database:2,contract:1,pending:0,registrations:4});
+  assert.equal(new Set(rows.filter(w=>w.name===a.name).map(w=>w.suffix)).size,2);
+  assert.deepEqual([...rows.find(w=>w.job==='직영').days],[2,4]);
+  const cumulative = buildCumulative(Object.entries(data).map(([date,v])=>({date,...v,project_name:'가'})),folder);
+  assert.deepEqual(monthlyTotals(cumulative,'2025-11'),{ ...workforceCounts(rows), days:5 });
+  assert.equal(workforceCounts(rows.filter(w=>w.name===worker.name)).people,2);
+  assert.equal(monthlyTotals(cumulative,'2025-12').people,0);
+});
+
+test('직종이나 이름만으로 동명이인 추측 금지, 근거 불충분 시 미확인 출역 보존', () => {
+  const rows = buildMonth(2025,10,{ '25.11.05':{workers:[worker,{name:'미등록',job:'직영'}]} },folder,'가').workers;
+  assert.deepEqual(workforceCounts(rows),{people:0,database:0,contract:0,registrations:2,pending:2});
+  assert.equal(rows.reduce((s,w)=>s+w.days.size,0),2);
+  const [stale]=buildCumulative([{project_name:'나',date:'25.11.01',workers:[{...worker,workbookWorkerId:'b'}]}],folder);
+  assert.equal(stale.person,null);
+});
+
+test('근로자DB 선택은 명단 복사에 유지되고 성명을 바꾸면 해제된다', () => {
+  assert.equal(reportIdentity(folder,'가',worker).needsChoice,true);
+  const linked=changeWorkerField(worker,'workbookWorkerId','b');
+  const [saved]=prepareWorkersForSave(editableWorkers([linked],true));
+  assert.equal(reportIdentity(folder,'가',saved).ref,'b');
+  assert.equal(changeWorkerField(saved,'name','다른사람').workbookWorkerId,undefined);
+  assert.equal(reportIdentity(folder,'나',worker).ref,'d');
+});
+
+test('여러 현장의 동일 근로자 식별키는 통합하고 같은 날을 중복 계산하지 않는다',()=>{
+  const rows=buildCumulative([
+    {date:'25.11.01',project_name:'가',workers:[{...worker,workbookWorkerId:'a'}]},
+    {date:'25.11.01',project_name:'나',workers:[{...worker,workbookWorkerId:'d'}]},
+  ],folder);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].sites.size,2);
+  assert.equal(monthlyTotals(rows,'2025-11').days,1);
+});
 
 test('월간 출역표와 달력은 같은 일자를 한 번만 집계하고 윤년과 직종을 구분한다', () => {
   const month = buildMonth(2024, 1, {

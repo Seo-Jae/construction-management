@@ -17,6 +17,11 @@ export function editableWorkers(workers, copying = false) {
 
 export function changeWorkerField(row, field, value) {
   if (row[field] === value) return row;
+  if (field === 'name' && row.workbookWorkerId) {
+    const changed = { ...row, name: value };
+    delete changed.workbookWorkerId;
+    return changed;
+  }
   if (field === 'job' && (!row.process || row.process === row.job)) {
     return { ...row, job: value, process: value };
   }

@@ -10,6 +10,7 @@ import WorkerBulkEditor from './WorkerBulkEditor.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
 import { workerAutocompleteCommitValue } from '../utils/dailyReportSuggestions.js';
+import { reportIdentity } from '../utils/workforceAttendance.js';
 import {
   applyWorkerBulkEdit, changeWorkerField, duplicateWorkerRows, editableWorkers, nextWorkerCell,
 } from '../utils/workerRowEditing.js';
@@ -33,7 +34,8 @@ function focusCell(root, row, column) {
 }
 
 // Only rerender the edited row, even when a full crew is registered.
-const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSelect, onChange }) {
+const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSelect, onChange, directory, projectName }) {
+  const identity = reportIdentity(directory, projectName, row);
   return (
     <tr data-checked={selected}>
       <td><input type="checkbox" aria-label={`${index + 1}행 선택`} checked={selected}
@@ -65,6 +67,16 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
               <input {...attrs} value={row[field]} onChange={event => update(event.target.value)}
                 {...(col >= 5 ? { type: 'number', min: 0, step: 0.5 } : {})} />
             )}
+            {field === 'name' && identity.needsChoice && (
+              <select className="daily-identity" aria-label={`${index + 1}행 근로자DB 동명이인 선택`}
+                value={identity.ref || ''} required
+                onChange={event => onChange(index, 'workbookWorkerId', event.target.value)}>
+                <option value="">동명이인 선택</option>
+                {identity.choices.map(v => <option key={v.ref} value={v.ref}>
+                  {v.job || '직종 미지정'} · DB {v.db_no}
+                </option>)}
+              </select>
+            )}
           </td>
         );
       })}
@@ -73,7 +85,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 });
 
 export default function DailyWorkerGrid({
-  workers, updateWorkers, reportDate, savedData, options, footer,
+  workers, updateWorkers, reportDate, savedData, options, footer, directory, projectName,
 }) {
   const toast = useDashboardToast();
   const root = useRef(null);
@@ -199,7 +211,7 @@ export default function DailyWorkerGrid({
             </thead>
             <tbody>
               {workers.map((row, i) => <WorkerRow key={row.id} index={i} row={row} selected={selected.includes(row.id)}
-                options={options} onSelect={select} onChange={edit} />)}
+                directory={directory} projectName={projectName} options={options} onSelect={select} onChange={edit} />)}
             </tbody>
           </table>
         </div>

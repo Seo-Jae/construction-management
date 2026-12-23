@@ -22,6 +22,8 @@ import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
 import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditing.js';
+import { useWorkforceDirectory } from '../hooks/useWorkforceDirectory.js';
+import { reportIdentity } from '../utils/workforceAttendance.js';
 import { formatYYMMDD, reportDay, reportMonth } from '../utils/dailyReportCalendar.js';
 import './DailyReport.css';
 
@@ -327,6 +329,7 @@ export default function DailyReport({
   const month = useMemo(() => reportMonth(year, monthIndex, display), [year, monthIndex, display]);
   const day = useMemo(() => reportDay(reportDate, display), [reportDate, display]);
   const projectName = userProfile.project_name;
+  const directory = useWorkforceDirectory(projectName, 'daily');
   const revert = () => {
     setDraft(null);
     setRevision(n => n + 1);
@@ -340,9 +343,25 @@ export default function DailyReport({
       toast(`${invalid + 1}행의 구분, 성명, 공정과 주간·야간 공수를 확인해 주세요.`, 'warning');
       return false;
     }
+    if (directory.loading) {
+      toast('근로자DB를 확인하고 있습니다. 잠시 후 다시 저장해 주세요.', 'warning');
+      return false;
+    }
+    for (const [i, row] of prepared.entries()) {
+      const { ref, needsChoice } = reportIdentity(directory.index, projectName, row);
+      if (needsChoice && !ref) {
+        toast(`${i + 1}행 ${row.name} 님과 같은 이름이 있습니다. 성명 아래에서 근로자를 선택해 주세요.`, 'warning');
+        return false;
+      }
+      if (ref) row.workbookWorkerId = ref;
+    }
     setSaving(true);
     try {
       if (!await onSaveWorkers(key, prepared)) return false;
+      if (directory.error) {
+        directory.reload();
+        toast('일보를 저장했습니다. 근로자DB 연결 상태를 다시 확인해 주세요.', 'warning');
+      }
       setDraft(null);
       return true;
     } finally {
@@ -391,7 +410,7 @@ export default function DailyReport({
         </div>
         <DayRoster day={day} projectName={projectName} closed={closed}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
-          gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate }}
+          gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index, projectName }}
           dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}
           onDownload={requireSaved(() => handleDownloadExcel(day))}
           onDeadline={handleToggleDeadline} onNoTask={handleSetNoTask} />

@@ -301,6 +301,12 @@
 .daily-grid th:nth-last-child(-n+2) { width: 7%; }
 .daily-grid td:nth-child(2) { color: var(--erp-muted); }
 .daily-grid td:nth-child(4) input { font-weight: 600; }
+.daily-grid .daily-identity {
+  display: block; width: calc(100% - 8px); margin: 0 4px 4px; padding: 3px;
+  font: inherit; font-size: 12px; color: var(--erp-blue); border-radius: 3px;
+  border: 1px solid var(--erp-line); background: #f5f9fc;
+}
+.daily-grid .daily-identity:invalid { color: #8d5000; border-color: #e9bd82; background: #fff8e9; }
 .daily-grid input[type=checkbox] {
   accent-color: var(--erp-blue);
   vertical-align: middle;
