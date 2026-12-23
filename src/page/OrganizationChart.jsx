@@ -1,13 +1,13 @@
-import React, {
+import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   ClickAwayListener,
@@ -28,8 +28,16 @@ import {
   Typography,
 } from '@mui/material';
 import { supabase } from '../supabaseClient';
-import { UI_FONT_FAMILY } from '../theme.js';
+import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
+import ViewSidebarOutlined from '@mui/icons-material/ViewSidebarOutlined';
+import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import FitScreenOutlined from '@mui/icons-material/FitScreenOutlined';
+import UnfoldLess from '@mui/icons-material/UnfoldLess';
+import UnfoldMore from '@mui/icons-material/UnfoldMore';
 import { loadOrganizationPhotos } from '../utils/organizationPhotos.js';
+import { buildOrganizationDirectory, fitOrganization, togglePerson } from '../utils/organizationDirectory.js';
+import { EmployeeDetails, OrganizationAvatar, OrganizationDirectory } from './OrganizationDirectory.jsx';
+import './OrganizationChart.css';
 
 const TABLE_NAME = 'organization_chart_nodes';
 const ROOT_KEY = '__root__';
@@ -60,10 +68,9 @@ const DEPARTMENT_COLOR_PRESETS = [
   '#334155',
 ];
 const BASE_RENDER_SCALE = 0.7;
-const ZOOM_MIN = 0.6;
+const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 1.4;
 const ZOOM_STEP = 0.1;
-const CHART_FONT_FAMILY = UI_FONT_FAMILY;
 const SNAP_GRID = {
   x: 24,
   y: 24,
@@ -656,7 +663,7 @@ function NodeMenu({
           size="small"
           aria-label="조직도 메뉴"
           aria-haspopup="menu"
-          aria-expanded={Boolean(anchor) ? 'true' : undefined}
+          aria-expanded={anchor ? 'true' : undefined}
           onPointerDown={(event) => {
             event.stopPropagation();
           }}
@@ -776,306 +783,95 @@ function NodeMenu({
   );
 }
 
+function BranchHandle({ group, moving, onStart }) {
+  return (
+    <line className="branch-drag-handle" data-branch-handle="true"
+      x1={group.x1} y1={group.y} x2={group.x2} y2={group.y}
+      stroke={moving ? 'rgba(14,165,233,0.86)' : 'rgba(14,165,233,0.05)'}
+      strokeWidth={BRANCH_LINE.handleStrokeWidth} strokeLinecap="round"
+      vectorEffect="non-scaling-stroke" onPointerDown={event => onStart(event, group)}>
+      <title>{group.parentLabel} 아래 가로 분기선 높이 이동</title>
+    </line>
+  );
+}
+
+function EmployeeButton({ node, selectedId, onShowDetails, layoutMode }) {
+  const name = node.person_name || '이름 미입력';
+  const position = node.position_title || '직책 미입력';
+  return (
+    <button type="button" className="org-person" aria-label={name + ' ' + position}
+      aria-pressed={node.id === selectedId} disabled={layoutMode} title={[name, position, node.contact].filter(Boolean).join(' · ')}
+      onClick={() => onShowDetails(node)}>
+      <OrganizationAvatar node={node} />
+      <span>
+        <span className="org-person-title"><strong>{name}</strong> {position}</span>
+        <span className="org-contact">{node.contact || '연락처 미입력'}</span>
+      </span>
+    </button>
+  );
+}
+
 function MemberCard({
-  node,
-  accentColor,
-  editMode,
-  layoutMode,
-  dragging,
-  onDragStart,
-  onDragEnd,
-  onShowDetails,
-  onAddDepartment,
-  onAddPerson,
-  onAddSibling,
-  onEdit,
-  onDelete,
+  node, editMode, layoutMode, dragging, onDragStart, onDragEnd, selectedId, onShowDetails,
+  onAddDepartment, onAddPerson, onAddSibling, onEdit, onDelete,
 }) {
   return (
-    <Paper
-      variant="outlined"
-      data-chart-node="true"
-      draggable={layoutMode}
-      onDragStart={(event) => onDragStart(event, node)}
-      onDragEnd={onDragEnd}
-      onClick={() => {
-        if (!layoutMode && node.person_name) onShowDetails(node);
-      }}
-      sx={{
-        position: 'relative',
-        height: LAYOUT.memberHeight,
-        display: 'flex',
-        alignItems: 'stretch',
-        overflow: 'hidden',
-        borderRadius: 1,
-        borderColor: '#cbd5e1',
-        bgcolor: '#ffffff',
-        boxShadow: '0 2px 7px rgba(15,23,42,0.06)',
-        cursor: layoutMode ? 'grab' : 'pointer',
-        opacity: dragging ? 0.45 : 1,
-        transition: 'border-color 120ms ease, box-shadow 120ms ease',
-        '&:hover': {
-          borderColor: layoutMode ? '#94a3b8' : accentColor,
-          boxShadow: layoutMode
-            ? '0 2px 7px rgba(15,23,42,0.06)'
-            : '0 5px 13px rgba(15,23,42,0.13)',
-        },
-      }}
-    >
-      <Box sx={{ flex: '0 0 4px', bgcolor: accentColor }} />
-      <Avatar variant="square" src={node.photo_url || undefined} alt={`${node.person_name || '직원'} 프로필`}
-        sx={{ width: 42, height: 42, alignSelf: 'center', ml: 0.75, flexShrink: 0, bgcolor: '#e2e8f0', color: '#64748b', borderRadius: 0.5 }} />
-      <Stack
-        spacing={0.15}
-        justifyContent="center"
-        sx={{
-          minWidth: 0,
-          flex: 1,
-          pl: 1,
-          pr: editMode ? 3.15 : 0.85,
-          py: 0.45,
-        }}
-      >
-        <Typography noWrap sx={{ color: '#475569', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '-0.01em' }}>
-          {node.position_title || '직책 미입력'}
-        </Typography>
-        <Typography noWrap sx={{ color: '#020617', fontSize: '0.86rem', fontWeight: 900, letterSpacing: '-0.02em' }}>
-          {node.person_name || '이름 미입력'}
-        </Typography>
-        <Typography noWrap sx={{ color: '#475569', fontSize: '0.64rem', fontWeight: 750, letterSpacing: '-0.01em' }}>
-          {node.contact || '연락처 미입력'}
-        </Typography>
-      </Stack>
-
-      {editMode && (
-        <NodeMenu
-          node={node}
-          onAddDepartment={onAddDepartment}
-          onAddPerson={onAddPerson}
-          onAddSibling={onAddSibling}
-          onEdit={onEdit}
-          onDelete={onDelete}
-        />
-      )}
-    </Paper>
+    <div className="org-member" data-chart-node="true" draggable={layoutMode}
+      style={{ height: LAYOUT.memberHeight, opacity: dragging ? 0.45 : 1 }}
+      onDragStart={event => onDragStart(event, node)} onDragEnd={onDragEnd}>
+      <EmployeeButton {...{ node, selectedId, layoutMode, onShowDetails }} />
+      {editMode && <NodeMenu {...{ node, onAddDepartment, onAddPerson, onAddSibling, onEdit, onDelete }} />}
+    </div>
   );
 }
 
 function DepartmentGroup({
-  node,
-  members,
-  memberCount,
-  showsAggregateCount,
-  position,
-  size,
-  editMode,
-  layoutMode,
-  moving,
-  memberDraggingId,
-  memberDropTargetId,
-  onPointerDown,
-  onMemberDragStart,
-  onMemberDragEnd,
-  onMemberDragOver,
-  onMemberDragLeave,
-  onMemberDrop,
-  onShowDetails,
-  onAddDepartment,
-  onAddPerson,
-  onAddSibling,
-  onChangeColor,
-  onEdit,
-  onDelete,
+  node, members, memberCount, showsAggregateCount, position, size, editMode, layoutMode, moving,
+  memberDraggingId, memberDropTargetId, onPointerDown, onMemberDragStart, onMemberDragEnd,
+  onMemberDragOver, onMemberDragLeave, onMemberDrop, selectedId, onShowDetails,
+  onAddDepartment, onAddPerson, onAddSibling, onChangeColor, onEdit, onDelete,
 }) {
-  const activeMemberDrop = memberDropTargetId === node.id;
-  const departmentColor = normalizeHexColor(node.card_color);
-
+  const root = !node.parent_id;
+  const actions = { onAddDepartment, onAddPerson, onAddSibling, onEdit, onDelete };
   return (
-    <Paper
-      variant="outlined"
-      data-chart-node="true"
-      onDragOver={(event) => onMemberDragOver(event, node)}
-      onDragLeave={(event) => onMemberDragLeave(event, node)}
-      onDrop={(event) => onMemberDrop(event, node)}
-      sx={{
-        position: 'absolute',
-        left: position.x,
-        top: position.y,
-        zIndex: moving ? 5 : 2,
-        width: size.width,
-        minHeight: size.height,
-        overflow: 'hidden',
-        borderRadius: 1.2,
-        borderWidth: activeMemberDrop ? 2 : 1,
-        borderColor: activeMemberDrop ? '#0ea5e9' : '#94a3b8',
-        bgcolor: '#f8fafc',
-        boxShadow: moving
-          ? '0 14px 32px rgba(15,23,42,0.22)'
-          : '0 5px 14px rgba(15,23,42,0.09)',
-        userSelect: layoutMode ? 'none' : 'auto',
-      }}
-    >
-      <Box
-        onPointerDown={(event) => onPointerDown(event, node)}
-        sx={{
-          position: 'relative',
-          height: LAYOUT.departmentHeaderHeight,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          px: 1.15,
-          pr: editMode ? 3.6 : 1.15,
-          bgcolor: departmentColor,
-          color: '#ffffff',
-          cursor: layoutMode ? (moving ? 'grabbing' : 'grab') : 'default',
-          touchAction: layoutMode ? 'none' : 'auto',
-        }}
-      >
-        <Typography noWrap sx={{ fontSize: '0.88rem', fontWeight: 900, letterSpacing: '-0.02em' }}>
-          {node.department || '부서 미입력'}
-        </Typography>
-        <Typography sx={{ mt: 0.15, color: 'rgba(255,255,255,0.94)', fontSize: '0.65rem', fontWeight: 800, letterSpacing: '-0.01em' }}>
-          {showsAggregateCount ? '총 구성원' : '구성원'} {memberCount}명
-          {layoutMode ? ' · 끌어서 위치 이동' : ''}
-        </Typography>
-
-        {editMode && (
-          <NodeMenu
-            node={node}
-            light
-            onAddDepartment={onAddDepartment}
-            onAddPerson={onAddPerson}
-            onAddSibling={onAddSibling}
-            onChangeColor={onChangeColor}
-            onEdit={onEdit}
-            onDelete={onDelete}
-          />
-        )}
-      </Box>
-
+    <div className="org-unit org-department" data-chart-node="true" data-root={root}
+      data-moving={moving} data-drop={memberDropTargetId === node.id}
+      style={{ left: position.x, top: position.y, ...size, '--department-color': normalizeHexColor(node.card_color) }}
+      onDragOver={event => onMemberDragOver(event, node)}
+      onDragLeave={event => onMemberDragLeave(event, node)}
+      onDrop={event => onMemberDrop(event, node)}>
+      <div className="org-unit-heading" style={{ height: LAYOUT.departmentHeaderHeight }}
+        onPointerDown={event => onPointerDown(event, node)}>
+        <strong>{node.department || '부서 미입력'}</strong>
+        <span>{showsAggregateCount ? '총 ' : ''}{memberCount}명</span>
+        {editMode && <NodeMenu node={node} light={root} onChangeColor={onChangeColor} {...actions} />}
+      </div>
       {members.length > 0 && (
-        <Stack spacing={`${LAYOUT.memberGap}px`} sx={{ p: `${LAYOUT.memberPadding}px` }}>
-          {members.map((member) => (
-            <MemberCard
-              key={member.id}
-              node={member}
-              accentColor={departmentColor}
-              editMode={editMode}
-              layoutMode={layoutMode}
-              dragging={memberDraggingId === member.id}
-              onDragStart={onMemberDragStart}
-              onDragEnd={onMemberDragEnd}
-              onShowDetails={onShowDetails}
-              onAddDepartment={onAddDepartment}
-              onAddPerson={onAddPerson}
-              onAddSibling={onAddSibling}
-              onEdit={onEdit}
-              onDelete={onDelete}
-            />
+        <div className="org-members" style={{ paddingBlock: LAYOUT.memberPadding, gap: LAYOUT.memberGap }}>
+          {members.map(member => (
+            <MemberCard key={member.id} node={member} editMode={editMode} layoutMode={layoutMode}
+              dragging={memberDraggingId === member.id} onDragStart={onMemberDragStart} onDragEnd={onMemberDragEnd}
+              selectedId={selectedId} onShowDetails={onShowDetails} {...actions} />
           ))}
-        </Stack>
+        </div>
       )}
-
-      {activeMemberDrop && (
-        <Box
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 7,
-            pointerEvents: 'none',
-            display: 'grid',
-            placeItems: 'center',
-            bgcolor: 'rgba(14,165,233,0.86)',
-          }}
-        >
-          <Typography sx={{ px: 1, color: '#ffffff', fontSize: '0.68rem', fontWeight: 900 }}>
-            이 부서로 소속 변경
-          </Typography>
-        </Box>
-      )}
-    </Paper>
+      {memberDropTargetId === node.id && <div className="org-drop">이 부서로 소속 변경</div>}
+    </div>
   );
 }
 
 function PersonNode({
-  node,
-  position,
-  size,
-  editMode,
-  layoutMode,
-  moving,
-  onPointerDown,
-  onShowDetails,
-  onAddDepartment,
-  onAddPerson,
-  onAddSibling,
-  onEdit,
-  onDelete,
+  node, position, size, editMode, layoutMode, moving, onPointerDown, selectedId, onShowDetails,
+  onAddDepartment, onAddPerson, onAddSibling, onEdit, onDelete,
 }) {
   return (
-    <Paper
-      variant="outlined"
-      data-chart-node="true"
-      onPointerDown={(event) => onPointerDown(event, node)}
-      onClick={() => {
-        if (!layoutMode && node.person_name) onShowDetails(node);
-      }}
-      sx={{
-        position: 'absolute',
-        left: position.x,
-        top: position.y,
-        zIndex: moving ? 5 : 2,
-        width: size.width,
-        height: size.height,
-        overflow: 'hidden',
-        borderRadius: 2,
-        borderColor: '#64748b',
-        bgcolor: '#ffffff',
-        boxShadow: moving
-          ? '0 14px 32px rgba(15,23,42,0.22)'
-          : '0 5px 14px rgba(15,23,42,0.10)',
-        cursor: layoutMode ? (moving ? 'grabbing' : 'grab') : 'pointer',
-        touchAction: layoutMode ? 'none' : 'auto',
-        userSelect: layoutMode ? 'none' : 'auto',
-        transition: 'border-color 120ms ease, box-shadow 120ms ease',
-        '&:hover': {
-          borderColor: layoutMode ? '#64748b' : '#0f766e',
-          boxShadow: moving
-            ? '0 14px 32px rgba(15,23,42,0.22)'
-            : '0 7px 18px rgba(15,23,42,0.16)',
-        },
-      }}
-    >
-      <Box sx={{ position: 'relative', py: 0.65, px: 1.2, pr: editMode ? 3.7 : 1.2, bgcolor: '#334155' }}>
-        <Typography noWrap sx={{ color: '#ffffff', fontSize: '0.76rem', fontWeight: 900, textAlign: 'center', letterSpacing: '-0.01em' }}>
-          {node.position_title || '직책 미입력'}
-        </Typography>
-
-        {editMode && (
-          <NodeMenu
-            node={node}
-            light
-            onAddDepartment={onAddDepartment}
-            onAddPerson={onAddPerson}
-            onAddSibling={onAddSibling}
-            onEdit={onEdit}
-            onDelete={onDelete}
-          />
-        )}
-      </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.7 }}>
-      <Avatar variant="square" src={node.photo_url || undefined} alt={`${node.person_name || '직원'} 프로필`}
-        sx={{ width: 42, height: 42, flexShrink: 0, bgcolor: '#e2e8f0', color: '#64748b', borderRadius: 0.5 }} />
-      <Stack spacing={0.15} sx={{ minWidth: 0, flex: 1 }}>
-        <Typography noWrap sx={{ maxWidth: '100%', color: '#020617', fontSize: '0.94rem', fontWeight: 900, letterSpacing: '-0.02em' }}>
-          {node.person_name || '이름 미입력'}
-        </Typography>
-        <Typography noWrap sx={{ maxWidth: '100%', color: '#475569', fontSize: '0.68rem', fontWeight: 750, letterSpacing: '-0.01em' }}>
-          {node.contact || '연락처 미입력'}
-        </Typography>
-      </Stack>
-      </Box>
-    </Paper>
+    <div className="org-unit org-standalone" data-chart-node="true" data-root={!node.parent_id}
+      data-moving={moving} style={{ left: position.x, top: position.y, ...size }}
+      onPointerDown={event => onPointerDown(event, node)}>
+      <EmployeeButton {...{ node, selectedId, layoutMode, onShowDetails }} />
+      {editMode && <NodeMenu
+        {...{ node, onAddDepartment, onAddPerson, onAddSibling, onEdit, onDelete }} />}
+    </div>
   );
 }
 
@@ -1092,7 +888,7 @@ export default function OrganizationChart({
   const zoomRef = useRef(1);
   const positionOverridesRef = useRef({});
   const branchOverridesRef = useRef({});
-  const hasCenteredRef = useRef(false);
+  const autoFit = useRef(true);
 
   const [nodes, setNodes] = useState([]);
   const [storedUpdatedAt, setStoredUpdatedAt] = useState('');
@@ -1117,7 +913,10 @@ export default function OrganizationChart({
   const [memberDraggingId, setMemberDraggingId] = useState('');
   const [memberDropTargetId, setMemberDropTargetId] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedPerson, setSelectedPerson] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [split, setSplit] = useState(false);
+  const [sitesFolded, setSitesFolded] = useState(false);
+  const [query, setQuery] = useState('');
   const [colorTarget, setColorTarget] = useState(null);
   const [colorValue, setColorValue] = useState(DEFAULT_DEPARTMENT_COLOR);
   const [savingColor, setSavingColor] = useState(false);
@@ -1197,11 +996,13 @@ export default function OrganizationChart({
   }, []);
 
   useEffect(() => {
-    loadNodes();
-
     const handleFocus = () => loadNodes();
+    const initialLoad = window.requestAnimationFrame(handleFocus);
     window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
+    return () => {
+      window.cancelAnimationFrame(initialLoad);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [loadNodes]);
 
   const nodeById = useMemo(() => buildNodeMap(nodes), [nodes]);
@@ -1229,6 +1030,39 @@ export default function OrganizationChart({
     return () => { active = false; };
   }, [dialogOpen, isSuperAdmin]);
   const childrenByParent = useMemo(() => buildChildrenMap(nodes), [nodes]);
+  const directory = useMemo(
+    () => buildOrganizationDirectory(nodes, childrenByParent, ROOT_KEY),
+    [nodes, childrenByParent],
+  );
+  const selected = directory.byId.get(selectedId);
+  const listMode = split || Boolean(query.trim());
+  const selectPerson = node => setSelectedId(previous => togglePerson(previous, node.id));
+  const switchView = () => {
+    setQuery('');
+    setSitesFolded(false);
+    if (listMode) {
+      setSplit(false);
+      setSelectedId(null);
+      autoFit.current = true;
+    } else {
+      setSplit(true);
+      if (!selected) {
+        const me = currentUserId && directory.people.find(row => row.node.profile_user_id === currentUserId);
+        setSelectedId(me?.node.id ?? directory.people[0]?.node.id ?? null);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!selected || dialogOpen || colorTarget) return;
+    const close = event => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      if (event.target.type === 'search' && event.target.value) return;
+      setSelectedId(null);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [selected, dialogOpen, colorTarget]);
   const departmentMemberStats = useMemo(
     () => buildDepartmentMemberStats(nodes, childrenByParent),
     [childrenByParent, nodes],
@@ -1245,6 +1079,15 @@ export default function OrganizationChart({
     () => nodes.filter((node) => structuralNodeIds.has(node.id)),
     [nodes, structuralNodeIds],
   );
+  // Site groups are the lowest departments under a division. Fold only the
+  // displayed cards, keeping the full tree for counts, editing and search.
+  const sites = useMemo(() => new Set(directory.rows.filter(row =>
+    row.department && row.depth >= 2 && departmentMemberStats.get(row.node.id)?.count &&
+    !departmentMemberStats.get(row.node.id).includesSubdepartments
+  ).map(row => row.node.id)), [directory, departmentMemberStats]);
+  const chartNodes = useMemo(() => sitesFolded
+    ? structuralNodes.filter(node => !sites.has(directory.byId.get(node.id)?.groupId))
+    : structuralNodes, [sitesFolded, structuralNodes, sites, directory]);
   const autoPositions = useMemo(
     () =>
       createAutoLayout({
@@ -1259,16 +1102,14 @@ export default function OrganizationChart({
   const itemSizeById = useMemo(
     () =>
       new Map(
-        structuralNodes.map((node) => [
+        chartNodes.map((node) => [
           node.id,
-          getLayoutItemSize(
-            node,
-            childrenByParent,
-            structuralNodeIds,
-          ),
+          sitesFolded && sites.has(node.id)
+            ? { width: LAYOUT.departmentWidth, height: LAYOUT.departmentHeaderHeight }
+            : getLayoutItemSize(node, childrenByParent, structuralNodeIds),
         ]),
       ),
-    [childrenByParent, structuralNodeIds, structuralNodes],
+    [childrenByParent, structuralNodeIds, chartNodes, sitesFolded, sites],
   );
 
   const resolvedPositions = useMemo(() => {
@@ -1304,7 +1145,7 @@ export default function OrganizationChart({
   const layoutRects = useMemo(
     () =>
       new Map(
-        structuralNodes.map((node) => {
+        chartNodes.map((node) => {
           const position = resolvedPositions[node.id] || {
             x: LAYOUT.padding,
             y: LAYOUT.padding,
@@ -1324,7 +1165,7 @@ export default function OrganizationChart({
           ];
         }),
       ),
-    [itemSizeById, resolvedPositions, structuralNodes],
+    [itemSizeById, resolvedPositions, chartNodes],
   );
 
   const branchGroups = useMemo(() => {
@@ -1731,7 +1572,7 @@ export default function OrganizationChart({
     };
 
     setSaving(true);
-    let error = null;
+    let error;
 
     if (form.id) {
       const result = await supabase
@@ -1999,6 +1840,7 @@ export default function OrganizationChart({
 
       event.preventDefault();
       event.stopPropagation();
+      autoFit.current = false;
       branchDragStateRef.current = {
         parentId: branchGroup.parentId,
         parentLabel: branchGroup.parentLabel,
@@ -2098,6 +1940,7 @@ export default function OrganizationChart({
           .filter(([, position]) => Boolean(position)),
       );
 
+      autoFit.current = false;
       dragStateRef.current = {
         nodeId: node.id,
         pointerId: event.pointerId,
@@ -2345,6 +2188,8 @@ export default function OrganizationChart({
 
   const toggleEditMode = () => {
     if (savingLayout) return;
+    setSelectedId(null);
+    setSitesFolded(false);
     setEditMode((previous) => {
       const next = !previous;
       if (next) setLayoutMode(false);
@@ -2355,6 +2200,8 @@ export default function OrganizationChart({
 
   const toggleLayoutMode = () => {
     if (savingLayout) return;
+    setSelectedId(null);
+    setSitesFolded(false);
     setLayoutMode((previous) => {
       const next = !previous;
       if (next) setEditMode(false);
@@ -2404,6 +2251,7 @@ export default function OrganizationChart({
         y: anchorY - worldY * nextScale,
       };
 
+      autoFit.current = false;
       zoomRef.current = nextZoom;
       setZoom(nextZoom);
       setPanPosition(nextPan);
@@ -2466,6 +2314,7 @@ export default function OrganizationChart({
       if (!drag || drag.pointerId !== event.pointerId) return;
 
       event.preventDefault();
+      autoFit.current = false;
       setPanPosition({
         x: drag.origin.x + event.clientX - drag.startClientX,
         y: drag.origin.y + event.clientY - drag.startClientY,
@@ -2483,155 +2332,143 @@ export default function OrganizationChart({
     event.currentTarget.releasePointerCapture?.(event.pointerId);
   }, []);
 
-  useEffect(() => {
-    if (
-      loading ||
-      structuralNodes.length === 0 ||
-      hasCenteredRef.current
-    ) {
-      return undefined;
-    }
+  const fitChart = useCallback(() => {
+    const viewport = chartViewportRef.current;
+    if (!viewport) return;
+    const fit = fitOrganization(layoutRects, viewport.clientWidth, viewport.clientHeight, BASE_RENDER_SCALE * ZOOM_MAX);
+    if (!fit) return;
+    autoFit.current = true;
+    zoomRef.current = fit.scale / BASE_RENDER_SCALE;
+    setZoom(zoomRef.current);
+    setPanPosition(fit);
+  }, [layoutRects, setPanPosition]);
 
-    const frame = window.requestAnimationFrame(() => {
-      const viewport = chartViewportRef.current;
-      if (!viewport || layoutRects.size === 0) return;
-      let minimumX = Number.POSITIVE_INFINITY;
-      let maximumX = 0;
-      let minimumY = Number.POSITIVE_INFINITY;
-
-      layoutRects.forEach((rect) => {
-        minimumX = Math.min(minimumX, rect.x);
-        maximumX = Math.max(maximumX, rect.x + rect.width);
-        minimumY = Math.min(minimumY, rect.y);
+  useLayoutEffect(() => {
+    const viewport = chartViewportRef.current;
+    if (!viewport || loading || listMode) return;
+    const resize = () => {
+      if (autoFit.current) {
+        fitChart();
+        return;
+      }
+      // Opening details must not hide a manually zoomed employee behind the panel.
+      const active = viewport.querySelector('.org-person[aria-pressed="true"]');
+      if (!active) return;
+      const frame = viewport.getBoundingClientRect();
+      if (!frame.width || !frame.height) return;
+      const card = active.getBoundingClientRect();
+      const dx = Math.max(0, frame.left - card.left) - Math.max(0, card.right - frame.right);
+      const dy = Math.max(0, frame.top - card.top) - Math.max(0, card.bottom - frame.bottom);
+      if (dx || dy) setPanPosition({
+        x: panRef.current.x + dx * viewport.clientWidth / frame.width,
+        y: panRef.current.y + dy * viewport.clientHeight / frame.height,
       });
-      const chartCenterX = (minimumX + maximumX) / 2;
-
-      setPanPosition({
-        x: viewport.clientWidth / 2 - chartCenterX * renderScale,
-        y: 24 - minimumY * renderScale,
-      });
-      hasCenteredRef.current = true;
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, [
-    layoutRects,
-    loading,
-    renderScale,
-    setPanPosition,
-    structuralNodes.length,
-  ]);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [fitChart, loading, listMode, selectedId, setPanPosition]);
 
   return (
-    <Paper
-      variant="outlined"
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        border: 'none',
-        bgcolor: '#ffffff',
-        fontFamily: CHART_FONT_FAMILY,
-        textRendering: 'geometricPrecision',
-        WebkitFontSmoothing: 'antialiased',
-        '& .MuiTypography-root, & .MuiButton-root, & .MuiMenuItem-root, & .MuiInputBase-root, & .MuiFormLabel-root, & .MuiFormHelperText-root':
-          {
-            fontFamily: 'inherit',
-          },
-      }}
-    >
-      <Box
-        sx={{
-          px: 2,
-          py: 1.25,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 2,
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography sx={{ color: '#64748b', fontSize: 14, lineHeight: 1.6 }}>
-          {latestUpdatedAt ? '최종 수정 ' + formatDateTime(latestUpdatedAt) : ''}
-        </Typography>
+    <div className="org-workspace" data-edit={editMode} data-layout={layoutMode} data-compact={renderScale < 0.7}>
+      <div className="org-toolbar">
+        <label className="org-search">
+          <SearchOutlined />
+          <input type="search" aria-label="직원 검색" placeholder="이름, 직책, 부서 또는 현장 검색"
+            disabled={editMode || layoutMode || !nodes.length} value={query}
+            onChange={event => {
+              setSitesFolded(false);
+              setQuery(event.target.value);
+            }} />
+        </label>
+        {!listMode && nodes.length > 0 && (
+          <div className="org-zoom">
+            <button type="button" aria-label="축소" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(-ZOOM_STEP)}>−</button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <button type="button" aria-label="확대" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(ZOOM_STEP)}>+</button>
+            <button type="button" aria-label="화면 맞춤" title="화면 맞춤" onClick={fitChart}><FitScreenOutlined /></button>
+          </div>
+        )}
 
-        <Stack direction="row" spacing={0.65} alignItems="center" flexWrap="wrap" useFlexGap>
-          <Stack direction="row" spacing={0.2} alignItems="center">
-            <Tooltip title="축소">
-              <span>
-                <IconButton size="small" onClick={() => changeZoom(-ZOOM_STEP)} disabled={zoom <= ZOOM_MIN}>
-                  <Typography sx={{ fontSize: 18, fontWeight: 900 }}>−</Typography>
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Typography sx={{ minWidth: 42, textAlign: 'center', color: '#475569', fontSize: 12, fontWeight: 900 }}>
-              {Math.round(zoom * 100)}%
-            </Typography>
-            <Tooltip title="확대">
-              <span>
-                <IconButton size="small" onClick={() => changeZoom(ZOOM_STEP)} disabled={zoom >= ZOOM_MAX}>
-                  <Typography sx={{ fontSize: 18, fontWeight: 900 }}>+</Typography>
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Stack>
-
-          {isSuperAdmin && (
-            <>
-              {editMode && (
-                <>
-                  <Button size="small" variant="outlined" onClick={() => openAddDialog('', NODE_TYPES.DEPARTMENT)}>
-                    최상위 부서 추가
-                  </Button>
-                  <Button size="small" variant="outlined" onClick={() => openAddDialog('', NODE_TYPES.PERSON)}>
-                    최상위 직원 추가
-                  </Button>
-                </>
-              )}
-
-              {layoutMode && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={handleAutoArrange}
-                  disabled={savingLayout}
-                >
-                  자동정렬
+        {isSuperAdmin && !listMode && (
+          <>
+            {editMode && (
+              <>
+                <Button size="small" variant="outlined" onClick={() => openAddDialog('', NODE_TYPES.DEPARTMENT)}>
+                  최상위 부서 추가
                 </Button>
-              )}
+                <Button size="small" variant="outlined" onClick={() => openAddDialog('', NODE_TYPES.PERSON)}>
+                  최상위 직원 추가
+                </Button>
+              </>
+            )}
 
+            {layoutMode && (
               <Button
                 size="small"
-                variant={layoutMode ? 'contained' : 'outlined'}
-                color={layoutMode ? 'success' : 'primary'}
-                onClick={toggleLayoutMode}
-                disabled={savingLayout}
-                startIcon={savingLayout ? <CircularProgress size={14} /> : undefined}
-              >
-                {layoutMode ? '배치완료' : '배치 편집'}
-              </Button>
-              <Button
-                size="small"
-                variant={editMode ? 'contained' : 'outlined'}
-                color={editMode ? 'success' : 'primary'}
-                onClick={toggleEditMode}
+                variant="outlined"
+                onClick={handleAutoArrange}
                 disabled={savingLayout}
               >
-                {editMode ? '수정완료' : '수정'}
+                자동정렬
               </Button>
-            </>
-          )}
-        </Stack>
-      </Box>
+            )}
 
+            <Button
+              size="small"
+              variant={layoutMode ? 'contained' : 'outlined'}
+              color={layoutMode ? 'success' : 'primary'}
+              onClick={toggleLayoutMode}
+              disabled={savingLayout}
+              startIcon={savingLayout ? <CircularProgress size={14} /> : undefined}
+            >
+              {layoutMode ? '배치완료' : '배치 편집'}
+            </Button>
+            <Button
+              size="small"
+              variant={editMode ? 'contained' : 'outlined'}
+              color={editMode ? 'success' : 'primary'}
+              onClick={toggleEditMode}
+              disabled={savingLayout}
+            >
+              {editMode ? '수정완료' : '수정'}
+            </Button>
+          </>
+        )}
+        <Button className="org-switch" size="small" variant="contained" disabled={loading || !nodes.length || editMode || layoutMode}
+          startIcon={listMode ? <AccountTreeOutlined /> : <ViewSidebarOutlined />} onClick={switchView}>
+          {listMode ? '전체 조직도 보기' : '분할형 보기'}
+        </Button>
+      </div>
       {message && (
         <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ mx: 2, mt: 1.2, py: 0.15 }}>
           {message.text}
         </Alert>
       )}
-
+      <div className="org-content" data-open={Boolean(selected)}>
+        {listMode && nodes.length > 0 ? (
+          <OrganizationDirectory directory={directory} selected={selected} stats={departmentMemberStats}
+            query={query.trim()} onSelect={selectPerson} />
+        ) : (
+          <section className="org-pane org-chart" aria-label="전사 조직도">
+            <header className="org-head">
+              <AccountTreeOutlined />
+              <h2>전사 조직도</h2>
+              <span>{directory.people.length}명</span>
+              {latestUpdatedAt && <small>최종 수정 {formatDateTime(latestUpdatedAt)}</small>}
+              {sites.size > 0 && !editMode && !layoutMode && (
+                <Button size="small" variant="outlined" aria-expanded={!sitesFolded}
+                  startIcon={sitesFolded ? <UnfoldMore /> : <UnfoldLess />}
+                  onClick={() => {
+                    if (sites.has(selected?.groupId)) setSelectedId(null);
+                    autoFit.current = true;
+                    setSitesFolded(value => !value);
+                  }}>
+                  {sitesFolded ? '현장 인원 펼치기' : '현장 인원 접기'}
+                </Button>
+              )}
+            </header>
       <Box
         ref={chartViewportRef}
         onWheel={handleViewportWheel}
@@ -2735,8 +2572,8 @@ export default function OrganizationChart({
                     y1={segment.y1}
                     x2={segment.x2}
                     y2={segment.y2}
-                    stroke="#526278"
-                    strokeWidth="1.8"
+                    stroke="#86a6c2"
+                    strokeWidth="1.25"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -2749,47 +2586,18 @@ export default function OrganizationChart({
                         branchGroup.x2 - branchGroup.x1 > 1,
                     )
                     .map((branchGroup) => (
-                      <line
-                        key={`branch-handle-${branchGroup.parentId}`}
-                        className="branch-drag-handle"
-                        data-branch-handle="true"
-                        x1={branchGroup.x1}
-                        y1={branchGroup.y}
-                        x2={branchGroup.x2}
-                        y2={branchGroup.y}
-                        stroke={
-                          movingBranchParentId ===
-                          branchGroup.parentId
-                            ? 'rgba(14,165,233,0.86)'
-                            : 'rgba(14,165,233,0.05)'
-                        }
-                        strokeWidth={
-                          BRANCH_LINE.handleStrokeWidth
-                        }
-                        strokeLinecap="round"
-                        vectorEffect="non-scaling-stroke"
-                        onPointerDown={(event) =>
-                          handleBranchPointerDown(
-                            event,
-                            branchGroup,
-                          )
-                        }
-                      >
-                        <title>
-                          {branchGroup.parentLabel} 아래 가로
-                          분기선 높이 이동
-                        </title>
-                      </line>
+                      <BranchHandle key={branchGroup.parentId} group={branchGroup}
+                        moving={movingBranchParentId === branchGroup.parentId} onStart={handleBranchPointerDown} />
                     ))}
               </Box>
 
-              {structuralNodes.map((node) => {
+              {chartNodes.map((node) => {
                 const position = resolvedPositions[node.id];
                 const size = itemSizeById.get(node.id);
                 if (!position || !size) return null;
 
                 if (node.node_type === NODE_TYPES.DEPARTMENT) {
-                  const members = getEmbeddedMembers(
+                  const members = sitesFolded && sites.has(node.id) ? [] : getEmbeddedMembers(
                     node.id,
                     childrenByParent,
                     structuralNodeIds,
@@ -2821,7 +2629,8 @@ export default function OrganizationChart({
                       onMemberDragOver={handleMemberDragOver}
                       onMemberDragLeave={handleMemberDragLeave}
                       onMemberDrop={handleMemberDrop}
-                      onShowDetails={setSelectedPerson}
+                      selectedId={selectedId}
+                      onShowDetails={selectPerson}
                       onAddDepartment={addDepartment}
                       onAddPerson={addPerson}
                       onAddSibling={addSibling}
@@ -2842,7 +2651,8 @@ export default function OrganizationChart({
                     layoutMode={layoutMode}
                     moving={movingNodeId === node.id}
                     onPointerDown={handleNodePointerDown}
-                    onShowDetails={setSelectedPerson}
+                    selectedId={selectedId}
+                    onShowDetails={selectPerson}
                     onAddDepartment={addDepartment}
                     onAddPerson={addPerson}
                     onAddSibling={addSibling}
@@ -2854,60 +2664,11 @@ export default function OrganizationChart({
           </Box>
         )}
       </Box>
-
-      <Dialog
-        open={Boolean(selectedPerson)}
-        onClose={() => setSelectedPerson(null)}
-        fullWidth
-        maxWidth="xs"
-      >
-        <DialogTitle sx={{ pr: 6, fontWeight: 900 }}>
-          구성원 정보
-          <IconButton
-            onClick={() => setSelectedPerson(null)}
-            sx={{ position: 'absolute', right: 8, top: 8 }}
-          >
-            <Typography component="span" sx={{ fontSize: 22, lineHeight: 1 }}>
-              ×
-            </Typography>
-          </IconButton>
-        </DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={1.15}>
-            {[
-              ['이름', selectedPerson?.person_name || '미입력'],
-              ['직책', selectedPerson?.position_title || '미입력'],
-              ['전화번호', selectedPerson?.contact || '미입력'],
-            ].map(([label, value]) => (
-              <Box
-                key={label}
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: '76px minmax(0, 1fr)',
-                  alignItems: 'center',
-                  gap: 1.2,
-                  px: 1.2,
-                  py: 1,
-                  borderRadius: 1,
-                  bgcolor: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
-                <Typography sx={{ color: '#64748b', fontSize: '0.72rem', fontWeight: 800 }}>
-                  {label}
-                </Typography>
-                <Typography sx={{ color: '#0f172a', fontSize: '0.82rem', fontWeight: 900 }}>
-                  {value}
-                </Typography>
-              </Box>
-            ))}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSelectedPerson(null)}>닫기</Button>
-        </DialogActions>
-      </Dialog>
-
+          </section>
+        )}
+        {selected && <EmployeeDetails selected={selected} directory={directory}
+          onSelect={selectPerson} onClose={() => setSelectedId(null)} />}
+      </div>
       <Dialog
         open={Boolean(colorTarget)}
         onClose={closeColorDialog}
@@ -3187,6 +2948,6 @@ export default function OrganizationChart({
           </Button>
         </DialogActions>
       </Dialog>
-    </Paper>
+    </div>
   );
 }
