@@ -1,0 +1,167 @@
+.exp-page {
+  container: expense / inline-size;
+  display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 450px; padding-top: 10px;
+  color: var(--erp-ink); font: 13px/1.45 var(--erp-font); font-variant-numeric: tabular-nums;
+  --exp-soft: #eff5fa; --exp-rule: #dce6ef; --exp-selected: #e3f1fc;
+}
+.exp-page *, .exp-page *::before, .exp-page *::after { box-sizing: border-box; min-width: 0; }
+.exp-page :is(h1,h2) { margin: 0; font-size: 14px; color: var(--erp-navy); font-weight: 700; }
+.exp-page h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; letter-spacing: -.6px; }
+.exp-page h1 span { color: var(--erp-blue); background: var(--exp-selected); padding: 3px 8px; border-radius: 3px; font-size: 12px; }
+.exp-page small { font-size: 12px; color: var(--erp-muted); }
+.exp-head,.exp-toolbar,.exp-buttons,.exp-title,.exp-sum,.exp-stat,.exp-preview-actions,.exp-row-actions,.exp-detail>div {
+  display: flex; align-items: center; gap: 7px; flex: none;
+}
+.exp-head,.exp-toolbar,.exp-title,.exp-sum,.exp-stat { justify-content: space-between; }
+.exp-head,.exp-toolbar,.exp-buttons,.exp-title { flex-wrap: wrap; }
+.exp-page button:not(.MuiButtonBase-root) {
+  border: 1px solid #b5cce0; border-radius: 4px; display: inline-flex; justify-content: center;
+  align-items: center; gap: 5px; font: 600 13px/1.25 var(--erp-font); padding: 0 10px; min-height: 32px;
+  white-space: nowrap; background: white; color: var(--erp-blue); cursor: pointer;
+}
+.exp-page button:not(.MuiButtonBase-root):hover { border-color: var(--erp-blue); background: #f0f7fd; }
+.exp-page button.primary:not(.MuiButtonBase-root) { background: var(--erp-blue); border-color: var(--erp-blue); color: white; }
+.exp-page button.primary:not(.MuiButtonBase-root):hover { background: var(--erp-navy); }
+.exp-page button:not(.MuiButtonBase-root):disabled { opacity: .57; cursor: wait; }
+.exp-page button .MuiSvgIcon-root { font-size: 17px; }
+.exp-page .MuiInputBase-root,.exp-page .MuiInputLabel-root { font-size: 13px; color: var(--erp-ink); }
+.exp-page .MuiOutlinedInput-root { height: 36px; border-radius: 4px; }
+.exp-page .MuiOutlinedInput-notchedOutline { border-color: var(--erp-line); }
+.exp-page .MuiInputLabel-shrink { color: var(--erp-muted); font-weight: 600; font-size: 15px; }
+.exp-page .MuiOutlinedInput-input { padding: 7px 10px; font-variant-numeric: tabular-nums; }
+.exp-meta,.exp-panel { background: white; border: 1px solid var(--erp-line); border-radius: 4px; }
+.exp-meta {
+  display: grid; grid-template-columns: minmax(135px, .8fr) minmax(135px,.8fr) minmax(185px,2fr) minmax(120px,1fr) minmax(165px,1fr);
+  padding: 14px 16px 12px; gap: 12px; align-items: center;
+}
+.exp-total { padding-left: 12px; border-left: 1px solid var(--erp-line); text-align: right; }
+.exp-total output { display: block; color: var(--erp-blue); font-size: 21px; font-weight: 700; line-height: 1.25; }
+.exp-total output span { font-size: 13px; margin-left: 4px; }
+.exp-switch { display: inline-flex; }
+.exp-page .exp-switch button { min-width: 86px; border-radius: 0; margin-left: -1px; }
+.exp-page .exp-switch button:first-child { margin-left: 0; border-radius: 4px 0 0 4px; }
+.exp-page .exp-switch button:last-child { border-radius: 0 4px 4px 0; }
+.exp-page .exp-switch button[aria-pressed=true] { background: var(--erp-blue); color: #fff; border-color: var(--erp-blue); z-index: 1; }
+.exp-layout,.exp-calendar-layout { flex: 1; display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.exp-layout { grid-template-columns: minmax(0, min(var(--left), 100% - 275px)) 12px minmax(0,1fr); }
+.exp-calendar-layout { grid-template-columns: minmax(0, 2fr) minmax(295px, 1fr); gap: 12px; }
+.exp-divider { cursor: col-resize; display: grid; place-items: center; touch-action: none; }
+.exp-divider::after { content: ''; width: 3px; height: 45px; border-radius: 3px; background: #c3d4e2; }
+.exp-divider:hover::after,.exp-divider:focus-visible::after { background: var(--erp-blue); }
+.exp-panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.exp-title { min-height: 43px; padding: 6px 14px; border-bottom: 1px solid var(--erp-line); }
+.exp-title strong { margin-right: auto; font-size: 12px; color: var(--erp-blue); }
+.exp-edit { container: expense-editor / inline-size; border-color: #92b5d1; }
+.exp-edit .exp-title { background: var(--exp-soft); }
+.exp-page .exp-edit .exp-title button { padding: 0 4px; min-height: 26px; }
+.exp-edit-fields { padding-top: 5px; }
+.exp-edit .exp-edit-fields { padding: 19px 12px; }
+.exp-edit .exp-edit-fields > .MuiBox-root { grid-template-columns: repeat(auto-fit, minmax(min(125px,100%),1fr)); gap: 15px 10px; margin-top: 15px; }
+.exp-edit .exp-edit-fields > .MuiBox-root:first-child { margin-top: 0; }
+.exp-edit .exp-edit-fields > .MuiTextField-root { margin-top: 15px; }
+.exp-edit .exp-sum { flex-wrap: wrap; justify-content: end; padding: 10px; }
+.exp-edit .exp-sum strong { margin-right: auto; font-size: 14px; }
+.exp-page [inert] { opacity: .75; }
+.exp-dialog .MuiButton-contained { background: var(--erp-blue); }
+.exp-scroll { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; }
+.exp-sum { min-height: 43px; padding: 8px 14px; background: var(--exp-soft); border-top: 1px solid var(--erp-line); font-weight: 600; }
+.exp-sum strong { font-size: 16px; color: var(--erp-blue); }
+.exp-panel table { width: 100%; border-collapse: separate; border-spacing: 0; font: inherit; }
+.exp-panel :is(td,th) { border-bottom: 1px solid var(--exp-rule); padding: 5px 8px; text-align: center; }
+.exp-panel thead th { background: var(--exp-soft); position: sticky; top: 0; z-index: 2; color: #354f65; font-size: 12px; height: 34px; }
+.exp-panel tbody tr:hover { background: #f4f9fe; }
+.exp-panel .num { text-align: right; }
+.exp-page .exp-row-actions { gap: 3px; justify-content: center; }
+.exp-page .exp-row-actions button { min-height: 27px; height: 27px; width: 28px; padding: 0; border-color: var(--erp-line); }
+.exp-page .exp-row-actions button:last-child { color: var(--erp-muted); }
+.exp-page .exp-row-actions button:last-child:hover { color: #a23535; border-color: #d49494; }
+.exp-ledger { container: ledger / inline-size; }
+.exp-ledger table { table-layout: fixed; min-width: 636px; }
+.exp-ledger th:first-child { width: 104px; }
+.exp-ledger th:nth-child(2) { width: 121px; }
+.exp-ledger th:nth-child(4) { width: 150px; }
+.exp-ledger th:last-child { width: 80px; }
+.exp-ledger td { padding: 4px 5px; height: 41px; }
+.exp-ledger .MuiOutlinedInput-root { height: 31px; padding-right: 6px; cursor: pointer; }
+.exp-ledger .MuiOutlinedInput-notchedOutline { border-color: transparent; }
+.exp-ledger .MuiInputAdornment-root { margin-left: 0; }
+.exp-ledger .MuiInputBase-root input { padding: 4px; text-align: center; cursor: pointer; }
+.exp-ledger :is(td>select,td>input,.exp-route input,.exp-money input) {
+  display: block; width: 100%; background: transparent; border: 1px solid transparent;
+  border-radius: 3px; padding: 5px 4px; color: inherit; font: inherit; height: 30px;
+}
+.exp-ledger select { cursor: pointer; }
+.exp-ledger :is(select,input):not(.MuiInputBase-input):hover { border-color: #bbd1e5; }
+.exp-ledger :is(select,input):not(.MuiInputBase-input):focus { background: white; outline: 1px solid var(--erp-blue); }
+.exp-route { display: grid; align-items: center; grid-template-columns: 1fr auto 1fr 76px; gap: 3px; }
+.exp-route.is-toll { grid-template-columns: 1fr auto 1fr 76px 116px; }
+.exp-route label,.exp-money { display: flex; align-items: center; gap: 2px; color: var(--erp-muted); }
+.exp-route label input,.exp-money input { text-align: right; color: var(--erp-ink); font-variant-numeric: tabular-nums; }
+.exp-money span { font-size: 11px; white-space: nowrap; flex: none; }
+.exp-money input { font-weight: 600; }
+.exp-empty { text-align: center; padding: 30px 10px; color: var(--erp-muted); }
+.exp-stat { min-height: 43px; margin: 0 14px; border-bottom: 1px solid var(--exp-rule); }
+.exp-stat b { font-weight: 600; }
+.exp-preview-actions { padding: 10px; flex-wrap: wrap; }
+.exp-page .exp-preview-actions button { flex: 1 0 auto; padding: 0 7px; font-size: 12px; }
+.exp-calendar { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); grid-template-rows: 32px repeat(var(--weeks),minmax(60px,1fr)); min-height: 100%; min-width: 584px; }
+.exp-calendar > span { background: var(--exp-soft); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.exp-calendar i { background: #f8fafc; }
+.exp-page .exp-calendar > :is(button,i,span) { border: 0; border-right: 1px solid var(--exp-rule); border-bottom: 1px solid var(--exp-rule); border-radius: 0; }
+.exp-page .exp-calendar button { align-items: stretch; flex-direction: column; justify-content: space-between; padding: 6px 7px; color: var(--erp-ink); font-weight: 500; }
+.exp-calendar button span { display: flex; justify-content: space-between; }
+.exp-calendar button b { text-align: right; color: var(--erp-blue); white-space: normal; overflow-wrap: anywhere; }
+.exp-page .exp-calendar > :nth-child(7n+1) { color: #ae4242; }
+.exp-page .exp-calendar > :nth-child(7n) { color: var(--erp-blue); border-right: 0; }
+.exp-page .exp-calendar .has-cost { background: #f2f8fe; }
+.exp-page .exp-calendar button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--erp-blue); background: var(--exp-selected); font-weight: 700; }
+.exp-detail { padding: 11px 14px; border-bottom: 1px solid var(--exp-rule); display: grid; gap: 4px; overflow-wrap: anywhere; }
+.exp-detail>div { flex-wrap: wrap; justify-content: space-between; }
+.exp-detail strong { margin-left: auto; }
+.exp-page .exp-link { padding: 0; border: 0; min-height: 24px; }
+.exp-cover { flex: 1; }
+.exp-cover table { min-width: 795px; }
+.exp-cover :is(td,th) { border-right: 1px solid var(--exp-rule); padding: 0; }
+.exp-cover :is(td,th):last-child { border-right: 0; }
+.exp-cover tbody th { font-weight: 500; min-width: 76px; }
+.exp-page .exp-cover td button { width: 100%; border: 0; border-radius: 0; min-height: 37px; justify-content: end; padding: 0 10px; color: var(--erp-ink); font-weight: 500; background: transparent; }
+.exp-page .exp-cover td button[aria-pressed=true] { background: var(--exp-selected); box-shadow: inset 0 0 0 2px var(--erp-blue); }
+.exp-cover tfoot :is(td,th),.exp-cover tbody td:last-child { background: var(--exp-soft); font-weight: 700; color: var(--erp-blue); }
+.exp-cover tfoot :is(td,th) { position: sticky; bottom: 0; height: 38px; border-top: 1px solid var(--erp-line); }
+.exp-cover tfoot td,.exp-cover tbody td:last-child { text-align: right; padding: 0 10px; }
+.exp-cover tfoot td:last-child { background: var(--erp-blue); color: white; }
+.exp-picked { background: #f6f9fc; border-top: 1px solid var(--erp-line); }
+.exp-cover-items { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,350px),1fr)); max-height: 30%; overflow: auto; }
+.exp-cover-items .exp-detail { border-right: 1px solid var(--exp-rule); }
+.exp-list .MuiTableCell-root { font-size: 13px; color: var(--erp-ink); padding: 8px 12px; white-space: nowrap; }
+.exp-list .MuiTableHead-root .MuiTableCell-root { color: var(--erp-navy); background: var(--exp-soft); font-size: 12px; }
+.exp-list .MuiChip-root { font-size: 12px; font-weight: 600; border-radius: 3px; }
+.exp-dialog .MuiDialog-paper { border-radius: 5px; }
+.exp-dialog .MuiDialogTitle-root { font-size: 15px; font-weight: 700; color: var(--erp-navy); padding: 14px 18px; background: #f0f5fa; }
+.exp-dialog .MuiDialogActions-root { padding: 10px 16px; }
+.exp-dialog .MuiInputBase-root,.exp-dialog .MuiTab-root { font-size: 13px; }
+@container ledger (max-width: 860px) {
+  .exp-route.is-toll { grid-template-columns: 1fr auto 1fr; }
+  .exp-route.is-toll label { grid-column: 1; }
+  .exp-route input[type=time] { grid-column: 3; }
+  .exp-route:not(.is-toll) { grid-template-columns: 1fr auto 1fr; }
+  .exp-route:not(.is-toll) label { grid-column: 1; }
+}
+@container expense (max-width: 975px) {
+  .exp-layout { grid-template-columns: minmax(0,1fr) 10px 230px; }
+  .exp-meta { gap: 7px; padding: 12px 9px; }
+  .exp-stat { min-height: 38px; }
+  .exp-preview-actions { padding: 7px 5px; }
+  .exp-page .exp-preview-actions button { font-size: 11px; gap: 3px; }
+  .exp-divider { pointer-events: none; }
+  .exp-divider::after { display: none; }
+}
+@container expense (max-width: 885px) {
+  .exp-meta { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
+  .exp-total { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; border-left: 0; padding: 0; }
+  .exp-layout,.exp-calendar-layout { grid-template-columns: 100%; gap: 10px; grid-template-rows: auto auto; overflow: auto; }
+  .exp-divider { display: none; }
+  .exp-layout .exp-panel,.exp-calendar-layout .exp-panel { min-height: 345px; max-height: 580px; }
+  .exp-edit { order: -1; }
+  .exp-switch button { min-width: 0; }
+}

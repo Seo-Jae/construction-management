@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -10,7 +10,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   FormControlLabel,
   IconButton,
   InputAdornment,
@@ -44,23 +43,17 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
+import { ExpenseCalendar, ExpenseCover, ExpenseSummary, ExpenseSwitch, ExpenseTable } from './ExpenseViews';
+import {
+  CATEGORY_LABELS, CATEGORY_OPTIONS, buildCalendarCells, formatMoney, getDaysInMonth, getDistanceKm,
+  getFuelAmount, getItemTotalAmount, monthDate, sanitizeDistanceInput, summarizeExpenses, toNumber,
+} from '../utils/expenseResolutionSummary';
+import './ExpenseResolution.css';
 import { supabase } from '../supabaseClient';
 import { downloadExpenseResolutionExcel } from '../utils/expenseResolutionExcel';
 import { parseHiPlusReceiptPdf } from '../utils/highpassReceiptPdf';
-
-const CATEGORY_OPTIONS = [
-  { value: 'fuel', label: '유류대' },
-  { value: 'toll', label: '통행료' },
-  { value: 'entertainment', label: '접대비(회식)' },
-  { value: 'lodging', label: '숙박비' },
-  { value: 'materials', label: '잡자재' },
-  { value: 'shipping', label: '우편·택배비' },
-  { value: 'other', label: '기타' },
-];
-
-const CATEGORY_LABELS = Object.fromEntries(
-  CATEGORY_OPTIONS.map((item) => [item.value, item.label]),
-);
 
 const STATUS_LABELS = {
   draft: '작성중',
@@ -133,15 +126,6 @@ const createEmptyItem = (month = getCurrentMonth()) => ({
   amount: '',
 });
 
-const toNumber = (value) => {
-  const normalized = String(value ?? '').replace(/,/g, '').trim();
-  if (!normalized) return 0;
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const formatMoney = (value) => `${Math.round(toNumber(value)).toLocaleString('ko-KR')}`;
-
 const formatDate = (value) => {
   if (!value) return '-';
   const parts = String(value).split('-');
@@ -177,7 +161,7 @@ const parseRouteDescription = (value) => {
       distanceKm: parsed?.distanceKm ?? '',
       fuelAmount: parsed?.fuelAmount ?? '',
     };
-  } catch (error) {
+  } catch {
     return { distanceKm: '', fuelAmount: '' };
   }
 };
@@ -204,24 +188,6 @@ const cleanRoutePlace = (value) =>
     .replace(/\s*영업소\s*$/u, '')
     .trim();
 
-const sanitizeDistanceInput = (value) => {
-  const cleaned = String(value ?? '')
-    .replace(/,/g, '.')
-    .replace(/[^0-9.]/g, '');
-  const [whole = '', ...decimalParts] = cleaned.split('.');
-  if (decimalParts.length === 0) return whole;
-  const decimal = decimalParts.join('').slice(0, 1);
-  return decimal ? `${whole || '0'}.${decimal}` : whole;
-};
-
-const getDistanceKm = (item) => sanitizeDistanceInput(item?.distance_km ?? item?.description);
-
-const getFuelAmount = (item) => (
-  item?.category === 'toll' ? Math.round(toNumber(item?.fuel_amount)) : 0
-);
-
-const getItemTotalAmount = (item) => Math.round(toNumber(item?.amount)) + getFuelAmount(item);
-
 const serializeDescription = (item) => {
   if (item?.category !== 'toll') return String(item?.description || '').trim();
   const distanceKm = getDistanceKm(item);
@@ -246,22 +212,6 @@ const getTollUsageText = (item) => {
   const destination = cleanRoutePlace(item?.destination);
   const time = String(item?.destination_time || '').slice(0, 5);
   return [destination, time].filter(Boolean).join(' ') || '-';
-};
-
-const getDaysInMonth = (month) => {
-  const [year, monthNumber] = month.split('-').map(Number);
-  return new Date(year, monthNumber, 0).getDate();
-};
-
-const buildCalendarCells = (month) => {
-  const [year, monthNumber] = month.split('-').map(Number);
-  const firstDay = new Date(year, monthNumber - 1, 1).getDay();
-  const daysInMonth = new Date(year, monthNumber, 0).getDate();
-  const cells = [];
-  for (let i = 0; i < firstDay; i += 1) cells.push(null);
-  for (let day = 1; day <= daysInMonth; day += 1) cells.push(day);
-  while (cells.length < 42) cells.push(null);
-  return cells;
 };
 
 const getCalendarEntryText = (item) => {
@@ -321,11 +271,6 @@ function NumericMonthField({ label, value, onChange, allowClear = false, sx }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const [viewYear, setViewYear] = useState(current.year);
 
-  useEffect(() => {
-    const next = getMonthParts(value);
-    if (next) setViewYear(next.year);
-  }, [value]);
-
   const openPicker = (event) => {
     const next = getMonthParts(value) || getMonthParts(getCurrentMonth());
     setViewYear(next.year);
@@ -345,9 +290,10 @@ function NumericMonthField({ label, value, onChange, allowClear = false, sx }) {
         value={displayValue}
         placeholder="연도와 월 선택"
         onClick={openPicker}
-        InputLabelProps={{ shrink: true }}
-        inputProps={{ readOnly: true, inputMode: 'none' }}
-        InputProps={{
+        slotProps={{
+          inputLabel: { shrink: true },
+          htmlInput: { readOnly: true, inputMode: 'none', 'aria-label': label || '사용일' },
+          input: {
           endAdornment: (
             <InputAdornment position="end">
               {allowClear && value && (
@@ -362,11 +308,12 @@ function NumericMonthField({ label, value, onChange, allowClear = false, sx }) {
                   <CloseRoundedIcon sx={{ fontSize: 17 }} />
                 </IconButton>
               )}
-              <IconButton size="small" aria-label="작성월 달력 열기" onClick={openPicker}>
+              <IconButton size="small" aria-label="작성월 달력 열기" onClick={event => { event.stopPropagation(); openPicker(event); }}>
                 <CalendarMonthRoundedIcon sx={{ fontSize: 19 }} />
               </IconButton>
             </InputAdornment>
           ),
+          },
         }}
         sx={{ cursor: 'pointer', ...sx }}
       />
@@ -420,14 +367,6 @@ function NumericDateField({ label, value, onChange, displayMode = 'full', sx }) 
   const [viewYear, setViewYear] = useState(initial.year);
   const [viewMonth, setViewMonth] = useState(initial.month);
 
-  useEffect(() => {
-    const next = getDateParts(value);
-    if (next) {
-      setViewYear(next.year);
-      setViewMonth(next.month);
-    }
-  }, [value]);
-
   const openPicker = (event) => {
     const next = getDateParts(value) || todayParts;
     setViewYear(next.year);
@@ -457,16 +396,18 @@ function NumericDateField({ label, value, onChange, displayMode = 'full', sx }) 
         value={displayValue}
         placeholder={displayMode === 'month-day' ? 'mm-dd' : 'yy-mm-dd'}
         onClick={openPicker}
-        InputLabelProps={{ shrink: true }}
-        inputProps={{ readOnly: true, inputMode: 'none' }}
-        InputProps={{
+        slotProps={{
+          inputLabel: { shrink: true },
+          htmlInput: { readOnly: true, inputMode: 'none', 'aria-label': label || '사용일' },
+          input: {
           endAdornment: (
             <InputAdornment position="end">
-              <IconButton size="small" aria-label={`${label} 달력 열기`} onClick={openPicker}>
+              <IconButton size="small" aria-label={`${label} 달력 열기`} onClick={event => { event.stopPropagation(); openPicker(event); }}>
                 <CalendarMonthRoundedIcon sx={{ fontSize: 19 }} />
               </IconButton>
             </InputAdornment>
           ),
+          },
         }}
         sx={{ cursor: 'pointer', ...sx }}
       />
@@ -552,32 +493,6 @@ function NumericDateField({ label, value, onChange, displayMode = 'full', sx }) 
         </Box>
       </Popover>
     </>
-  );
-}
-
-function SectionTitle({ title, subtitle, action }) {
-  return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 1,
-        mb: 1.2,
-      }}
-    >
-      <Box>
-        <Typography sx={{ fontSize: '0.95rem', fontWeight: 900, color: '#1e293b' }}>
-          {title}
-        </Typography>
-        {subtitle && (
-          <Typography sx={{ mt: 0.2, fontSize: '0.7rem', color: '#64748b' }}>
-            {subtitle}
-          </Typography>
-        )}
-      </Box>
-      {action}
-    </Box>
   );
 }
 
@@ -940,20 +855,28 @@ function CalendarPreview({ month, items }) {
   );
 }
 
-function ExpenseItemDialog({ open, month, initialItem, onClose, onSave }) {
-  const [draft, setDraft] = useState(createEmptyItem(month));
-  const [errorText, setErrorText] = useState('');
+// Preserve a trailing decimal point until the next digit has been typed.
+function editDistance(value) {
+  const raw = value.replace(',', '.');
+  return /^\d+\.$/.test(raw) ? raw : sanitizeDistanceInput(raw);
+}
 
-  useEffect(() => {
-    if (!open) return;
-    setDraft(initialItem ? { ...initialItem } : createEmptyItem(month));
-    setErrorText('');
-  }, [open, initialItem, month]);
+function ExpenseItemEditor({ inline, month, initialItem, onClose, onSave }) {
+  const [draft, setDraft] = useState(() => ({ ...initialItem }));
+  const [errorText, setErrorText] = useState('');
 
   const isRouteItem = draft.category === 'fuel' || draft.category === 'toll';
 
   const changeDraft = (field, value) => {
-    setDraft((previous) => ({ ...previous, [field]: value }));
+    setDraft(previous => {
+      if (field !== 'category') return { ...previous, [field]: value };
+      const isRoute = value === 'fuel' || value === 'toll';
+      return {
+        ...previous, category: value,
+        description: isRoute === isRouteItem ? previous.description : '',
+        fuel_amount: value === 'toll' ? previous.fuel_amount : '',
+      };
+    });
   };
 
   const confirm = () => {
@@ -984,6 +907,7 @@ function ExpenseItemDialog({ open, month, initialItem, onClose, onSave }) {
 
     onSave({
       ...draft,
+      description: isRouteItem ? getDistanceKm(draft) : draft.description,
       clientId: draft.clientId || createClientId(),
       amount: String(Math.round(toNumber(draft.amount))),
       fuel_amount: draft.category === 'toll' ? String(getFuelAmount(draft) || '') : '',
@@ -991,139 +915,152 @@ function ExpenseItemDialog({ open, month, initialItem, onClose, onSave }) {
     });
   };
 
-  return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ fontSize: '1rem', fontWeight: 900 }}>
-        {initialItem ? '사용내역 수정' : '새 사용내역 추가'}
-      </DialogTitle>
-      <DialogContent dividers>
-        {errorText && (
-          <Alert severity="warning" sx={{ mb: 1.2 }} onClose={() => setErrorText('')}>
-            {errorText}
-          </Alert>
-        )}
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', sm: '150px 190px minmax(180px, 1fr)' },
-            gap: 1,
-          }}
+  const title = initialItem?.clientId ? '사용내역 수정' : '새 사용내역 추가';
+  const action = initialItem?.clientId ? '수정 반영' : '내역 추가';
+  const fields = (
+    <div className="exp-edit-fields">
+      {errorText && (
+        <Alert severity="warning" sx={{ mb: 1.2 }} onClose={() => setErrorText('')}>
+          {errorText}
+        </Alert>
+      )}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: '150px 190px minmax(180px, 1fr)' },
+          gap: 1,
+        }}
+      >
+        <NumericDateField
+          label="사용일"
+          value={draft.expense_date}
+          displayMode="month-day"
+          onChange={(value) => changeDraft('expense_date', value)}
+        />
+        <TextField
+          select
+          label="지출항목"
+          size="small"
+          value={draft.category}
+          onChange={(event) => changeDraft('category', event.target.value)}
         >
-          <NumericDateField
-            label="사용일"
-            value={draft.expense_date}
-            displayMode="month-day"
-            onChange={(value) => changeDraft('expense_date', value)}
-          />
+          {CATEGORY_OPTIONS.map((option) => (
+            <MenuItem key={option.value} value={option.value}>
+              {option.label}
+            </MenuItem>
+          ))}
+        </TextField>
+        {!isRouteItem && (
           <TextField
-            select
-            label="지출항목"
+            label="금액"
             size="small"
-            value={draft.category}
-            onChange={(event) => changeDraft('category', event.target.value)}
+            value={draft.amount}
+            onChange={(event) => changeDraft('amount', event.target.value.replace(/[^0-9]/g, ''))}
+            slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.7rem' }}>원</Typography> } }}
+          />
+        )}
+      </Box>
+
+      {isRouteItem ? (
+        <>
+          <Box
+            sx={{
+              mt: 1,
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: '1fr',
+                sm: draft.category === 'toll'
+                  ? 'minmax(100px, 0.9fr) minmax(100px, 0.9fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr) minmax(105px, 0.8fr) minmax(95px, 0.7fr)'
+                  : 'minmax(115px, 1fr) minmax(115px, 1fr) minmax(105px, 0.8fr) minmax(105px, 0.8fr) minmax(105px, 0.8fr)',
+              },
+              gap: 1,
+            }}
           >
-            {CATEGORY_OPTIONS.map((option) => (
-              <MenuItem key={option.value} value={option.value}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </TextField>
-          {!isRouteItem && (
             <TextField
-              label="금액"
+              label="출발지"
+              size="small"
+              value={draft.origin}
+              onChange={(event) => changeDraft('origin', event.target.value)}
+              placeholder="예: 서울"
+            />
+            <TextField
+              label={draft.category === 'toll' ? '도착영업소' : '도착지'}
+              size="small"
+              value={draft.destination}
+              onChange={(event) => changeDraft('destination', event.target.value)}
+              placeholder={draft.category === 'toll' ? '예: 서서울영업소' : '예: 용인'}
+            />
+            {draft.category === 'toll' && (
+              <TextField
+                label="유류비"
+                size="small"
+                value={draft.fuel_amount || ''}
+                onChange={(event) => changeDraft('fuel_amount', event.target.value.replace(/[^0-9]/g, ''))}
+                slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.7rem' }}>원</Typography> } }}
+              />
+            )}
+            <TextField
+              label={draft.category === 'toll' ? '통행료' : '금액'}
               size="small"
               value={draft.amount}
               onChange={(event) => changeDraft('amount', event.target.value.replace(/[^0-9]/g, ''))}
-              inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-              InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.7rem' }}>원</Typography> }}
+              slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.7rem' }}>원</Typography> } }}
             />
-          )}
-        </Box>
+            <TextField
+              label="도착시간"
+              type="time"
+              size="small"
+              value={draft.destination_time}
+              onChange={(event) => changeDraft('destination_time', event.target.value)}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 60 } }}
+              sx={{ '& input': { minWidth: 120 } }}
+            />
+            <TextField
+              label="이동거리(km)"
+              size="small"
+              value={draft.description}
+              onChange={(event) => changeDraft('description', editDistance(event.target.value))}
+              slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+              placeholder="예: 35"
+            />
+          </Box>
+        </>
+      ) : (
+        <TextField
+          label="사용내용"
+          size="small"
+          fullWidth
+          value={draft.description}
+          onChange={(event) => changeDraft('description', event.target.value)}
+          placeholder="사용내용을 입력하세요"
+          sx={{ mt: 1 }}
+        />
+      )}
+    </div>
+  );
 
-        {isRouteItem ? (
-          <>
-            <Box
-              sx={{
-                mt: 1,
-                display: 'grid',
-                gridTemplateColumns: {
-                  xs: '1fr',
-                  sm: draft.category === 'toll'
-                    ? 'minmax(100px, 0.9fr) minmax(100px, 0.9fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr) minmax(105px, 0.8fr) minmax(95px, 0.7fr)'
-                    : 'minmax(115px, 1fr) minmax(115px, 1fr) minmax(105px, 0.8fr) minmax(105px, 0.8fr) minmax(105px, 0.8fr)',
-                },
-                gap: 1,
-              }}
-            >
-              <TextField
-                label="출발지"
-                size="small"
-                value={draft.origin}
-                onChange={(event) => changeDraft('origin', event.target.value)}
-                placeholder="예: 서울"
-              />
-              <TextField
-                label={draft.category === 'toll' ? '도착영업소' : '도착지'}
-                size="small"
-                value={draft.destination}
-                onChange={(event) => changeDraft('destination', event.target.value)}
-                placeholder={draft.category === 'toll' ? '예: 서서울영업소' : '예: 용인'}
-              />
-              {draft.category === 'toll' && (
-                <TextField
-                  label="유류비"
-                  size="small"
-                  value={draft.fuel_amount || ''}
-                  onChange={(event) => changeDraft('fuel_amount', event.target.value.replace(/[^0-9]/g, ''))}
-                  inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                  InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.7rem' }}>원</Typography> }}
-                />
-              )}
-              <TextField
-                label={draft.category === 'toll' ? '통행료' : '금액'}
-                size="small"
-                value={draft.amount}
-                onChange={(event) => changeDraft('amount', event.target.value.replace(/[^0-9]/g, ''))}
-                inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.7rem' }}>원</Typography> }}
-              />
-              <TextField
-                label="도착시간"
-                type="time"
-                size="small"
-                value={draft.destination_time}
-                onChange={(event) => changeDraft('destination_time', event.target.value)}
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ step: 60 }}
-                sx={{ '& input': { minWidth: 120 } }}
-              />
-              <TextField
-                label="이동거리(km)"
-                size="small"
-                value={getDistanceKm(draft)}
-                onChange={(event) => changeDraft('description', sanitizeDistanceInput(event.target.value))}
-                inputProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
-                placeholder="예: 35"
-              />
-            </Box>
-          </>
-        ) : (
-          <TextField
-            label="사용내용"
-            size="small"
-            fullWidth
-            value={draft.description}
-            onChange={(event) => changeDraft('description', event.target.value)}
-            placeholder="사용내용을 입력하세요"
-            sx={{ mt: 1 }}
-          />
-        )}
-      </DialogContent>
-      <DialogActions sx={{ px: 2, py: 1.2 }}>
+  if (inline) {
+    return (
+      <form className="exp-panel exp-edit" aria-label={title}
+        onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) onClose(); }}
+        onSubmit={event => { event.preventDefault(); confirm(); }}>
+        <div className="exp-title"><h2>{title}</h2><button type="button" onClick={onClose} aria-label="닫기"><CloseRoundedIcon /></button></div>
+        <div className="exp-scroll">{fields}</div>
+        <div className="exp-sum">
+          <strong>{formatMoney(getItemTotalAmount(draft))}원</strong>
+          <button type="button" onClick={onClose}>취소</button>
+          <button className="primary" type="submit">{action}</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <Dialog className="erp-dialog exp-dialog" open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent dividers>{fields}</DialogContent>
+      <DialogActions>
         <Button onClick={onClose}>취소</Button>
-        <Button variant="contained" onClick={confirm} sx={{ bgcolor: '#0f766e' }}>
-          {initialItem ? '수정 반영' : '내역 추가'}
-        </Button>
+        <Button variant="contained" onClick={confirm}>{action}</Button>
       </DialogActions>
     </Dialog>
   );
@@ -1146,14 +1083,6 @@ function TollPdfImportDialog({
   const [bulkDistanceKm, setBulkDistanceKm] = useState('');
   const [bulkFuelAmount, setBulkFuelAmount] = useState('');
   const [errorText, setErrorText] = useState('');
-
-  useEffect(() => {
-    if (!open) return;
-    setBulkOrigin('');
-    setBulkDistanceKm('');
-    setBulkFuelAmount('');
-    setErrorText('');
-  }, [open]);
 
   const availableRows = rows.filter((row) => !row.isDuplicate);
   const selectedRows = availableRows.filter((row) => row.selected);
@@ -1195,6 +1124,11 @@ function TollPdfImportDialog({
       setErrorText('추가할 통행료 내역을 선택해주세요.');
       return;
     }
+    const targetMonth = canChangeMonth && useReceiptMonth && receiptMonth ? receiptMonth : currentMonth;
+    if (selectedRows.some(row => !row.expense_date.startsWith(targetMonth + '-'))) {
+      setErrorText('작성월과 같은 달의 통행료를 선택해 주세요.');
+      return;
+    }
     const missingOrigin = selectedRows.find((row) => !row.origin.trim());
     if (missingOrigin) {
       setErrorText(`${formatDate(missingOrigin.expense_date)} ${missingOrigin.destination} 내역의 출발지를 입력해주세요.`);
@@ -1209,7 +1143,7 @@ function TollPdfImportDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
+    <Dialog className="erp-dialog exp-dialog" open={open} onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle sx={{ fontSize: '1rem', fontWeight: 900 }}>
         통행료 PDF 가져오기
       </DialogTitle>
@@ -1247,9 +1181,9 @@ function TollPdfImportDialog({
                 label="이동거리(km) 일괄 입력"
                 size="small"
                 value={bulkDistanceKm}
-                onChange={(event) => setBulkDistanceKm(sanitizeDistanceInput(event.target.value))}
+                onChange={(event) => setBulkDistanceKm(editDistance(event.target.value))}
                 placeholder="예: 35"
-                inputProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
                 sx={{ width: { xs: '100%', md: 210 } }}
               />
               <TextField
@@ -1258,8 +1192,7 @@ function TollPdfImportDialog({
                 value={bulkFuelAmount}
                 onChange={(event) => setBulkFuelAmount(event.target.value.replace(/[^0-9]/g, ''))}
                 placeholder="예: 50000"
-                inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>원</Typography> }}
+                slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>원</Typography> } }}
                 sx={{ width: { xs: '100%', md: 190 } }}
               />
               <Button variant="outlined" onClick={applyBulkValues} sx={{ whiteSpace: 'nowrap' }}>
@@ -1332,7 +1265,7 @@ function TollPdfImportDialog({
                         value={row.destination_time}
                         disabled={!row.selected || row.isDuplicate}
                         onChange={(event) => updateRow(row.receiptKey, 'destination_time', event.target.value)}
-                        inputProps={{ step: 60 }}
+                        slotProps={{ htmlInput: { step: 60 } }}
                       />
                     </TableCell>
                     <TableCell>
@@ -1341,9 +1274,8 @@ function TollPdfImportDialog({
                         fullWidth
                         value={row.distance_km || ''}
                         disabled={!row.selected || row.isDuplicate}
-                        onChange={(event) => updateRow(row.receiptKey, 'distance_km', sanitizeDistanceInput(event.target.value))}
-                        inputProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
-                        InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>km</Typography> }}
+                        onChange={(event) => updateRow(row.receiptKey, 'distance_km', editDistance(event.target.value))}
+                        slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>km</Typography> } }}
                       />
                     </TableCell>
                     <TableCell>
@@ -1353,8 +1285,7 @@ function TollPdfImportDialog({
                         value={row.fuel_amount || ''}
                         disabled={!row.selected || row.isDuplicate}
                         onChange={(event) => updateRow(row.receiptKey, 'fuel_amount', event.target.value.replace(/[^0-9]/g, ''))}
-                        inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                        InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>원</Typography> }}
+                        slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>원</Typography> } }}
                       />
                     </TableCell>
                     <TableCell>
@@ -1364,8 +1295,7 @@ function TollPdfImportDialog({
                         value={row.amount}
                         disabled={!row.selected || row.isDuplicate}
                         onChange={(event) => updateRow(row.receiptKey, 'amount', event.target.value.replace(/[^0-9]/g, ''))}
-                        inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                        InputProps={{ endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>원</Typography> }}
+                        slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } }, input: { endAdornment: <Typography sx={{ fontSize: '0.68rem' }}>원</Typography> } }}
                       />
                     </TableCell>
                   </TableRow>
@@ -1385,7 +1315,7 @@ function TollPdfImportDialog({
       </DialogContent>
       <DialogActions sx={{ px: 2, py: 1.2 }}>
         <Button onClick={onClose}>취소</Button>
-        <Button variant="contained" onClick={confirm} sx={{ bgcolor: '#0f766e' }}>
+        <Button variant="contained" onClick={confirm}>
           선택 내역 추가
         </Button>
       </DialogActions>
@@ -1410,12 +1340,16 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const [pdfImportFileName, setPdfImportFileName] = useState('');
   const [pdfImportWarnings, setPdfImportWarnings] = useState([]);
   const [useReceiptMonth, setUseReceiptMonth] = useState(false);
-  const [previewTab, setPreviewTab] = useState(0);
+  const [view, setView] = useState('table');
+  const [selectedDate, setSelectedDate] = useState(initialMonth === getCurrentMonth() ? getKoreaToday() : initialMonth + '-01');
+  const [category, setCategory] = useState('fuel');
+  const [previewTab, setPreviewTab] = useState(null);
+  const pdfInputRef = useRef(null);
   const [loading, setLoading] = useState(Boolean(editingDocument?.id));
   const [saving, setSaving] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [message, setMessage] = useState(null);
-  const [splitPercent, setSplitPercent] = useState(46);
+  const [splitPercent, setSplitPercent] = useState(71);
   const splitContainerRef = useRef(null);
 
   const projectName = userProfile?.project_name || '';
@@ -1433,7 +1367,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       const bounds = splitContainerRef.current?.getBoundingClientRect();
       if (!bounds || bounds.width <= 0) return;
       const nextPercent = ((moveEvent.clientX - bounds.left) / bounds.width) * 100;
-      setSplitPercent(Math.min(75, Math.max(25, nextPercent)));
+      setSplitPercent(Math.min(80, Math.max(50, nextPercent)));
     };
 
     const handlePointerUp = () => {
@@ -1452,8 +1386,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     event.preventDefault();
     const amount = event.shiftKey ? 5 : 2;
     setSplitPercent((previous) => Math.min(
-      75,
-      Math.max(25, previous + (event.key === 'ArrowRight' ? amount : -amount)),
+      80,
+      Math.max(50, previous + (event.key === 'ArrowRight' ? amount : -amount)),
     ));
   };
 
@@ -1480,6 +1414,10 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       } else {
         const normalized = (data || []).map(normalizeItem);
         setItems(normalized);
+        if (normalized.length) {
+          setSelectedDate(normalized[0].expense_date);
+          setCategory(normalized[0].category);
+        }
       }
       setLoading(false);
     };
@@ -1490,12 +1428,16 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     };
   }, [editingDocument?.id, initialMonth]);
 
-  const totalAmount = useMemo(
-    () => items.reduce((sum, item) => sum + getItemTotalAmount(item), 0),
-    [items],
-  );
+  const summary = useMemo(() => summarizeExpenses(items), [items]);
 
   const updateItemField = (clientId, field, value) => {
+    if (field === 'expense_date') {
+      if (!value.startsWith(month + '-')) {
+        setMessage({ severity: 'warning', text: '사용일은 작성월 안에서 선택해 주세요.' });
+        return;
+      }
+      setSelectedDate(value);
+    }
     setItems((previous) => previous.map((item) => {
       if (item.clientId !== clientId) return item;
       if (field === 'category') {
@@ -1509,6 +1451,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     if (!nextMonth) return;
     const lastDay = getDaysInMonth(nextMonth);
     setMonth(nextMonth);
+    setSelectedDate(monthDate(nextMonth, selectedDate.slice(-2)));
     setItems((previous) =>
       previous.map((item) => {
         const previousDay = Number(item.expense_date?.slice(8, 10)) || 1;
@@ -1521,8 +1464,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     );
   };
 
-  const handleOpenAddItem = () => {
-    setEditingItem(null);
+  const handleOpenAddItem = (date = selectedDate, type = 'fuel') => {
+    setEditingItem({ ...createEmptyItem(month), clientId: '', expense_date: date, category: type });
     setItemDialogOpen(true);
   };
 
@@ -1532,6 +1475,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   };
 
   const handleSaveItem = (nextItem) => {
+    setSelectedDate(nextItem.expense_date);
+    setCategory(nextItem.category);
     setItems((previous) => {
       const exists = previous.some((item) => item.clientId === nextItem.clientId);
       if (exists) {
@@ -1625,6 +1570,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       sort_order: items.length + index,
     }));
 
+    setSelectedDate(importedItems[0].expense_date);
+    setCategory('toll');
     setItems((previous) => [...previous, ...importedItems]);
     setPdfImportOpen(false);
     setMessage({ severity: 'success', text: `통행료 ${importedItems.length}건을 도착시간·경로·이동거리(km)·유류비와 함께 사용내역에 추가했습니다.` });
@@ -1736,435 +1683,75 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     );
   }
 
+  const actions = { onEdit: handleOpenEditItem, onDelete: handleDeleteItem, onAdd: handleOpenAddItem };
+  const selection = { ...actions, summary, month, date: selectedDate, onDate: setSelectedDate, describe: getItemDisplayDetail };
+  const busy = saving || parsingPdf || exportingExcel || itemDialogOpen;
+  const editor = itemDialogOpen && (
+    <ExpenseItemEditor inline={view === 'table'} month={month} initialItem={editingItem}
+      onClose={() => { setItemDialogOpen(false); setEditingItem(null); }} onSave={handleSaveItem} />
+  );
+
   return (
-    <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1.2 }}>
-      <Paper
-        variant="outlined"
-        sx={{
-          px: 1.5,
-          py: 1.1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          borderColor: '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<ArrowBackRoundedIcon />}
-            onClick={onBack}
-          >
-            목록
-          </Button>
-          <Box>
-            <Typography sx={{ fontSize: '1rem', fontWeight: 900, color: '#1e293b' }}>
-              {editingDocument?.id ? '지출결의서 수정' : '새 지출결의서 작성'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.68rem', color: '#64748b' }}>
-              좌측에서 사용내역을 작성하고 우측에서 미리보기를 확인합니다. 가운데 구분선을 드래그해 폭을 조절할 수 있습니다.
-            </Typography>
-          </Box>
-        </Stack>
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography sx={{ fontSize: '0.76rem', fontWeight: 900, color: '#334155' }}>
-            합계 {formatMoney(totalAmount)}원
-          </Typography>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={exportingExcel ? <CircularProgress size={15} /> : <FileDownloadRoundedIcon />}
-            disabled={exportingExcel || saving}
-            onClick={handleExcelDownload}
-            sx={{
-              color: '#0f766e',
-              borderColor: '#0f766e',
-              '&:hover': { borderColor: '#115e59', bgcolor: '#f0fdfa' },
-            }}
-          >
-            엑셀 다운로드
-          </Button>
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={saving ? <CircularProgress size={15} color="inherit" /> : <SaveRoundedIcon />}
-            disabled={saving || exportingExcel}
-            onClick={handleSave}
-            sx={{ bgcolor: '#0f766e', '&:hover': { bgcolor: '#115e59' } }}
-          >
-            저장
-          </Button>
-        </Stack>
-      </Paper>
-
+    <section className="exp-page">
+      <div className="exp-head">
+        <h1>지출결의서 작성 <span>{STATUS_LABELS[editingDocument?.status || 'draft']}</span></h1>
+        <div className="exp-buttons">
+          <button onClick={onBack} disabled={busy}><ArrowBackRoundedIcon />목록</button>
+          <button disabled={busy} onClick={() => setPreviewTab(0)}><VisibilityOutlinedIcon />미리보기</button>
+          <button onClick={handleExcelDownload} disabled={busy}><FileDownloadRoundedIcon />{exportingExcel ? '생성 중…' : '엑셀 다운로드'}</button>
+          <button className="primary" onClick={handleSave} disabled={busy}><SaveRoundedIcon />{saving ? '저장 중…' : '저장'}</button>
+        </div>
+      </div>
       <StatusToast message={message} onClose={() => setMessage(null)} />
+      <div className="exp-meta" inert={busy}>
+        <NumericMonthField label="작성월" value={month} onChange={handleMonthChange} />
+        <NumericDateField label="청구일" value={claimDate} onChange={setClaimDate} />
+        <TextField label="현장명" size="small" value={projectName} slotProps={{ htmlInput: { readOnly: true } }} />
+        <TextField label="영수자" size="small" value={claimantName} onChange={event => setClaimantName(event.target.value)} />
+        <div className="exp-total"><small>청구 합계</small><output>{formatMoney(summary.total)}<span>원</span></output></div>
+      </div>
+      <div className="exp-toolbar" inert={itemDialogOpen}>
+        <ExpenseSwitch view={view} onChange={setView} />
+        <div className="exp-buttons">
+          <input ref={pdfInputRef} key={pdfInputKey} hidden type="file" accept="application/pdf,.pdf" onChange={handleTollPdfUpload} />
+          <button disabled={busy} onClick={() => pdfInputRef.current?.click()}>
+            <UploadFileOutlinedIcon />{parsingPdf ? 'PDF 읽는 중…' : '통행료 PDF 업로드'}
+          </button>
+          <button className="primary" disabled={busy} onClick={() => handleOpenAddItem(selectedDate, view === 'cover' ? category : 'fuel')}>
+            <AddRoundedIcon />내역 추가
+          </button>
+        </div>
+      </div>
+      {view === 'table' && (
+        <div className="exp-layout" ref={splitContainerRef} style={{ '--left': splitPercent + '%' }}>
+          <ExpenseTable locked={busy} items={items} summary={summary} update={updateItemField} DateField={NumericDateField} {...actions} />
+          <div className="exp-divider" role="separator" aria-orientation="vertical" aria-label="사용내역과 정산 폭 조절"
+            tabIndex={0} aria-valuemin={50} aria-valuemax={80} aria-valuenow={Math.round(splitPercent)}
+            onPointerDown={handleSplitPointerDown} onKeyDown={handleSplitKeyDown} />
+          {editor || <ExpenseSummary summary={summary} onPreview={setPreviewTab} />}
+        </div>
+      )}
+      {view === 'calendar' && <ExpenseCalendar {...selection} />}
+      {view === 'cover' && <ExpenseCover {...selection} category={category} onCategory={setCategory} />}
 
-      <Box
-        ref={splitContainerRef}
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: { xs: 'column', lg: 'row' },
-          overflow: { xs: 'auto', lg: 'hidden' },
-        }}
-      >
-        <Paper
-          variant="outlined"
-          sx={{
-            flex: { xs: '0 0 auto', lg: `0 0 calc(${splitPercent}% - 5px)` },
-            minWidth: 0,
-            minHeight: 0,
-            overflow: 'auto',
-            p: 1.5,
-            borderColor: '#cbd5e1',
-            boxShadow: 'none',
-          }}
-        >
-          <SectionTitle title="기본정보" subtitle="작성월과 영수자 정보를 입력합니다." />
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-            <NumericMonthField
-              label="작성월"
-              value={month}
-              onChange={handleMonthChange}
-            />
-            <NumericDateField
-              label="청구일"
-              value={claimDate}
-              onChange={setClaimDate}
-            />
-            <TextField label="현장명" size="small" value={projectName} disabled />
-            <TextField
-              label="영수자"
-              size="small"
-              value={claimantName}
-              onChange={(event) => setClaimantName(event.target.value)}
-            />
-          </Box>
+      <Dialog className="erp-dialog exp-dialog" open={previewTab !== null} maxWidth="lg" fullWidth onClose={() => setPreviewTab(null)}>
+        <DialogTitle>지출결의서 미리보기</DialogTitle>
+        <Tabs value={previewTab ?? 0} onChange={(_, value) => setPreviewTab(value)} aria-label="미리보기 시트">
+          <Tab label="갑지 미리보기" /><Tab label="상세내역 미리보기" />
+        </Tabs>
+        <DialogContent dividers sx={{ bgcolor: '#edf3f8', p: 1.5 }}>
+          {previewTab === 0 && <CoverPreview month={month} claimDate={claimDate} claimantName={claimantName} items={items} />}
+          {previewTab === 1 && <CalendarPreview month={month} items={items} />}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleExcelDownload} disabled={busy} startIcon={<FileDownloadRoundedIcon />}>엑셀 다운로드</Button>
+          <Button variant="outlined" onClick={() => setPreviewTab(null)}>닫기</Button>
+        </DialogActions>
+      </Dialog>
 
-          <Divider sx={{ my: 1.6 }} />
+      {view !== 'table' && editor}
 
-          <SectionTitle
-            title="사용내역"
-            subtitle={(
-              <>
-                등록된 내역은 목록으로 표시됩니다.<br />
-                각 셀을 클릭해 바로 수정합니다. 신규 입력은 내역 추가, 하이패스는 통행료 PDF 업로드를 사용합니다.
-              </>
-            )}
-            action={(
-              <Stack direction="row" spacing={0.7}>
-                <Button
-                  component="label"
-                  size="small"
-                  variant="outlined"
-                  disabled={parsingPdf}
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    minWidth: 0,
-                    px: 0.9,
-                    py: 0.45,
-                    fontSize: '0.68rem',
-                    lineHeight: 1.25,
-                  }}
-                >
-                  {parsingPdf ? 'PDF 읽는 중...' : '통행료 PDF 업로드'}
-                  <input
-                    key={pdfInputKey}
-                    hidden
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    onChange={handleTollPdfUpload}
-                  />
-                </Button>
-                <Button
-                  size="small"
-                  variant="contained"
-                  onClick={handleOpenAddItem}
-                  sx={{
-                    whiteSpace: 'nowrap',
-                    minWidth: 0,
-                    px: 0.9,
-                    py: 0.45,
-                    fontSize: '0.68rem',
-                    lineHeight: 1.25,
-                  }}
-                >
-                  + 내역 추가
-                </Button>
-              </Stack>
-            )}
-          />
-
-          <TableContainer
-            component={Paper}
-            variant="outlined"
-            sx={{ borderColor: '#dbe3ec', boxShadow: 'none', overflowX: 'auto' }}
-          >
-            <Table size="small" sx={{ minWidth: 1000, tableLayout: 'fixed' }}>
-              <TableHead>
-                <TableRow sx={{ bgcolor: '#f1f5f9' }}>
-                  <TableCell align="center" sx={{ width: 48, fontSize: '0.7rem', fontWeight: 900 }}>No.</TableCell>
-                  <TableCell align="center" sx={{ width: 120, fontSize: '0.7rem', fontWeight: 900 }}>사용일</TableCell>
-                  <TableCell align="center" sx={{ width: 138, fontSize: '0.7rem', fontWeight: 900 }}>항목</TableCell>
-                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 900 }}>사용내용</TableCell>
-                  <TableCell align="center" sx={{ width: 220, fontSize: '0.7rem', fontWeight: 900 }}>금액</TableCell>
-                  <TableCell align="center" sx={{ width: 54, fontSize: '0.7rem', fontWeight: 900 }}>삭제</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 7, color: '#94a3b8', fontSize: '0.76rem' }}>
-                      등록된 사용내역이 없습니다. 내역 추가 또는 통행료 PDF 업로드를 눌러주세요.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  items.map((item, index) => (
-                    <TableRow
-                      key={item.clientId}
-                      hover
-                      sx={{
-                        '&:last-child td': { borderBottom: 0 },
-                        '& td': { py: 0.55, px: 0.7 },
-                        '& .MuiInputBase-root': { fontSize: '0.72rem' },
-                      }}
-                    >
-                      <TableCell align="center" sx={{ fontSize: '0.72rem' }}>{index + 1}</TableCell>
-                      <TableCell align="center">
-                        <NumericDateField
-                          label=""
-                          value={item.expense_date}
-                          displayMode="month-day"
-                          onChange={(value) => updateItemField(item.clientId, 'expense_date', value)}
-                          sx={{
-                            width: '100%',
-                            '& .MuiInputBase-root': { fontSize: '0.72rem' },
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <TextField
-                          select
-                          size="small"
-                          variant="standard"
-                          fullWidth
-                          value={item.category}
-                          onChange={(event) => updateItemField(item.clientId, 'category', event.target.value)}
-                          inputProps={{ 'aria-label': `${index + 1}번 항목` }}
-                        >
-                          {CATEGORY_OPTIONS.map((option) => (
-                            <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
-                          ))}
-                        </TextField>
-                      </TableCell>
-                      <TableCell>
-                        {item.category === 'fuel' || item.category === 'toll' ? (
-                          <Box sx={{ display: 'grid', gridTemplateColumns: item.category === 'toll' ? '1fr 1fr 72px 88px' : '1fr 1fr 72px', gap: 0.7 }}>
-                            <TextField
-                              size="small"
-                              variant="standard"
-                              value={item.origin}
-                              placeholder="출발지"
-                              title="출발지"
-                              onChange={(event) => updateItemField(item.clientId, 'origin', event.target.value)}
-                            />
-                            <TextField
-                              size="small"
-                              variant="standard"
-                              value={item.destination}
-                              placeholder={item.category === 'toll' ? '도착영업소' : '도착지'}
-                              title={item.category === 'toll' ? '도착영업소' : '도착지'}
-                              onChange={(event) => updateItemField(item.clientId, 'destination', event.target.value)}
-                            />
-                            <TextField
-                              size="small"
-                              variant="standard"
-                              value={getDistanceKm(item)}
-                              placeholder="km"
-                              title="이동거리(km)"
-                              onChange={(event) => updateItemField(item.clientId, 'description', sanitizeDistanceInput(event.target.value))}
-                              inputProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
-                              InputProps={{ endAdornment: <InputAdornment position="end">km</InputAdornment> }}
-                            />
-                            {item.category === 'toll' && (
-                              <TextField
-                                type="time"
-                                size="small"
-                                variant="standard"
-                                value={item.destination_time || ''}
-                                title="도착시간"
-                                onChange={(event) => updateItemField(item.clientId, 'destination_time', event.target.value)}
-                                inputProps={{ step: 60 }}
-                              />
-                            )}
-                          </Box>
-                        ) : (
-                          <TextField
-                            size="small"
-                            variant="standard"
-                            fullWidth
-                            value={item.description}
-                            placeholder="사용내용"
-                            onChange={(event) => updateItemField(item.clientId, 'description', event.target.value)}
-                          />
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: item.category === 'toll' ? '1fr 1fr' : '1fr', gap: 0.7 }}>
-                          {item.category === 'toll' && (
-                            <TextField
-                              size="small"
-                              variant="standard"
-                              value={item.fuel_amount || ''}
-                              placeholder="유류비"
-                              title="유류비"
-                              onChange={(event) => updateItemField(item.clientId, 'fuel_amount', event.target.value.replace(/[^0-9]/g, ''))}
-                              inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                              InputProps={{ endAdornment: <InputAdornment position="end">원</InputAdornment> }}
-                            />
-                          )}
-                          <TextField
-                            size="small"
-                            variant="standard"
-                            value={item.amount}
-                            placeholder={item.category === 'toll' ? '통행료' : '금액'}
-                            title={item.category === 'toll' ? '통행료' : '금액'}
-                            onChange={(event) => updateItemField(item.clientId, 'amount', event.target.value.replace(/[^0-9]/g, ''))}
-                            inputProps={{ inputMode: 'numeric', style: { textAlign: 'right' } }}
-                            InputProps={{ endAdornment: <InputAdornment position="end">원</InputAdornment> }}
-                          />
-                        </Box>
-                      </TableCell>
-                      <TableCell align="center">
-                        <Tooltip title="삭제">
-                          <IconButton size="small" color="error" onClick={() => handleDeleteItem(item.clientId)}>
-                            <DeleteOutlineRoundedIcon sx={{ fontSize: 18 }} />
-                          </IconButton>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-                {items.length > 0 && (
-                  <TableRow sx={{ bgcolor: '#f8fafc' }}>
-                    <TableCell colSpan={4} align="right" sx={{ fontSize: '0.74rem', fontWeight: 900 }}>
-                      사용내역 합계
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f766e' }}>
-                      {formatMoney(totalAmount)}원
-                    </TableCell>
-                    <TableCell />
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-
-        <Box
-          role="separator"
-          aria-label="사용내역과 미리보기 폭 조절"
-          aria-orientation="vertical"
-          aria-valuemin={25}
-          aria-valuemax={75}
-          aria-valuenow={Math.round(splitPercent)}
-          tabIndex={0}
-          onPointerDown={handleSplitPointerDown}
-          onKeyDown={handleSplitKeyDown}
-          onDoubleClick={() => setSplitPercent(46)}
-          sx={{
-            display: { xs: 'none', lg: 'flex' },
-            flex: '0 0 10px',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'col-resize',
-            touchAction: 'none',
-            outline: 'none',
-            bgcolor: 'transparent',
-            '&::after': {
-              content: '""',
-              width: 3,
-              height: 54,
-              borderRadius: 99,
-              bgcolor: '#94a3b8',
-              transition: 'background-color 0.15s, height 0.15s',
-            },
-            '&:hover::after, &:focus-visible::after': {
-              bgcolor: '#0f766e',
-              height: 82,
-            },
-          }}
-        />
-
-        <Paper
-          variant="outlined"
-          sx={{
-            flex: { xs: '0 0 520px', lg: '1 1 0' },
-            minWidth: 0,
-            minHeight: { xs: 480, lg: 0 },
-            display: 'flex',
-            flexDirection: 'column',
-            borderColor: '#cbd5e1',
-            overflow: 'hidden',
-            boxShadow: 'none',
-          }}
-        >
-          <Tabs
-            value={previewTab}
-            onChange={(_, value) => setPreviewTab(value)}
-            sx={{ px: 1, minHeight: 42, borderBottom: '1px solid #e2e8f0' }}
-          >
-            <Tab label="갑지 미리보기" sx={{ minHeight: 42, fontSize: '0.76rem', fontWeight: 800 }} />
-            <Tab label="상세내역 미리보기" sx={{ minHeight: 42, fontSize: '0.76rem', fontWeight: 800 }} />
-          </Tabs>
-          <Box
-            sx={{
-              flex: 1,
-              minHeight: 0,
-              overflowX: previewTab === 0 ? 'hidden' : 'auto',
-              overflowY: 'auto',
-              bgcolor: '#e8edf3',
-              p: 1.5,
-            }}
-          >
-            <Box
-              sx={{
-                transformOrigin: 'top left',
-                width: previewTab === 0 ? '100%' : 'max-content',
-                minWidth: 0,
-              }}
-            >
-              {previewTab === 0 ? (
-                <CoverPreview
-                  month={month}
-                  claimDate={claimDate}
-                  claimantName={claimantName}
-                  items={items}
-                />
-              ) : (
-                <CalendarPreview month={month} items={items} />
-              )}
-            </Box>
-          </Box>
-        </Paper>
-      </Box>
-
-      <ExpenseItemDialog
-        open={itemDialogOpen}
-        month={month}
-        initialItem={editingItem}
-        onClose={() => {
-          setItemDialogOpen(false);
-          setEditingItem(null);
-        }}
-        onSave={handleSaveItem}
-      />
-
-      <TollPdfImportDialog
+      {pdfImportOpen && <TollPdfImportDialog
         open={pdfImportOpen}
         fileName={pdfImportFileName}
         rows={pdfImportRows}
@@ -2176,8 +1763,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
         onRowsChange={setPdfImportRows}
         onClose={() => setPdfImportOpen(false)}
         onConfirm={handleConfirmPdfImport}
-      />
-    </Box>
+      />}
+    </section>
   );
 }
 
@@ -2185,17 +1772,17 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
   const projectName = userProfile?.project_name || '';
   const [monthFilter, setMonthFilter] = useState('');
   const [documents, setDocuments] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const reload = () => {
+    setLoading(true);
+    setRefresh(previous => previous + 1);
+  };
   const [message, setMessage] = useState(null);
 
-  const loadDocuments = async () => {
-    if (!projectName) {
-      setDocuments([]);
-      return;
-    }
-    setLoading(true);
-    setMessage(null);
-    try {
+  useEffect(() => {
+    let inactive = false;
+    const load = async () => {
       let query = supabase
         .from('expense_resolutions')
         .select('id, project_name, expense_month, claim_date, claimant_name, status, total_amount, created_by_name, created_at, updated_at')
@@ -2208,7 +1795,9 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
       }
 
       const { data, error } = await query;
+      if (inactive) return;
       if (error) throw error;
+      setMessage(null);
       const loadedDocuments = data || [];
       if (loadedDocuments.length === 0) {
         setDocuments([]);
@@ -2221,6 +1810,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
         .select('resolution_id, category, description, amount')
         .in('resolution_id', resolutionIds);
 
+      if (inactive) return;
       if (itemError) throw itemError;
 
       const totalsByResolution = new Map();
@@ -2238,19 +1828,17 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
           ? totalsByResolution.get(document.id)
           : toNumber(document.total_amount),
       })));
-    } catch (error) {
-      console.error('지출결의서 목록 조회 오류:', error);
-      setDocuments([]);
-      setMessage({ severity: 'error', text: `목록을 불러오지 못했습니다: ${error.message || error}` });
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
 
-  useEffect(() => {
-    loadDocuments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectName, monthFilter]);
+    load().catch(error => {
+      if (inactive) return;
+      setDocuments([]);
+      setMessage({ severity: 'error', text: '목록을 불러오지 못했습니다. ' + error.message });
+    }).finally(() => {
+      if (!inactive) setLoading(false);
+    });
+    return () => { inactive = true; };
+  }, [projectName, monthFilter, refresh]);
 
   const handleDelete = async (document) => {
     if (!window.confirm(`${document.expense_month.slice(0, 7)} 지출결의서를 삭제하시겠습니까?`)) return;
@@ -2262,54 +1850,25 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
       return;
     }
     setMessage({ severity: 'success', text: '삭제되었습니다.' });
-    loadDocuments();
+    reload();
   };
 
   return (
-    <Paper
-      variant="outlined"
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        border: 'none',
-        boxShadow: 'none',
-        overflow: 'hidden',
-      }}
-    >
-      <Box
-        sx={{
-          px: 1.6,
-          py: 1.3,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-        }}
-      >
-        <Box>
-          
-        </Box>
-        <Stack direction="row" spacing={0.8} alignItems="center">
+    <section className="exp-page exp-list">
+      <div className="exp-head">
+        <h1>지출결의서 <span>{documents.length}건</span></h1>
+        <div className="exp-buttons">
           <NumericMonthField
             label="작성월"
             value={monthFilter}
-            onChange={setMonthFilter}
+            onChange={next => { if (next !== monthFilter) { setLoading(true); setMonthFilter(next); } }}
             allowClear
             sx={{ width: 150 }}
           />
-          <Tooltip title="새로고침">
-            <IconButton size="small" onClick={loadDocuments}>
-              <RefreshRoundedIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Button variant="contained" size="small" startIcon={<AddRoundedIcon />} onClick={onCreate}>
-            새 지출결의서
-          </Button>
-        </Stack>
-      </Box>
-
+          <button onClick={reload} aria-label="새로고침" disabled={loading}><RefreshRoundedIcon /></button>
+          <button className="primary" onClick={onCreate}><AddRoundedIcon />새 지출결의서</button>
+        </div>
+      </div>
       <StatusToast message={message} onClose={() => setMessage(null)} />
 
       <TableContainer sx={{ flex: 1, minHeight: 0, border: '1px solid #cbd5e1', borderRadius: 1, boxSizing: 'border-box' }}>
@@ -2399,7 +1958,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </Paper>
+    </section>
   );
 }
 
