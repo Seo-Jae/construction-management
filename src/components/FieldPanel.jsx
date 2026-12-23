@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import CloseIcon from '@mui/icons-material/Close';
 
 // The content stays owned by its card. Only its position moves into the shared rail.
-export default function FieldPanel({ panel, title, subtitle, children, actions, busy = false }) {
+export default function FieldPanel({ panel, title, children, actions, busy = false }) {
   const heading = useId();
   const root = useRef(null);
   const { host, active, close } = panel;
@@ -30,7 +30,6 @@ export default function FieldPanel({ panel, title, subtitle, children, actions, 
         <h2 id={heading}>{title}</h2>
         <button type="button" aria-label="닫기" disabled={busy} onClick={close}><CloseIcon /></button>
       </header>
-      {subtitle && <div className="field-pane-meta">{subtitle}</div>}
       <div className="field-pane-body">{children}</div>
       {actions && <footer className="field-pane-actions">{actions}</footer>}
     </section>, host

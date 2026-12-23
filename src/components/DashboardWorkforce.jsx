@@ -20,7 +20,7 @@ export default function DashboardWorkforce({ userId, projectName, canView, panel
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const detailOpen = panel.active === 'workforce';
-  const showDetail = () => panel.show('workforce');
+  const showDetail = () => panel.toggle('workforce');
   useEffect(() => {
     if (!canView || !projectName) return;
     let active = true;
@@ -98,8 +98,7 @@ export default function DashboardWorkforce({ userId, projectName, canView, panel
           })}</div>
         </div>
       </>}
-    {detailOpen && canView && <FieldPanel panel={panel} title="인력 현황"
-      subtitle={<><strong>{projectName}</strong><span>{weekStart} – {weekEnd}</span></>}>
+    {detailOpen && canView && <FieldPanel panel={panel} title="인력 현황">
       {error ? <Alert severity="error">인력 현황을 불러오지 못했습니다.</Alert>
         : !values ? <CircularProgress size={24} />
         : <table className="field-details">

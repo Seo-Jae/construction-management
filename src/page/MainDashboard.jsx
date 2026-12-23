@@ -321,7 +321,7 @@ function ProgressSummaryCard({ percentage, failed, totalCount, processCount }) {
 
 const noticeTime = notice => Date.parse(notice.published_at || notice.updated_at || notice.created_at) || 0;
 
-function NoticePanel({ notices, canEdit, onEdit, onOpen }) {
+function NoticePanel({ notices, canEdit, onEdit, onOpen, active }) {
   const [page, setPage] = useState(0);
   const pageCount = Math.max(1, Math.ceil(notices.length / 5));
   const currentPage = Math.min(page, pageCount - 1);
@@ -331,7 +331,7 @@ function NoticePanel({ notices, canEdit, onEdit, onOpen }) {
     <Paper
       className="main-card main-card-notices" variant="outlined">
       <header className="field-panel-head">
-        <h2><button type="button" className="field-heading-link" onClick={() => onOpen()}>
+        <h2><button type="button" className="field-heading-link" aria-expanded={active} onClick={() => onOpen()}>
           <CampaignOutlinedIcon />공지사항</button></h2>
 
         {canEdit && (
@@ -825,9 +825,12 @@ function CalendarPanel({
     byDate.get(date).push(issue);
   }
   const selected = byDate.get(selectedDate) || [];
-  const showDate = date => { setSelectedDate(date); panel.show('calendar'); };
   const defaultDate = createIsoDate(viewYear, viewMonth,
     today.year === viewYear && today.month === viewMonth + 1 ? today.day : 1);
+  const showDate = date => {
+    panel.toggle('calendar', !date || selectedDate === date);
+    setSelectedDate(date || defaultDate);
+  };
   const moveMonth = move => {
     if (panel.active === 'calendar' || panel.active === 'schedule-edit') panel.close();
     move();
@@ -835,7 +838,7 @@ function CalendarPanel({
   return (
     <Paper className="main-card main-card-calendar" variant="outlined">
       <header className="field-panel-head">
-        <h2><button type="button" className="field-heading-link" onClick={() => showDate(defaultDate)}>
+        <h2><button type="button" className="field-heading-link" aria-expanded={panel.active === 'calendar'} onClick={() => showDate()}>
           <CalendarMonthOutlinedIcon />현장 일정</button></h2>
         <IconButton size="small" aria-label="이전 달" onClick={() => moveMonth(handlePrevMonth)}><ChevronLeftIcon /></IconButton>
         <strong aria-live="polite"><span className="field-full-year">{viewYear}년 </span>{viewMonth + 1}월</strong>
@@ -873,8 +876,9 @@ function CalendarPanel({
   );
 }
 
-function MainProcessPanel({ panel, projectName, processStats, loading, onRefresh, preferenceKey }) {
-  const showAll = () => panel.show('progress');
+function MainProcessPanel({ panel, processStats, loading, onRefresh, preferenceKey }) {
+  const expanded = panel.active === 'progress';
+  const showAll = () => panel.toggle('progress');
   const [selectedProcesses, setSelectedProcesses] = useState(() => {
     try {
       const value = JSON.parse(localStorage.getItem(preferenceKey));
@@ -886,9 +890,9 @@ function MainProcessPanel({ panel, projectName, processStats, loading, onRefresh
     <Paper
       className="main-card main-card-processes" variant="outlined">
       <header className="field-panel-head">
-        <h2><button type="button" className="field-heading-link" onClick={showAll}>
+        <h2><button type="button" className="field-heading-link" aria-expanded={expanded} onClick={showAll}>
           <TrendingUpOutlinedIcon />공정별 진행률</button></h2>
-        <Button size="small" variant="outlined" onClick={showAll} disabled={!visibleProcesses.length}>
+        <Button size="small" variant="outlined" aria-expanded={expanded} onClick={showAll} disabled={!visibleProcesses.length}>
           <span className="field-count-prefix">전체&nbsp;</span>{visibleProcesses.length}개
         </Button>
         <Tooltip title="공정현황 새로고침">
@@ -908,16 +912,17 @@ function MainProcessPanel({ panel, projectName, processStats, loading, onRefresh
           </span>
         </Tooltip>
         <Tooltip title="표시할 공정 선택">
-          <IconButton aria-label="표시할 공정 선택" onClick={() => panel.show('progress-settings')}><SettingsOutlinedIcon /></IconButton>
+          <IconButton aria-label="표시할 공정 선택" aria-expanded={panel.active === 'progress-settings'}
+            onClick={() => panel.toggle('progress-settings')}><SettingsOutlinedIcon /></IconButton>
         </Tooltip>
       </header>
 
-      {panel.active === 'progress-settings' && <MainProcessSettingsDialog panel={panel}
+      <MainProcessSettingsDialog open={panel.active === 'progress-settings'} panel={panel}
         names={processStats.map(process => process.name)} selected={selectedProcesses}
         onSave={names => {
           localStorage.setItem(preferenceKey, JSON.stringify(names));
-          setSelectedProcesses(names); panel.close();
-        }} />}
+          setSelectedProcesses(names);
+        }} />
 
       <div className="field-progress-list">
         {visibleProcesses.length === 0 && <span>표시할 공정을 설정에서 선택해 주세요.</span>}
@@ -934,8 +939,7 @@ function MainProcessPanel({ panel, projectName, processStats, loading, onRefresh
           </Tooltip>;
         })}
       </div>
-      {panel.active === 'progress' && <FieldPanel panel={panel} title="공정별 진행률"
-        subtitle={<><strong>{projectName}</strong><span>전체 {visibleProcesses.length}개</span></>}>
+      {expanded && <FieldPanel panel={panel} title="공정별 진행률">
           <table className="field-details"><thead><tr><th>공정</th><th>상태</th><th>완료 / 전체 세대</th><th>진행률</th></tr></thead>
             <tbody>{visibleProcesses.map(process => <tr key={process.name}>
               <td>{process.name}</td><td>{getProcessState(process.percentage).label}</td>
@@ -994,19 +998,24 @@ export default function MainDashboard({
   const [panelHost, setPanelHost] = useState(null);
   const originButton = useRef(null);
   const [calendarIssueSaving, setCalendarIssueSaving] = useState(false);
-  const panelLocked = calendarIssueSaving || activePanel.endsWith('-settings');
   const closePanel = useCallback(() => {
     setActivePanel('');
     const origin = originButton.current;
     originButton.current = null;
-    requestAnimationFrame(() => origin?.isConnected && origin.focus({ preventScroll: true }));
+    requestAnimationFrame(() => !originButton.current && origin?.isConnected && origin.focus({ preventScroll: true }));
   }, []);
   const panel = {
     host: panelHost, active: activePanel, close: closePanel,
     show(name) {
-      if (panelLocked) return;
+      if (calendarIssueSaving) return;
       if (!panelHost?.contains(document.activeElement)) originButton.current = document.activeElement;
       setActivePanel(name);
+    },
+    toggle(name, sameItem = true) {
+      if (calendarIssueSaving) return;
+      if (activePanel !== name || !sameItem) return panel.show(name);
+      originButton.current = document.activeElement;
+      closePanel();
     },
   };
   const [selectedNoticeId, setSelectedNoticeId] = useState('');
@@ -1215,8 +1224,8 @@ export default function MainDashboard({
   }, [loadNotices]);
 
   const handleOpenNoticeViewer = (noticeId) => {
-    setSelectedNoticeId(noticeId || notices[0]?.id || '');
-    panel.show('notice');
+    panel.toggle('notice', noticeId == null || selectedNoticeId === noticeId);
+    setSelectedNoticeId(noticeId ?? notices[0]?.id ?? '');
   };
 
   const handleSelectNoticeDraft = (notice) => {
@@ -1496,11 +1505,12 @@ export default function MainDashboard({
         : 1;
 
     const issueDate = date || createIsoDate(viewYear, viewMonth, initialDay);
+    const key = 'new:' + issueDate;
+    panel.toggle('schedule-edit', calendarEditor?.key === key);
     setCalendarEditor({
-      key: 'new:' + issueDate,
+      key,
       initial: { id: null, issueDate, content: '', shareAllProjects: false },
     });
-    panel.show('schedule-edit');
   };
 
   const handleOpenCalendarIssueEdit = (issue) => {
@@ -1775,7 +1785,7 @@ export default function MainDashboard({
 
   return (
     <div className="field-layout" data-panel={activePanel || undefined}>
-      <div className="main-workspace erp-overview" inert={panelLocked}>
+      <div className="main-workspace erp-overview" inert={calendarIssueSaving}>
       <MainWorkAlertDialog
         userId={userId}
         open={workAlertOpen}
@@ -1916,7 +1926,7 @@ export default function MainDashboard({
             <Box role="status" sx={{ p: 2, fontSize: 13 }}>공정별 진행률을 불러오는 중입니다.</Box>
           )}
           {progressReady && (
-            <MainProcessPanel panel={panel} projectName={projectName}
+            <MainProcessPanel panel={panel}
               key={`${userId}:${projectName}`}
               preferenceKey={`main-visible-processes:${userId}:${projectName}`}
               processStats={processStats}
@@ -1925,7 +1935,8 @@ export default function MainDashboard({
             />
           )}
         </Box>
-        <NoticePanel notices={notices} canEdit={isSuperAdmin} onEdit={handleOpenNoticeEditor} onOpen={handleOpenNoticeViewer} />
+        <NoticePanel notices={notices} active={activePanel === 'notice'} canEdit={isSuperAdmin}
+          onEdit={handleOpenNoticeEditor} onOpen={handleOpenNoticeViewer} />
       </Box>
       <footer className="field-footer">
         {overallPercentage !== null && <span>평균 완료 {averageCompletedUnits.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} / 전체 {totalUnits.toLocaleString()}세대</span>}

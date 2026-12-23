@@ -337,22 +337,26 @@
   height: 100%; width: var(--rail-size); min-width: 0; color: var(--erp-ink);
   font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; outline: 0;
 }
-.field-pane-head, .field-pane-meta, .field-pane-actions, .field-issue header, .field-issue footer {
+.field-pane-head, .field-pane-actions, .field-issue header, .field-issue footer {
   display: flex; align-items: center; gap: 8px; flex: none;
 }
-.field-pane-head { padding: 10px 14px 10px 18px; background: var(--erp-navy); color: #fff; }
+.field-pane-head {
+  padding: 10px 14px 10px 16px; background: var(--erp-tint); color: var(--erp-ink);
+  border-bottom: 1px solid var(--erp-line);
+}
 .field-pane-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .field-pane-head button {
-  margin-left: auto; background: none; border: 1px solid #657f96; border-radius: 3px; color: white;
+  margin-left: auto; background: #fff; border: 1px solid #a6bccf; border-radius: 4px; color: var(--erp-blue);
   width: 32px; height: 32px; display: grid; place-content: center; cursor: pointer;
 }
-.field-pane-head button:hover { background: #305373; }
+.field-pane-head button:hover:not(:disabled) { background: var(--erp-selected); border-color: var(--erp-blue); }
+.field-pane-head button:disabled { cursor: default; opacity: .5; }
 .field-pane-head svg { font-size: 20px; }
-.field-pane-meta, .field-pane-actions { flex-wrap: wrap; padding: 12px 16px; background: var(--erp-tint); }
-.field-pane-meta { justify-content: space-between; border-bottom: 1px solid var(--erp-line); font-size: 13px; color: var(--erp-muted); }
-.field-pane-meta strong { color: var(--erp-ink); }
 .field-pane-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; overscroll-behavior: contain; }
-.field-pane-actions { justify-content: flex-end; border-top: 1px solid var(--erp-line); }
+.field-pane-actions {
+  justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px;
+  background: var(--erp-tint); border-top: 1px solid var(--erp-line);
+}
 .field-pane .field-pane-actions .MuiButton-root { min-width: 68px; height: 34px; }
 .field-pane .MuiButton-root { font-size: 13px !important; }
 .field-pane .MuiOutlinedInput-notchedOutline { border-color: #b5c8d9; }
@@ -375,6 +379,8 @@
 .field-details td:not(:first-child), .field-details time { white-space: nowrap; }
 .field-details tr[aria-current], .field-details tbody tr:hover { background: #f3f8fc; }
 .field-trend { width: 100%; height: auto; max-height: min(36vh, 300px); display: block; }
+.field-trend rect[role="button"]:focus { outline: none; }
+.field-trend:has(rect:focus-visible) text[font-weight="700"] { text-decoration: underline; }
 .field-trend-values { table-layout: fixed; }
 .field-trend-values caption { margin: 14px 0 8px; text-align: left; font-size: 14px; font-weight: 700; }
 .field-trend-values i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; }
@@ -409,5 +415,4 @@
 @media (max-height: 680px) {
   .field-trend { max-height: clamp(135px, 26vh, 180px); }
   .field-pane .field-trend-values :is(th,td) { padding-block: 4px; }
-  .field-pane-meta { padding-block: 8px; }
 }

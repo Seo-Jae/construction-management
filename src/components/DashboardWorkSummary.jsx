@@ -55,7 +55,8 @@ export default function DashboardWorkSummary({ panel, userId, projectName, canWe
   const documents = rowsFor(selected) || [];
   const selectedError = isReports ? reportError : error;
   return <Box className="field-tasks">
-    {ITEMS.map((row) => <ButtonBase key={row.id} disabled={!enabled(row.id) || !rowsFor(row.id)} onClick={() => setSelected(row.id)}>
+    {ITEMS.map((row) => <ButtonBase key={row.id} disabled={!enabled(row.id) || !rowsFor(row.id)}
+      aria-expanded={selected === row.id} onClick={() => panel.toggle('work-' + row.id)}>
       <span>{row.label}</span>
       {!enabled(row.id) ? <span>권한 없음</span> : (
         <strong>{rowsFor(row.id) ? rowsFor(row.id).length.toLocaleString() : '—'} <small>건</small></strong>

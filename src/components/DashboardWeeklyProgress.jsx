@@ -20,7 +20,7 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
     try { const step = JSON.parse(localStorage.getItem(preferenceKey))?.axisStep; return Number.isSafeInteger(step) && step > 0 && Number.isSafeInteger(step * 5) ? step : 10; } catch { return 10; }
   });
   const detail = panel.active === 'weekly';
-  const showDetail = () => panel.show('weekly');
+  const showDetail = () => panel.toggle('weekly');
   const [offset, setOffset] = useState(0);
   const [week, setWeek] = useState(null);
   const [error, setError] = useState(false);
@@ -77,7 +77,7 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
       isCurrent={offset === 0} canView={canView} active={detail}
       detailLabel="일별 추이" onDetail={showDetail} disabled={!rows || error}
       actionLabel="주요공정 현황 범례 설정" actionIcon={<SettingsOutlinedIcon />}
-      onAction={() => panel.show('weekly-settings')} />
+      onAction={() => panel.toggle('weekly-settings')} actionActive={panel.active === 'weekly-settings'} />
     {!canView ? <Typography>공정 현황 조회 권한이 없습니다.</Typography>
       : error ? <Alert severity="error">공정 현황을 불러오지 못했습니다.</Alert>
       : !rows ? <CircularProgress size={24} sx={{ m: 2 }} />
@@ -90,8 +90,7 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
           </button>
         )}
       </div>}
-    {detail && <FieldPanel panel={panel} title="주요공정 일별 추이"
-      subtitle={<><strong>{projectName}</strong><span>{weekStart} – {weekEnd}</span></>}>
+    {detail && <FieldPanel panel={panel} title="주요공정 일별 추이">
       {error ? <Alert severity="error">공정 현황을 불러오지 못했습니다.</Alert>
         : !rows ? <CircularProgress size={24} />
         : !visible.length ? <Typography>설정에서 표시할 공정을 선택하세요.</Typography>
@@ -128,10 +127,10 @@ export default function DashboardWeeklyProgress({ projectName, userId, names, ca
         </table>
       </>}
     </FieldPanel>}
-    {panel.active === 'weekly-settings' && <MainProcessSettingsDialog panel={panel} names={names}
+    <MainProcessSettingsDialog open={panel.active === 'weekly-settings'} panel={panel} names={names}
       selected={effectiveSelected} axisStep={axisStep} onSave={(next, step) => {
         localStorage.setItem(preferenceKey, JSON.stringify({ selected: next, axisStep: step }));
-        setSelected(next); setAxisStep(step); panel.close();
-      }} />}
+        setSelected(next); setAxisStep(step);
+      }} />
   </Paper>;
 }
