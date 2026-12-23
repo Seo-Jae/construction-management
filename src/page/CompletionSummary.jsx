@@ -1,629 +1,256 @@
-import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  FormControl,
-  MenuItem,
-  Paper,
-  Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@mui/material';
-import DownloadIcon from '@mui/icons-material/Download';
-import RefreshIcon from '@mui/icons-material/Refresh';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Close, Download, Print, Refresh, TableChartOutlined, ViewSidebarOutlined, Apartment } from '@mui/icons-material';
 import ExcelJS from 'exceljs';
+import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { supabase } from '../supabaseClient';
-import {
-  getCellKey,
-  getProjectCellKeys,
-} from '../utils/buildingUnits.js';
+import { collectCompletions, completionTotals, dailyTargets, koreaDateKey, makePeriods } from '../utils/completionSummary.js';
+import { DAILY_COMPLETION_PRINT_CSS, prepareDailyCompletionPrint, clearDailyCompletionPrint } from '../utils/dailyCompletionPrint.js';
+import '../components/ProgressWorkspace.css';
 
-import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
-const PAGE_SIZE = 1000;
-
-const parseDateValue = (value) => {
-  if (!value) return null;
-
-  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return null;
-
-  const date = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-  );
-
-  return Number.isNaN(date.getTime()) ? null : date;
+const modes = {
+  daily: { name: '일별', unit: '일', previous: '전일', choices: [7, 14, 30, 60, 90] },
+  weekly: { name: '주별', unit: '주', previous: '전주', choices: [6, 8, 12, 18, 26] },
+  monthly: { name: '월별', unit: '개월', previous: '전월', choices: [6, 12, 18, 24] },
 };
+const fmt = n => n.toLocaleString('ko-KR');
+const rate = row => row.total ? row.completed / row.total : 0;
+const percent = row => (rate(row) * 100).toFixed(1) + '%';
+const targetHeaders = ['목표량', '목표완료', '목표잔여', 'D-day'];
 
-const pad2 = (value) => String(value).padStart(2, '0');
-
-const getMonthKey = (date) =>
-  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
-
-const getMonthLabel = (date) =>
-  `${String(date.getFullYear()).slice(2)}.${pad2(date.getMonth() + 1)}`;
-
-const getWeekEndDate = (date) => {
-  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const daysUntilSaturday = (6 - result.getDay() + 7) % 7;
-  result.setDate(result.getDate() + daysUntilSaturday);
-  return result;
-};
-
-const getDateKey = (date) =>
-  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-
-const getWeekLabel = (date) =>
-  `${String(date.getFullYear()).slice(2)}.${pad2(date.getMonth() + 1)}.${pad2(date.getDate())}`;
-
-const makePeriods = (mode, count) => {
-  const now = new Date();
-  const periods = [];
-
-  if (mode === 'monthly') {
-    const cursor = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    for (let index = 0; index < count; index += 1) {
-      const date = new Date(cursor.getFullYear(), cursor.getMonth() - index, 1);
-      periods.push({
-        key: getMonthKey(date),
-        label: getMonthLabel(date),
-        title: `${date.getFullYear()}년 ${date.getMonth() + 1}월`,
-      });
-    }
-
-    return periods;
+async function queryPages(query, signal) {
+  const result = [];
+  for (let start = 0; ; start += 1000) {
+    const { data, error } = await query().range(start, start + 999).abortSignal(signal);
+    if (error) throw error;
+    result.push(...data);
+    if (data.length < 1000) return result;
   }
+}
 
-  const currentWeekEnd = getWeekEndDate(now);
-
-  for (let index = 0; index < count; index += 1) {
-    const endDate = new Date(currentWeekEnd);
-    endDate.setDate(currentWeekEnd.getDate() - index * 7);
-
-    const startDate = new Date(endDate);
-    startDate.setDate(endDate.getDate() - 6);
-
-    periods.push({
-      key: getDateKey(endDate),
-      label: getWeekLabel(endDate),
-      title: `${startDate.getFullYear()}.${pad2(startDate.getMonth() + 1)}.${pad2(startDate.getDate())} ~ ${endDate.getFullYear()}.${pad2(endDate.getMonth() + 1)}.${pad2(endDate.getDate())}`,
-    });
-  }
-
-  return periods;
-};
-
-const getRowPeriodKey = (mode, completionDate) => {
-  const date = parseDateValue(completionDate);
-  if (!date) return null;
-
-  if (mode === 'monthly') return getMonthKey(date);
-  return getDateKey(getWeekEndDate(date));
-};
-
-const formatNumber = (value) => Number(value || 0).toLocaleString('ko-KR');
-
-const stickyCellStyle = (
-  left,
-  width,
-  zIndex = 3,
-  backgroundColor = '#ffffff',
-  isBoundary = false,
-) => ({
-  position: 'sticky',
-  left: `${left}px`,
-  zIndex,
-  width,
-  minWidth: width,
-  maxWidth: width,
-  boxSizing: 'border-box',
-  backgroundColor,
-  backgroundClip: 'padding-box',
-  borderRight: isBoundary
-    ? '1px solid #94a3b8'
-    : '1px solid #cbd5e1',
-  ...(isBoundary
-    ? {
-        boxShadow: '7px 0 8px -8px rgba(15, 23, 42, 0.7)',
-      }
-    : {}),
-});
-
-export default function CompletionSummary({
-  mode = 'weekly',
-  projectName = '',
-  processOptions = [],
-  buildingConfigs = {},
-}) {
-  const processLabel = useProcessLabel();
-  const safeProcessOptions = Array.isArray(processOptions) ? processOptions : [];
-  const safeBuildingConfigs = buildingConfigs || {};
-  const isMonthly = mode === 'monthly';
-
-  const periodChoices = isMonthly ? [6, 12, 18, 24] : [8, 12, 18, 26];
-  const [periodCount, setPeriodCount] = useState(18);
-  const [progressRows, setProgressRows] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [refreshKey, setRefreshKey] = useState(0);
-
+function useCompleted(projectName, options, daily, version) {
+  const [result, setResult] = useState(null);
+  const key = JSON.stringify(options);
+  const request = JSON.stringify([key, projectName, daily, version]);
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
+    const names = JSON.parse(key);
+    if (!names.length) return;
+    const rows = queryPages(() => supabase.from('unit_progress')
+      .select('building,unit,process_type,status,completion_date')
+      .eq('project_name', projectName).eq('status', '작업완료').in('process_type', names)
+      .order('process_type').order('building').order('unit'), controller.signal);
+    const goals = daily ? queryPages(() => supabase.from('progress_targets')
+      .select('id,process_type,sequence,target_name,target_date,building_floor_targets,updated_at')
+      .eq('project_name', projectName).order('id'), controller.signal).catch(error => {
+        if (error.code === '42P01') return [];
+        throw error;
+      }) : [];
+    Promise.all([rows, goals]).then(([records, targets]) => {
+      if (!controller.signal.aborted) setResult({ request, records, targets });
+    }).catch(error => {
+      if (!controller.signal.aborted) setResult({ request, records: [], targets: [], error: error.message || '조회 오류' });
+    });
+    return () => controller.abort();
+  }, [projectName, key, daily, request]);
+  return result?.request === request ? result : { records: [], targets: [], loading: options.length > 0 };
+}
 
-    const fetchRows = async () => {
-      if (!projectName || safeProcessOptions.length === 0) {
-        if (isMounted) {
-          setProgressRows([]);
-          setErrorMessage('');
-        }
-        return;
-      }
+async function exportSheet({ heading, projectName, items, periods, daily, goal, outside, processLabel }) {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet(heading, { views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }],
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 } });
+  // Retain the original workbook layout even when goal columns are collapsed on screen.
+  const name = goal?.name || '선택 차수';
+  const headers = ['공정', '전체', '완료', '진도율', '잔여',
+    ...(daily ? [name + ' 목표량', name + ' 완료', name + ' 잔여', 'D-day'] : []),
+    ...periods.map(p => daily ? p.label + '(' + p.weekday + ')' : p.label), ...(outside ? ['기간 외/날짜 미지정'] : [])];
+  sheet.addRow(headers);
+  for (const row of items) {
+    sheet.addRow([processLabel(row.name), row.total, row.completed, (rate(row) * 100).toFixed(2) + '%',
+      row.remaining, ...(daily ? row.target || ['', '', '', ''] : []), ...row.counts, ...(outside ? [row.outside] : [])]);
+  }
+  headers.forEach((text, i) => { sheet.getColumn(i+1).width = i === 0 ? 22 : Math.max(12, text.length * 1.8 + 3); });
+  sheet.eachRow((row, i) => {
+    row.height = i === 1 ? 24 : 21;
+    row.eachCell((cell, j) => {
+      cell.font = { name: '맑은 고딕', size: 10, bold: i === 1, color: { argb: i === 1 ? 'FFFFFFFF' : 'FF173651' } };
+      cell.alignment = { vertical: 'middle', horizontal: j === 1 ? 'left' : 'center' };
+      if (i === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF205F93' } };
+      if (typeof cell.value === 'number') cell.numFmt = '#,##0';
+    });
+  });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  link.download = heading + '_' + projectName + '_' + periods[0].key + '.xlsx';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
 
-      setLoading(true);
-      setErrorMessage('');
+function CompletionDetail({ row, period, before, config, label, onClose, onOpenGrid }) {
+  const bucket = row.buckets.get(period.key);
+  const count = bucket?.count || 0;
+  const difference = count - (row.buckets.get(before.key)?.count || 0);
+  const buildings = [...(bucket?.buildings || [])].sort(([a], [b]) => String(a).localeCompare(String(b), 'ko', { numeric: true }));
+  const max = Math.max(1, ...buildings.map(([, value]) => value));
+  return <aside className="pc-card pc-detail" aria-label={config.name + ' 완료 상세'}>
+    <div className="pc-head"><ViewSidebarOutlined />{config.name} 완료 상세
+      <button className="pc-btn pc-push" aria-label="상세 닫기" onClick={onClose}><Close /></button>
+    </div>
+    <div className="pc-detail-content">
+      <div className="pc-pair"><b>{label}</b><span>{period.title}</span></div>
+      <strong>{fmt(count)}세대 완료</strong>
+      <div className="pc-pair">{config.previous} 대비<b>{difference > 0 ? '+' : ''}{fmt(difference)}세대</b></div>
+      <section><b>동별 완료 세대</b>
+        {!count && <p>이 기간에 완료된 세대가 없습니다.</p>}
+        {buildings.map(([name, value]) => <div className="pc-building-count" key={name}>
+          <span>{name}</span><div className="pc-bar"><i style={{ width: value / max * 100 + '%' }} /></div><b>{fmt(value)}</b>
+        </div>)}
+      </section>
+      <div className="pc-pair">전체 진척률<b>{percent(row)}</b></div>
+      <div className="pc-bar"><i style={{ width: percent(row) }} /></div>
+      <div className="pc-pair">잔여 세대<b>{fmt(row.remaining)}세대</b></div>
+      {onOpenGrid && <button className="pc-btn" onClick={() => onOpenGrid(row.name)}><Apartment />골구도 보기</button>}
+    </div>
+  </aside>;
+}
 
-      try {
-        const allRows = [];
-        let from = 0;
-
-        while (true) {
-          const to = from + PAGE_SIZE - 1;
-          const { data, error } = await supabase
-            .from('unit_progress')
-            .select('building, unit, process_type, status, completion_date')
-            .eq('project_name', projectName)
-            .eq('status', '작업완료')
-            .in('process_type', safeProcessOptions)
-            .range(from, to);
-
-          if (error) throw error;
-
-          const pageRows = data || [];
-          allRows.push(...pageRows);
-
-          if (pageRows.length < PAGE_SIZE) break;
-          from += PAGE_SIZE;
-        }
-
-        if (isMounted) setProgressRows(allRows);
-      } catch (error) {
-        console.error('완료 집계 조회 오류:', error);
-        if (isMounted) {
-          setProgressRows([]);
-          setErrorMessage(
-            error?.message || '완료 집계 데이터를 불러오지 못했습니다.',
-          );
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
+export default function CompletionSummary({ mode, projectName, processOptions = [], buildingConfigs, onOpenGrid }) {
+  const processLabel = useProcessLabel();
+  const toast = useDashboardToast();
+  const config = modes[mode];
+  const heading = config.name + ' 완료 집계';
+  const [version, setVersion] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [count, setCount] = useState(config.choices[0]);
+  const [filter, setFilter] = useState(null);
+  const [goalId, setGoalId] = useState('');
+  const [selection, setSelection] = useState(null);
+  const [open, setOpen] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const table = useRef(null);
+  const today = koreaDateKey();
+  const { records, targets, loading, error } = useCompleted(projectName, processOptions, mode === 'daily', version);
+  const goals = useMemo(() => dailyTargets(targets, buildingConfigs, today), [targets, buildingConfigs, today]);
+  const goal = goals.find(g => g.id === goalId);
+  const periods = makePeriods(mode, count + 1, today, offset);
+  const visible = periods.slice(0, count);
+  const exportGoal = goal || goals[0];
+  const rows = useMemo(() => collectCompletions(buildingConfigs, processOptions, records, mode, exportGoal),
+    [buildingConfigs, processOptions, records, mode, exportGoal]);
+  const { items, total } = completionTotals(rows.filter(r => !filter || filter.includes(r.name)), visible);
+  const outside = mode !== 'daily' && total.outside > 0;
+  const selected = items.find(r => r.name === selection?.name) || items.find(r => r.counts[0]) || items[0];
+  const index = selection?.index < count ? selection.index : 0;
+  const ready = !loading && !error && !!items.length;
+  const interval = mode === 'weekly' ? visible.at(-1).title.split(' ~ ')[0] + ' ~ ' + visible[0].title.split(' ~ ')[1]
+    : visible.at(-1).title + ' ~ ' + visible[0].title;
+  const description = [projectName, interval,
+    goal && goal.name + ' ' + goal.date, '단위 세대'].filter(Boolean).join(' · ');
+  function choose(name, i) {
+    setOpen(!(open && selected?.name === name && i === index));
+    setSelection({ name, index: i });
+  }
+  useEffect(() => {
+    const prepare = () => prepareDailyCompletionPrint(table.current, description, heading);
+    const escape = event => {
+      if (event.key === 'Escape' && event.target.tagName !== 'SELECT') setOpen(false);
     };
-
-    fetchRows();
-
+    window.addEventListener('beforeprint', prepare);
+    window.addEventListener('afterprint', clearDailyCompletionPrint);
+    window.addEventListener('keydown', escape);
     return () => {
-      isMounted = false;
+      window.removeEventListener('beforeprint', prepare);
+      window.removeEventListener('afterprint', clearDailyCompletionPrint);
+      window.removeEventListener('keydown', escape);
+      clearDailyCompletionPrint();
     };
-  }, [projectName, refreshKey, safeProcessOptions]);
+  }, [description, heading]);
+  async function download() {
+    setExporting(true);
+    try {
+      await exportSheet({ heading, projectName, items, periods: visible, daily: mode === 'daily', goal: exportGoal, outside, processLabel });
+    } catch {
+      toast('엑셀 파일을 만들지 못했습니다. 다시 시도해 주세요.', 'error');
+    } finally {
+      setExporting(false);
+    }
+  }
 
-  const validCellKeys = useMemo(
-    () => getProjectCellKeys(safeBuildingConfigs),
-    [safeBuildingConfigs],
-  );
-
-  const periods = useMemo(
-    () => makePeriods(mode, periodCount),
-    [mode, periodCount],
-  );
-
-  const periodKeySet = useMemo(
-    () => new Set(periods.map((period) => period.key)),
-    [periods],
-  );
-
-  const summaryRows = useMemo(() => {
-    const processCellMap = {};
-
-    safeProcessOptions.forEach((processName) => {
-      processCellMap[processName] = new Map();
-    });
-
-    progressRows.forEach((row) => {
-      const processName = row.process_type;
-      if (!processCellMap[processName]) return;
-
-      const cellKey = getCellKey(row.building, row.unit);
-      if (!validCellKeys.has(cellKey)) return;
-
-      processCellMap[processName].set(cellKey, row);
-    });
-
-    return safeProcessOptions.map((processName) => {
-      const periodCounts = {};
-      periods.forEach((period) => {
-        periodCounts[period.key] = 0;
-      });
-
-      let outOfRange = 0;
-      const completedRows = Array.from(processCellMap[processName].values());
-
-      completedRows.forEach((row) => {
-        const periodKey = getRowPeriodKey(mode, row.completion_date);
-
-        if (periodKey && periodKeySet.has(periodKey)) {
-          periodCounts[periodKey] += 1;
-        } else {
-          outOfRange += 1;
-        }
-      });
-
-      const total = validCellKeys.size;
-      const completed = completedRows.length;
-      const remaining = Math.max(total - completed, 0);
-      const progress = total === 0 ? 0 : (completed / total) * 100;
-
-      return {
-        processName,
-        total,
-        completed,
-        remaining,
-        progress,
-        periodCounts,
-        outOfRange,
-      };
-    });
-  }, [mode, periodKeySet, periods, progressRows, safeProcessOptions, validCellKeys]);
-
-  const hasOutOfRange = summaryRows.some((row) => row.outOfRange > 0);
-
-  const handleExcelDownload = async () => {
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet(
-      isMonthly ? '월별 완료 집계' : '주별 완료 집계',
-    );
-
-    const headers = [
-      '공정',
-      '전체',
-      '완료',
-      '진도율',
-      '잔여',
-      ...periods.map((period) => period.label),
-      ...(hasOutOfRange ? ['기간 외/날짜 미지정'] : []),
-    ];
-
-    worksheet.addRow(headers);
-
-    summaryRows.forEach((row) => {
-      worksheet.addRow([
-        processLabel(row.processName),
-        row.total,
-        row.completed,
-        `${row.progress.toFixed(2)}%`,
-        row.remaining,
-        ...periods.map((period) => row.periodCounts[period.key] || 0),
-        ...(hasOutOfRange ? [row.outOfRange] : []),
-      ]);
-    });
-
-    worksheet.views = [{ state: 'frozen', xSplit: 1, ySplit: 1 }];
-    worksheet.getRow(1).font = { bold: true };
-    worksheet.columns.forEach((column, index) => {
-      column.width = index === 0 ? 22 : 12;
-      column.alignment = { horizontal: index === 0 ? 'left' : 'center' };
-    });
-
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${isMonthly ? '월별' : '주별'}_완료집계_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-      }}
-    >
-      <Paper
-        variant="outlined"
-        sx={{
-          alignSelf: 'flex-end',
-          maxWidth: '100%',
-          overflowX: 'auto',
-          flexShrink: 0,
-          px: 1.5,
-          py: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          borderColor: '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
-<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant="caption" color="text.secondary">
-            표시 기간
-          </Typography>
-          <FormControl size="small">
-            <Select
-              value={periodCount}
-              onChange={(event) => setPeriodCount(Number(event.target.value))}
-              sx={{ minWidth: 105, fontSize: '0.8rem' }}
-            >
-              {periodChoices.map((choice) => (
-                <MenuItem key={choice} value={choice}>
-                  최근 {choice}{isMonthly ? '개월' : '주'}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <SystemRefreshButton
-            onClick={() => setRefreshKey((previous) => previous + 1)}
-            loading={loading}
-            label={`${isMonthly ? '월별' : '주별'} 완료 집계 새로고침`}
-          />
-
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<DownloadIcon />}
-            onClick={handleExcelDownload}
-            disabled={loading || summaryRows.length === 0}
-          >
-            엑셀 다운로드
-          </Button>
-        </Box>
-      </Paper>
-
-      {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
-
-      <Paper
-        variant="outlined"
-        sx={{
-          position: 'relative',
-          flexGrow: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-          borderColor: '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
-        {loading && (
-          <Box
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-              bgcolor: 'rgba(255,255,255,0.82)',
-            }}
-          >
-            <CircularProgress size={32} />
-            <Typography variant="body2" color="text.secondary">
-              완료 집계를 계산하는 중입니다.
-            </Typography>
-          </Box>
-        )}
-
-        <TableContainer
-          sx={{
-            position: 'relative',
-            isolation: 'isolate',
-            width: '100%',
-            height: '100%',
-            overflow: 'auto',
-            overscrollBehavior: 'contain',
-          }}
-        >
-          <Table
-            stickyHeader
-            size="small"
-            sx={{
-              minWidth: 500 + periods.length * 84 + (hasOutOfRange ? 120 : 0),
-              tableLayout: 'fixed',
-              borderCollapse: 'separate',
-              borderSpacing: 0,
-              '& th, & td': {
-                borderBottom: '1px solid #dbe3ee',
-                borderRight: '1px solid #dbe3ee',
-                fontSize: '0.75rem',
-                py: 0.75,
-              },
-            }}
-          >
-            <TableHead>
-              <TableRow>
-                <TableCell
-                  align="center"
-                  sx={{ ...stickyCellStyle(0, 170, 8), fontWeight: 800 }}
-                >
-                  공정
-                </TableCell>
-                <TableCell
-                  align="center"
-                  sx={{ ...stickyCellStyle(170, 80, 8), fontWeight: 800 }}
-                >
-                  전체
-                </TableCell>
-                <TableCell
-                  align="center"
-                  sx={{ ...stickyCellStyle(250, 80, 8), fontWeight: 800 }}
-                >
-                  완료
-                </TableCell>
-                <TableCell
-                  align="center"
-                  sx={{ ...stickyCellStyle(330, 90, 8), fontWeight: 800 }}
-                >
-                  진도율
-                </TableCell>
-                <TableCell
-                  align="center"
-                  sx={{
-                    ...stickyCellStyle(420, 80, 8, '#ffffff', true),
-                    fontWeight: 800,
-                  }}
-                >
-                  잔여
-                </TableCell>
-
-                {periods.map((period) => (
-                  <TableCell
-                    key={period.key}
-                    align="center"
-                    title={period.title}
-                    sx={{
-                      width: 84,
-                      minWidth: 84,
-                      maxWidth: 84,
-                      fontWeight: 800,
-                      bgcolor: '#f8fafc',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {period.label}
-                  </TableCell>
-                ))}
-
-                {hasOutOfRange && (
-                  <TableCell
-                    align="center"
-                    sx={{
-                      width: 120,
-                      minWidth: 120,
-                      fontWeight: 800,
-                      bgcolor: '#fff7ed',
-                    }}
-                  >
-                    기간 외
-                  </TableCell>
-                )}
-              </TableRow>
-            </TableHead>
-
-            <TableBody>
-              {summaryRows.map((row, index) => {
-                const rowBackground =
-                  index % 2 === 0 ? '#ffffff' : '#fbfdff';
-
-                return (
-                  <TableRow
-                    key={row.processName}
-                    hover
-                    sx={{ bgcolor: rowBackground }}
-                  >
-                    <TableCell
-                      sx={{
-                        ...stickyCellStyle(0, 170, 5, rowBackground),
-                        fontWeight: 700,
-                        color: '#1e293b',
-                      }}
-                    >
-                      {processLabel(row.processName)}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        ...stickyCellStyle(170, 80, 5, rowBackground),
-                        fontWeight: 700,
-                      }}
-                    >
-                      {formatNumber(row.total)}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        ...stickyCellStyle(250, 80, 5, rowBackground),
-                        fontWeight: 700,
-                      }}
-                    >
-                      {formatNumber(row.completed)}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        ...stickyCellStyle(330, 90, 5, rowBackground),
-                        fontWeight: 800,
-                        color: '#0369a1',
-                      }}
-                    >
-                      {row.progress.toFixed(2)}%
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        ...stickyCellStyle(
-                          420,
-                          80,
-                          5,
-                          rowBackground,
-                          true,
-                        ),
-                        fontWeight: 700,
-                      }}
-                    >
-                      {formatNumber(row.remaining)}
-                    </TableCell>
-
-                    {periods.map((period) => {
-                      const count = row.periodCounts[period.key] || 0;
-                      return (
-                        <TableCell key={period.key} align="right">
-                          {count > 0 ? formatNumber(count) : ''}
-                        </TableCell>
-                      );
-                    })}
-
-                    {hasOutOfRange && (
-                      <TableCell align="right" sx={{ bgcolor: '#fffaf5' }}>
-                        {row.outOfRange > 0
-                          ? formatNumber(row.outOfRange)
-                          : ''}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-
-      <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
-        주별 집계는 일요일부터 토요일까지를 한 주로 계산하며, 열 제목은 해당 주의 토요일입니다.
-        {hasOutOfRange
-          ? ' 표시 기간 밖의 완료분 또는 완료일이 없는 데이터는 기간 외 열에 표시됩니다.'
-          : ''}
-      </Typography>
-    </Box>
-  );
+  return <div className="pc-work pc-summary">
+    <style>{DAILY_COMPLETION_PRINT_CSS}</style>
+    <div className="pc-toolbar">
+      <div className="pc-group">
+        <button className="pc-btn" aria-pressed={!filter} onClick={() => setFilter(null)}>전체 공정</button>
+        <button className="pc-btn" aria-pressed={!!filter} onClick={() => setFilter(filter || [...processOptions])}>선택 공정</button>
+      </div>
+      {!!goals.length && <select aria-label="차수 목표" className="pc-btn" value={goal?.id || ''} onChange={e => setGoalId(e.target.value)}>
+        <option value="">차수 목표</option>
+        {goals.map(g => <option key={g.id} value={g.id}>{g.name} · {g.dday} ({g.date})</option>)}
+      </select>}
+      <div className="pc-tools pc-push">
+        <button className="pc-btn" aria-label="이전 기간" onClick={() => setOffset(offset + count)}><ChevronLeft /></button>
+        <select className="pc-btn" aria-label="표시 기간" value={count} onChange={e => { setCount(+e.target.value); setOffset(0); }}>
+          {config.choices.map(n => <option key={n} value={n}>{!offset && '최근 '}{n}{config.unit}</option>)}
+        </select>
+        <button className="pc-btn" aria-label="다음 기간" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - count))}><ChevronRight /></button>
+        {!!offset && <button className="pc-btn" onClick={() => setOffset(0)}>최근</button>}
+        <button className="pc-btn" aria-label="새로고침" title="새로고침" disabled={loading} onClick={() => setVersion(v => v+1)}><Refresh /></button>
+        <button className="pc-btn" aria-label="인쇄" title="인쇄" disabled={!ready} onClick={() => window.print()}><Print /></button>
+        <button className="pc-btn" disabled={!ready || exporting} onClick={download}><Download />{exporting ? '생성 중' : '엑셀 다운로드'}</button>
+      </div>
+      {filter && <div className="pc-filter">
+        <button className="pc-btn" onClick={() => setFilter([...processOptions])}>전체 선택</button>
+        <button className="pc-btn" onClick={() => setFilter([])}>전체 해제</button>
+        {processOptions.map(name => <label key={name}><input type="checkbox" checked={filter.includes(name)}
+          onChange={e => setFilter(e.target.checked ? [...filter, name] : filter.filter(p => p !== name))} />{processLabel(name)}</label>)}
+      </div>}
+    </div>
+    <div className="pc-split">
+      <section className="pc-card pc-table-card">
+        <div className="pc-head"><TableChartOutlined />{config.name} 완료 세대 <small>{items.length}개 공정</small>
+          <small className="pc-push">{mode === 'weekly' && '일요일 ~ 토요일 · '}단위 세대</small>
+          <button className="pc-btn" aria-label="상세 보기 전환" aria-expanded={open} onClick={() => setOpen(!open)}><ViewSidebarOutlined /></button>
+        </div>
+        {!ready ? <div className="pc-message" role="status">{loading ? '완료 현황을 조회하고 있습니다.' : error ?
+          '조회 실패 · ' + error : filter ? '표시할 공정을 선택해 주세요.' : '등록된 공정이 없습니다.'}</div> :
+          <div className="pc-scroll">
+            <table className="pc-table" id="daily-completion-table" ref={table} aria-label={heading}>
+              <thead><tr>
+                {['공정', '전체', '완료', '진척률', '잔여'].map(name => <th key={name}>{name}</th>)}
+                {goal && targetHeaders.map(text => <th key={text}>{text}</th>)}
+                {visible.map((p,i) => <th key={p.key} title={p.title} className={!i && !offset ? 'is-today' : ''}>
+                  {p.label}{p.weekday && <span data-weekday={p.weekday}>{p.weekday}</span>}
+                </th>)}
+                {outside && <th title="기간 외 또는 완료일 미지정">기간 외<br/>미지정</th>}
+              </tr></thead>
+              <tbody>{[...items, total].map(r => {
+                const sum = r === total;
+                const active = open && selected === r;
+                const label = sum ? '공정 합계' : processLabel(r.name);
+                return <tr key={sum ? 'total' : 'row-' + r.name} className={sum ? 'pc-total' : active ? 'is-active' : ''}>
+                  <th scope="row">{sum ? label : <button onClick={() => choose(r.name, index)}>{label}</button>}</th>
+                  <td>{fmt(r.total)}</td><td><b>{fmt(r.completed)}</b></td>
+                  <td><div className={'pc-rate' + (rate(r) === 1 ? ' pc-complete' : '')}>
+                    <div className="pc-bar"><i style={{ width: percent(r) }} /></div>{percent(r)}
+                  </div></td>
+                  <td>{fmt(r.remaining)}</td>
+                  {goal && (r.target || ['–', '–', '–', '–']).map((n,i) => <td key={i}>{fmt(n)}</td>)}
+                  {r.counts.map((n,i) => <td key={visible[i].key} className={active && i === index ? 'is-active' : !i && !offset ? 'is-today' : ''}>
+                    {sum ? fmt(n) : <button onClick={() => choose(r.name, i)} title={label + ' · ' + visible[i].title + ' · ' + fmt(n) + '세대'}
+                      aria-pressed={active && i === index}>{n ? fmt(n) : '–'}</button>}
+                  </td>)}
+                  {outside && <td>{fmt(r.outside)}</td>}
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>}
+        {ready && <div className="pc-foot"><span>{interval}</span>
+          <b className="pc-push">기간 합계 {fmt(total.inRange)}건</b></div>}
+      </section>
+      {ready && open && <CompletionDetail config={config} row={selected} label={processLabel(selected.name)}
+        period={periods[index]} before={periods[index+1]} onClose={() => setOpen(false)} onOpenGrid={onOpenGrid} />}
+    </div>
+  </div>;
 }

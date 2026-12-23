@@ -18,7 +18,7 @@ export function clearDailyCompletionPrint() {
   document.body.classList.remove('daily-completion-printing');
 }
 
-export function prepareDailyCompletionPrint(table, description) {
+export function prepareDailyCompletionPrint(table, description, heading = '일별 완료 집계') {
   clearDailyCompletionPrint();
   if (!table) return;
   const sheet = document.createElement('div');
@@ -27,11 +27,13 @@ export function prepareDailyCompletionPrint(table, description) {
   const content = document.createElement('div');
   content.id = 'daily-completion-print-content';
   const title = document.createElement('h1');
-  title.textContent = '일별 완료 집계';
+  title.textContent = heading;
   const subtitle = document.createElement('p');
   subtitle.textContent = description;
   const copy = table.cloneNode(true);
   copy.removeAttribute('id');
+  copy.querySelectorAll('button').forEach(button => button.replaceWith(...button.childNodes));
+  copy.querySelectorAll('.is-active').forEach(cell => cell.classList.remove('is-active'));
   const width = Math.max(table.scrollWidth, table.offsetWidth);
   copy.style.width = `${width}px`;
   content.style.width = `${width}px`;

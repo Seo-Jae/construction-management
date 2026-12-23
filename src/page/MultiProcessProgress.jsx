@@ -1,7 +1,7 @@
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 // v52.48.5.44.37 다중공종 Autocomplete 가상 기준좌표 보정
 // v52.48.5.44.6.4 다중공종 셀확대·필로티X·하단타입
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Autocomplete,
@@ -16,14 +16,14 @@ import {
   DialogContent,
   DialogActions,
   IconButton,
-  LinearProgress,
   MenuItem,
   Paper,
   TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
-import RefreshIcon from '@mui/icons-material/Refresh';
+import Apartment from '@mui/icons-material/Apartment';
+import BuildingPager from '../components/BuildingPager.jsx';
 import PrintIcon from '@mui/icons-material/Print';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
@@ -31,7 +31,7 @@ import { supabase } from '../supabaseClient';
 import { MULTI_PROGRESS_PRINT_CSS, prepareMultiProgressPrint, clearMultiProgressPrint } from '../utils/multiProgressPrint.js';
 import {
   buildFloorVisualCells,
-  countUniqueUnits,
+  getBuildingCellKeys,
   getCanonicalUnitNumber,
   getCellKey,
   getProjectCellKeys,
@@ -48,7 +48,7 @@ const UNIT_TYPE_PAGE_SIZE = 1000;
 
 // 공정별 현황 입력과 동일한 골구도 기본 셀 크기
 const GRID_CELL_WIDTH = 41;
-const GRID_CELL_HEIGHT = 22;
+const GRID_CELL_HEIGHT = 'var(--pc-row, 22px)';
 const GRID_CELL_GAP = 2;
 const GRID_ROW_GAP = 1;
 const TYPE_ROW_HEIGHT = 17;
@@ -641,7 +641,15 @@ const groupProgressTargetRows = (
     );
 };
 
+function countColor(n, total) {
+  if (!n) return '#ffffff';
+  if (n === total) return '#21679d';
+  const ratio = (n - 1) / Math.max(1, total - 2);
+  return `hsl(207 57% ${89 - ratio * 20}%)`;
+}
+
 function MultiStatusCell({
+  countMode,
   buildingName,
   unitCode,
   selectedProcesses,
@@ -658,6 +666,8 @@ function MultiStatusCell({
   const completedProcesses = selectedProcesses.filter(
     (processName) => cellProgress[processName]?.status === '작업완료',
   );
+  const done = completedProcesses.length;
+  const working = showInProgress && selectedProcesses.some(name => cellProgress[name]?.status === '작업중');
 
   const tooltipContent = (
     <Box sx={{ py: 0.25 }}>
@@ -716,6 +726,9 @@ function MultiStatusCell({
           boxSizing: 'border-box',
         }}
       >
+        {countMode ? <div style={{ position: 'absolute', inset: 0,
+          backgroundColor: countColor(done, selectedProcesses.length),
+          backgroundImage: working ? 'repeating-linear-gradient(135deg, transparent 0 4px, #5799cd55 4px 6px)' : 'none' }} /> : (
         <Box
           sx={{
             position: 'absolute',
@@ -749,6 +762,7 @@ function MultiStatusCell({
             );
           })}
         </Box>
+        )}
 
         <Typography
           component="span"
@@ -760,12 +774,12 @@ function MultiStatusCell({
             justifyContent: 'center',
             width: '100%',
             height: '100%',
-            fontSize: 'var(--erp-unit-size, 0.57rem)',
+            fontSize: '11px',
             lineHeight: 1,
             fontWeight: completedProcesses.length > 0 ? 800 : 500,
-            color: '#0f172a',
+            color: countMode && done > 0 && done === selectedProcesses.length ? '#fff' : '#102f49',
             textShadow:
-              completedProcesses.length > 0
+              !countMode && completedProcesses.length > 0
                 ? '0 0 2px #ffffff, 0 0 3px #ffffff'
                 : 'none',
             userSelect: 'none',
@@ -779,6 +793,7 @@ function MultiStatusCell({
 }
 
 function MultiProcessBuildingGrid({
+  countMode, scopedCellKeys, allDone,
   buildingName,
   config,
   selectedProcesses,
@@ -791,7 +806,8 @@ function MultiProcessBuildingGrid({
   targetLines = [],
 }) {
   const floors = Number(config?.floors) || 0;
-  const buildingTotalUnits = countUniqueUnits(config);
+  const keys = [...getBuildingCellKeys(buildingName, config)].filter(key => scopedCellKeys.has(key));
+  const complete = keys.filter(key => allDone.has(key)).length;
 
   const unitTypeSummary = useMemo(
     () =>
@@ -1008,6 +1024,7 @@ function MultiProcessBuildingGrid({
                 return (
                   <MultiStatusCell
                     showInProgress={showInProgress}
+                      countMode={countMode}
                     key={visualKey}
                     buildingName={buildingName}
                     unitCode={cell.unitCode}
@@ -1146,31 +1163,15 @@ function MultiProcessBuildingGrid({
         </Box>
       </Box>
 
-      <Typography
-        sx={{
-          mt: 0.45,
-          fontSize: '0.72rem',
-          fontWeight: 800,
-          color: '#0f172a',
-        }}
-      >
-        {buildingName}
-      </Typography>
-      <Typography
-        sx={{
-          mt: 0.05,
-          fontSize: '0.6rem',
-          fontWeight: 700,
-          color: '#64748b',
-        }}
-      >
-        전체 {buildingTotalUnits.toLocaleString('ko-KR')}세대
-      </Typography>
+      <div className="pc-tower">
+        <b>{buildingName}</b><span>{complete.toLocaleString()} / {keys.length.toLocaleString()}세대</span>
+      </div>
     </Box>
   );
 }
 
 export default function MultiProcessProgress({
+  onOpenGrid,
   projectName = '',
   progressTable = 'unit_progress',
   targetTable = 'progress_targets',
@@ -1179,10 +1180,10 @@ export default function MultiProcessProgress({
 }) {
   const processLabel = useProcessLabel();
   const [showInProgress, setShowInProgress] = useState(true);
-  const safeProcessOptions = Array.isArray(processOptions)
-    ? processOptions
-    : [];
-  const safeBuildingConfigs = buildingConfigs || {};
+  const [countMode, setCountMode] = useState(true);
+  const grid = useRef(null);
+  const safeProcessOptions = useMemo(() => Array.isArray(processOptions) ? processOptions : [], [processOptions]);
+  const safeBuildingConfigs = useMemo(() => buildingConfigs || {}, [buildingConfigs]);
 
   const [selectedProcesses, setSelectedProcesses] = useState(() =>
     safeProcessOptions.slice(0, 2),
@@ -1613,8 +1614,21 @@ export default function MultiProcessProgress({
     [progressTargetGroups, safeBuildingConfigs],
   );
   const selectedTarget = targetScopes.find(target => target.id === selectedTargetId);
-  const scopeLabel = selectedTargetId === 'all' ? '전체' : selectedTarget?.target_name || '선택 구간 없음';
-  const scopedCellKeys = selectedTargetId === 'all' ? validCellKeys : selectedTarget?.cellKeys || new Set();
+  const allBuildings = useMemo(() => Object.entries(safeBuildingConfigs)
+    .sort(([a], [b]) => a.localeCompare(b, 'ko', { numeric: true })), [safeBuildingConfigs]);
+  const bands = useMemo(() => allBuildings.length <= 5 ? [] :
+    Array.from({length: Math.ceil(allBuildings.length / 5)}, (_, i) => {
+      const entries = allBuildings.slice(i * 5, i * 5 + 5);
+      const label = entries[0][0] + (entries.length > 1 ? ' – ' + entries.at(-1)[0] : '');
+      return { id: 'band:' + i, label, entries };
+    }), [allBuildings]);
+  const band = bands.find(item => item.id === selectedTargetId);
+  const buildings = band?.entries || allBuildings;
+  const scopeLabel = selectedTargetId === 'all' ? '전체 동' : band?.label || selectedTarget?.target_name || '선택 구간 없음';
+  const scopedCellKeys = useMemo(() => {
+    if (band) return getProjectCellKeys(Object.fromEntries(band.entries));
+    return selectedTargetId === 'all' ? validCellKeys : selectedTarget?.cellKeys || new Set();
+  }, [band, selectedTargetId, validCellKeys, selectedTarget]);
 
   const processStats = useMemo(
     () =>
@@ -1641,6 +1655,11 @@ export default function MultiProcessProgress({
     [progressMap, safeProcessOptions, selectedProcesses, scopedCellKeys, colors],
   );
 
+  const allDone = useMemo(() => new Set([...scopedCellKeys].filter(key => selectedProcesses.length &&
+    selectedProcesses.every(name => progressMap[key]?.[name]?.status === '작업완료'))),
+  [progressMap, scopedCellKeys, selectedProcesses]);
+  const n = selectedProcesses.length;
+  const legend = n > 5 ? [0, 1, Math.floor(n/2), n-1, n] : Array.from({length: n+1}, (_,i) => i);
   const handleProcessChange = (_event, nextValue) => {
     selectionWasChanged.current = true;
     setSelectedProcesses(nextValue);
@@ -1666,13 +1685,13 @@ export default function MultiProcessProgress({
       <style>{MULTI_PROGRESS_PRINT_CSS}</style>
 
       <Box
-        id="multi-progress-print-area"
+        className="pc-work pc-multi" id="multi-progress-print-area"
         sx={{
           height: '100%',
           minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
-          gap: 1.5,
+          gap: 1,
         }}
       >
         <Box
@@ -1708,38 +1727,16 @@ export default function MultiProcessProgress({
             집계 구간: {scopeLabel} · 선택 공종: {selectedProcesses.map(processLabel).join(', ') || '-'}
           </Typography>
         </Box>
-      <Paper
-        className="multi-progress-no-print"
-        variant="outlined"
-        sx={{
-          p: 1.5,
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 1.5,
-          borderColor: '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
-          <Typography sx={{ fontWeight: 800 }} color="#334155">
-            비교할 공종 선택
-          </Typography>
-          <FormControlLabel sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: '0.75rem', whiteSpace: 'nowrap' } }}
-            control={<Checkbox size="small" checked={showInProgress} onChange={(_, checked) => setShowInProgress(checked)} sx={{ p: 0.5 }} />}
-            label="작업중 빗금" />
-        </Box>
-
+      <div className="pc-toolbar multi-progress-no-print">
         <Autocomplete
           multiple
           slots={{ popper: ScaleAwareAutocompletePopper }}
           disableCloseOnSelect
-          filterSelectedOptions
           getOptionLabel={processLabel}
           options={safeProcessOptions}
           value={selectedProcesses}
           onChange={handleProcessChange}
-          sx={{ flex: '1 1 520px', minWidth: 300 }}
+          sx={{ flex: '1 1 285px', minWidth: 200 }}
           renderOption={(props, option, { selected }) => (
             <li {...props}>
               <Checkbox
@@ -1763,8 +1760,8 @@ export default function MultiProcessProgress({
                   label={processLabel(option)}
                   size="small"
                   sx={{
-                    bgcolor: `${color}22`,
-                    border: `1px solid ${color}`,
+                    bgcolor: countMode ? '#e7f1fb' : `${color}22`,
+                    border: countMode ? '1px solid #d5e5f5' : `1px solid ${color}`,
                     color: '#0f172a',
                     fontWeight: 700,
                   }}
@@ -1775,24 +1772,25 @@ export default function MultiProcessProgress({
           renderInput={(params) => (
             <TextField
               {...params}
-              size="small"
-              label="공종 선택"
-              placeholder={
-                selectedProcesses.length === 0
-                  ? '2개 이상의 공종을 선택하세요'
-                  : ''
-              }
+              size="small" label="비교 공종" placeholder="공종 추가"
             />
           )}
         />
-
+        <div className="pc-group">
+          <button className="pc-btn" aria-pressed={countMode} onClick={() => setCountMode(true)}>완료 수</button>
+          <button className="pc-btn" aria-pressed={!countMode} onClick={() => setCountMode(false)}>공종 색상</button>
+        </div>
+          <FormControlLabel sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: '0.75rem', whiteSpace: 'nowrap' } }}
+            control={<Checkbox size="small" checked={showInProgress} onChange={(_, checked) => setShowInProgress(checked)} sx={{ p: 0.5 }} />}
+            label="작업 중 빗금" />
         <TextField select size="small" label="수량 집계 구간"
           value={selectedTargetId}
           disabled={targetLoading || Boolean(targetErrorMessage)}
           onChange={event => setSelectedTargetId(event.target.value)}
-          sx={{ minWidth: 150 }}>
-          <MenuItem value="all">전체</MenuItem>
-          {selectedTargetId !== 'all' && !selectedTarget &&
+          sx={{ minWidth: 125, maxWidth: 220 }}>
+          <MenuItem value="all">전체 동</MenuItem>
+          {bands.map(item => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}
+          {selectedTargetId !== 'all' && !selectedTarget && !band &&
             <MenuItem value={selectedTargetId}>선택 구간 없음</MenuItem>}
           {targetScopes.map(target => <MenuItem key={target.id} value={target.id}>
             {target.target_name}
@@ -1841,7 +1839,7 @@ export default function MultiProcessProgress({
           disabled={selectedProcesses.length === 0}
           label="다중 공종 진척 현황 새로고침"
         />
-      </Paper>
+      </div>
 
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
 
@@ -1855,97 +1853,45 @@ export default function MultiProcessProgress({
         <Alert severity="info">표시할 공종을 한 개 이상 선택해주세요.</Alert>
       )}
 
-      {selectedProcesses.length > 0 && (
-        <Box
-          className="multi-progress-stats"
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: {
-              xs: '1fr',
-              md: 'repeat(2, minmax(0, 1fr))',
-              xl: 'repeat(4, minmax(0, 1fr))',
-            },
-            gap: 1,
-          }}
-        >
-          {processStats.map((stat) => (
-            <Paper
-              key={stat.processName}
-              component="button"
-              type="button"
-              aria-label={`${processLabel(stat.processName)} 색상 변경`}
-              title="클릭하여 공종 색상 변경"
-              onClick={() => { setColorProcess(stat.processName); setDraftColor(stat.color); }}
-              variant="outlined"
-              sx={{
-                cursor: 'pointer', textAlign: 'left', font: 'inherit', minWidth: 0,
-                '&:hover': { bgcolor: '#f8fafc' },
-                '&:focus-visible': { outline: '2px solid #2563eb' },
-                px: 1.25,
-                py: 1,
-                borderColor: `${stat.color}aa`,
-                borderTop: `4px solid ${stat.color}`,
-                boxShadow: 'none',
-              }}
-            >
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1,
-                  mb: 0.5,
-                }}
-              >
-                <Typography
-                  noWrap
-                  sx={{ fontSize: '0.8rem', fontWeight: 800 }}
-                >
-                  {processLabel(stat.processName)}
-                </Typography>
-                <Typography
-                  sx={{
-                    fontSize: '0.8rem',
-                    fontWeight: 800,
-                    color: '#475569',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {stat.completed}/{stat.total}(
-                  <Box component="span" sx={{ color: stat.completed < stat.total ? '#dc2626' : '#000000' }}>
-                    {stat.completed > stat.total ? '+' : ''}{stat.completed - stat.total}
-                  </Box>
-                  )({stat.percentage.toFixed(1)}%)
-                </Typography>
-              </Box>
-
-              <LinearProgress
-                variant="determinate"
-                value={stat.percentage}
-                sx={{
-                  height: 5,
-                  borderRadius: 99,
-                  bgcolor: '#e2e8f0',
-                  '& .MuiLinearProgress-bar': {
-                    bgcolor: stat.color,
-                    borderRadius: 99,
-                  },
-                }}
-              />
-            </Paper>
-          ))}
-        </Box>
-      )}
+      {!!n && <div className="multi-progress-stats pc-stats">
+        {processStats.map(stat => (
+          <button key={stat.processName} title={countMode && onOpenGrid ? '공종별 현황 입력 열기' : '클릭하여 공종 색상 변경'}
+            aria-label={processLabel(stat.processName) + (countMode && onOpenGrid ? ' 현황 입력' : ' 색상 변경')}
+            onClick={() => {
+              if (countMode && onOpenGrid) return onOpenGrid(stat.processName);
+              setColorProcess(stat.processName);
+              setDraftColor(stat.color);
+            }}>
+            <span><b>{processLabel(stat.processName)}</b>
+              {stat.completed.toLocaleString()} / {stat.total.toLocaleString()}
+              <b>{stat.percentage.toFixed(1)}%</b></span>
+            <div className="pc-bar"><i style={{ width: stat.percentage + '%', background: countMode ? undefined : stat.color }} /></div>
+          </button>
+        ))}
+      </div>}
+      <section className="pc-card pc-grid">
+        <div className="pc-head">
+          <Apartment />{countMode ? '세대별 완료 공종 수' : '세대별 공종 색상'}
+          <div className="multi-progress-no-print pc-push">
+            <BuildingPager grid={grid} names={buildings.map(([name]) => name)} />
+          </div>
+        </div>
+        <div className="pc-legend">
+          {countMode ? legend.map(i => <span key={i}><i style={{ background: countColor(i,n) }} />
+            {!i ? '미완료' : i === n ? '전부 완료' : i + '개 완료'}</span>)
+            : processStats.map(s => <span key={s.processName}><i style={{ background: s.color }} />{processLabel(s.processName)}</span>)}
+          <span className="pc-push">비교 공종 <b>{n}개</b></span>
+        </div>
 
       <Paper
-        className="multi-progress-scroll"
+          className="multi-progress-scroll pc-viewport"
         variant="outlined"
         sx={{
           position: 'relative',
           flexGrow: 1,
           minHeight: 0,
           overflowX: 'auto',
-          overflowY: 'hidden',
+          overflowY: 'auto',
           p: 0.75,
           borderColor: 'transparent',
           boxShadow: 'none',
@@ -1988,8 +1934,12 @@ export default function MultiProcessProgress({
           </Box>
         ) : (
           <Box
-            className="multi-progress-buildings"
+            key={band?.id || 'all'}
+            ref={grid}
+            className="multi-progress-buildings pc-buildings"
+            style={{ '--pc-floors': Math.max(1, ...buildings.map(([,config]) => config.floors || 1)) }}
             sx={{
+              height: 'max-content',
               minWidth: 'max-content',
               minHeight: '100%',
               display: 'flex',
@@ -1998,12 +1948,9 @@ export default function MultiProcessProgress({
               pb: 0.5,
             }}
           >
-            {Object.entries(safeBuildingConfigs)
-              .sort(([nameA], [nameB]) =>
-                nameA.localeCompare(nameB, 'ko', { numeric: true }),
-              )
-              .map(([buildingName, config]) => (
+            {buildings.map(([buildingName, config]) => (
                 <MultiProcessBuildingGrid
+                  countMode={countMode} scopedCellKeys={scopedCellKeys} allDone={allDone}
                   showInProgress={showInProgress}
                   key={buildingName}
                   buildingName={buildingName}
@@ -2026,7 +1973,12 @@ export default function MultiProcessProgress({
           </Box>
         )}
       </Paper>
-      </Box>
+        <div className="pc-foot">
+          <b>{scopeLabel} · 모든 비교 공종 완료 {allDone.size.toLocaleString()} / {scopedCellKeys.size.toLocaleString()}세대</b>
+          {showInProgress && <span className="pc-push">빗금은 작업 중</span>}
+        </div>
+      </section>
+    </Box>
       <Dialog open={Boolean(colorProcess)} onClose={() => setColorProcess('')} maxWidth="xs" fullWidth>
         <DialogTitle>{processLabel(colorProcess)} 색상 설정</DialogTitle>
         <DialogContent>
@@ -2037,7 +1989,7 @@ export default function MultiProcessProgress({
         <DialogActions>
           <Button onClick={() => { setColors(previous => { const next = { ...previous }; delete next[colorProcess]; return next; }); setColorProcess(''); }}>기본 색상</Button>
           <Button onClick={() => setColorProcess('')}>취소</Button>
-          <Button variant="contained" onClick={() => { setColors(previous => ({ ...previous, [colorProcess]: draftColor })); setColorProcess(''); }}>적용</Button>
+          <Button variant="contained" onClick={() => { setCountMode(false); setColors(previous => ({ ...previous, [colorProcess]: draftColor })); setColorProcess(''); }}>적용</Button>
         </DialogActions>
       </Dialog>
     </>

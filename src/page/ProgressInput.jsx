@@ -22,7 +22,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Fade,
   IconButton,
   LinearProgress,
   Menu,
@@ -30,9 +29,9 @@ import {
   Paper,
   TextField,
   Typography,
-  Tooltip,
 } from '@mui/material';
-import PrintIcon from '@mui/icons-material/Print';
+import { Apartment, Check, Print, Tune } from '@mui/icons-material';
+import BuildingPager from '../components/BuildingPager.jsx';
 import { MULTI_PROGRESS_PRINT_CSS, clearMultiProgressPrint } from '../utils/multiProgressPrint.js';
 import { prepareProgressInputPrint } from '../utils/progressInputPrint.js';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -48,6 +47,7 @@ import {
   buildFloorVisualCells,
   getCellKey,
   getFloorCellKeys,
+  getBuildingCellKeys,
   getProjectCellKeys,
   getUnitType,
 } from '../utils/buildingUnits.js';
@@ -1073,43 +1073,6 @@ const buildProgressDataByProcess =
       {},
     );
 
-const getStatusButtonStyle = (status, selectedStatusAction) => {
-  const selected = selectedStatusAction === status;
-
-  if (status === '작업중') {
-    return {
-      color: selected ? '#ffffff' : '#10b981',
-      borderColor: '#6ee7b7',
-      bgcolor: selected ? '#10b981' : '#ffffff',
-      '&:hover': {
-        bgcolor: selected ? '#059669' : '#ecfdf5',
-        borderColor: '#10b981',
-      },
-    };
-  }
-
-  if (status === '작업완료') {
-    return {
-      color: selected ? '#ffffff' : '#0ea5e9',
-      borderColor: '#7dd3fc',
-      bgcolor: selected ? '#0ea5e9' : '#ffffff',
-      '&:hover': {
-        bgcolor: selected ? '#0284c7' : '#f0f9ff',
-        borderColor: '#0ea5e9',
-      },
-    };
-  }
-
-  return {
-    color: selected ? '#ffffff' : '#64748b',
-    borderColor: '#cbd5e1',
-    bgcolor: selected ? '#94a3b8' : '#ffffff',
-    '&:hover': {
-      bgcolor: selected ? '#64748b' : '#f8fafc',
-      borderColor: '#94a3b8',
-    },
-  };
-};
 
 export default function ProgressInput({
   projectName = '',
@@ -1118,7 +1081,6 @@ export default function ProgressInput({
   preferenceScope = projectName,
   hideProcessSelector = false,
   selectedCells = new Set(),
-  actionName = '',
   progressDate = '',
   setProgressDate,
   handleSaveProgress,
@@ -1243,10 +1205,9 @@ export default function ProgressInput({
     - 다른 메뉴 이동 후 재진입: 다시 나타남
     - F5 새로고침: 다시 나타남
   */
-  const [
-    typeSummaryPanelClosed,
-    setTypeSummaryPanelClosed,
-  ] = useState(false);
+  const [typeSummaryPanelClosed, setTypeSummaryPanelClosed] = useState(true);
+  const [savingProgress, setSavingProgress] = useState(false);
+  const [visibleBuildings, setVisibleBuildings] = useState([]);
 
   const typeSummaryDragRef =
     useRef(null);
@@ -1338,14 +1299,18 @@ export default function ProgressInput({
   const todayDateKey =
     getKoreaDateKey();
 
-  const protectedCompletedCount =
-    Object.values(
-      unitProgressData || {},
-    ).filter(
-      (progressItem) =>
-        progressItem?.status ===
-        '작업완료',
-    ).length;
+  const gridReady = unitProgressProjectName === projectName && unitProgressProcess === selectedProcess;
+  const byBuilding = useMemo(() => Object.fromEntries(Object.entries(buildingConfigs).map(([name, config]) => {
+    const keys = getBuildingCellKeys(name, config);
+    return [name, [...keys].filter(key => unitProgressData[key]?.status === '작업완료').length];
+  })), [buildingConfigs, unitProgressData]);
+  const projected = Array.from(selectedCells).reduce((value, key) =>
+    value + Number(selectedStatusAction === '작업완료') - Number(unitProgressData[key]?.status === '작업완료'), completedUnits);
+  const saveSelection = async () => {
+    if (savingProgress) return;
+    setSavingProgress(true);
+    try { await handleSaveProgress(); } finally { setSavingProgress(false); }
+  };
 
   const sortedBuildings = Object.entries(buildingConfigs || {}).sort(
     ([keyA], [keyB]) =>
@@ -2641,6 +2606,17 @@ export default function ProgressInput({
   const clearSelectedCells = () => {
     setSelectedCells?.(new Set());
   };
+  const toggleBuildings = names => {
+    const keys = names.flatMap(name => [...getBuildingCellKeys(name, buildingConfigs[name])])
+      .filter(key => !protectCompleted || unitProgressData[key]?.status !== '작업완료');
+    const remove = keys.every(key => selectedCells.has(key));
+    const next = new Set(selectedCells);
+    for (const key of keys) {
+      if (remove) next.delete(key);
+      else next.add(key);
+    }
+    setSelectedCells?.(next);
+  };
 
   const updateTypeSummaryPanelState =
     (updater) => {
@@ -2890,179 +2866,50 @@ export default function ProgressInput({
   }, [processLabel, projectName, selectedProcess, completedUnits, totalUnits, progressPercentage, activeTargetItem]);
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        minHeight: 0,
-        overflow: 'hidden',
-      }}
-    >
-      {/* 진도율과 공정 선택을 항상 화면 최상단에 고정합니다. */}
+    <div className="pc-work pc-input">
       <style>{MULTI_PROGRESS_PRINT_CSS}</style>
-      <Paper
-        elevation={1}
-        sx={{
-          minHeight: 42,
-          flexShrink: 0,
-          display: 'grid',
-          gridTemplateColumns: '1fr auto 1fr',
-          alignItems: 'center',
-          columnGap: 1.5,
-          px: 1.25,
-          py: 1,
-          bgcolor: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: 1,
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            gap: 0.5,
-            minWidth: 0,
+      <div className="pc-toolbar">
+        <KoreanDatePicker
+          size="small"
+          value={progressDate}
+          maxDate={todayDateKey}
+          onChange={(nextDate) => {
+            if (
+              !nextDate ||
+              nextDate <=
+                todayDateKey
+            ) {
+              setProgressDate?.(
+                nextDate,
+              );
+            }
           }}
-        >
-          {STATUS_OPTIONS.map((status) => (
-            <Button
-              key={status}
-              color="inherit"
-              aria-pressed={selectedStatusAction === status}
-              size="small"
-              variant={
-                selectedStatusAction === status ? 'contained' : 'outlined'
-              }
-              onClick={() => setSelectedStatusAction?.(status)}
-              sx={{
-                minWidth: 68,
-                py: 0.25,
-                px: 1.1,
-                fontSize: '0.75rem',
-                boxShadow: 'none',
-                ...getStatusButtonStyle(status, selectedStatusAction),
-              }}
-            >
-              {status === '작업완료' ? '완료' : status}
-            </Button>
-          ))}
-
-          <Box
-            sx={{
-              width: '1px',
-              height: 22,
-              mx: 0.25,
-              bgcolor: '#cbd5e1',
-              flexShrink: 0,
-            }}
-          />
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={selectAllCells}
-            disabled={sortedBuildings.length === 0}
-            sx={{
-              minWidth: 74,
-              py: 0.25,
-              px: 1,
-              color: '#7c3aed',
-              borderColor: '#c4b5fd',
-              bgcolor: '#ffffff',
-              fontSize: '0.72rem',
-              boxShadow: 'none',
-              '&:hover': {
-                borderColor: '#8b5cf6',
-                bgcolor: '#f5f3ff',
-              },
-            }}
-          >
-            전체선택
-          </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={clearSelectedCells}
-            disabled={selectionCount === 0}
-            sx={{
-              minWidth: 88,
-              py: 0.25,
-              px: 1,
-              color: '#64748b',
-              borderColor: '#cbd5e1',
-              bgcolor: '#ffffff',
-              fontSize: '0.72rem',
-              boxShadow: 'none',
-              '&:hover': {
-                borderColor: '#94a3b8',
-                bgcolor: '#f8fafc',
-              },
-            }}
-          >
-            전체선택해제
-          </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            disabled={
-              progressTargets.length ===
-              0
-            }
-            onClick={(event) =>
-              setTargetVisibilityMenuAnchor(
-                event.currentTarget,
-              )
-            }
-            sx={{
-              minWidth: 126,
-              py: 0.1,
-              pl: 0.25,
-              pr: 0.75,
-              color: '#475569',
-              borderColor: '#cbd5e1',
-              bgcolor:
-                hiddenTargetCount > 0
-                  ? '#f8fafc'
-                  : '#ffffff',
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              boxShadow: 'none',
-              '&:hover': {
-                borderColor: '#94a3b8',
-                bgcolor: '#f8fafc',
-              },
-            }}
-          >
-            <Checkbox
-              size="small"
-              checked={
-                hiddenTargetCount > 0
-              }
-              indeterminate={
-                hiddenTargetCount > 0 &&
-                hiddenTargetCount <
-                  progressTargets.length
-              }
-              disableRipple
-              tabIndex={-1}
-              sx={{
-                p: 0.3,
-                mr: 0.2,
-                pointerEvents: 'none',
-                '& .MuiSvgIcon-root': {
-                  fontSize: 17,
-                },
-              }}
-            />
-            방통구간 숨기기
-            {hiddenTargetCount > 0
-              ? ` (${hiddenTargetCount})`
-              : ''}
-          </Button>
-
+          sx={{
+            width: 145,
+            bgcolor: '#ffffff',
+          }}
+          inputSx={{
+            py: 0.5,
+            px: 1,
+            fontSize: '0.78rem',
+          }}
+          ariaLabel="공정 완료일"
+        />
+        <div className="pc-group">
+          {STATUS_OPTIONS.map(status => <button key={status} className="pc-btn" aria-pressed={status === selectedStatusAction}
+            disabled={savingProgress} onClick={() => setSelectedStatusAction?.(status)}>
+            {{ 작업전: '작업 전', 작업중: '작업 중', 작업완료: '완료' }[status]}
+          </button>)}
+        </div>
+        <div className="pc-group">
+          <button className="pc-btn" disabled={!gridReady || !visibleBuildings.length || targetLineEditMode || savingProgress}
+            title={'화면에 온전히 보이는 동 선택 · ' + visibleBuildings.join(', ')} onClick={() => toggleBuildings(visibleBuildings)}>표시 동 선택</button>
+          <button className="pc-btn" disabled={!gridReady || !totalUnits || targetLineEditMode || savingProgress}
+            onClick={selectAllCells}>전체 선택</button>
+        </div>
+        {progressTargets.length > 0 && <button className="pc-btn" onClick={e => setTargetVisibilityMenuAnchor(e.currentTarget)}>
+          방통구간 숨기기{hiddenTargetCount > 0 && ' (' + hiddenTargetCount + ')'}
+        </button>}
           <Menu
             anchorEl={
               targetVisibilityMenuAnchor
@@ -3148,45 +2995,6 @@ export default function ProgressInput({
               },
             )}
           </Menu>
-        </Box>
-
-        <Typography
-          component="div"
-          fontWeight={800}
-          sx={{
-            color: '#334155',
-            fontSize: '1.1rem',
-            fontWeight: 800,
-            textAlign: 'center',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          진도율 : {completedUnits}/{totalUnits}{' '}
-          <Box component="span" sx={{ color: '#ef4444' }}>
-            {progressPercentage}%
-          </Box>
-        </Typography>
-
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            minWidth: 0,
-          }}
-        >
-          <Tooltip title="PDF 저장 / 인쇄">
-            <span style={{ display: 'inline-flex', marginRight: 12 }}>
-              <IconButton size="small" aria-label="공종별 현황 PDF 저장 / 인쇄"
-                disabled={!selectedProcess || sortedBuildings.length === 0 || targetLoading
-                  || unitProgressProjectName !== projectName || unitProgressProcess !== selectedProcess}
-                onClick={() => window.print()}
-                sx={{ width: 34, height: 34, border: '1px solid #93c5fd', borderRadius: 1, color: '#2563eb' }}>
-                <PrintIcon sx={{ fontSize: 19 }} />
-              </IconButton>
-            </span>
-          </Tooltip>
-          {sortedBuildings.length > 0 && <Button size="small" variant="outlined" onClick={() => setInitialSetupOpen(true)} sx={{ mr: 1, whiteSpace: 'nowrap' }}>골구도 설정</Button>}
-          {hideProcessSelector && <Typography sx={{ fontWeight: 700, fontSize: '0.8rem', px: 1 }}>{processLabel(selectedProcess)}</Typography>}
           {!hideProcessSelector && <Autocomplete
             getOptionLabel={processLabel}
             options={processOptions}
@@ -3214,8 +3022,18 @@ export default function ProgressInput({
               />
             )}
           />}
-        </Box>
-      </Paper>
+        <div className="pc-tools pc-push">
+          <button className="pc-btn" aria-pressed={!typeSummaryPanelClosed} onClick={() => setTypeSummaryPanelClosed(v => !v)}>타입별 현황</button>
+          {!!sortedBuildings.length && <button className="pc-btn" title="골구도 설정" aria-label="골구도 설정"
+            onClick={() => setInitialSetupOpen(true)}><Tune /></button>}
+          <button className="pc-btn" title="PDF 저장 / 인쇄" aria-label="공종별 현황 PDF 저장 / 인쇄"
+            disabled={!selectedProcess || !sortedBuildings.length || targetLoading || !gridReady} onClick={() => window.print()}><Print /></button>
+          <button className="pc-btn pc-primary" disabled={!selectionCount || !progressDate || progressDate > todayDateKey ||
+            !gridReady || targetLineEditMode || savingProgress} onClick={saveSelection}>
+            <Check />{savingProgress ? '반영 중' : '선택 반영 (' + selectionCount + ')'}
+          </button>
+        </div>
+      </div>
 
       {!typeSummaryPanelClosed && (
         <Paper
@@ -3528,10 +3346,8 @@ export default function ProgressInput({
         </Paper>
       )}
 
-      <Paper
-        elevation={1}
+      <Paper className="pc-targets" elevation={0}
         sx={{
-          mt: 0.5,
           minHeight:
             targetPanelMinimized
               ? 36
@@ -4203,127 +4019,18 @@ export default function ProgressInput({
         )}
       </Paper>
 
-      {/*
-        날짜 선택창 전용 공간입니다.
-        선택 전에도 같은 높이를 유지하므로 건물들이 아래로 움직이지 않습니다.
-      */}
-      <Box
-        sx={{
-          position: 'relative',
-          height: 43,
-          minHeight: 43,
-          flexShrink: 0,
-          mt: 0.5,
-          mb: 0.5,
-        }}
-      >
-        <Fade in={selectionCount > 0} timeout={180}>
-          <Paper
-            elevation={1}
-            sx={{
-              position: 'absolute',
-              top: 0,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              width: 'fit-content',
-              maxWidth: 'calc(100% - 16px)',
-              minHeight: 38,
-              px: 1.75,
-              py: 0.4,
-              bgcolor: '#e0f2fe',
-              border: '1px solid #7dd3fc',
-              borderRadius: 1,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-              whiteSpace: 'nowrap',
-              zIndex: 2,
-            }}
-          >
-            <Typography
-              fontWeight={800}
-              sx={{ color: '#0369a1', fontSize: '0.8rem' }}
-            >
-              {actionName} {selectionCount}개 선택
-            </Typography>
-
-            <KoreanDatePicker
-              size="small"
-              value={progressDate}
-              maxDate={todayDateKey}
-              onChange={(nextDate) => {
-                if (
-                  !nextDate ||
-                  nextDate <=
-                    todayDateKey
-                ) {
-                  setProgressDate?.(
-                    nextDate,
-                  );
-                }
-              }}
-              sx={{
-                width: 145,
-                bgcolor: '#ffffff',
-              }}
-              inputSx={{
-                py: 0.5,
-                px: 1,
-                fontSize: '0.78rem',
-              }}
-              ariaLabel="공정 완료일"
-            />
-
-            <Button
-              variant="contained"
-              size="small"
-              disabled={
-                selectionCount ===
-                  0 ||
-                !progressDate ||
-                progressDate >
-                  todayDateKey
-              }
-              onClick={handleSaveProgress}
-              sx={{
-                minWidth: 62,
-                px: 1.6,
-                py: 0.4,
-                bgcolor: '#0284c7',
-                fontSize: '0.75rem',
-                boxShadow: 'none',
-                '&:hover': {
-                  bgcolor: '#0369a1',
-                  boxShadow: 'none',
-                },
-              }}
-            >
-              저장
-            </Button>
-
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={clearSelectedCells}
-              sx={{
-                minWidth: 62,
-                px: 1.6,
-                py: 0.4,
-                color: '#0369a1',
-                borderColor: '#7dd3fc',
-                bgcolor: '#ffffff',
-                fontSize: '0.75rem',
-              }}
-            >
-              취소
-            </Button>
-          </Paper>
-        </Fade>
-      </Box>
-
-      {/* 동은 줄바꿈하지 않고 다중 공종 화면처럼 가로로 이어집니다. */}
-      <Box
+      <section className="pc-card pc-grid">
+        <div className="pc-head">
+          <Apartment />{processLabel(selectedProcess)} 골구도
+          <BuildingPager grid={printGridRef} names={sortedBuildings.map(([name]) => name)} onVisibleChange={setVisibleBuildings} />
+        </div>
+        <div className="pc-legend">
+          <span><i />작업 전</span><span><i className="pc-working" />작업 중</span>
+          <span><i className="pc-done" />완료</span><span><i className="pc-selected" />선택</span>
+          <span className="pc-push">{gridReady ? <>완료 {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()}세대
+            <b>{Number(progressPercentage).toFixed(1)}%</b></> : '조회 중'}</span>
+        </div>
+      <Box className="pc-viewport"
         sx={{
           flexGrow: 1,
           minHeight: 0,
@@ -4376,11 +4083,13 @@ export default function ProgressInput({
         ) : (
           <Box
             ref={printGridRef}
+            className="pc-buildings"
+            style={{ '--pc-floors': Math.max(1, ...sortedBuildings.map(([,config]) => config.floors || 1)) }}
             sx={{
               display: 'flex',
               flexWrap: 'nowrap',
               alignItems: 'flex-end',
-              gap: 3,
+              gap: 2,
               width: 'max-content',
               minWidth: '100%',
               minHeight: '100%',
@@ -4399,6 +4108,8 @@ export default function ProgressInput({
               >
                 <BuildingGrid
                   buildingName={name}
+                  progressCompleted={byBuilding[name]}
+                  onSelectBuilding={gridReady && !savingProgress && !targetLineEditMode ? () => toggleBuildings([name]) : null}
                   config={config}
                   selectedCells={selectedCells}
                   onCellClick={
@@ -4475,6 +4186,12 @@ export default function ProgressInput({
         )}
       </Box>
 
+        <div className="pc-foot">
+          <b>{selectionCount.toLocaleString()}세대 선택</b>
+          <button className="pc-btn" disabled={!selectionCount || savingProgress} onClick={clearSelectedCells}>선택 해제</button>
+          {gridReady && <span className="pc-push">{selectionCount > 0 && '반영 후 '}완료 {projected.toLocaleString()}세대</span>}
+        </div>
+      </section>
       <Dialog
         open={targetDialogOpen}
         onClose={() => {
@@ -4832,6 +4549,6 @@ export default function ProgressInput({
         projectName={projectName}
         onSaved={onBuildingSetupSaved}
       />}
-    </Box>
+    </div>
   );
 }

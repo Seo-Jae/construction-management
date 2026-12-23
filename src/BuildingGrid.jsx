@@ -22,7 +22,7 @@ import {
 } from './utils/buildingUnits.js';
 
 const CELL_WIDTH = 41;
-const CELL_HEIGHT = 22;
+const CELL_HEIGHT = 'var(--pc-row, 22px)';
 const CELL_GAP = 2;
 const GRID_BORDER_WIDTH =
   'var(--wooklim-building-grid-border-width, 1px)';
@@ -144,6 +144,8 @@ function PilotiCell({ span = 1 }) {
 
 export default function BuildingGrid({
   buildingName,
+  progressCompleted,
+  onSelectBuilding,
   config,
   selectedCells = new Set(),
   onCellClick,
@@ -934,6 +936,7 @@ export default function BuildingGrid({
                         <Box
                           component="button"
                           type="button"
+                          data-progress-state={progressCompleted == null ? undefined : selected ? 'selected' : progress?.status || '작업전'}
                           disabled={
                             readOnly ||
                             targetEditMode ||
@@ -1246,6 +1249,14 @@ export default function BuildingGrid({
         </Box>
       </Box>
 
+      {progressCompleted != null ? (
+        <div className="pc-tower">
+          {onSelectBuilding ? <button aria-label={buildingName + ' 전체 선택'} onClick={onSelectBuilding}>
+            {buildingName}
+          </button> : <b>{buildingName}</b>}
+          <span>{progressCompleted.toLocaleString()} / {totalUnits.toLocaleString()}세대</span>
+        </div>
+      ) : <>
       <Typography
         sx={{
           mt: unitTypeSummary.hasLabels ? 0.35 : 0.45,
@@ -1266,6 +1277,7 @@ export default function BuildingGrid({
       >
         총 {totalUnits.toLocaleString()}세대
       </Typography>
+      </>}
     </Box>
   );
 }

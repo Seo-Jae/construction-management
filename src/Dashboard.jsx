@@ -73,7 +73,6 @@ import { dashboardRead } from './utils/dashboardReads.js';
 import useProjectProcesses from './hooks/useProjectProcesses.js';
 import { DEFAULT_PROJECT_PROCESSES } from './utils/projectProcesses.js';
 import CompletionSummary from './page/CompletionSummary.jsx';
-import DailyCompletionSummary from './page/DailyCompletionSummary.jsx';
 import WeeklyReport from './page/WeeklyReport.jsx';
 import ProposalReport from './page/ProposalReport.jsx';
 import ExpenseResolution from './page/ExpenseResolution.jsx';
@@ -1044,6 +1043,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     ? buildingConfigSnapshot.configs
     : EMPTY_BUILDING_CONFIGS;
   const [buildingSetupVersion, setBuildingSetupVersion] = useState(0);
+  const [progressRevision, setProgressRevision] = useState(0);
 
   const [reportDate, setReportDate] = useState(() => createKoreaCalendarDate());
   const viewYear = reportDate.getFullYear();
@@ -1515,6 +1515,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   };
 
   const [laborSheetLaunch,setLaborSheetLaunch]=useState(null);
+  const openProgressGrid = canAccessView('progress-input', activeProjectName) ? process => {
+    setSelectedProcess(process);
+    setSelectedCells(new Set());
+    handleSidebarViewChange('progress-input');
+  } : undefined;
+
   const handleSidebarViewChange = (nextView) => {
     if (
       ['user-management', 'project-management', 'guide'].includes(nextView) &&
@@ -2854,6 +2860,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           return next;
         });
 
+        setProgressRevision(v => v + 1);
         setSelectedCells(new Set());
 
         const protectedMessage =
@@ -2925,6 +2932,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         return next;
       });
 
+      setProgressRevision(v => v + 1);
       setSelectedCells(new Set());
 
       const protectedMessage =
@@ -2958,7 +2966,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       ? 0
       : ((completedUnits / totalUnits) * 100).toFixed(2);
 
-  const actionName = selectedStatusAction === '작업완료' ? '완료' : selectedStatusAction;
 
   const managementAreaLabel =
     managementArea === MANAGEMENT_AREA_SAFETY
@@ -3521,7 +3528,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               onBuildingSetupSaved={() => setBuildingSetupVersion(version => version + 1)}
               projectName={activeProjectName || ''}
               selectedCells={selectedCells}
-              actionName={actionName}
               progressDate={progressDate}
               setProgressDate={setProgressDate}
               handleSaveProgress={handleSaveProgress}
@@ -3548,12 +3554,18 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <ProcessSettingsPanel key={activeProjectName} userId={user?.id}
               catalog={projectProcesses.catalog} selectedProcess={selectedProcess} onSelect={setSelectedProcess}
               onUpdate={projectProcesses.update} ready={projectProcesses.ready} error={projectProcesses.error}
-              onRefresh={projectProcesses.refresh} />
+              projectName={activeProjectName} totalUnits={totalUnits} completedUnits={completedUnits} progressRevision={progressRevision}
+              currentReady={unitProgressProjectName === activeProjectName && unitProgressProcess === selectedProcess}
+              onRefresh={() => {
+                projectProcesses.refresh();
+                setBuildingSetupVersion(version => version + 1);
+              }} />
             </Box>
           )}
 
           {currentView === 'progress-multi' && activeProjectName && (
             <MultiProcessProgress
+              onOpenGrid={openProgressGrid}
               key={activeProjectName}
               projectName={activeProjectName || ''}
               processOptions={activeProcessOptions}
@@ -3561,30 +3573,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             />
           )}
 
-          {currentView === 'progress-daily' && activeProjectName && (
-            <DailyCompletionSummary
-              projectName={activeProjectName || ''}
-              processOptions={activeProcessOptions}
-              buildingConfigs={buildingConfigs}
-            />
-          )}
-
-          {currentView === 'progress-monthly' && activeProjectName && (
-            <CompletionSummary
-              mode="monthly"
-              projectName={activeProjectName || ''}
-              processOptions={activeProcessOptions}
-              buildingConfigs={buildingConfigs}
-            />
-          )}
-
-          {currentView === 'progress-weekly' && activeProjectName && (
-            <CompletionSummary
-              mode="weekly"
-              projectName={activeProjectName || ''}
-              processOptions={activeProcessOptions}
-              buildingConfigs={buildingConfigs}
-            />
+          {['progress-daily', 'progress-weekly', 'progress-monthly'].includes(currentView) && activeProjectName && (
+              <CompletionSummary
+                key={currentView + activeProjectName}
+                mode={currentView.slice('progress-'.length)}
+                projectName={activeProjectName}
+                processOptions={activeProcessOptions}
+                buildingConfigs={buildingConfigs}
+                onOpenGrid={openProgressGrid}
+              />
           )}
 
           {currentView === 'option-insulation-status' &&

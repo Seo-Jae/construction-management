@@ -98,7 +98,7 @@ export default function MultiProcessPresets({ projectName, selectedProcesses, pr
     }
   }
 
-  return <Box sx={{ flex: '0 1 440px', minWidth: 300 }}>
+  return <Box sx={{ flex: '0 1 265px', minWidth: 222 }}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <TextField select fullWidth size="small" label="공정 저장 및 설정" value={matches ? selectedId : ''}
         disabled={loading || saving} onChange={event => apply(event.target.value)}>
