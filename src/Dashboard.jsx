@@ -3258,7 +3258,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         }}
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
-        {isWorkPage && !['approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution'].includes(workspaceView) &&
+        {isWorkPage && !['approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
           !(workspaceView === 'labor-contract' && activeProjectName) &&
           !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
           <header className="erp-heading erp-page-heading">
@@ -3720,7 +3720,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
 
           {currentView === 'report-approval' && activeProjectName && (
-            <ProposalReport userProfile={activeUserProfile} />
+            <ProposalReport key={activeProjectName} userProfile={activeUserProfile} />
           )}
 
           {currentView === 'report-outsourcing-approval' && activeProjectName && (

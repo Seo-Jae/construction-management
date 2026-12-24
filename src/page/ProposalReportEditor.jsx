@@ -1,14 +1,20 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, TextareaAutosize } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import CalendarIcon from '@mui/icons-material/CalendarTodayOutlined';
+import CloseIcon from '@mui/icons-material/Close';
+import DownloadIcon from '@mui/icons-material/Download';
+import EditIcon from '@mui/icons-material/EditOutlined';
+import ListIcon from '@mui/icons-material/FormatListBulleted';
+import PreviewIcon from '@mui/icons-material/VisibilityOutlined';
+import ResetIcon from '@mui/icons-material/RestartAlt';
+import RouteIcon from '@mui/icons-material/FactCheckOutlined';
+import SaveIcon from '@mui/icons-material/SaveOutlined';
+import SendIcon from '@mui/icons-material/SendOutlined';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Divider,
-  Paper,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { proposalAmount, proposalNarrative, proposalStates } from '../utils/proposalReport.js';
+import ApprovalReportViewer from './ApprovalReportViewer.jsx';
+import './ProposalReport.css';
 import ExcelJS from 'exceljs';
 import ApprovalRequestDialog from './ApprovalRequestDialog.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
@@ -34,13 +40,6 @@ const formatDateForReport = (value) => {
   return `${year}.${month}.${day}`;
 };
 
-const formatAmount = (value) => {
-  if (value === '' || value === null || value === undefined) return '';
-  const numeric = Number(String(value).replace(/,/g, ''));
-  if (!Number.isFinite(numeric)) return '';
-  return numeric.toLocaleString('ko-KR');
-};
-
 const sanitizeFilename = (value) =>
   String(value || '')
     .trim()
@@ -50,421 +49,6 @@ const sanitizeFilename = (value) =>
 
 const createInitialLines = () =>
   Array.from({ length: MIN_REPORT_LINES }, () => '');
-
-const previewBorder = '1px solid #374151';
-
-function ReportContentInputs({
-  lines,
-  onChange,
-  onAdd,
-  onRemove,
-}) {
-  return (
-    <Box>
-      <Box
-        sx={{
-          mb: 0.8,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-        }}
-      >
-        <Typography
-          fontWeight={800}
-          sx={{ color: '#334155', fontSize: '0.86rem' }}
-        >
-          보고내용
-        </Typography>
-
-        <Typography sx={{ color: '#64748b', fontSize: '0.72rem' }}>
-          {lines.length}/{MAX_REPORT_LINES}
-        </Typography>
-      </Box>
-
-      {lines.map((line, index) => (
-        <TextField
-          key={`proposal-line-${index}`}
-          fullWidth
-          size="small"
-          multiline
-          minRows={1}
-          maxRows={3}
-          value={line}
-          placeholder={`보고내용 ${index + 1}`}
-          onChange={(event) => onChange(index, event.target.value)}
-          sx={{
-            mb: 0.65,
-            '& .MuiInputBase-input': {
-              fontSize: '0.78rem',
-              lineHeight: 1.45,
-            },
-          }}
-        />
-      ))}
-
-      <Box sx={{ display: 'flex', gap: 0.75, mt: 0.3 }}>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={onAdd}
-          disabled={lines.length >= MAX_REPORT_LINES}
-          sx={{ fontSize: '0.72rem' }}
-        >
-          항목 추가
-        </Button>
-
-        <Button
-          size="small"
-          variant="outlined"
-          color="error"
-          onClick={onRemove}
-          disabled={lines.length <= MIN_REPORT_LINES}
-          sx={{ fontSize: '0.72rem' }}
-        >
-          마지막 항목 삭제
-        </Button>
-      </Box>
-
-      
-    </Box>
-  );
-}
-
-function ProposalPreview({
-  projectName,
-  title,
-  reportDate,
-  authorName,
-  reportLines,
-  itemName,
-  amount,
-  note,
-}) {
-  const narrative = title
-    ? `당 현장의 ${title} 발생으로 관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.`
-    : '당 현장의 발생으로 관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.';
-
-  const visibleLines = Array.from(
-    { length: MAX_REPORT_LINES },
-    (_, index) => reportLines[index] || '',
-  );
-
-  return (
-    <Paper
-      variant="outlined"
-      sx={{
-        width: '100%',
-        maxWidth: 800,
-        mx: 'auto',
-        bgcolor: '#ffffff',
-        borderColor: '#cbd5e1',
-        boxShadow: '0 5px 18px rgba(15, 23, 42, 0.08)',
-      }}
-    >
-      <Box sx={{ p: { xs: 1.5, xl: 2.25 } }}>
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns:
-              '110px minmax(0, 1fr) minmax(0, 1fr) repeat(4, minmax(82px, 0.82fr))',
-            gridTemplateRows: '46px 34px repeat(4, 36px)',
-            borderTop: previewBorder,
-            borderLeft: previewBorder,
-          }}
-        >
-          {/* 왼쪽 제목 영역 */}
-          <Box
-            sx={{
-              gridColumn: '1 / 4',
-              gridRow: '1 / 3',
-              borderRight: previewBorder,
-              borderBottom: previewBorder,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              px: 1,
-            }}
-          >
-            <Typography
-              sx={{
-                fontSize: { xs: '1.25rem', xl: '1.65rem' },
-                fontWeight: 900,
-                letterSpacing: '0.22em',
-              }}
-            >
-              품 의 보 고 서
-            </Typography>
-          </Box>
-
-          {/* 오른쪽 결재 제목 */}
-          <Box
-            sx={{
-              gridColumn: '4 / 8',
-              gridRow: '1',
-              borderRight: previewBorder,
-              borderBottom: previewBorder,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Typography
-              fontWeight={900}
-              sx={{
-                fontSize: { xs: '1rem', xl: '1.25rem' },
-                letterSpacing: '0.2em',
-              }}
-            >
-              결 재
-            </Typography>
-          </Box>
-
-          {/* 결재 직급 제목 */}
-          {['담 당', '이 사', '실 장', '사 장'].map((label, index) => (
-            <Box
-              key={label}
-              sx={{
-                gridColumn: `${4 + index} / ${5 + index}`,
-                gridRow: '2',
-                borderRight: previewBorder,
-                borderBottom: previewBorder,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Typography fontWeight={800} sx={{ fontSize: '0.78rem' }}>
-                {label}
-              </Typography>
-            </Box>
-          ))}
-
-          {/* 왼쪽 기본 정보: 제목 바로 아래에 고정 */}
-          {[
-            ['현장명', projectName],
-            ['제목', title],
-            ['작성일', formatDateForReport(reportDate)],
-            ['작성자', authorName],
-          ].map(([label, value], index) => {
-            const row = 3 + index;
-
-            return (
-              <React.Fragment key={label}>
-                <Box
-                  sx={{
-                    gridColumn: '1',
-                    gridRow: `${row}`,
-                    borderRight: previewBorder,
-                    borderBottom: previewBorder,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    bgcolor: '#ffffff',
-                  }}
-                >
-                  <Typography fontWeight={800} sx={{ fontSize: '0.75rem' }}>
-                    {label}
-                  </Typography>
-                </Box>
-
-                <Box
-                  sx={{
-                    gridColumn: '2 / 4',
-                    gridRow: `${row}`,
-                    borderRight: previewBorder,
-                    borderBottom: previewBorder,
-                    px: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Typography
-                    sx={{
-                      fontSize: '0.76rem',
-                      lineHeight: 1.35,
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    {value}
-                  </Typography>
-                </Box>
-              </React.Fragment>
-            );
-          })}
-
-          {/*
-            오른쪽 서명 영역:
-            가로 분할선 없이 담당/이사/실장/사장 세로 칸만 유지합니다.
-          */}
-          <Box
-            sx={{
-              gridColumn: '4 / 8',
-              gridRow: '3 / 7',
-              borderRight: previewBorder,
-              borderBottom: previewBorder,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            }}
-          >
-            {['담당', '이사', '실장', '사장'].map((role, index) => (
-              <Box
-                key={role}
-                sx={{
-                  minWidth: 0,
-                  borderLeft: index === 0 ? 'none' : previewBorder,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  px: 0.5,
-                  textAlign: 'center',
-                  fontFamily:
-                    index === 0
-                      ? '"Gungsuh", "궁서", serif'
-                      : 'inherit',
-                  fontSize: index === 0 ? '18px' : '0.8rem',
-                  fontWeight: index === 0 ? 800 : 400,
-                  lineHeight: 1.2,
-                  wordBreak: 'keep-all',
-                }}
-              >
-                {index === 0 ? authorName : ''}
-              </Box>
-            ))}
-          </Box>
-        </Box>
-
-        <Box
-          sx={{
-            mt: 2.8,
-            px: 1.5,
-            minHeight: 45,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-          }}
-        >
-          <Typography sx={{ fontSize: '0.82rem', lineHeight: 1.6 }}>
-            {narrative}
-          </Typography>
-        </Box>
-
-        <Typography
-          align="center"
-          fontWeight={900}
-          sx={{ my: 1.5, fontSize: '0.9rem', letterSpacing: '0.08em' }}
-        >
-          *** 보고내용 ***
-        </Typography>
-
-        <Box
-          sx={{
-            minHeight: 405,
-            px: 1.5,
-            py: 0.5,
-          }}
-        >
-          {visibleLines.map((line, index) => {
-            const placeholder = `보고내용 ${index + 1}`;
-            const hasValue = Boolean(line?.trim());
-
-            return (
-              <Box
-                key={`preview-line-${index}`}
-                sx={{
-                  minHeight: 25,
-                  display: 'flex',
-                  alignItems: 'center',
-                  py: 0.2,
-                }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: '0.74rem',
-                    lineHeight: 1.45,
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    color: hasValue ? '#111827' : '#cbd5e1',
-                    fontWeight: hasValue ? 500 : 400,
-                  }}
-                >
-                  {hasValue ? line : placeholder}
-                </Typography>
-              </Box>
-            );
-          })}
-        </Box>
-
-        <Box
-          sx={{
-            mt: 2.5,
-            display: 'grid',
-            gridTemplateColumns: '1.2fr 2fr 1.25fr 1.25fr',
-            borderTop: previewBorder,
-            borderLeft: previewBorder,
-          }}
-        >
-          {['현 장 명', '품 명', '금 액', '비 고'].map((label) => (
-            <Box
-              key={label}
-              sx={{
-                minHeight: 34,
-                borderRight: previewBorder,
-                borderBottom: previewBorder,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                bgcolor: '#f8fafc',
-              }}
-            >
-              <Typography fontWeight={900} sx={{ fontSize: '0.75rem' }}>
-                {label}
-              </Typography>
-            </Box>
-          ))}
-
-          {[projectName, itemName, formatAmount(amount), note].map(
-            (value, index) => (
-              <Box
-                key={`purchase-value-${index}`}
-                sx={{
-                  minHeight: 48,
-                  borderRight: previewBorder,
-                  borderBottom: previewBorder,
-                  px: 0.75,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: index === 2 ? 'flex-end' : 'center',
-                  textAlign: index === 2 ? 'right' : 'center',
-                }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: '0.75rem',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {value}
-                </Typography>
-              </Box>
-            ),
-          )}
-        </Box>
-
-        <Typography
-          align="center"
-          fontWeight={800}
-          sx={{ mt: 2.5, fontSize: '0.82rem' }}
-        >
-          ㅡ 끝 ㅡ
-        </Typography>
-      </Box>
-    </Paper>
-  );
-}
 
 export default function ProposalReportEditor({
   userProfile,
@@ -497,8 +81,11 @@ export default function ProposalReportEditor({
   const [note, setNote] = useState(storedPayload.note || '');
   const [documentId, setDocumentId] = useState(editingDocument?.id || null);
   const [saving, setSaving] = useState(false);
-  const [downloadError, setDownloadError] = useState('');
-  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [approvalMode, setApprovalMode] = useState(null);
+  const [approvers, setApprovers] = useState([null, null, null]);
   const [approvalStatus, setApprovalStatus] = useState(
     editingDocument || null,
   );
@@ -518,13 +105,7 @@ export default function ProposalReportEditor({
     [documentInstanceKey, editingDocument?.report_key, reportDate],
   );
 
-  const narrative = useMemo(
-    () =>
-      title
-        ? `당 현장의 ${title} 발생으로 관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.`
-        : '당 현장의 발생으로 관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.',
-    [title],
-  );
+  const narrative = proposalNarrative(title);
 
   const reportPayload = useMemo(
     () => ({
@@ -551,40 +132,20 @@ export default function ProposalReportEditor({
     ],
   );
 
-
   const loadApprovalStatus = useCallback(async () => {
-    if (
-      !projectName ||
-      !title.trim() ||
-      !approvalReportKey
-    ) {
-      setApprovalStatus(null);
-      return;
-    }
-
+    if (!projectName || !documentId || !approvalReportKey) return;
     setApprovalStatusLoading(true);
-
     try {
       const status = await fetchReportApprovalStatus({
-        reportType: 'proposal',
-        reportKey: approvalReportKey,
-        projectName,
+        reportType: 'proposal', reportKey: approvalReportKey, projectName,
       });
-
-      setApprovalStatus(status);
+      if (status) setApprovalStatus(status);
     } catch (error) {
-      console.error(
-        '품의 보고 결재상태 조회 실패:',
-        error,
-      );
+      console.error('품의 보고 결재상태 조회 실패:', error);
     } finally {
       setApprovalStatusLoading(false);
     }
-  }, [
-    approvalReportKey,
-    projectName,
-    title,
-  ]);
+  }, [approvalReportKey, documentId, projectName]);
 
   useEffect(() => {
     const debounceTimer = window.setTimeout(
@@ -622,18 +183,24 @@ export default function ProposalReportEditor({
     };
   }, [loadApprovalStatus]);
 
-  const approvalState = approvalStatus?.status || '';
+  const approvalState = approvalStatus?.status || 'draft';
   const approvalLocked = ['pending', 'approved'].includes(
     approvalState,
   );
-  const approvalButtonText =
-    approvalState === 'pending'
-      ? '결재중'
-      : approvalState === 'approved'
-        ? '승인완료'
-        : approvalState === 'rejected'
-          ? '재결재요청'
-          : '결재요청';
+  const readonly = saving || approvalLocked;
+  const approvalButtonText = approvalLocked ? proposalStates[approvalState]
+    : approvalState === 'rejected' ? '재결재 요청' : '결재 요청';
+  const rejected = editingDocument?.approval_steps?.find(step => step.status === 'rejected');
+  const previewRequest = {
+    report_type: 'proposal',
+    project_name: projectName,
+    requester_name: authorName,
+    requester_position: editingDocument?.author_position || userProfile?.position_name,
+    payload: reportPayload,
+    approval_steps: approvers.map((person, index) => ({
+      step_order: index + 1, approver_position: person?.position, status: 'waiting',
+    })),
+  };
 
   const handleLineChange = (index, value) => {
     setReportLines((previous) =>
@@ -649,12 +216,12 @@ export default function ProposalReportEditor({
     );
   };
 
-  const handleRemoveLine = () => {
-    setReportLines((previous) =>
-      previous.length <= MIN_REPORT_LINES
-        ? previous
-        : previous.slice(0, -1),
-    );
+  const handleRemoveLine = index => {
+    setReportLines(previous => {
+      const next = previous.filter((_, i) => i !== index);
+      if (next.length < MIN_REPORT_LINES) next.push('');
+      return next;
+    });
   };
 
   const handleAmountChange = (event) => {
@@ -663,17 +230,14 @@ export default function ProposalReportEditor({
   };
 
   const handleReset = () => {
-    if (!window.confirm('현재 작성한 품의 보고 내용을 초기화하시겠습니까?')) {
-      return;
-    }
-
+    setResetOpen(false);
+    setApprovers([null, null, null]);
     setTitle('');
     setReportDate(getTodayKey());
     setReportLines(createInitialLines());
     setItemName('');
     setAmount('');
     setNote('');
-    setDownloadError('');
   };
 
   const handleSaveDraft = async ({ silent = false } = {}) => {
@@ -683,7 +247,6 @@ export default function ProposalReportEditor({
     }
 
     setSaving(true);
-    setDownloadError('');
 
     try {
       const savedId = await saveReportDocumentDraft({
@@ -700,7 +263,7 @@ export default function ProposalReportEditor({
       return savedId;
     } catch (error) {
       console.error('품의 보고 저장 실패:', error);
-      setDownloadError(error?.message || '작성 내용을 저장하지 못했습니다.');
+      notify(error?.message || '작성 내용을 저장하지 못했습니다.', 'error');
       return null;
     } finally {
       setSaving(false);
@@ -723,12 +286,11 @@ export default function ProposalReportEditor({
     }
 
     const savedId = await handleSaveDraft({ silent: true });
-    if (savedId) setApprovalOpen(true);
+    if (savedId) setApprovalMode('submit');
   };
 
   const handleDownloadExcel = async () => {
-    setDownloadError('');
-
+    setDownloading(true);
     try {
       const response = await fetch('/templates/품의보고.xlsx');
 
@@ -858,330 +420,108 @@ export default function ProposalReportEditor({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (error) {
-      console.error(error);
-      setDownloadError(error?.message || '엑셀 파일을 생성하지 못했습니다.');
+      notify(error?.message || '엑셀 파일을 생성하지 못했습니다.', 'error');
+    } finally {
+      setDownloading(false);
     }
   };
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'grid',
-        gridTemplateColumns: {
-          xs: '1fr',
-          lg: 'minmax(340px, 0.72fr) minmax(560px, 1.28fr)',
-        },
-        gap: 1.5,
-        overflow: 'hidden',
-      }}
-    >
-      <Paper
-        variant="outlined"
-        sx={{
-          minHeight: 0,
-          overflowY: 'auto',
-          p: 1.6,
-          borderColor: '#cbd5e1',
-          bgcolor: '#ffffff',
-        }}
-      >
-        <Box sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Box sx={{ flexGrow: 1 }}>
-            <Typography
-              fontWeight={900}
-              sx={{ color: '#1e293b', fontSize: '0.96rem' }}
-            >
-              품의 보고 작성
-            </Typography>
-            <Typography sx={{ mt: 0.2, color: '#64748b', fontSize: '0.72rem' }}>
-              입력한 내용은 오른쪽 미리보기에 즉시 반영됩니다.
-            </Typography>
-            {approvalState === 'rejected' && (
-              <Typography
-                sx={{
-                  mt: 0.25,
-                  color: '#dc2626',
-                  fontSize: '0.68rem',
-                  fontWeight: 800,
-                }}
-              >
-                반려된 보고서입니다. 내용을 수정한 뒤 재결재요청할 수 있습니다.
-              </Typography>
-            )}
-          </Box>
-
-          <Button
-            size="small"
-            variant="contained"
-            onClick={handleOpenApproval}
-            disabled={approvalStatusLoading || approvalLocked || saving}
-            sx={{
-              minWidth: approvalState === 'rejected' ? 92 : 72,
-              px: 1.15,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              bgcolor:
-                approvalState === 'approved'
-                  ? '#15803d'
-                  : approvalState === 'pending'
-                    ? '#d97706'
-                    : '#2563eb',
-              '&:hover': {
-                bgcolor:
-                  approvalState === 'approved'
-                    ? '#15803d'
-                    : approvalState === 'pending'
-                      ? '#d97706'
-                      : '#1d4ed8',
-              },
-              '&.Mui-disabled': {
-                color: '#ffffff',
-                bgcolor:
-                  approvalState === 'approved'
-                    ? '#15803d'
-                    : '#d97706',
-                opacity: 0.82,
-              },
-            }}
-          >
-            {approvalStatusLoading
-              ? '확인중'
-              : approvalButtonText}
+    <section className="pr-page">
+      <header className="pr-heading">
+        <h1>품의 보고 작성 <span className="pr-status" data-status={approvalState}>{proposalStates[approvalState]}</span></h1>
+        <div className="pr-actions">
+          <Button variant="outlined" startIcon={<ListIcon />} disabled={saving} onClick={onBackToList}>문서 목록</Button>
+          <Button variant="outlined" startIcon={<ResetIcon />} disabled={readonly} onClick={() => setResetOpen(true)}>초기화</Button>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownloadExcel} disabled={downloading}>
+            {downloading ? '생성 중…' : '엑셀 다운로드'}
           </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => handleSaveDraft()}
-            disabled={saving || approvalLocked}
-            sx={{
-              minWidth: 64,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            {saving ? '저장중' : '저장'}
-          </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={onBackToList}
-            sx={{
-              minWidth: 64,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            목록
-          </Button>
-
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={handleReset}
-            sx={{
-              minWidth: 72,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-            }}
-          >
-            새로고침
-          </Button>
-
-          <Button
-            size="small"
-            variant="contained"
-            color="success"
-            onClick={handleDownloadExcel}
-            sx={{
-              minWidth: 48,
-              px: 1.05,
-              whiteSpace: 'nowrap',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-            }}
-          >
-            XLS
-          </Button>
-        </Box>
-
-        {downloadError && (
-          <Alert severity="error" sx={{ mt: 1.2, fontSize: '0.74rem' }}>
-            {downloadError}
-          </Alert>
-        )}
-
-        <Divider sx={{ my: 1.4 }} />
-
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 1,
-          }}
-        >
-          <TextField
-            fullWidth
-            size="small"
-            label="현장명"
-            value={projectName}
-            disabled
-            sx={{ '& .MuiInputBase-input': { fontSize: '0.78rem' } }}
-          />
-
-          <TextField
-            fullWidth
-            size="small"
-            label="작성자"
-            value={authorName}
-            disabled
-            sx={{ '& .MuiInputBase-input': { fontSize: '0.78rem' } }}
-          />
-
-          <TextField
-            fullWidth
-            size="small"
-            label="제목"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            sx={{
-              gridColumn: '1 / -1',
-              '& .MuiInputBase-input': { fontSize: '0.78rem' },
-            }}
-          />
-
-          <KoreanDatePicker
-            fullWidth
-            size="small"
-            label="작성일"
-            value={reportDate}
-            onChange={setReportDate}
-            sx={{
-              gridColumn: '1 / -1',
-            }}
-            inputSx={{ fontSize: '0.78rem' }}
-          />
-        </Box>
-
-        <Divider sx={{ my: 1.5 }} />
-
-        <ReportContentInputs
-          lines={reportLines}
-          onChange={handleLineChange}
-          onAdd={handleAddLine}
-          onRemove={handleRemoveLine}
+        </div>
+      </header>
+      <div className="pr-layout pr-edit">
+        <div className="pr-panel">
+          <div className="pr-scroll">
+            <div className="pr-fields">
+              <label>현장명<input readOnly value={projectName} /></label>
+              <div>작성일
+                <KoreanDatePicker disabled={readonly} value={reportDate} onChange={setReportDate} ariaLabel="작성일 선택"
+                  buttonClassName="pr-date" buttonContent={<>{formatDateForReport(reportDate)}<CalendarIcon /></>} />
+              </div>
+              <label className="pr-full">제목
+                <input placeholder="품의 제목 입력" readOnly={readonly} value={title} onChange={e => setTitle(e.target.value)} />
+              </label>
+            </div>
+            <div className="pr-bar">
+              <h2><EditIcon />품의 내용 <small>{reportLines.length} / {MAX_REPORT_LINES}행</small></h2>
+              <Button variant="outlined" startIcon={<AddIcon />} onClick={handleAddLine}
+                disabled={readonly || reportLines.length >= MAX_REPORT_LINES}>행 추가</Button>
+            </div>
+            {reportLines.map((line, index) => (
+              <div className="pr-line" key={index}>
+                <span>{pad2(index + 1)}</span>
+                <TextareaAutosize aria-label={`품의 내용 ${index + 1}행`} placeholder={index ? '' : '품의 사유와 요청 내용을 입력해 주세요.'}
+                  value={line} readOnly={readonly} onChange={event => handleLineChange(index, event.target.value)} />
+                <IconButton size="small" aria-label={`${index + 1}행 삭제`} onClick={() => handleRemoveLine(index)}
+                  disabled={readonly || (reportLines.length === MIN_REPORT_LINES && !line)}><CloseIcon /></IconButton>
+              </div>
+            ))}
+            <div className="pr-fields pr-cost">
+              <label>품명<input readOnly={readonly} value={itemName} onChange={e => setItemName(e.target.value)} /></label>
+              <label>금액 (원)<input inputMode="numeric" readOnly={readonly} value={proposalAmount(amount)} onChange={handleAmountChange} /></label>
+              <label className="pr-full">비고<TextareaAutosize minRows={2} readOnly={readonly} value={note} onChange={e => setNote(e.target.value)} /></label>
+            </div>
+          </div>
+          <div className="pr-actions pr-foot">
+            <Button variant="outlined" startIcon={<PreviewIcon />} disabled={downloading} onClick={() => setPreview(true)}>문서 미리보기</Button>
+          </div>
+        </div>
+        <aside className="pr-panel pr-side" aria-label="결재 순서">
+          <div className="pr-bar">
+            <h2><RouteIcon />결재 순서</h2>
+            <Button variant="outlined" disabled={readonly} onClick={() => setApprovalMode('choose')}>결재선 변경</Button>
+          </div>
+          <div className="pr-scroll">
+            <ol className="pr-steps">
+              <li><span>1</span><div><strong>{authorName}</strong><small>작성자</small></div></li>
+              {approvers.map((person, i) => (
+                <li key={i}>
+                  <span>{i + 2}</span>
+                  <div><strong>{person ? person.fullName + ' · ' + person.position : `${i + 1}차 결재자`}</strong>
+                    <small>{person ? `${i + 1}차 결재` : i ? '선택 사항' : '필수 선택'}</small></div>
+                </li>
+              ))}
+            </ol>
+            {rejected && <div className="pr-reason"><strong>반려 사유</strong><small>{rejected.approver_name} {rejected.approver_position}</small>
+              <p>{rejected.comment || '등록된 반려 의견이 없습니다.'}</p></div>}
+          </div>
+          <div className="pr-actions pr-foot">
+            <Button variant="outlined" startIcon={<SaveIcon />} disabled={readonly} onClick={() => handleSaveDraft()}>
+              {saving ? '저장 중…' : '저장'}
+            </Button>
+            <Button variant="contained" startIcon={<SendIcon />} disabled={readonly || approvalStatusLoading}
+              onClick={handleOpenApproval}>{approvalButtonText}</Button>
+          </div>
+        </aside>
+      </div>
+      {preview && <ApprovalReportViewer open request={previewRequest} onClose={() => setPreview(false)}
+        onProposalDownload={handleDownloadExcel} />}
+      <Dialog className="erp-dialog pr-dialog" open={resetOpen} maxWidth="xs" fullWidth onClose={() => setResetOpen(false)}>
+        <DialogTitle>품의 보고 초기화</DialogTitle>
+        <DialogContent dividers>작성 중인 내용과 선택한 결재선을 모두 비우시겠습니까?</DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setResetOpen(false)}>취소</Button>
+          <Button variant="contained" onClick={handleReset}>초기화</Button>
+        </DialogActions>
+      </Dialog>
+      {approvalMode && !approvalLocked && (
+        <ApprovalRequestDialog
+          approvers={approvers} onChoose={setApprovers} chooseOnly={approvalMode === 'choose'}
+          onClose={() => setApprovalMode(null)} onSubmitted={onBackToList}
+          reportType="proposal" reportTitle={`품의 보고 - ${title || '제목 미작성'}`}
+          reportKey={approvalReportKey} projectName={projectName} requesterName={authorName}
+          documentId={documentId} payload={reportPayload}
         />
-
-        <Divider sx={{ my: 1.5 }} />
-
-        <Typography
-          fontWeight={800}
-          sx={{ mb: 0.8, color: '#334155', fontSize: '0.86rem' }}
-        >
-          품의 금액 정보
-        </Typography>
-
-        <TextField
-          fullWidth
-          size="small"
-          label="현장명"
-          value={projectName}
-          disabled
-          sx={{
-            mb: 0.8,
-            '& .MuiInputBase-input': { fontSize: '0.78rem' },
-          }}
-        />
-
-        <TextField
-          fullWidth
-          size="small"
-          label="품명"
-          value={itemName}
-          onChange={(event) => setItemName(event.target.value)}
-          sx={{
-            mb: 0.8,
-            '& .MuiInputBase-input': { fontSize: '0.78rem' },
-          }}
-        />
-
-        <TextField
-          fullWidth
-          size="small"
-          label="금액"
-          value={amount ? formatAmount(amount) : ''}
-          onChange={handleAmountChange}
-          inputMode="numeric"
-          placeholder="예: 1,500,000"
-          sx={{
-            mb: 0.8,
-            '& .MuiInputBase-input': {
-              fontSize: '0.78rem',
-              textAlign: 'right',
-            },
-          }}
-        />
-
-        <TextField
-          fullWidth
-          size="small"
-          label="비고"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          multiline
-          minRows={2}
-          sx={{ '& .MuiInputBase-input': { fontSize: '0.78rem' } }}
-        />
-      </Paper>
-
-      <Box
-        sx={{
-          minHeight: 0,
-          overflowY: 'auto',
-          overflowX: 'auto',
-          p: 0.2,
-        }}
-      >
-        <ProposalPreview
-          projectName={projectName}
-          title={title}
-          reportDate={reportDate}
-          authorName={authorName}
-          reportLines={reportLines}
-          itemName={itemName}
-          amount={amount}
-          note={note}
-        />
-      </Box>
-
-      <ApprovalRequestDialog
-        open={approvalOpen}
-        onClose={() => setApprovalOpen(false)}
-        reportType="proposal"
-        reportTitle={`품의 보고 - ${title || '제목 미작성'}`}
-        reportKey={approvalReportKey}
-        projectName={projectName}
-        requesterName={authorName}
-        documentId={documentId}
-        onSubmitted={() => {
-          setApprovalStatus({
-            status: 'pending',
-          });
-          loadApprovalStatus();
-          onBackToList?.();
-        }}
-        payload={reportPayload}
-      />
-    </Box>
+      )}
+    </section>
   );
 }

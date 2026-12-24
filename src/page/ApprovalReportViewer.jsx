@@ -1,5 +1,9 @@
-import { savedWeeklyHighlights, writeWeeklyForm, WEEKLY_SECTIONS } from '../utils/weeklyReportForm.js';
-import { getWeeklyProcesses, writeWeeklyProcessStats } from '../utils/projectProcesses.js';
+import { savedWeeklyHighlights, WEEKLY_SECTIONS } from '../utils/weeklyReportForm.js';
+import { getWeeklyProcesses } from '../utils/projectProcesses.js';
+import {
+  downloadApprovalReportExcel, formatProposalDate, getApprovalSlots,
+  normalizeProcessText, normalizeStoredProcessType, WEEKLY_REPORT_PROCESSES,
+} from '../utils/approvalReportExcel.js';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -13,392 +17,10 @@ import {
   Paper,
   Typography,
 } from '@mui/material';
-import ExcelJS from 'exceljs';
-
-const normalizeProcessText = (value) =>
-  String(value || '').replace(
-    /합지석고/g,
-    '합지',
-  );
-
-const normalizeStoredProcessType = (
-  value,
-) =>
-  value === '합지석고'
-    ? '합지'
-    : value;
-
-const WEEKLY_REPORT_PROCESSES = [
-  { label: '바닥먹매김', processType: '바닥먹' },
-  { label: '단열', processType: '단열' },
-  { label: '경량골조', processType: '경량골조' },
-  { label: '경량석고', processType: '경량석고' },
-  { label: '합지', processType: '합지' },
-  { label: '세대천정', processType: '세대천정' },
-  { label: '1차몰딩', processType: '1차몰딩' },
-  { label: '2차몰딩', processType: '2차몰딩' },
-  { label: '1차 걸레받이', processType: '1차 걸레받이' },
-  { label: '2차 걸레받이', processType: '2차 걸레받이' },
-];
-
-const MAX_PROPOSAL_LINES = 16;
-
-const cloneValue = (value) =>
-  value ? JSON.parse(JSON.stringify(value)) : {};
-
-const sanitizeFilename = (value) =>
-  String(value || '')
-    .trim()
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .replace(/\s+/g, '_')
-    .slice(0, 50);
-
-const formatProposalDate = (value) => {
-  if (!value) return '';
-
-  const parts = String(value).split('-');
-
-  if (parts.length !== 3) {
-    return String(value);
-  }
-
-  return `${parts[0]}.${parts[1]}.${parts[2]}`;
-};
-
-
-const getApprovalSlots = (steps) => {
-  const ordered = [...(Array.isArray(steps) ? steps : [])]
-    .sort(
-      (first, second) =>
-        Number(first?.step_order || 0) -
-        Number(second?.step_order || 0),
-    )
-    .slice(0, 3)
-    .map((step, index) => ({
-      order: index + 1,
-      position:
-        String(step?.approver_position || '').trim() ||
-        `${index + 1}차`,
-      name:
-        step?.status === 'approved'
-          ? String(step?.approver_name || '').trim()
-          : '',
-    }));
-
-  while (ordered.length < 3) {
-    ordered.push({
-      order: ordered.length + 1,
-      position: '',
-      name: '',
-    });
-  }
-
-  return ordered;
-};
-
-const applySignatureCell = (
-  worksheet,
-  address,
-  name,
-) => {
-  const cell = worksheet.getCell(address);
-
-  cell.value = name || '';
-  cell.font = {
-    ...(cell.font || {}),
-    name: '궁서',
-    bold: true,
-    size: 18,
-    italic: false,
-  };
-  cell.alignment = {
-    ...(cell.alignment || {}),
-    horizontal: 'center',
-    vertical: 'middle',
-    wrapText: true,
-  };
-};
-
-const saveWorkbook = async (workbook, filename) => {
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type:
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-};
-
-const downloadWeeklyReport = async (request) => {
-  const payload = request?.payload || {};
-  const period = payload?.period || {};
-  const form = payload?.form || {};
-  const stats = Array.isArray(payload?.stats)
-    ? payload.stats.map((row) => ({
-        ...row,
-        processType:
-          normalizeStoredProcessType(
-            row?.processType,
-          ),
-        label:
-          normalizeProcessText(
-            row?.label,
-          ),
-      }))
-    : [];
-  const nextWeekHighlights = savedWeeklyHighlights(payload);
-
-  const response = await fetch(
-    '/templates/주간업무보고.xlsx',
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      'public/templates/주간업무보고.xlsx 파일을 찾을 수 없습니다.',
-    );
-  }
-
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await response.arrayBuffer());
-
-  const worksheet = workbook.worksheets[0];
-
-  if (!worksheet) {
-    throw new Error(
-      '주간 업무 보고 양식의 첫 번째 시트를 찾지 못했습니다.',
-    );
-  }
-
-  worksheet.getCell('B4').value =
-    payload?.projectName ||
-    request?.project_name ||
-    '';
-  worksheet.getCell('B5').value =
-    period?.display ||
-    request?.report_key ||
-    '';
-  const managerName =
-    payload?.managerName ||
-    request?.requester_name ||
-    '';
-  const approvalSlots = getApprovalSlots(
-    request?.approval_steps,
-  );
-
-  worksheet.getCell('D1').value =
-    request?.requester_position || '작성자';
-  ['E1', 'F1', 'G1'].forEach((address, index) => {
-    worksheet.getCell(address).value =
-      approvalSlots[index].position || `${index + 1}차`;
-  });
-
-  applySignatureCell(
-    worksheet,
-    'D2',
-    managerName,
-  );
-  applySignatureCell(
-    worksheet,
-    'E2',
-    approvalSlots[0].name,
-  );
-  applySignatureCell(
-    worksheet,
-    'F2',
-    approvalSlots[1].name,
-  );
-  applySignatureCell(
-    worksheet,
-    'G2',
-    approvalSlots[2].name,
-  );
-
-  writeWeeklyProcessStats(workbook, worksheet, stats, WEEKLY_REPORT_PROCESSES);
-
-  writeWeeklyForm(worksheet, form, nextWeekHighlights);
-
-  const projectPart = sanitizeFilename(
-    payload?.projectName ||
-      request?.project_name ||
-      '현장',
-  );
-  const datePart =
-    period?.currentWeekStart ||
-    String(request?.report_key || '')
-      .replace(/^weekly:/, '') ||
-    '기간';
-
-  await saveWorkbook(
-    workbook,
-    `주간업무보고_${projectPart}_${datePart}.xlsx`,
-  );
-};
-
-const downloadProposalReport = async (request) => {
-  const payload = request?.payload || {};
-  const reportLines = Array.isArray(
-    payload?.reportLines,
-  )
-    ? payload.reportLines
-    : [];
-
-  const response = await fetch('/templates/품의보고.xlsx');
-
-  if (!response.ok) {
-    throw new Error(
-      'public/templates/품의보고.xlsx 파일을 찾을 수 없습니다.',
-    );
-  }
-
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await response.arrayBuffer());
-
-  const worksheet = workbook.worksheets[0];
-
-  if (!worksheet) {
-    throw new Error(
-      '품의 보고 양식의 첫 번째 시트를 찾지 못했습니다.',
-    );
-  }
-
-  const projectName =
-    payload?.projectName ||
-    request?.project_name ||
-    '';
-  const authorName =
-    payload?.authorName ||
-    request?.requester_name ||
-    '';
-  const title = payload?.title || '';
-  const reportDate = payload?.reportDate || '';
-
-  worksheet.getCell('B4').value = projectName;
-  worksheet.getCell('B5').value = title;
-  worksheet.getCell('B6').value =
-    formatProposalDate(reportDate);
-  worksheet.getCell('B7').value = authorName;
-
-  const projectCell = worksheet.getCell('B4');
-  projectCell.style = cloneValue(projectCell.style);
-
-  ['B5', 'B6', 'B7'].forEach((address) => {
-    const cell = worksheet.getCell(address);
-
-    cell.style = {
-      ...cloneValue(cell.style),
-      font: {
-        ...cloneValue(cell.font),
-        name: '맑은 고딕',
-        size: 11,
-        bold: false,
-        italic: false,
-      },
-    };
-  });
-
-  const approvalSlots = getApprovalSlots(
-    request?.approval_steps,
-  );
-
-  worksheet.getCell('D3').value =
-    request?.requester_position || '작성자';
-  ['E3', 'F3', 'G3'].forEach((address, index) => {
-    worksheet.getCell(address).value =
-      approvalSlots[index].position || `${index + 1}차`;
-  });
-
-  applySignatureCell(
-    worksheet,
-    'D4',
-    authorName,
-  );
-  applySignatureCell(
-    worksheet,
-    'E4',
-    approvalSlots[0].name,
-  );
-  applySignatureCell(
-    worksheet,
-    'F4',
-    approvalSlots[1].name,
-  );
-  applySignatureCell(
-    worksheet,
-    'G4',
-    approvalSlots[2].name,
-  );
-
-  const narrative =
-    payload?.narrative ||
-    (title
-      ? `당 현장의 ${title} 발생으로 관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.`
-      : '관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.');
-
-  worksheet.getCell('A13').value = narrative;
-
-  for (
-    let index = 0;
-    index < MAX_PROPOSAL_LINES;
-    index += 1
-  ) {
-    const cell = worksheet.getCell(`A${16 + index}`);
-
-    cell.value = reportLines[index] || '';
-    cell.alignment = {
-      ...(cell.alignment || {}),
-      vertical: 'middle',
-      wrapText: true,
-    };
-  }
-
-  worksheet.getCell('B35').value = projectName;
-  worksheet.getCell('C35').value =
-    payload?.itemName || '';
-
-  if (payload?.amount) {
-    worksheet.getCell('E35').value =
-      Number(payload.amount);
-    worksheet.getCell('E35').numFmt = '#,##0';
-  } else {
-    worksheet.getCell('E35').value = '';
-  }
-
-  worksheet.getCell('F35').value =
-    payload?.note || '';
-
-  const titlePart =
-    sanitizeFilename(title) || '미작성';
-
-  await saveWorkbook(
-    workbook,
-    `품의보고_${formatProposalDate(
-      reportDate,
-    )}_${titlePart}.xlsx`,
-  );
-};
-
-export const downloadApprovalReportExcel = async (
-  request,
-) => {
-  if (request?.report_type === 'weekly') {
-    return downloadWeeklyReport(request);
-  }
-
-  if (request?.report_type === 'proposal') {
-    return downloadProposalReport(request);
-  }
-
-  throw new Error(
-    '현재 다운로드를 지원하지 않는 보고서 유형입니다.',
-  );
-};
+import CloseIcon from '@mui/icons-material/Close';
+import DownloadIcon from '@mui/icons-material/Download';
+import { proposalAmount, proposalNarrative } from '../utils/proposalReport.js';
+import './ProposalReport.css';
 
 const previewLabelSx = {
   p: 0.75,
@@ -813,207 +435,52 @@ function WeeklyPreview({ request }) {
 }
 
 function ProposalPreview({ request }) {
-  const payload = request?.payload || {};
-  const projectName =
-    payload?.projectName ||
-    request?.project_name ||
-    '';
-  const authorName =
-    payload?.authorName ||
-    request?.requester_name ||
-    '';
-  const title = payload?.title || '';
-  const reportDate = payload?.reportDate || '';
-  const reportLines = Array.isArray(
-    payload?.reportLines,
-  )
-    ? payload.reportLines
-    : [];
-  const narrative =
-    payload?.narrative ||
-    (title
-      ? `당 현장의 ${title} 발생으로 관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.`
-      : '관련 내용을 아래와 같이 보고드리오니 검토 후 재가 바랍니다.');
-
+  const data = request.payload || {};
+  const author = data.authorName || request.requester_name || '';
+  const signers = [
+    { position: request.requester_position || '작성자', name: author },
+    ...getApprovalSlots(request.approval_steps),
+  ];
+  const lines = Array.isArray(data.reportLines) ? data.reportLines : [];
+  const amount = proposalAmount(data.amount);
   return (
-    <Paper
-      variant="outlined"
-      sx={{
-        width: 820,
-        minHeight: 1040,
-        mx: 'auto',
-        bgcolor: '#ffffff',
-        color: '#111827',
-        borderColor: '#94a3b8',
-        boxShadow:
-          '0 8px 28px rgba(15, 23, 42, 0.12)',
-        fontFamily:
-          '"Malgun Gothic", "맑은 고딕", sans-serif',
-      }}
-    >
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns:
-            'minmax(320px, 1fr) 400px',
-          borderTop: '1px solid #374151',
-          borderLeft: '1px solid #374151',
-        }}
-      >
-        <Box
-          sx={{
-            borderRight: '1px solid #374151',
-            borderBottom: '1px solid #374151',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 104,
-          }}
-        >
-          <Typography
-            sx={{
-              fontSize: '1.65rem',
-              fontWeight: 900,
-              letterSpacing: '0.24em',
-            }}
-          >
-            품 의 보 고 서
-          </Typography>
-        </Box>
-
-        <ApprovalSignArea
-          authorName={authorName}
-          authorPosition={request?.requester_position}
-          approvalSteps={request?.approval_steps}
-        />
-      </Box>
-
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: '90px 1fr',
-          borderLeft: '1px solid #374151',
-        }}
-      >
-        {[
-          ['현장명', projectName],
-          ['제목', title],
-          ['작성일', formatProposalDate(reportDate)],
-          ['작성자', authorName],
-        ].map(([label, value]) => (
-          <React.Fragment key={label}>
-            <Box sx={previewLabelSx}>{label}</Box>
-            <Box sx={previewValueSx}>{value}</Box>
-          </React.Fragment>
-        ))}
-      </Box>
-
-      <Box
-        sx={{
-          p: 2.2,
-          minHeight: 70,
-          borderLeft: '1px solid #374151',
-          borderRight: '1px solid #374151',
-          borderBottom: '1px solid #374151',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          fontSize: '0.78rem',
-          lineHeight: 1.7,
-        }}
-      >
-        {narrative}
-      </Box>
-
-      <Box
-        sx={{
-          px: 1,
-          py: 0.8,
-          borderLeft: '1px solid #374151',
-          borderRight: '1px solid #374151',
-          borderBottom: '1px solid #374151',
-          textAlign: 'center',
-          fontSize: '0.82rem',
-          fontWeight: 900,
-          letterSpacing: '0.08em',
-        }}
-      >
-        *** 보고내용 ***
-      </Box>
-
-      <Box
-        sx={{
-          minHeight: 520,
-          borderLeft: '1px solid #374151',
-          borderRight: '1px solid #374151',
-          borderBottom: '1px solid #374151',
-        }}
-      >
-        {Array.from(
-          { length: MAX_PROPOSAL_LINES },
-          (_, index) => (
-            <Box
-              key={index}
-              sx={{
-                minHeight: 31,
-                px: 1.2,
-                py: 0.6,
-                borderBottom:
-                  index === MAX_PROPOSAL_LINES - 1
-                    ? 'none'
-                    : '1px dotted #cbd5e1',
-                fontSize: '0.72rem',
-                lineHeight: 1.5,
-                whiteSpace: 'pre-wrap',
-              }}
-            >
-              {reportLines[index] || ''}
-            </Box>
-          ),
-        )}
-      </Box>
-
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns:
-            '100px 1fr 90px 150px 90px 1fr',
-          borderLeft: '1px solid #374151',
-        }}
-      >
-        <Box sx={previewLabelSx}>현장명</Box>
-        <Box sx={previewValueSx}>{projectName}</Box>
-        <Box sx={previewLabelSx}>품목</Box>
-        <Box sx={previewValueSx}>
-          {payload?.itemName || ''}
-        </Box>
-        <Box sx={previewLabelSx}>금액</Box>
-        <Box sx={previewValueSx}>
-          {payload?.amount
-            ? `${Number(
-                payload.amount,
-              ).toLocaleString()}원`
-            : ''}
-        </Box>
-
-        <Box sx={previewLabelSx}>비고</Box>
-        <Box
-          sx={{
-            ...previewValueSx,
-            gridColumn: '2 / 7',
-          }}
-        >
-          {payload?.note || ''}
-        </Box>
-      </Box>
-    </Paper>
+    <article className="pr-sheet">
+      <header>
+        <h2>품의보고서</h2>
+        <table aria-label="결재 서명">
+          <tbody>
+            <tr>
+              <th rowSpan={2}>결<br />재</th>
+              {signers.map((slot, i) => <th key={i}>{slot.position || `${i}차`}</th>)}
+            </tr>
+            <tr>{signers.map((slot, i) => <td key={i}>{slot.name}</td>)}</tr>
+          </tbody>
+        </table>
+      </header>
+      <dl>
+        <dt>현장명</dt><dd>{data.projectName || request.project_name}</dd>
+        <dt>작성일</dt><dd>{formatProposalDate(data.reportDate)}</dd>
+        <dt>제목</dt><dd><strong>{data.title || request.report_title}</strong></dd>
+        <dt>작성자</dt><dd>{author}</dd>
+      </dl>
+      <div className="pr-text">
+        <p>{data.narrative || proposalNarrative(data.title)}</p>
+        {lines.map((line, i) => <div key={i} className={/^\s*\d+[.)]/.test(line) ? 'pr-section' : ''}>{line}</div>)}
+      </div>
+      <dl>
+        <dt>품명</dt><dd>{data.itemName}</dd>
+        <dt>금액</dt><dd>{amount ? amount + '원' : ''}</dd>
+        <dt>비고</dt><dd className="pr-wide">{data.note}</dd>
+      </dl>
+      <footer>욱림건설</footer>
+    </article>
   );
 }
 
 export default function ApprovalReportViewer({
   weeklyPanel: WeeklyPanel,
   showDownload = true,
+  onProposalDownload,
   open,
   onClose,
   request,
@@ -1028,7 +495,11 @@ export default function ApprovalReportViewer({
     setErrorMessage('');
 
     try {
-      await downloadApprovalReportExcel(request);
+      if (request?.report_type === 'proposal' && onProposalDownload) {
+        await onProposalDownload();
+      } else {
+        await downloadApprovalReportExcel(request);
+      }
     } catch (error) {
       console.error(
         '결재 보고서 XLS 다운로드 실패:',
@@ -1043,9 +514,28 @@ export default function ApprovalReportViewer({
     }
   };
 
-  const supported = ['weekly', 'proposal'].includes(
-    request?.report_type,
-  );
+  if (request?.report_type === 'proposal') {
+    return (
+      <Dialog className="erp-dialog pr-dialog pr-preview" open={open} fullWidth maxWidth="md"
+        onClose={downloading ? undefined : onClose}>
+        <DialogTitle>품의 보고 미리보기</DialogTitle>
+        <DialogContent dividers>
+          {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
+          <ProposalPreview request={request} />
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" disabled={downloading} onClick={onClose} startIcon={<CloseIcon />}>닫기</Button>
+          {showDownload && (
+            <Button variant="contained" disabled={downloading} onClick={handleDownload} startIcon={<DownloadIcon />}>
+              {downloading ? '생성 중…' : '엑셀 다운로드'}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+    );
+  }
+
+  const supported = request?.report_type === 'weekly';
 
   const downloadButton = showDownload && (
     <Button
@@ -1140,10 +630,8 @@ export default function ApprovalReportViewer({
             현재 미리보기를 지원하지 않는 보고서
             유형입니다.
           </Alert>
-        ) : request?.report_type === 'weekly' ? (
-          <WeeklyPreview request={request} />
         ) : (
-          <ProposalPreview request={request} />
+          <WeeklyPreview request={request} />
         )}
       </DialogContent>
 

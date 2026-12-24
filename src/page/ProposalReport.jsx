@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import ProposalReportEditor from './ProposalReportEditor.jsx';
 import ReportDocumentList from './ReportDocumentList.jsx';
 
