@@ -3121,7 +3121,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           <Button className="erp-screen-update" data-window-command="update" size="small">화면 업데이트</Button>
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
             <span className="erp-scale-anchor">
-              <Tooltip disableInteractive title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
+              <Tooltip
+                disableInteractive
+                title={dashboardScaleMenuAnchor ? '' : `화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}
+                slotProps={{ transition: { timeout: 0 } }}
+              >
                 <IconButton id="dashboard-scale-button" aria-label="화면 배율 설정"
                   aria-controls={dashboardScaleMenuAnchor ? 'dashboard-scale-menu' : undefined}
                   aria-haspopup="menu" aria-expanded={Boolean(dashboardScaleMenuAnchor)}
