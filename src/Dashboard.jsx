@@ -3269,6 +3269,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
         {isWorkPage && !['approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
+          !(activeProjectName && ['material-unit-price', 'material-order', 'material-input-status'].includes(workspaceView)) &&
           !(workspaceView === 'labor-contract' && activeProjectName) &&
           !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
           <header className="erp-heading erp-page-heading">
@@ -3640,6 +3641,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             'material-input-status' &&
             activeProjectName && (
               <MaterialInputStatus
+                key={activeProjectName}
                 projectName={activeProjectName}
               />
             )}

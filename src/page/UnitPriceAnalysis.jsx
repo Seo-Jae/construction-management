@@ -18,9 +18,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  FormControl,
   IconButton,
-  InputLabel,
   MenuItem,
   Paper,
   Popover,
@@ -69,6 +67,8 @@ import {
 } from '../utils/technicalImageSheetEditor';
 
 import SystemPageTitle from '../components/SystemPageTitle.jsx';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import './MaterialWorkspace.css';
 const COST_TYPES = [
   { value: 'material', label: '재료비', color: '#0f766e' },
   { value: 'labor', label: '노무비', color: '#b45309' },
@@ -610,6 +610,14 @@ function CompactMoneyField({
   );
 }
 
+// Both layouts edit the same draft rows, including all rounding and labor controls.
+function CostField({ detail, label, children, ...cell }) {
+  if (!detail) return <TableCell {...cell}>{children}</TableCell>;
+  return <div className="mat-cost-field" role="group" aria-label={label}>
+    <span>{label}</span>{children}
+  </div>;
+}
+
 export default function UnitPriceAnalysis({
   projectName,
   projectOptions = [],
@@ -619,6 +627,9 @@ export default function UnitPriceAnalysis({
 }) {
   const [mainTab, setMainTab] = useState(0);
   const [managementTab, setManagementTab] = useState(0);
+  const [split, setSplit] = useState(true);
+  const [detailId, setDetailId] = useState(null);
+  const [technical, setTechnical] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [databaseReady, setDatabaseReady] = useState(true);
@@ -638,6 +649,11 @@ export default function UnitPriceAnalysis({
     editRows(next);
   }, [editRows]);
   const [selectedRowIds, setSelectedRowIds] = useState(() => new Set());
+  const detailRow = detailId === false ? null : draftRows.find(row => row.clientId === detailId) ?? draftRows[0];
+  const selectDetail = id => {
+    setTechnical(false);
+    setDetailId(!technical && detailRow?.clientId === id ? false : id);
+  };
   const [documentState, setDocumentState, resetMetadata, documentDirty] = useDraftState(EMPTY_DOCUMENT);
   const [printMode, setPrintMode] = useState('submitted');
   const [documentScope, setDocumentScope] = useState('current');
@@ -708,7 +724,7 @@ export default function UnitPriceAnalysis({
 
   const showToast = useCallback((message, severity = 'success') => {
     setToast({ open: true, message, severity });
-  }, []);
+  }, [setToast]);
 
   // v52.48.5.32 기술자료 편집기 v1
   // 원본 이미지는 수정하지 않고 image_key별 지시선/번호/명칭 좌표만 별도 저장합니다.
@@ -1328,6 +1344,7 @@ export default function UnitPriceAnalysis({
     const draftNextRows = ensureDefaultRoundingRow(nextRows);
     if (request !== rowsRequest.current) return [];
     resetRows(draftNextRows);
+    setDetailId(null);
     setSelectedRowIds(new Set());
     return draftNextRows;
   }, [resetRows]);
@@ -1552,6 +1569,8 @@ export default function UnitPriceAnalysis({
     const nextRow = makeBlankRow(draftRows.length);
     setDraftRows((previous) => [...previous, nextRow]);
     setSelectedRowIds(new Set([nextRow.clientId]));
+    setTechnical(false);
+    setDetailId(nextRow.clientId);
   };
 
   const removeSelectedDraftRows = () => {
@@ -1685,6 +1704,7 @@ export default function UnitPriceAnalysis({
     setSelectedSpec(spec || null);
     resetMetadata(EMPTY_DOCUMENT);
     resetRows([]);
+    setDetailId(null);
   };
 
   const openMiddleCategoryDialog = () => {
@@ -1966,6 +1986,7 @@ export default function UnitPriceAnalysis({
       setSelectedRowIds(new Set());
       rowsRequest.current += 1;
       resetRows(ensureDefaultRoundingRow(mapStoredDocumentItems(data, nextDocument)));
+      setDetailId(null);
       setMainTab(0);
       showToast('저장된 일위대가를 불러왔습니다.', 'info');
     } catch (error) {
@@ -2036,6 +2057,7 @@ export default function UnitPriceAnalysis({
     setSelectedRowIds(new Set());
     rowsRequest.current += 1;
     resetRows(ensureDefaultRoundingRow(mapStoredDocumentItems(snapshotItems, nextDocument)));
+    setDetailId(null);
     setRevisionDialog((previous) => ({ ...previous, open: false }));
     setMainTab(0);
     showToast(
@@ -2146,6 +2168,8 @@ export default function UnitPriceAnalysis({
       nextRow,
     ]);
     setSelectedRowIds(new Set([nextRow.clientId]));
+    setTechnical(false);
+    setDetailId(nextRow.clientId);
     showToast(`${material.item_name} 항목을 추가했습니다.`, 'info');
   };
 
@@ -3085,8 +3109,166 @@ export default function UnitPriceAnalysis({
     printWindow.document.close();
   };
 
+  const renderCostFields = (row, detail = false) => {
+    const netAmount = getNetAmount(row);
+    const submittedQuantity = getSubmittedQuantity(row);
+    const roundingAmount = roundingAmounts.get(row.clientId);
+    const submittedAmount = getSubmittedAmount(row, roundingAmount);
+    const hasAnotherRoundingRow = draftRows.some((item) => (
+      item.clientId !== row.clientId && isRoundingMaterial(item)
+    ));
+    return (
+      <>
+        <CostField detail={detail} label="구분" sx={compactBodyCellSx}>
+          <Select
+            value={row.costType}
+            size="small"
+            fullWidth
+            onChange={(event) => updateDraftRow(row.clientId, 'costType', event.target.value)}
+          >
+            {ROW_COST_TYPES.map((item) => (
+              <MenuItem
+                key={item.value}
+                value={item.value}
+                disabled={item.value === 'material_rounding' && hasAnotherRoundingRow}
+              >
+                {item.label}
+              </MenuItem>
+            ))}
+          </Select>
+        </CostField>
+        <CostField detail={detail} label="품명" sx={compactBodyCellSx}>
+          <TextField value={row.itemName} onChange={(event) => updateDraftRow(row.clientId, 'itemName', event.target.value)} size="small" fullWidth />
+        </CostField>
+        <CostField detail={detail} label="규격" sx={compactBodyCellSx}>
+          <TextField value={row.specification} onChange={(event) => updateDraftRow(row.clientId, 'specification', event.target.value)} size="small" fullWidth />
+        </CostField>
+        <CostField detail={detail} label="단위" sx={compactBodyCellSx}>
+          <TextField value={row.unit} onChange={(event) => updateDraftRow(row.clientId, 'unit', event.target.value)} size="small" fullWidth sx={{ '& .MuiInputBase-input': { textAlign: 'center' } }} />
+        </CostField>
+        <CostField detail={detail} label="정미수량" sx={compactBodyCellSx}>
+          {row.costType === 'labor' ? (
+            <Box
+              onClick={(event) => openLaborCalculator(event, row)}
+              sx={{ cursor: 'pointer' }}
+            >
+              <TextField
+                value={`${formatQuantity(row.netQuantity)}인`}
+                size="small"
+                helperText="클릭해 ㎡금액 입력"
+                inputProps={{ readOnly: true }}
+                sx={{ pointerEvents: 'none', '& .MuiInputBase-input': { textAlign: 'right' } }}
+              />
+            </Box>
+          ) : isRoundingMaterial(row) ? (
+            <TextField
+              value="자동"
+              disabled
+              size="small"
+              helperText="제출용만 반영"
+              sx={{ '& .MuiInputBase-input': { textAlign: 'center' } }}
+            />
+          ) : (
+            <CompactNumberField value={row.netQuantity} onChange={(value) => updateDraftRow(row.clientId, 'netQuantity', value)} min="0" />
+          )}
+        </CostField>
+        <CostField detail={detail} label="단가" sx={compactBodyCellSx}>
+          <CompactMoneyField
+            value={row.unitPrice}
+            onChange={(value) => updateDraftRow(row.clientId, 'unitPrice', value)}
+            helperText={isRoundingMaterial(row) ? '기본 가산액' : ''}
+          />
+        </CostField>
+        <CostField detail={detail} label="정미금액" align="right" sx={{ ...compactBodyCellSx, pr: 0.85, fontWeight: 700 }}>{formatMoney(netAmount)}</CostField>
+        <CostField detail={detail} label="항목할증률 (%)" sx={compactBodyCellSx}>
+          <TextField
+            type="number"
+            value={row.itemMarkupPercent}
+            disabled={isRoundingMaterial(row)}
+            placeholder="0%"
+            onChange={(event) => updateDraftRow(row.clientId, 'itemMarkupPercent', event.target.value)}
+            size="small"
+            inputProps={{ min: 0, step: 0.1 }}
+            helperText={row.itemMarkupPercent === '' ? '할증 없음' : '금액에 적용'}
+            sx={{ '& .MuiInputBase-input': { textAlign: 'right' } }}
+          />
+        </CostField>
+        <CostField detail={detail} label="제출수량" sx={compactBodyCellSx}>
+          <TextField
+            type="number"
+            value={row.submittedQuantityOverride}
+            disabled={isRoundingMaterial(row)}
+            placeholder={formatQuantity(submittedQuantity)}
+            onChange={(event) => updateDraftRow(row.clientId, 'submittedQuantityOverride', event.target.value)}
+            size="small"
+            inputProps={{ min: 0, step: 0.0001 }}
+            helperText={row.submittedQuantityOverride === '' ? '정미수량 적용' : '직접 수정'}
+            sx={{ '& .MuiInputBase-input': { textAlign: 'right' } }}
+          />
+        </CostField>
+        <CostField detail={detail} label="제출금액" align="right" sx={{ ...compactBodyCellSx, pr: 0.85, color: '#b91c1c', fontWeight: 800 }}>{formatMoney(submittedAmount)}</CostField>
+        <CostField detail={detail} label="지급자재 여부" align="center" sx={{ ...compactBodyCellSx, px: 0 }}>
+          <Tooltip title={row.costType === 'material' ? '체크하면 재료비 금액에서 제외됩니다.' : '재료비 항목에서만 선택할 수 있습니다.'} arrow>
+            <span>
+              <Checkbox
+                size="small"
+                checked={Boolean(row.isOwnerSupplied)}
+                disabled={row.costType !== 'material'}
+                onChange={(event) => updateDraftRow(row.clientId, 'isOwnerSupplied', event.target.checked)}
+                sx={{ p: 0.25 }}
+              />
+            </span>
+          </Tooltip>
+        </CostField>
+        <CostField detail={detail} label="비고" sx={compactBodyCellSx}>
+          <TextField value={row.remarks} onChange={(event) => updateDraftRow(row.clientId, 'remarks', event.target.value)} size="small" fullWidth />
+        </CostField>
+      </>
+    );
+  };
+
+  const renderItemList = () => (
+    <TableContainer className="mat-unit-scroll">
+      <Table stickyHeader size="small" aria-label="일위대가 품목">
+        <TableHead>
+          <TableRow>
+            <TableCell padding="checkbox"><Checkbox size="small" slotProps={{ input: { 'aria-label': '전체 품목 선택' } }}
+              checked={draftRows.length > 0 && selectedRowIds.size === draftRows.length}
+              indeterminate={selectedRowIds.size > 0 && selectedRowIds.size < draftRows.length}
+              onChange={toggleAllDraftRows} /></TableCell>
+            {['구분', '품명 · 규격', '단위', '정미수량', '단가', '정미금액', '제출금액'].map((label, i) =>
+              <TableCell key={label} align={i > 2 ? 'right' : 'left'}>{label}</TableCell>)}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {draftRows.map((row, i) => {
+            const active = !technical && row === detailRow;
+            return <TableRow hover key={row.clientId} selected={active} onClick={() => selectDetail(row.clientId)}>
+              <TableCell padding="checkbox" onClick={e => e.stopPropagation()}>
+                <Checkbox size="small" checked={selectedRowIds.has(row.clientId)}
+                  slotProps={{ input: { 'aria-label': `${i+1}번 항목 선택` } }}
+                  onChange={() => toggleDraftRowSelection(row.clientId)} />
+              </TableCell>
+              <TableCell>{ROW_COST_TYPES.find(type => type.value === row.costType)?.label}</TableCell>
+              <TableCell>
+                <button className="mat-choose" aria-expanded={active}>{row.itemName || '새 항목'}</button>
+                <small>{row.specification}{row.isOwnerSupplied && ' · 지급자재'}</small>
+              </TableCell>
+              <TableCell>{row.unit || '–'}</TableCell>
+              <TableCell align="right">{isRoundingMaterial(row) ? '자동' : formatQuantity(row.netQuantity)}</TableCell>
+              <TableCell align="right">{formatMoney(row.unitPrice)}</TableCell>
+              <TableCell align="right">{formatMoney(getNetAmount(row))}</TableCell>
+              <TableCell align="right"><b>{formatMoney(getSubmittedAmount(row, roundingAmounts.get(row.clientId)))}</b></TableCell>
+            </TableRow>;
+          })}
+          {!draftRows.length && <TableRow><TableCell colSpan={8} align="center">규격을 선택하거나 항목을 추가하세요.</TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+
   const renderAuthoringTable = () => (
-    <TableContainer sx={{ maxHeight: 'calc(100vh - 365px)', minHeight: 280 }}>
+    <TableContainer className="mat-unit-scroll">
       <Table
         stickyHeader
         size="small"
@@ -3143,13 +3325,6 @@ export default function UnitPriceAnalysis({
         </TableHead>
         <TableBody>
           {draftRows.map((row) => {
-            const netAmount = getNetAmount(row);
-            const submittedQuantity = getSubmittedQuantity(row);
-            const roundingAmount = roundingAmounts.get(row.clientId);
-            const submittedAmount = getSubmittedAmount(row, roundingAmount);
-            const hasAnotherRoundingRow = draftRows.some((item) => (
-              item.clientId !== row.clientId && isRoundingMaterial(item)
-            ));
             return (
               <TableRow
                 key={row.clientId}
@@ -3165,110 +3340,7 @@ export default function UnitPriceAnalysis({
                     sx={{ p: 0.25 }}
                   />
                 </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <Select
-                    value={row.costType}
-                    size="small"
-                    fullWidth
-                    onChange={(event) => updateDraftRow(row.clientId, 'costType', event.target.value)}
-                  >
-                    {ROW_COST_TYPES.map((item) => (
-                      <MenuItem
-                        key={item.value}
-                        value={item.value}
-                        disabled={item.value === 'material_rounding' && hasAnotherRoundingRow}
-                      >
-                        {item.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <TextField value={row.itemName} onChange={(event) => updateDraftRow(row.clientId, 'itemName', event.target.value)} size="small" fullWidth />
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <TextField value={row.specification} onChange={(event) => updateDraftRow(row.clientId, 'specification', event.target.value)} size="small" fullWidth />
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <TextField value={row.unit} onChange={(event) => updateDraftRow(row.clientId, 'unit', event.target.value)} size="small" fullWidth sx={{ '& .MuiInputBase-input': { textAlign: 'center' } }} />
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  {row.costType === 'labor' ? (
-                    <Box
-                      onClick={(event) => openLaborCalculator(event, row)}
-                      sx={{ cursor: 'pointer' }}
-                    >
-                      <TextField
-                        value={`${formatQuantity(row.netQuantity)}인`}
-                        size="small"
-                        helperText="클릭해 ㎡금액 입력"
-                        inputProps={{ readOnly: true }}
-                        sx={{ pointerEvents: 'none', '& .MuiInputBase-input': { textAlign: 'right' } }}
-                      />
-                    </Box>
-                  ) : isRoundingMaterial(row) ? (
-                    <TextField
-                      value="자동"
-                      disabled
-                      size="small"
-                      helperText="제출용만 반영"
-                      sx={{ '& .MuiInputBase-input': { textAlign: 'center' } }}
-                    />
-                  ) : (
-                    <CompactNumberField value={row.netQuantity} onChange={(value) => updateDraftRow(row.clientId, 'netQuantity', value)} min="0" />
-                  )}
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <CompactMoneyField
-                    value={row.unitPrice}
-                    onChange={(value) => updateDraftRow(row.clientId, 'unitPrice', value)}
-                    helperText={isRoundingMaterial(row) ? '기본 가산액' : ''}
-                  />
-                </TableCell>
-                <TableCell align="right" sx={{ ...compactBodyCellSx, pr: 0.85, fontWeight: 700 }}>{formatMoney(netAmount)}</TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <TextField
-                    type="number"
-                    value={row.itemMarkupPercent}
-                    disabled={isRoundingMaterial(row)}
-                    placeholder="0%"
-                    onChange={(event) => updateDraftRow(row.clientId, 'itemMarkupPercent', event.target.value)}
-                    size="small"
-                    inputProps={{ min: 0, step: 0.1 }}
-                    helperText={row.itemMarkupPercent === '' ? '할증 없음' : '금액에 적용'}
-                    sx={{ '& .MuiInputBase-input': { textAlign: 'right' } }}
-                  />
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <TextField
-                    type="number"
-                    value={row.submittedQuantityOverride}
-                    disabled={isRoundingMaterial(row)}
-                    placeholder={formatQuantity(submittedQuantity)}
-                    onChange={(event) => updateDraftRow(row.clientId, 'submittedQuantityOverride', event.target.value)}
-                    size="small"
-                    inputProps={{ min: 0, step: 0.0001 }}
-                    helperText={row.submittedQuantityOverride === '' ? '정미수량 적용' : '직접 수정'}
-                    sx={{ '& .MuiInputBase-input': { textAlign: 'right' } }}
-                  />
-                </TableCell>
-                <TableCell align="right" sx={{ ...compactBodyCellSx, pr: 0.85, color: '#b91c1c', fontWeight: 800 }}>{formatMoney(submittedAmount)}</TableCell>
-                <TableCell align="center" sx={{ ...compactBodyCellSx, px: 0 }}>
-                  <Tooltip title={row.costType === 'material' ? '체크하면 재료비 금액에서 제외됩니다.' : '재료비 항목에서만 선택할 수 있습니다.'} arrow>
-                    <span>
-                      <Checkbox
-                        size="small"
-                        checked={Boolean(row.isOwnerSupplied)}
-                        disabled={row.costType !== 'material'}
-                        onChange={(event) => updateDraftRow(row.clientId, 'isOwnerSupplied', event.target.checked)}
-                        sx={{ p: 0.25 }}
-                      />
-                    </span>
-                  </Tooltip>
-                </TableCell>
-                <TableCell sx={compactBodyCellSx}>
-                  <TextField value={row.remarks} onChange={(event) => updateDraftRow(row.clientId, 'remarks', event.target.value)} size="small" fullWidth />
-                </TableCell>
+                {renderCostFields(row)}
               </TableRow>
             );
           })}
@@ -3376,7 +3448,7 @@ export default function UnitPriceAnalysis({
   }
 
   return (
-    <Box sx={{ width: '100%', minWidth: 0 }}>
+    <Box className="mat-work mat-unit">
       <style>{`
         @media print {
           body * { visibility: hidden !important; }
@@ -3395,57 +3467,43 @@ export default function UnitPriceAnalysis({
         }
       `}</style>
 
-      <Paper elevation={0} sx={{ mb: 1.2, px: 1.5, py: 0.5, bgcolor: '#ffffff' }}>
-        <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: 1, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
-          <Tabs value={mainTab} onChange={(_, value) => setMainTab(value)} variant="scrollable" scrollButtons="auto" sx={{ minWidth: 0, maxWidth: '100%', '&& .MuiTab-root': { fontSize: '14px !important' } }}>
-            <Tab label="일위대가 작성" />
-            <Tab label={`저장·공유 (${documents.length})`} />
-            <Tab label="기준정보·단가" />
-          </Tabs>
-          <Box sx={{ flex: 1, minWidth: 12 }} />
-          <Stack direction="row" spacing={0.45} alignItems="center" justifyContent="flex-end" sx={{ ml: 'auto', flexShrink: 0 }}>
-            <Tooltip title="새 일위대가 작성">
-              <IconButton size="small" onClick={() => navigate(resetDocument)} sx={{ border: '1px solid #cbd5e1', borderRadius: 1 }}>
-                <PostAddRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="저장">
-              <span>
-                <IconButton size="small" color="primary" disabled={saving} onClick={handleSaveDocument} sx={{ border: '1px solid #93c5fd', borderRadius: 1 }}>
-                  {saving ? <CircularProgress size={18} /> : <SaveRoundedIcon fontSize="small" />}
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Tooltip title={printMode === 'net' ? '정미 일위대가 출력/PDF' : '제출용 일위대가 출력/PDF'}>
-              <IconButton size="small" onClick={printDocument} sx={{ border: '1px solid #cbd5e1', borderRadius: 1 }}>
-                <PrintRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="정미값·제출용 Excel 다운로드">
-              <IconButton size="small" onClick={exportDocumentExcel} sx={{ border: '1px solid #cbd5e1', borderRadius: 1 }}>
-                <TableViewRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="기준정보와 저장목록 새로고침">
-              <span>
-                <IconButton size="small" onClick={loadBaseData} disabled={loading} sx={{ ml: 0.5, border: '1px solid #cbd5e1', borderRadius: 1 }}>
-                  {loading ? <CircularProgress size={18} /> : <RefreshRoundedIcon fontSize="small" />}
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Stack>
-        </Box>
-        {loadError && <Alert severity="error" sx={{ mt: 1.5 }}>{loadError}</Alert>}
+      <header className="mat-top">
+        <h1>일위대가 작성</h1>
+        <div className="mat-actions">
+          <IconButton aria-label="기준정보와 저장목록 새로고침" onClick={loadBaseData} disabled={loading}>
+            {loading ? <CircularProgress size={18} /> : <RefreshRoundedIcon />}
+          </IconButton>
+          <Button variant="outlined" startIcon={<PostAddRoundedIcon />} onClick={() => navigate(resetDocument)}>새 문서</Button>
+          <Select size="small" value={printMode} inputProps={{ 'aria-label': '출력 기준' }} onChange={event => setPrintMode(event.target.value)}>
+            <MenuItem value="net">정미 일위대가</MenuItem>
+            <MenuItem value="submitted">제출용 일위대가</MenuItem>
+          </Select>
+          <Button variant="outlined" startIcon={<PrintRoundedIcon />} onClick={printDocument}>인쇄 / PDF</Button>
+          <Button variant="outlined" startIcon={<TableViewRoundedIcon />} onClick={exportDocumentExcel}>엑셀 다운로드</Button>
+          <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveRoundedIcon />}
+            disabled={saving} onClick={handleSaveDocument}>저장</Button>
+        </div>
+      </header>
+      {loadError && <Alert severity="error">{loadError}</Alert>}
+      <Paper variant="outlined" className="mat-strip">
+        <Tabs value={mainTab} onChange={(_, value) => setMainTab(value)} variant="scrollable" scrollButtons="auto">
+          <Tab label="일위대가 작성" />
+          <Tab label={`저장·공유 (${documents.length})`} />
+          <Tab label="기준정보·단가" />
+        </Tabs>
+        {mainTab === 0 && <div className="mat-actions">
+          <Button variant="outlined" aria-pressed={technical} startIcon={<ImageOutlinedIcon />}
+            onClick={() => setTechnical(!technical)}>기술자료</Button>
+          <div className="mat-segment" role="group" aria-label="일위대가 보기">
+            <Button aria-pressed={split} onClick={() => {setSplit(true);setTechnical(false);if(!detailRow)setDetailId(null);}}>분할 보기</Button>
+            <Button aria-pressed={!split} onClick={() => {setSplit(false);setTechnical(false);}}>전체 표</Button>
+          </div>
+        </div>}
       </Paper>
-
-      <Paper sx={{ border: '1px solid #dbe3ec' }}>
-
+      <Paper variant="outlined" className={mainTab === 0 ? 'mat-unit-content' : 'mat-unit-other'}>
         {mainTab === 0 && (
-          <Box sx={{ p: 1.5 }}>
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1fr) 300px' }, gap: 1.5 }}>
-              <Box sx={{ minWidth: 0 }}>
-                <Paper variant="outlined" sx={{ px: 0.9, py: 0.75, mb: 1.3, bgcolor: '#f8fafc' }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))', lg: '150px 190px 210px minmax(150px, 1fr) 105px' }, gap: 0.7 }}>
+          <>
+            <div className="mat-unit-filter">
                     <TextField
                       select label="대분류" value={selectedMajor} size="small"
                       sx={compactFilterFieldSx}
@@ -3501,169 +3559,48 @@ export default function UnitPriceAnalysis({
                     <TextField select label="저장상태" size="small" value={documentState.status} sx={compactFilterFieldSx} onChange={(event) => setDocumentState((previous) => ({ ...previous, status: event.target.value }))}>
                       <MenuItem value="draft">작성중</MenuItem><MenuItem value="submitted">제출본</MenuItem><MenuItem value="archived">보관</MenuItem>
                     </TextField>
-                  </Box>
-                </Paper>
-
-                <Box sx={{ mb: 1.3 }}>
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      minHeight: 34,
-                      pl: 1.15,
-                      pr: 0.75,
-                      py: 0.35,
-                      mb: 0.8,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 0.45,
-                      position: 'relative',
-                      overflow: 'visible',
-                      isolation: 'isolate',
-                      borderColor: '#94a3b8',
-                      boxShadow: 'none',
-                    }}
-                  >
-                    <Box
-                      component="span"
-                      title="빈 항목 추가"
-                      sx={{ display: 'inline-flex', flex: '0 0 30px', width: 30, height: 30 }}
-                    >
-                      <IconButton
-                        size="small"
-                        color="primary"
-                        aria-label="빈 항목 추가"
-                        onClick={addBlankDraftRow}
-                        sx={{
-                          width: 30,
-                          height: 30,
-                          p: 0,
-                          position: 'relative',
-                          zIndex: 2,
-                          pointerEvents: 'auto',
-                          transform: 'none',
-                        }}
-                      >
-                        <AddCircleOutlineRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                    <Box
-                      component="span"
-                      title="선택 항목 삭제"
-                      sx={{ display: 'inline-flex', flex: '0 0 30px', width: 30, height: 30 }}
-                    >
-                      <IconButton
-                        size="small"
-                        color="error"
-                        aria-label="선택 항목 삭제"
-                        disabled={selectedRowIds.size === 0}
-                        onClick={removeSelectedDraftRows}
-                        sx={{
-                          width: 30,
-                          height: 30,
-                          p: 0,
-                          position: 'relative',
-                          zIndex: 2,
-                          pointerEvents: 'auto',
-                          transform: 'none',
-                        }}
-                      >
-                        <RemoveCircleOutlineRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                    <Box
-                      component="span"
-                      title="선택 항목 위로 이동"
-                      sx={{ display: 'inline-flex', flex: '0 0 30px', width: 30, height: 30 }}
-                    >
-                      <IconButton
-                        size="small"
-                        aria-label="선택 항목 위로 이동"
-                        disabled={selectedRowIds.size === 0}
-                        onClick={() => moveSelectedDraftRows(-1)}
-                        sx={{
-                          width: 30,
-                          height: 30,
-                          p: 0,
-                          position: 'relative',
-                          zIndex: 2,
-                          pointerEvents: 'auto',
-                          transform: 'none',
-                        }}
-                      >
-                        <ArrowUpwardRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                    <Box
-                      component="span"
-                      title="선택 항목 아래로 이동"
-                      sx={{ display: 'inline-flex', flex: '0 0 30px', width: 30, height: 30 }}
-                    >
-                      <IconButton
-                        size="small"
-                        aria-label="선택 항목 아래로 이동"
-                        disabled={selectedRowIds.size === 0}
-                        onClick={() => moveSelectedDraftRows(1)}
-                        sx={{
-                          width: 30,
-                          height: 30,
-                          p: 0,
-                          position: 'relative',
-                          zIndex: 2,
-                          pointerEvents: 'auto',
-                          transform: 'none',
-                        }}
-                      >
-                        <ArrowDownwardRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                    <Divider orientation="vertical" flexItem sx={{ mx: 0.35 }} />
-                    <Typography sx={{ fontSize: 12, color: '#64748b' }}>
-                      선택 {selectedRowIds.size.toLocaleString()}개
-                    </Typography>
-                    <Box sx={{ flex: 1 }} />
-                    <Button size="small" variant="outlined" onClick={() => setMaterialPicker({ open: true, search: '' })} sx={{ minHeight: 27, py: 0.2, fontSize: '0.66rem' }}>
-                      자재 마스터에서 추가
-                    </Button>
-                  </Paper>
-                  <Paper variant="outlined" sx={{ overflow: 'hidden', borderColor: '#cbd5e1', boxShadow: 'none' }}>
-                    {renderAuthoringTable()}
-                  </Paper>
-                </Box>
-              </Box>
-
-              <Stack spacing={1.2}>
-                <Paper variant="outlined" sx={{ p: 1.2 }}>
-                  <Typography sx={{ fontSize: '0.88rem', fontWeight: 900, mb: 0.45 }}>금액 요약</Typography>
-                  {COST_TYPES.map((type) => (
-                    <Box key={type.value} sx={{ py: 0.65, borderBottom: '1px dashed #cbd5e1' }}>
-                      <Typography sx={{ mb: 0.2, fontSize: 12, color: type.color, fontWeight: 900 }}>{type.label}</Typography>
-                      <Box sx={{ display: 'grid', gridTemplateColumns: '34px minmax(0, 1fr)', columnGap: 1, alignItems: 'center' }}>
-                        <Typography sx={{ fontSize: 12, color: '#475569' }}>정미</Typography>
-                        <Typography sx={{ textAlign: 'right', fontSize: '0.76rem', fontWeight: 800 }}>{formatMoney(totals[type.value].net)}원</Typography>
-                        <Typography sx={{ fontSize: 12, color: '#475569' }}>제출</Typography>
-                        <Typography sx={{ textAlign: 'right', fontSize: '0.76rem', color: '#b91c1c', fontWeight: 900 }}>{formatMoney(totals[type.value].submitted)}원</Typography>
-                      </Box>
-                    </Box>
-                  ))}
-                  <Box sx={{ mt: 0.9, p: 1, borderRadius: 1, bgcolor: '#0f172a', color: '#fff' }}>
-                    <Typography sx={{ mb: 0.35, fontSize: 12, opacity: 0.72 }}>1㎡당 총 일위대가</Typography>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: '34px minmax(0, 1fr)', columnGap: 1, rowGap: 0.15, alignItems: 'center' }}>
-                      <Typography sx={{ fontSize: 12, opacity: 0.8 }}>정미</Typography>
-                      <Typography sx={{ textAlign: 'right', fontSize: '0.78rem', fontWeight: 800 }}>{formatMoney(grandNet)}원</Typography>
-                      <Typography sx={{ fontSize: '0.7rem', fontWeight: 800 }}>제출</Typography>
-                      <Typography sx={{ textAlign: 'right', fontSize: '0.92rem', fontWeight: 950 }}>{formatMoney(grandSubmitted)}원</Typography>
-                      <Typography sx={{ mt: 0.2, pt: 0.45, borderTop: '1px solid rgba(255,255,255,0.18)', fontSize: 12, opacity: 0.8 }}>차액</Typography>
-                      <Typography sx={{ mt: 0.2, pt: 0.45, borderTop: '1px solid rgba(255,255,255,0.18)', textAlign: 'right', fontSize: '0.76rem', fontWeight: 850, color: grandDifference > 0 ? '#fca5a5' : grandDifference < 0 ? '#93c5fd' : '#fff' }}>
-                        {grandDifference > 0 ? '+' : ''}{formatMoney(grandDifference)}원
-                      </Typography>
-                      <Typography sx={{ fontSize: 12, opacity: 0.8 }}>할증률</Typography>
-                      <Typography sx={{ textAlign: 'right', fontSize: '0.76rem', fontWeight: 850, color: grandMarkupRate > 0 ? '#fca5a5' : grandMarkupRate < 0 ? '#93c5fd' : '#fff' }}>
-                        {grandMarkupRate > 0 ? '+' : ''}{grandMarkupRate.toFixed(2)}%
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Paper>
-
+            </div>
+            <div className="mat-unit-layout">
+              <div className="mat-unit-left">
+                <div className="mat-strip mat-item-tools">
+                  <h2>품목 <span>{draftRows.length}개</span></h2>
+                  <Button startIcon={<AddCircleOutlineRoundedIcon />} size="small" variant="outlined" onClick={addBlankDraftRow}>항목 추가</Button>
+                  <IconButton size="small" aria-label="선택 항목 삭제" disabled={!selectedRowIds.size} onClick={removeSelectedDraftRows}><RemoveCircleOutlineRoundedIcon /></IconButton>
+                  <IconButton size="small" aria-label="선택 항목 위로 이동" disabled={!selectedRowIds.size} onClick={() => moveSelectedDraftRows(-1)}><ArrowUpwardRoundedIcon /></IconButton>
+                  <IconButton size="small" aria-label="선택 항목 아래로 이동" disabled={!selectedRowIds.size} onClick={() => moveSelectedDraftRows(1)}><ArrowDownwardRoundedIcon /></IconButton>
+                  <span>선택 {selectedRowIds.size}개</span>
+                  <Button className="mat-end" size="small" variant="outlined" onClick={() => setMaterialPicker({ open: true, search: '' })}>자재 마스터에서 추가</Button>
+                </div>
+                {split ? renderItemList() : renderAuthoringTable()}
+                <div className="mat-cost-summary">
+                  {COST_TYPES.map(type => <div key={type.value}>
+                    <span>{type.label}</span>
+                    <b>{formatMoney(totals[type.value].submitted)}원</b>
+                    <small>정미 {formatMoney(totals[type.value].net)}원</small>
+                  </div>)}
+                  <div><span>제출 합계 / ㎡</span><b>{formatMoney(grandSubmitted)}원</b>
+                    <small>정미 {formatMoney(grandNet)}원</small></div>
+                  <div><span>차액 / 할증률</span><b>{grandDifference > 0 ? '+' : ''}{formatMoney(grandDifference)}원</b>
+                    <small>{grandMarkupRate.toFixed(2)}%</small></div>
+                </div>
+              </div>
+              {(technical || (split && detailRow)) && (
+                <aside className="mat-unit-detail" aria-label={technical ? '기술자료' : '일위대가 상세'}>
+                  <div className="mat-strip">
+                    <h2>{technical ? '기술자료' : '일위대가 상세'}</h2>
+                    <IconButton aria-label="상세 닫기" className="mat-end" onClick={() => {
+                      if (technical) setTechnical(false); else setDetailId(false);
+                    }}><CloseRoundedIcon /></IconButton>
+                  </div>
+                  {!technical ? <>
+                    <div className="mat-cost-edit" key={detailRow.clientId}>
+                      <h3>{detailRow.itemName || '새 항목'} <small>1㎡ 기준 · 원</small></h3>
+                      {renderCostFields(detailRow, true)}
+                    </div>
+                    <div className="mat-cost-total">제출금액
+                      <strong>{formatMoney(getSubmittedAmount(detailRow, roundingAmounts.get(detailRow.clientId)))}원</strong>
+                    </div>
+                  </> : (
                 <Paper
                   variant="outlined"
                   sx={{ p: 1.15, minHeight: 180, bgcolor: '#f8fafc', borderColor: '#cbd5e1' }}
@@ -3820,8 +3757,10 @@ export default function UnitPriceAnalysis({
                     )}
                   </Stack>
                 </Paper>
-
-                <FormControl size="small" fullWidth><InputLabel>출력 기준</InputLabel><Select value={printMode} label="출력 기준" onChange={(event) => setPrintMode(event.target.value)}><MenuItem value="net">정미 일위대가</MenuItem><MenuItem value="submitted">제출용 일위대가</MenuItem></Select></FormControl>
+                  )}
+                </aside>
+              )}
+            </div>
                 {documentState.id && (
                   <Alert severity="info" icon={<EditNoteRoundedIcon />} sx={{ fontSize: '0.72rem' }}>
                     {documentState.latestVersionNo > documentState.versionNo
@@ -3829,9 +3768,7 @@ export default function UnitPriceAnalysis({
                       : `최신 저장본 v${documentState.versionNo}을 편집 중입니다. 저장하면 v${documentState.versionNo + 1}로 추가됩니다.`}
                   </Alert>
                 )}
-              </Stack>
-            </Box>
-          </Box>
+          </>
         )}
 
         {mainTab === 1 && (

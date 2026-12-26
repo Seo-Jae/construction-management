@@ -114,6 +114,7 @@ import {
 } from '../utils/materialMasterExcel.js';
 import { saveMaterialOrderWorkbook } from '../utils/materialOrderExcel.js';
 import MaterialAliasDialog from '../components/MaterialAliasDialog.jsx';
+import './MaterialWorkspace.css';
 import { attachMaterialAliases, isKnownMaterialAlias, isMaterialAliasSchemaMissing,
   loadMaterialAliasPages, loadMaterialRowsInBatches, matchingMaterialAliases, normalizeMaterialAlias } from '../utils/materialAliases.js';
 
@@ -558,6 +559,7 @@ export default function MaterialOrderUpload({
     pageMode === 'master' ? 'master' : 'order',
   );
   const [supplyTab, setSupplyTab] = useState('private');
+  const [showOrderList, setShowOrderList] = useState(false);
   const [categories, setCategories] = useState([]);
   const [categoryFolders, setCategoryFolders] = useState([]);
   const [categoryFolderSchemaMissing, setCategoryFolderSchemaMissing] = useState(false);
@@ -3339,46 +3341,35 @@ export default function MaterialOrderUpload({
   );
 
   return (
-    <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 0.8, p: 1 }}>
-      <Paper variant="outlined" sx={{ px: 1.25, py: 0.8, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>
+    <Box className={pageMode === 'order' ? 'mat-work mat-order' : undefined}
+      sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 0.8, p: 1 }}>
+      <Paper className={pageMode === 'order' ? 'mat-top' : undefined} variant="outlined"
+        sx={{ px: 1.25, py: 0.8, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>
         {pageMode === 'master' && (
           <Typography sx={{ fontSize: 13, color: 'var(--erp-muted)' }}>
             전 현장에서 공통으로 사용하는 품명·규격·단위·검색 별칭을 관리합니다.
           </Typography>
         )}
-
         {pageMode === 'order' && (
-        <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
-          <Button
-            size="small"
-            variant={supplyTab === 'private' ? 'contained' : 'outlined'}
-            onClick={() => setSupplyTab('private')}
-            sx={{ fontWeight: 800 }}
-          >
-            사급자재
-          </Button>
-          <Button size="small" variant="outlined" disabled sx={{ fontWeight: 800 }}>
-            지급자재 · 2차 개발
-          </Button>
-        </Stack>
+          <>
+            <h1>자재 발주 작성</h1>
+            <Button variant="outlined" startIcon={<FolderOpenRoundedIcon />} aria-expanded={showOrderList}
+              onClick={() => setShowOrderList(open => !open)}>발주서 목록 {visibleOrders.length}건</Button>
+            <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={() => navigate(createNewOrder)}>새 발주서</Button>
+          </>
         )}
-
         {pageMode === 'order' && supplyTab === 'private' && mainTab === 'order' && (
-          <Stack
-            direction="row"
-            spacing={0.5}
-            sx={{ mx: 'auto', flexShrink: 0 }}
-          >
+          <div className="mat-actions">
             {!isLocked && (
               <Button
                 size="small"
-                variant="outlined"
+                variant="contained"
                 onClick={() => saveOrder('draft')}
                 disabled={saving || orderExcelBusy}
                 startIcon={<SaveRoundedIcon />}
                 sx={{ fontWeight: 850, whiteSpace: 'nowrap' }}
               >
-                저장
+                임시저장
               </Button>
             )}
             <Button
@@ -3394,47 +3385,16 @@ export default function MaterialOrderUpload({
             {!isLocked && (
               <Button
                 size="small"
-                variant="contained"
-                color="success"
+                variant="outlined"
                 onClick={() => saveOrder('ordered')}
                 disabled={saving || orderExcelBusy}
                 startIcon={<CheckCircleRoundedIcon />}
                 sx={{ fontWeight: 850, whiteSpace: 'nowrap' }}
               >
-                발주확정
+                발주 확정
               </Button>
             )}
-            {!isLocked && (
-              <Tooltip title="결재라인 설정 후 사용할 수 있습니다.">
-                <span>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="success"
-                    disabled
-                    sx={{ fontWeight: 850, whiteSpace: 'nowrap' }}
-                  >
-                    결재요청
-                  </Button>
-                </span>
-              </Tooltip>
-            )}
-          </Stack>
-        )}
-
-        {pageMode === 'order' && (
-          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-          {!isLocked && <Button size="small" variant="outlined" disabled={saving} onClick={() => openMaterialRequest()} sx={{ fontWeight: 850, whiteSpace: 'nowrap' }}>신규자재요청</Button>}
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<AddRoundedIcon fontSize="small" />}
-            onClick={() => navigate(createNewOrder)}
-            sx={{ ml: 'auto', fontWeight: 850, whiteSpace: 'nowrap' }}
-          >
-            새 발주서
-          </Button>
-          </Stack>
+          </div>
         )}
 
         {pageMode === 'order' && (
@@ -3697,17 +3657,9 @@ export default function MaterialOrderUpload({
           </TableContainer>
         </Paper>
       ) : (
-        <Box
-          sx={{
-            flex: 1,
-            minHeight: 0,
-            display: 'grid',
-            gridTemplateColumns: 'clamp(210px, 25%, 300px) minmax(0, 1fr)',
-            gap: 0.8,
-          }}
-        >
-          <Paper variant="outlined" sx={{ minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            <Stack direction="row" alignItems="center" sx={{ px: 0.9, py: 0.7, borderBottom: '1px solid #cbd5e1', bgcolor: '#eef4fb' }}>
+        <Box className="mat-order-grid" data-folders={showOrderList}>
+          <Paper variant="outlined" className="mat-orders" hidden={!showOrderList}>
+            <Stack direction="row" alignItems="center" className="mat-folder-title">
               <Typography sx={{ fontSize: '0.78rem', fontWeight: 900 }}>자재분류</Typography>
               <Chip label={`${visibleOrders.length}건`} size="small" sx={{ ml: 0.5 }} />
             </Stack>
@@ -3868,17 +3820,7 @@ export default function MaterialOrderUpload({
               }}
             >
               <Stack
-                direction="row"
-                alignItems="center"
-                spacing={0.45}
-                sx={{
-                  px: 0.9,
-                  py: 0.55,
-                  borderBottom: '1px solid #d9e8ce',
-                  bgcolor: '#eef7e8',
-                  color: '#365314',
-                  flexShrink: 0,
-                }}
+                direction="row" alignItems="center" spacing={0.45} className="mat-folder-title"
               >
                 <ArticleRoundedIcon sx={{ fontSize: '0.9rem' }} />
                 <Typography sx={{ fontSize: 12, fontWeight: 900 }}>
@@ -3976,7 +3918,7 @@ export default function MaterialOrderUpload({
                     return (
                       <Box
                         key={row.id}
-                        onClick={() => navigate(() => openOrder(row))}
+                        onClick={() => navigate(() => { setShowOrderList(false); return openOrder(row); })}
                         sx={{
                           px: 1,
                           py: 0.72,
@@ -4032,27 +3974,17 @@ export default function MaterialOrderUpload({
             </Box>
           </Paper>
 
-          <Paper variant="outlined" sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            <Stack direction="row" alignItems="center" spacing={0.7} useFlexGap sx={{ flexWrap: 'wrap', px: 1, py: 0.7, borderBottom: '1px solid #cbd5e1', bgcolor: '#eef1f4' }}>
-              <Typography sx={{ fontSize: '0.82rem', fontWeight: 900 }}>사급자재 발주서</Typography>
-              <Box
-                sx={{
-                  px: 0.9,
-                  py: 0.28,
-                  border: '1px solid #fdba74',
-                  borderRadius: 1,
-                  bgcolor: '#fff7ed',
-                  color: '#9a3412',
-                  fontSize: 12,
-                  fontWeight: 900,
-                  lineHeight: 1.35,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                현재 폴더 · {selectedOrderFolderCategory?.name || categoryNameById(categories, order.categoryId) || '미선택'}
-                {selectedOrderFolderProcess ? ' > ' + selectedOrderFolderProcess : ''}
-              </Box>
+          <Paper variant="outlined" className="mat-order-body">
+            <div className="mat-strip">
+              <div className="mat-segment">
+                <Button aria-pressed={supplyTab === 'private'} onClick={() => setSupplyTab('private')}>사급자재</Button>
+                <Button disabled>지급자재 · 준비 중</Button>
+              </div>
+              <strong>{selectedOrderFolderCategory?.name || categoryNameById(categories, order.categoryId) || '분류 미선택'}
+                {selectedOrderFolderProcess && ' / ' + selectedOrderFolderProcess}
+              </strong>
               {order.orderNo && <Chip label={formatOrderDisplayNo(order)} size="small" variant="outlined" />}
+              {order.status === 'draft' && <Chip size="small" label={order.id ? '발주 미확정' : '작성 중'} />}
               {order.id && canChangeOrderDate && <Button size="small" variant="outlined" disabled={saving || loading} sx={{ flexShrink: 0 }} onClick={() => setOrderDateDialog({ orderId: order.id, projectName, date: order.orderDate, reason: '' })}>발주일 수정</Button>}
               {order.id && <Button size="small" variant="outlined" onClick={() => setOrderDateHistoryOpen(true)}>발주일 이력 ({order.dateHistory?.length || 0})</Button>}
               {order.status !== 'draft' && <Chip label={ORDER_STATUS_LABELS[order.status] || order.status} size="small" color={['ordered', 'confirmed'].includes(order.status) ? 'success' : 'default'} />}
@@ -4065,20 +3997,12 @@ export default function MaterialOrderUpload({
               {order.confirmationHistory?.length > 0 && (
                 <Button size="small" variant="outlined" onClick={() => setConfirmationHistoryOpen(true)}>확정 취소 이력 ({order.confirmationHistory.length})</Button>
               )}
-            </Stack>
+              {!isLocked && <Tooltip title="결재라인 설정 후 사용할 수 있습니다.">
+                <span className="mat-end"><Button variant="outlined" disabled>결재요청</Button></span>
+              </Tooltip>}
+            </div>
 
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={0.8}
-              sx={{
-                px: 0.9,
-                py: 0.55,
-                borderBottom: '1px solid #cbd5e1',
-                bgcolor: '#f8fafc',
-                minWidth: 0,
-              }}
-            >
+            <Stack className="mat-folders" direction="row" alignItems="center" spacing={0.8}>
               <Typography sx={{ flexShrink: 0, fontSize: 12, fontWeight: 900, color: '#334155' }}>
                 {showProcessFolderTabs ? '하위폴더' : '자재분류'}
               </Typography>
@@ -4275,8 +4199,8 @@ export default function MaterialOrderUpload({
               </Stack>
             </Stack>
 
-            <Box sx={{ p: 0.7, borderBottom: '1px solid #cbd5e1', bgcolor: '#eef1f4' }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(142px, 1fr))', columnGap: 0.7, rowGap: 1 }}>
+            <Box className="mat-order-fields">
+              <Box>
                 <TextField size="small" label="발주일" type="date" slotProps={{ inputLabel: { shrink: true } }} value={order.orderDate} onChange={(e) => setOrder((current) => ({ ...current, orderDate: e.target.value }))} disabled={isLocked || Boolean(order.id) || saving} sx={compactDateFieldSx(order.orderDate)} />
                 <TextField size="small" label="요청자" slotProps={{ inputLabel: { shrink: true } }} value={order.requesterName} onChange={(e) => setOrder((current) => ({ ...current, requesterName: e.target.value }))} disabled={isLocked} sx={compactEntryFieldSx(order.requesterName)} />
                 <Box sx={compactSelectFieldSx(order.categoryId, isLocked)}>
@@ -4321,8 +4245,8 @@ export default function MaterialOrderUpload({
               </Box>
             </Box>
 
-            <Stack direction="row" alignItems="center" spacing={0.35} sx={{ px: 0.9, py: 0.6, borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc' }}>
-              <Typography sx={{ fontSize: '0.72rem', fontWeight: 900 }}>발주 품목 {orderItems.length}개</Typography>
+            <div className="mat-strip mat-item-tools">
+              <h2>발주 품목 <span>{orderItems.length}개</span></h2>
               {!isLocked && (
                 <Stack
                   direction="row"
@@ -4330,11 +4254,7 @@ export default function MaterialOrderUpload({
                   alignItems="center"
                   sx={{ ml: '6px !important' }}
                 >
-                  <Tooltip title="빈 행 추가" arrow>
-                    <IconButton size="small" color="primary" onClick={addBlankOrderItem}>
-                      <AddRoundedIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
+                  <Button size="small" variant="outlined" startIcon={<AddRoundedIcon />} onClick={addBlankOrderItem}>품목 추가</Button>
                   <Tooltip title="선택 행 삭제" arrow>
                     <span>
                       <IconButton
@@ -4371,14 +4291,15 @@ export default function MaterialOrderUpload({
                   </Tooltip>
                 </Stack>
               )}
-            </Stack>
+              {!isLocked && <Button className="mat-end" variant="outlined" disabled={saving} onClick={() => openMaterialRequest()}>신규 자재 요청</Button>}
+            </div>
 
-            <TableContainer sx={{ flex: 1, minHeight: 0 }}>
+            <TableContainer className="mat-order-scroll" sx={{ flex: 1, minHeight: 0 }}>
               <Table
                 stickyHeader
                 size="small"
                 sx={{
-                  minWidth: 1320,
+                minWidth: 1040,
                   tableLayout: 'fixed',
                   borderCollapse: 'separate',
                   borderSpacing: 0,
@@ -4403,7 +4324,7 @@ export default function MaterialOrderUpload({
               >
                 <TableHead>
                   <TableRow>
-                    <TableCell align="center" sx={{ width: 76, px: 0.35, bgcolor: '#f8fafc', fontWeight: 900, whiteSpace: 'nowrap' }}>
+                    <TableCell align="center" sx={{ width: 64, px: 0.35, bgcolor: '#f8fafc', fontWeight: 900, whiteSpace: 'nowrap' }}>
                       <Box
                         sx={{
                           width: '100%',
@@ -4428,16 +4349,16 @@ export default function MaterialOrderUpload({
                       </Box>
                     </TableCell>
                     {[
-                      ['품명', 220, 'center'],
-                      ['규격(1)', 175, 'center'],
-                      ['규격(2)', 160, 'center'],
-                      ['단위', 50, 'center'],
-                      ['실행물량', 105, 'center'],
-                      ['전회발주량', 105, 'center'],
-                      ['금회발주량', 115, 'center'],
-                      ['누계발주량', 105, 'center'],
-                      ['발주율', 88, 'center'],
-                      ['비고', 190, 'center'],
+                    ['품명', '16%', 'center'],
+                    ['규격(1)', '13%', 'center'],
+                    ['규격(2)', '11%', 'center'],
+                    ['단위', 55, 'center'],
+                    ['실행물량', '8%', 'center'],
+                    ['전회발주량', '8%', 'center'],
+                    ['금회발주량', '9%', 'center'],
+                    ['누계발주량', '8%', 'center'],
+                    ['발주율', '7%', 'center'],
+                    ['비고', 'auto', 'center'],
                     ].map(([label, width, align]) => (
                       <TableCell
                         key={label}
@@ -4454,11 +4375,13 @@ export default function MaterialOrderUpload({
                     <TableRow><TableCell colSpan={11} align="center" sx={{ py: 7 }}><CircularProgress size={24} /></TableCell></TableRow>
                   ) : orderItems.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} align="left" sx={{ py: 2, color: 'var(--erp-muted)' }}>
-                        <Box sx={{ maxWidth: 380, whiteSpace: 'normal', wordBreak: 'keep-all', lineHeight: 1.7 }}>
-                          + 버튼으로 행을 추가한 뒤 자재 마스터에서 품명을 선택하세요.
-                          규격은 현장 발주확정 이력에서 선택하거나 직접 입력할 수 있습니다.
-                        </Box>
+                      <TableCell colSpan={11} align="center" sx={{ py: 4, color: 'var(--erp-muted)' }}>
+                        {isLocked ? '등록된 품목이 없습니다.' : (
+                          <div className="mat-empty">
+                            <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={addBlankOrderItem}>첫 품목 추가</Button>
+                            <span>품명은 자재 마스터에서 선택하고 규격은 기존 이력에서 선택하거나 직접 입력하세요.</span>
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   ) : orderItems.map((row, index) => {
@@ -4814,14 +4737,12 @@ export default function MaterialOrderUpload({
                     );
                   })}
                   {orderItems.length > 0 && (
-                    <TableRow
-                      sx={{
-                        position: 'sticky',
-                        bottom: 0,
-                        zIndex: 1,
-                        '& .MuiTableCell-root': {
-                          bgcolor: '#dff1f5',
-                          color: '#164e63',
+                  <TableRow className="mat-order-total"
+                    sx={{
+                      position: 'sticky', bottom: 0, zIndex: 1,
+                      '& .MuiTableCell-root': {
+                        bgcolor: 'var(--erp-tint)',
+                        color: 'var(--erp-navy)',
                           fontWeight: 900,
                         },
                       }}

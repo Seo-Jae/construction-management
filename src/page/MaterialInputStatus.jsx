@@ -49,7 +49,31 @@ import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 
 import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
+import { loadMaterialRowsInBatches } from '../utils/materialAliases.js';
+import { aggregateItemRows, buildExecutionPlans, comparisonStartMonth, comparisonValues, getRecordMonthKey,
+  getRecordRecalculatedTotal, monthsBetween } from '../utils/materialItemTotals.js';
+import './MaterialWorkspace.css';
 const PAGE_SIZE = 1000;
+
+async function readExecutionPlans(projectName) {
+  const plans = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.from('material_project_materials')
+      .select('material_id, execution_quantity, is_excluded')
+      .eq('project_name', projectName).eq('is_main_material', true)
+      .order('material_id').range(offset, offset + 499);
+    if (error) throw error;
+    plans.push(...(data || []));
+    if (!data || data.length < 500) break;
+  }
+  const ids = plans.filter(row => !row.is_excluded).map(row => row.material_id);
+  const { data, error } = await loadMaterialRowsInBatches(ids, batch => supabase
+    .from('material_master_items').select('id,standard_name,specification,unit')
+    .eq('is_active', true).in('id', batch));
+  if (error) throw error;
+  return buildExecutionPlans(plans, data);
+}
+
 const INSERT_CHUNK_SIZE = 400;
 
 const TARGET_TITLE =
@@ -708,41 +732,6 @@ const formatMonthLabel = (
   return `${year}년 ${Number(month)}월`;
 };
 
-const getRecordMonthKey = (
-  record,
-) => {
-  if (
-    record?.arrival_date
-  ) {
-    return String(
-      record.arrival_date,
-    ).slice(0, 7);
-  }
-
-  const year =
-    Number(
-      record?.source_year,
-    );
-
-  const month =
-    Number(
-      record?.source_month,
-    );
-
-  if (
-    !Number.isFinite(year) ||
-    !Number.isFinite(month) ||
-    month < 1 ||
-    month > 12
-  ) {
-    return '';
-  }
-
-  return (
-    `${year}-` +
-    `${String(month).padStart(2, '0')}`
-  );
-};
 
 const isRecordInMonth = (
   record,
@@ -1012,58 +1001,6 @@ const formatMoney = (
     0,
   )}원`;
 
-const getRecordRecalculatedTotal = (
-  record,
-) => {
-  const supplyValue =
-    record?.supply_amount ??
-    record?.supplyAmount;
-
-  const vatValue =
-    record?.vat_amount ??
-    record?.vatAmount;
-
-  const hasSupplyOrVat =
-    supplyValue !== null &&
-    supplyValue !== undefined ||
-    vatValue !== null &&
-    vatValue !== undefined;
-
-  if (hasSupplyOrVat) {
-    return (
-      (
-        Number(
-          supplyValue,
-        ) || 0
-      ) +
-      (
-        Number(
-          vatValue,
-        ) || 0
-      )
-    );
-  }
-
-  const storedValue =
-    record
-      ?.calculated_total_amount ??
-    record
-      ?.calculatedTotalAmount;
-
-  if (
-    storedValue === null ||
-    storedValue === undefined ||
-    storedValue === ''
-  ) {
-    return null;
-  }
-
-  return (
-    Number(
-      storedValue,
-    ) || 0
-  );
-};
 
 const getSupplierIssueReasons = (
   record,
@@ -2144,176 +2081,6 @@ const parseHeadOfficeWorkbook =
     };
   };
 
-const aggregateItemRows = ({
-  records,
-  startMonth,
-  endMonth,
-}) => {
-  const map = new Map();
-
-  records.forEach(
-    (record) => {
-      const recordMonth =
-        getRecordMonthKey(
-          record,
-        );
-
-      if (
-        !recordMonth ||
-        recordMonth > endMonth
-      ) {
-        return;
-      }
-
-      const key = [
-        normalizeText(
-          record.raw_item_name,
-        ),
-        normalizeText(
-          record.raw_specification,
-        ),
-        normalizeText(
-          record.raw_unit,
-        ),
-      ].join('|');
-
-      if (!map.has(key)) {
-        map.set(key, {
-          itemName:
-            normalizeText(
-              record.raw_item_name,
-            ),
-          specification:
-            normalizeText(
-              record.raw_specification,
-            ),
-          unit:
-            normalizeText(
-              record.raw_unit,
-            ),
-          suppliers:
-            new Set(),
-          monthlyQuantity: 0,
-          monthlyAmount: 0,
-          cumulativeQuantity: 0,
-          cumulativeAmount: 0,
-          monthlyCount: 0,
-          cumulativeCount: 0,
-          latestArrivalDate:
-            '',
-          mismatchCount: 0,
-          excludedAmountCount:
-            0,
-          reviewCount: 0,
-        });
-      }
-
-      const target =
-        map.get(key);
-
-      if (record.supplier) {
-        target.suppliers.add(
-          record.supplier,
-        );
-      }
-
-      const quantity =
-        Number(
-          record.quantity || 0,
-        );
-
-      const amountIncluded =
-        record.include_in_amount !==
-        false;
-
-      const amount =
-        amountIncluded
-          ? (
-              getRecordRecalculatedTotal(
-                record,
-              ) || 0
-            )
-          : 0;
-
-      target.cumulativeQuantity +=
-        quantity;
-
-      target.cumulativeAmount +=
-        amount;
-
-      target.cumulativeCount += 1;
-
-      if (!amountIncluded) {
-        target.excludedAmountCount +=
-          1;
-      }
-
-      if (
-        record.arrival_date_status !==
-          'confirmed'
-      ) {
-        target.reviewCount += 1;
-      }
-
-      if (record.amount_mismatch) {
-        target.mismatchCount += 1;
-      }
-
-      if (
-        record.arrival_date &&
-        (
-          !target.latestArrivalDate ||
-          record.arrival_date >
-            target.latestArrivalDate
-        )
-      ) {
-        target.latestArrivalDate =
-          record.arrival_date;
-      }
-
-      if (
-        recordMonth >= startMonth &&
-        recordMonth <= endMonth
-      ) {
-        target.monthlyQuantity +=
-          quantity;
-
-        target.monthlyAmount +=
-          amount;
-
-        target.monthlyCount += 1;
-      }
-    },
-  );
-
-  return Array.from(
-    map.values(),
-  )
-    .map((row) => ({
-      ...row,
-      supplierText:
-        Array.from(
-          row.suppliers,
-        ).join(', '),
-    }))
-    .sort(
-      (first, second) =>
-        first.itemName.localeCompare(
-          second.itemName,
-          'ko',
-          {
-            numeric: true,
-          },
-        ) ||
-        first.specification.localeCompare(
-          second.specification,
-          'ko',
-          {
-            numeric: true,
-          },
-        ),
-    );
-};
 
 const aggregateSupplierMonthlyRows = ({
   records,
@@ -2521,19 +2288,20 @@ export default function MaterialInputStatus({
   const fileInputRef =
     useRef(null);
 
-  const [
-    selectedStartMonth,
-    setSelectedStartMonth,
-  ] = useState(
-    getKoreaMonthKey(),
-  );
-
-  const [
-    selectedMonth,
-    setSelectedMonth,
-  ] = useState(
-    getKoreaMonthKey(),
-  );
+  const [tabValue, setTabValue] = useState(2);
+  const [metric, setMetric] = useState('quantity');
+  const [period, setPeriod] = useState(() => {
+    const current = getKoreaMonthKey();
+    return { start: current, end: current };
+  });
+  const [comparison, setComparison] = useState(null);
+  const comparing = tabValue === 3;
+  const { start: selectedStartMonth, end: selectedMonth } = comparing
+    ? comparison ?? { start: comparisonStartMonth(period.start, period.end), end: period.end }
+    : period;
+  const setRange = comparing ? setComparison : setPeriod;
+  const months = useMemo(() => monthsBetween(selectedStartMonth, selectedMonth), [selectedStartMonth, selectedMonth]);
+  const metricLabel = metric === 'amount' ? '금액' : '수량';
 
   const [
     supplierPeriodStart,
@@ -2553,6 +2321,19 @@ export default function MaterialInputStatus({
     activeImport,
     setActiveImport,
   ] = useState(null);
+
+  const [planSnapshot, setPlanSnapshot] = useState(null);
+  useEffect(() => {
+    if (!projectName || !activeImport) return;
+    let cancelled = false;
+    readExecutionPlans(projectName).then(plans => {
+      if (!cancelled) setPlanSnapshot({ activeImport, plans });
+    }).catch(() => {
+      // Plan access can be restricted independently of the receipt ledger.
+      if (!cancelled) setPlanSnapshot({ activeImport, error: true });
+    });
+    return () => { cancelled = true; };
+  }, [projectName, activeImport]);
 
   const [
     records,
@@ -2599,10 +2380,6 @@ export default function MaterialInputStatus({
     setSelectedSupplier,
   ] = useState('');
 
-  const [
-    tabValue,
-    setTabValue,
-  ] = useState(0);
 
   const [
     issueDialogOpen,
@@ -2968,121 +2745,30 @@ export default function MaterialInputStatus({
     supplierOptions,
   ]);
 
-  const itemRows =
-    useMemo(
-      () =>
-        aggregateItemRows({
-          records,
-          startMonth:
-            selectedStartMonth,
-          endMonth:
-            selectedMonth,
-        }),
-      [
-        records,
-        selectedMonth,
-        selectedStartMonth,
-      ],
-    );
-
-  const normalizedSearch =
-    normalizeSearch(
-      searchText,
-    );
-
-  const filteredItemRows =
-    useMemo(
-      () =>
-        itemRows.filter(
-          (row) => {
-            const supplierMatched =
-              !selectedSupplier ||
-              row.suppliers.has(
-                selectedSupplier,
-              );
-
-            const searchMatched =
-              !normalizedSearch ||
-              [
-                row.itemName,
-                row.specification,
-                row.unit,
-                row.supplierText,
-              ].some(
-                (value) =>
-                  normalizeSearch(
-                    value,
-                  ).includes(
-                    normalizedSearch,
-                  ),
-              );
-
-            return (
-              supplierMatched &&
-              searchMatched
-            );
-          },
-        ),
-      [
-        itemRows,
-        normalizedSearch,
-        selectedSupplier,
-      ],
-    );
-
-  const filteredDetailRows =
-    useMemo(
-      () =>
-        records.filter(
-          (record) => {
-            const monthKey =
-              getRecordMonthKey(
-                record,
-              );
-
-            const inSelectedPeriod =
-              monthKey &&
-              monthKey >=
-                selectedStartMonth &&
-              monthKey <=
-                selectedMonth;
-
-            const supplierMatched =
-              !selectedSupplier ||
-              record.supplier ===
-                selectedSupplier;
-
-            const searchMatched =
-              !normalizedSearch ||
-              [
-                record.raw_item_name,
-                record.raw_specification,
-                record.raw_unit,
-                record.supplier,
-              ].some(
-                (value) =>
-                  normalizeSearch(
-                    value,
-                  ).includes(
-                    normalizedSearch,
-                  ),
-              );
-
-            return (
-              inSelectedPeriod &&
-              supplierMatched &&
-              searchMatched
-            );
-          },
-        ),
-      [
-        normalizedSearch,
-        records,
-        selectedMonth,
-        selectedStartMonth,
-        selectedSupplier,
-      ],
-    );
+  // Filter receipts before grouping. A supplier filter must never include a different supplier's
+  // deliveries of the same item, specification and unit.
+  const normalizedSearch = normalizeSearch(searchText);
+  const matchingRecords = useMemo(() => records.filter(record =>
+    (!selectedSupplier || record.supplier === selectedSupplier) &&
+    (!normalizedSearch || [record.raw_item_name, record.raw_specification, record.raw_unit, record.supplier]
+      .some(value => normalizeSearch(value).includes(normalizedSearch)))
+  ), [records, selectedSupplier, normalizedSearch]);
+  const planReady = planSnapshot?.activeImport === activeImport;
+  const plans = planReady && !selectedSupplier ? planSnapshot?.plans : null;
+  const filteredItemRows = useMemo(() => {
+    const rows = aggregateItemRows({
+      records: matchingRecords, startMonth: selectedStartMonth, endMonth: selectedMonth, plans,
+    });
+    if (!plans || !normalizedSearch) return rows;
+    // A supplier-only keyword can omit other receipts against the same site plan.
+    return rows.map(row => [row.itemName, row.specification, row.unit]
+      .some(value => normalizeSearch(value).includes(normalizedSearch))
+      ? row : { ...row, planned: null, remaining: null, rate: null });
+  }, [matchingRecords, selectedStartMonth, selectedMonth, plans, normalizedSearch]);
+  const filteredDetailRows = useMemo(() => matchingRecords.filter(record => {
+    const month = getRecordMonthKey(record);
+    return month && month >= selectedStartMonth && month <= selectedMonth;
+  }), [matchingRecords, selectedStartMonth, selectedMonth]);
 
   const supplierPeriodDetailRows =
     useMemo(
@@ -3357,25 +3043,7 @@ export default function MaterialInputStatus({
   const monthSummary =
     useMemo(
       () =>
-        records.reduce(
-          (
-            result,
-            record,
-          ) => {
-            const monthKey =
-              getRecordMonthKey(
-                record,
-              );
-
-            if (
-              !monthKey ||
-              monthKey <
-                selectedStartMonth ||
-              monthKey >
-                selectedMonth
-            ) {
-              return result;
-            }
+        filteredDetailRows.reduce((result, record) => {
 
             const includeAmount =
               record.include_in_amount !==
@@ -3467,11 +3135,7 @@ export default function MaterialInputStatus({
             mismatchCount: 0,
           },
         ),
-      [
-        records,
-        selectedMonth,
-        selectedStartMonth,
-      ],
+      [filteredDetailRows],
     );
 
   const pendingAnalysisReviewRows =
@@ -4703,6 +4367,14 @@ export default function MaterialInputStatus({
 
         downloadSuffix =
           `업체별월누계_${supplierPeriodStart}_${supplierPeriodEnd}`;
+      } else if (comparing) {
+        worksheet = workbook.addWorksheet('월별 비교표');
+        worksheet.addRow(['품명', '규격', '단위', ...months, '기간 합계', '누계']);
+        filteredItemRows.forEach(row => worksheet.addRow([
+          row.itemName, row.specification, row.unit, ...comparisonValues(row, months, metric),
+        ]));
+        worksheet.columns.forEach((column, index) => { column.width = [28, 30, 10][index] ?? 17; });
+        downloadSuffix = `월별비교표_${metricLabel}_${selectedStartMonth}_${selectedMonth}`;
       } else {
         worksheet =
           workbook.addWorksheet(
@@ -4720,6 +4392,7 @@ export default function MaterialInputStatus({
           '누계금액',
           '최근입고일',
           '금액오류건수',
+          '실행물량', '잔여물량', '투입률',
         ]);
 
         filteredItemRows.forEach(
@@ -4735,6 +4408,7 @@ export default function MaterialInputStatus({
               row.cumulativeAmount,
               row.latestArrivalDate,
               row.mismatchCount,
+              row.planned, row.remaining, row.rate,
             ]);
           },
         );
@@ -4774,58 +4448,23 @@ export default function MaterialInputStatus({
           `품목별월누계_${selectedStartMonth}_${selectedMonth}`;
       }
 
-      formatMaterialExportWorksheet({
-        worksheet,
-        title:
-          tabValue === 1
-            ? '자재투입현황 - 업체별 월·누계'
-            : '자재투입현황 - 품목별 월·누계',
-        projectName,
-        periodLabel:
-          tabValue === 1
-            ? supplierPeriodLabel
-            : selectedPeriodLabel,
-        moneyColumns:
-          tabValue === 1
-            ? [
-                3,
-                4,
-                5,
-                6,
-                7,
-                8,
-              ]
-            : [
-                6,
-                8,
-              ],
-        quantityColumns:
-          tabValue === 1
-            ? []
-            : [
-                5,
-                7,
-              ],
-        integerColumns:
-          tabValue === 1
-            ? [
-                9,
-                10,
-                11,
-              ]
-            : [
-                10,
-              ],
-        centerColumns:
-          tabValue === 1
-            ? [
-                2,
-              ]
-            : [
-                3,
-                9,
-              ],
+      const numericColumns = Array.from({ length: months.length + 2 }, (_, i) => i + 4);
+      formatMaterialExportWorksheet(comparing ? {
+        worksheet, projectName, periodLabel: selectedPeriodLabel,
+        title: `자재 투입 현황 - 월별 비교표 · ${metricLabel}`,
+        moneyColumns: metric === 'amount' ? numericColumns : [],
+        quantityColumns: metric === 'quantity' ? numericColumns : [],
+        centerColumns: [3],
+      } : {
+        worksheet, projectName,
+        title: tabValue === 1 ? '자재투입현황 - 업체별 월·누계' : '자재투입현황 - 품목별 월·누계',
+        periodLabel: tabValue === 1 ? supplierPeriodLabel : selectedPeriodLabel,
+        moneyColumns: tabValue === 1 ? [3, 4, 5, 6, 7, 8] : [6, 8],
+        quantityColumns: tabValue === 1 ? [] : [5, 7, 11, 12],
+        integerColumns: tabValue === 1 ? [9, 10, 11] : [10],
+        centerColumns: tabValue === 1 ? [2] : [3, 9],
       });
+      if (tabValue === 2) worksheet.getColumn(13).numFmt = '0.0%';
 
       const buffer =
         await workbook.xlsx.writeBuffer();
@@ -4872,30 +4511,9 @@ export default function MaterialInputStatus({
     };
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection:
-          'column',
-        gap: 1,
-      }}
-    >
-      <Paper
-        variant="outlined"
-        sx={{
-          p: 1.2,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent:
-            'space-between',
-          gap: 1,
-          borderColor:
-            '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
+    <Box className="mat-work mat-input">
+      <header className="mat-top">
+        <h1>자재 투입 현황</h1>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           {activeImport && (
             <Typography sx={{ fontSize: '14px', color: '#334155', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
@@ -4910,13 +4528,7 @@ export default function MaterialInputStatus({
           )}
         </Box>
 
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.7,
-          }}
-        >
+        <div className="mat-actions">
           <input
             ref={fileInputRef}
             type="file"
@@ -4976,8 +4588,8 @@ export default function MaterialInputStatus({
             loading={loading}
             label="자재투입현황 새로고침"
           />
-        </Box>
-      </Paper>
+        </div>
+      </header>
 
       {(
         loading ||
@@ -5281,20 +4893,7 @@ export default function MaterialInputStatus({
         </Paper>
       )}
 
-      <Paper
-        variant="outlined"
-        sx={{
-          p: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent:
-            'space-between',
-          gap: 1,
-          borderColor:
-            '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
+      <Paper variant="outlined" className="mat-filter">
         <Box
           sx={{
             display: 'flex',
@@ -5389,58 +4988,21 @@ export default function MaterialInputStatus({
                 value={
                   selectedStartMonth
                 }
-                onChange={(
-                  event,
-                ) => {
-                  const value =
-                    event.target.value;
-
-                  setSelectedStartMonth(
-                    value,
-                  );
-
-                  if (
-                    value >
-                    selectedMonth
-                  ) {
-                    setSelectedMonth(
-                      value,
-                    );
-                  }
+                onChange={event => {
+                  const start = event.target.value;
+                  setRange({ start, end: start > selectedMonth ? start : selectedMonth });
                 }}
-                sx={{
-                  width: 150,
-                }}
+                sx={{ width: 150 }}
               />
-
               <KoreanMonthSelect
                 label="종료 월"
                 size="small"
-                value={
-                  selectedMonth
-                }
-                onChange={(
-                  event,
-                ) => {
-                  const value =
-                    event.target.value;
-
-                  setSelectedMonth(
-                    value,
-                  );
-
-                  if (
-                    value <
-                    selectedStartMonth
-                  ) {
-                    setSelectedStartMonth(
-                      value,
-                    );
-                  }
+                value={selectedMonth}
+                onChange={event => {
+                  const end = event.target.value;
+                  setRange({ start: end < selectedStartMonth ? end : selectedStartMonth, end });
                 }}
-                sx={{
-                  width: 150,
-                }}
+                sx={{ width: 150 }}
               />
 
               <SupplierSearchAutocomplete
@@ -5490,11 +5052,8 @@ export default function MaterialInputStatus({
         </Box>
 
         <Button
-          variant="contained"
-          color="success"
-          startIcon={
-            <DownloadIcon />
-          }
+          variant="outlined"
+          startIcon={<DownloadIcon />}
           onClick={
             handleExcelDownload
           }
@@ -5509,20 +5068,11 @@ export default function MaterialInputStatus({
                   0
           }
         >
-          {tabValue === 1
-            ? '업체 월누계 다운로드'
-            : '집계 엑셀 다운로드'}
+          {comparing ? '비교표 엑셀 다운로드' : tabValue === 1 ? '업체 월누계 다운로드' : '집계 엑셀 다운로드'}
         </Button>
       </Paper>
 
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns:
-            'repeat(5, minmax(0, 1fr))',
-          gap: 0.8,
-        }}
-      >
+      <Box className="mat-metrics">
         {(tabValue === 1
           ? [
               [
@@ -5633,113 +5183,23 @@ export default function MaterialInputStatus({
         )}
       </Box>
 
-      <Paper
-        variant="outlined"
-        sx={{
-          flexGrow: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection:
-            'column',
-          overflow: 'hidden',
-          borderColor:
-            '#cbd5e1',
-          boxShadow: 'none',
-        }}
-      >
-        <Tabs
-          value={tabValue}
-          variant="standard"
-          onChange={(
-            _event,
-            value,
-          ) =>
-            setTabValue(value)
-          }
-          sx={{
-            minHeight: 38,
-            width: 'fit-content',
-            maxWidth: 'calc(100% - 16px)',
-            m: 0.8,
-            mb: 0.65,
-            px: 0.75,
-            py: 0.55,
-            overflow: 'visible',
-            border: '1px solid #cbd5e1',
-            borderRadius: 999,
-            bgcolor: '#f8fafc',
-            boxSizing: 'border-box',
-            '& .MuiTabs-scroller': {
-              overflow: 'visible !important',
-            },
-            '& .MuiTabs-indicator': {
-              display: 'none',
-            },
-            '& .MuiTabs-flexContainer': {
-              gap: 0.45,
-              overflow: 'visible',
-              alignItems: 'center',
-            },
-            '& .MuiTab-root': {
-              minHeight: 30,
-              minWidth: 'auto',
-              px: 1.35,
-              py: 0.45,
-              mx: 0.12,
-              my: 0,
-              borderRadius: '999px !important',
-              boxSizing: 'border-box',
-              overflow: 'visible',
-              position: 'relative',
-              zIndex: 1,
-              flexShrink: 0,
-              fontSize: '0.72rem',
-              fontWeight: 900,
-              textTransform: 'none',
-              transition: 'all 160ms ease',
-            },
-            '& .MuiTab-root:first-of-type': {
-              ml: 0.1,
-            },
-            '& .MuiTab-root:last-of-type': {
-              mr: 0.45,
-            },
-            '& .MuiTab-root.Mui-selected': {
-              zIndex: 2,
-            },
-            '& .MuiTab-root:nth-of-type(1)': {
-              color: '#1d4ed8',
-              bgcolor: '#eff6ff',
-              '&.Mui-selected': {
-                color: '#fff',
-                bgcolor: '#2563eb',
-                boxShadow: '0 3px 9px rgba(37, 99, 235, 0.3)',
-              },
-            },
-            '& .MuiTab-root:nth-of-type(2)': {
-              color: '#0f766e',
-              bgcolor: '#ecfdf5',
-              '&.Mui-selected': {
-                color: '#fff',
-                bgcolor: '#0f766e',
-                boxShadow: '0 3px 9px rgba(15, 118, 110, 0.28)',
-              },
-            },
-            '& .MuiTab-root:nth-of-type(3)': {
-              color: '#7e22ce',
-              bgcolor: '#faf5ff',
-              '&.Mui-selected': {
-                color: '#fff',
-                bgcolor: '#7e22ce',
-                boxShadow: '0 3px 9px rgba(126, 34, 206, 0.28)',
-              },
-            },
-          }}
-        >
-          <Tab disableRipple label="월 원본 상세" />
-          <Tab disableRipple label="업체별 월·누계" />
-          <Tab disableRipple label="품목별 월·누계" />
-        </Tabs>
+      <Paper className="mat-input-content" variant="outlined">
+        <div className="mat-strip">
+          <Tabs value={tabValue} variant="scrollable" scrollButtons="auto" aria-label="자재 투입 현황 보기"
+            onChange={(_, value) => setTabValue(value)}>
+            <Tab value={2} label="품목별 월·누계" />
+            <Tab value={3} label="월별 비교표" />
+            <Tab value={1} label="업체별 월·누계" />
+            <Tab value={0} label="월 원본 상세" />
+          </Tabs>
+          {comparing && <div className="mat-segment" role="group" aria-label="비교 기준">
+            {['quantity', 'amount'].map(key => (
+              <Button key={key} aria-pressed={metric === key} onClick={() => setMetric(key)}>
+                {key === 'quantity' ? '수량' : '금액'}
+              </Button>
+            ))}
+          </div>}
+        </div>
 
         <Box
           sx={{
@@ -5990,198 +5450,87 @@ export default function MaterialInputStatus({
             </TableContainer>
           )}
 
-          {tabValue === 2 && (
-            <TableContainer
-              sx={{
-                height: '100%',
-                overflow: 'auto',
-              }}
-            >
-              <Table
-                stickyHeader
-                size="small"
-                sx={{
-                  ...tableVerticalBorderSx,
-                  ...COMPACT_TABLE_SX,
-                }}
-              >
+          {comparing && (
+            <TableContainer className="mat-compare" sx={{ height: '100%', overflow: 'auto' }}>
+              <Table stickyHeader size="small" aria-label={`월별 ${metricLabel} 비교표`}>
                 <TableHead>
                   <TableRow>
-                    {[
-                      '품명',
-                      '규격',
-                      '단위',
-                      '업체',
-                      `${selectedPeriodLabel} 수량`,
-                      `${selectedPeriodLabel} 금액`,
-                      '누계수량',
-                      '누계금액',
-                      '최근입고일',
-                      '오류',
-                    ].map(
-                      (
-                        header,
-                        index,
-                      ) => (
-                        <TableCell
-                          key={header}
-                          align={
-                            index >=
-                              4 &&
-                            index <= 7
-                              ? 'right'
-                              : 'left'
-                          }
-                          sx={{
-                            bgcolor:
-                              '#f8fafc',
-                            fontWeight:
-                              900,
-                            whiteSpace:
-                              'nowrap',
-                          }}
-                        >
-                          {header}
-                        </TableCell>
-                      ),
-                    )}
+                    <TableCell>품명 · 규격</TableCell>
+                    <TableCell>단위</TableCell>
+                    {months.map(month => <TableCell key={month} align="right">{month.replace('-', '.')}</TableCell>)}
+                    <TableCell align="right">기간 합계</TableCell>
+                    <TableCell align="right">누계</TableCell>
                   </TableRow>
                 </TableHead>
-
                 <TableBody>
-                  {filteredItemRows.map(
-                    (row) => (
-                      <TableRow
-                        key={[
-                          row.itemName,
-                          row.specification,
-                          row.unit,
-                        ].join('|')}
-                        hover
-                      >
-                        <TableCell
-                          sx={{
-                            minWidth: 160,
-                          }}
-                        >
-                          {row.itemName}
+                  {filteredItemRows.map(row => (
+                    <TableRow hover key={row.key}>
+                      <TableCell>{row.itemName}<small>{row.specification || '–'}</small></TableCell>
+                      <TableCell>{row.unit || '–'}</TableCell>
+                      {comparisonValues(row, months, metric).map((value, i) => (
+                        <TableCell key={i} align="right">
+                          {value === 0 ? '–' : metric === 'amount' ? formatMoney(value) : formatNumber(value)}
                         </TableCell>
-
-                        <TableCell
-                          sx={{
-                            minWidth: 180,
-                          }}
-                        >
-                          {row.specification ||
-                            '-'}
-                        </TableCell>
-
-                        <TableCell>
-                          {row.unit ||
-                            '-'}
-                        </TableCell>
-
-                        <TableCell
-                          sx={{
-                            minWidth: 130,
-                          }}
-                        >
-                          {row.supplierText ||
-                            '-'}
-                        </TableCell>
-
-                        <TableCell align="right">
-                          {formatNumber(
-                            row.monthlyQuantity,
-                          )}
-                        </TableCell>
-
-                        <TableCell
-                          align="right"
-                          sx={{
-                            color:
-                              row.monthlyAmount !==
-                              0
-                                ? '#1d4ed8'
-                                : '#94a3b8',
-                            fontWeight: 900,
-                          }}
-                        >
-                          {formatMoney(
-                            row.monthlyAmount,
-                          )}
-                        </TableCell>
-
-                        <TableCell align="right">
-                          {formatNumber(
-                            row.cumulativeQuantity,
-                          )}
-                        </TableCell>
-
-                        <TableCell
-                          align="right"
-                          sx={{
-                            fontWeight: 900,
-                          }}
-                        >
-                          {formatMoney(
-                            row.cumulativeAmount,
-                          )}
-                        </TableCell>
-
-                        <TableCell
-                          sx={{
-                            width: 82,
-                            minWidth: 82,
-                            maxWidth: 82,
-                            whiteSpace:
-                              'nowrap',
-                            wordBreak:
-                              'keep-all',
-                            fontVariantNumeric:
-                              'tabular-nums',
-                          }}
-                        >
-                          {formatShortDate(
-                            row.latestArrivalDate,
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          {row.mismatchCount >
-                          0 ? (
-                            <Chip
-                              size="small"
-                              color="error"
-                              label={
-                                row.mismatchCount
-                              }
-                            />
-                          ) : (
-                            '-'
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ),
-                  )}
-
-                  {!loading &&
-                    filteredItemRows.length ===
-                      0 && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={10}
-                        align="center"
-                        sx={{
-                          py: 5,
-                          color:
-                            '#94a3b8',
-                        }}
-                      >
-                        조회할 자재투입 자료가 없습니다.
+                      ))}
+                    </TableRow>
+                  ))}
+                  {!loading && !filteredItemRows.length && <TableRow>
+                    <TableCell colSpan={months.length + 4} align="center">조회할 자재 투입 자료가 없습니다.</TableCell>
+                  </TableRow>}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+          {tabValue === 2 && (
+            <TableContainer className="mat-actual" sx={{ height: '100%', overflow: 'auto' }}>
+              <Table stickyHeader size="small" sx={{ ...tableVerticalBorderSx, ...COMPACT_TABLE_SX }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>품명 · 규격</TableCell>
+                    <TableCell>단위</TableCell>
+                    <TableCell align="right">실행물량</TableCell>
+                    <TableCell align="right">전회 누계</TableCell>
+                    <TableCell align="right">{selectedStartMonth === selectedMonth ? '당월 투입' : '기간 투입'}</TableCell>
+                    <TableCell align="right">누계 투입</TableCell>
+                    <TableCell align="right">잔여물량</TableCell>
+                    <TableCell align="right">투입률</TableCell>
+                    <TableCell>업체 · 최근 입고일</TableCell>
+                    <TableCell align="center">오류</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredItemRows.map(row => (
+                    <TableRow key={row.key} hover>
+                      <TableCell>{row.itemName}<small>{row.specification || '-'}</small></TableCell>
+                      <TableCell>{row.unit || '-'}</TableCell>
+                      <TableCell align="right">{row.planned == null ? '-' : formatNumber(row.planned)}</TableCell>
+                      <TableCell align="right">{formatNumber(row.cumulativeQuantity - row.monthlyQuantity)}
+                        <small>{formatMoney(row.cumulativeAmount - row.monthlyAmount)}</small>
+                      </TableCell>
+                      <TableCell align="right">{formatNumber(row.monthlyQuantity)}
+                        <small>{formatMoney(row.monthlyAmount)}</small>
+                      </TableCell>
+                      <TableCell align="right">{formatNumber(row.cumulativeQuantity)}
+                        <small>{formatMoney(row.cumulativeAmount)}</small>
+                      </TableCell>
+                      <TableCell align="right">{row.remaining == null ? '-' : formatNumber(row.remaining)}</TableCell>
+                      <TableCell align="right">
+                        {row.rate == null ? '-' : (
+                          <div className="mat-rate" data-over={row.rate > 1}>
+                            {(row.rate * 100).toFixed(1)}%
+                            <span><i style={{ width: Math.max(0, Math.min(100, row.rate * 100)) + '%' }} /></span>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>{row.supplierText || '-'}<small>{formatShortDate(row.latestArrivalDate)}</small></TableCell>
+                      <TableCell align="center">
+                        {row.mismatchCount ? <Chip size="small" color="error" label={row.mismatchCount} /> : '-'}
                       </TableCell>
                     </TableRow>
-                  )}
+                  ))}
+                  {!loading && !filteredItemRows.length && <TableRow>
+                    <TableCell colSpan={10} align="center" sx={{ py: 5 }}>조회할 자재투입 자료가 없습니다.</TableCell>
+                  </TableRow>}
                 </TableBody>
               </Table>
             </TableContainer>
@@ -6652,17 +6001,12 @@ export default function MaterialInputStatus({
         </Box>
       </Paper>
 
-      <Alert
-        severity="info"
-        sx={{
-          '& .MuiAlert-message':
-            {
-              fontSize: 12,
-            },
-        }}
-      >
-        기성청구 참고금액은 입고일 기준으로 집계하며, 원본 지출합계가 잘못된 행은 공급가액과 부가세를 더한 재계산 합계를 사용합니다. 발주일은 참고정보로 별도 보관됩니다.
-      </Alert>
+      <div className="mat-footnote">
+        입고일 기준 · 금액은 공급가액과 부가세의 합계입니다. {comparing && '기간 합계는 표시된 월의 합계이며 누계는 종료 월까지의 전체 실적입니다.'}
+        {tabValue === 2 && activeImport && (selectedSupplier ? '업체별 조회에서는 현장 실행물량과 투입률을 표시하지 않습니다.'
+          : !planReady ? '실행물량 조회 중…' : planSnapshot?.error ? '현장 실행물량을 불러오지 못했습니다.'
+          : '품명·규격·단위가 일치하는 현장 주요 자재만 실행물량 대비 누계 투입률을 표시합니다.')}
+      </div>
 
       <Dialog
         open={
