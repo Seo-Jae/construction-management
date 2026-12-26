@@ -63,6 +63,7 @@ import './workspace.css';
 import DashboardToast from './components/DashboardToast.jsx';
 import DashboardPageHeader from './components/DashboardPageHeader.jsx';
 import DailyReport from './page/DailyReport.jsx';
+import { DraftNavigation, useDraftNavigation } from './hooks/useDraftNavigation.jsx';
 import { formatYYMMDD, normalizeDailyReportJob, reportDateFromKey } from './utils/dailyReportCalendar.js';
 import MonthlyWorkerStatus from './page/MonthlyWorkerStatus.jsx';
 import CumulativeWorkerStatus from './page/CumulativeWorkerStatus.jsx';
@@ -1032,10 +1033,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [managementMenuAnchor, setManagementMenuAnchor] = useState(null);
   const [workAlertOpen, setWorkAlertOpen] = useState(false);
   const dailyReportRef = useRef(null);
-  const afterDailyEdit = action => {
-    if (dailyReportRef.current) dailyReportRef.current.navigate(action);
-    else action();
-  };
   const [buildingConfigSnapshot, setBuildingConfigSnapshot] = useState(null);
   const buildingLoadFailed = buildingConfigSnapshot?.projectName === activeProjectName && buildingConfigSnapshot.failed;
   const buildingConfigsReady = buildingConfigSnapshot?.projectName === activeProjectName && !buildingLoadFailed;
@@ -1200,6 +1197,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const showDashboardToast = React.useCallback((text, severity = 'info') => {
     setDashboardToast({ severity, text });
   }, [setDashboardToast]);
+  const drafts = useDraftNavigation(showDashboardToast);
+  const afterEdits = action => (dailyReportRef.current || drafts.context).navigate(action);
   
   const [unitProgressData, setUnitProgressData] = useState({});
   const [unitProgressProjectName, setUnitProgressProjectName] = useState('');
@@ -1924,7 +1923,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const handleSelectManagementArea = (area) => {
     handleCloseManagementMenu();
-    afterDailyEdit(() => switchManagementArea(area));
+    if (area !== managementArea) afterEdits(() => switchManagementArea(area));
   };
 
   const switchManagementArea = (area) => {
@@ -2970,10 +2969,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     : managementArea === MANAGEMENT_AREA_MATERIAL ? 'material-master' : currentView;
   const isDashboard = ['admin-dashboard', 'main'].includes(workspaceView);
   const isWorkPage = !isDashboard && workspaceView !== 'labor-statement-settings';
-  const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitles[workspaceView];
+  const viewTitle = (view) => view === 'feedback' && isSuperAdmin ? '건의·오류 관리' : viewTitles[view];
+  const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitle(workspaceView);
 
   return (
     <DashboardToastContext.Provider value={showDashboardToast}>
+    <DraftNavigation.Provider value={drafts.context}>
+    {drafts.dialog}
     <ProcessLabelsContext.Provider value={processLabels}>
     <Box
       sx={{
@@ -3093,7 +3095,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 }
                 loading={projectOptionsLoading}
                 disableClearable
-                onChange={(event, name) => afterDailyEdit(() => handleSelectManagementProject(event, name))}
+                onChange={(event, name) => name !== selectedProjectName && afterEdits(() => handleSelectManagementProject(event, name))}
                 noOptionsText="등록된 현장이 없습니다."
                 loadingText="현장목록 불러오는 중..."
                 isOptionEqualToValue={(
@@ -3163,7 +3165,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               userId={user?.id || userProfile?.auth_user_id || ''}
               userProfile={activeUserProfile}
               currentView={currentView}
-              currentViewLabel={viewTitles[currentView] || currentView}
+              currentViewLabel={viewTitle(currentView) || currentView}
               dashboardScale={dashboardScale}
             />
 
@@ -3174,7 +3176,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             />
 
             <Tooltip disableInteractive title="로그아웃">
-              <IconButton aria-label="로그아웃" onClick={() => afterDailyEdit(onLogout)} sx={{ color: '#475569' }}>
+              <IconButton aria-label="로그아웃" onClick={() => afterEdits(onLogout)} sx={{ color: '#475569' }}>
                 <LogoutOutlinedIcon />
               </IconButton>
             </Tooltip>
@@ -3217,7 +3219,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           <Sidebar
             key={user?.id || userProfile?.auth_user_id || ''}
             currentView={currentView}
-            onViewChange={view => afterDailyEdit(() => handleSidebarViewChange(view))}
+            onViewChange={view => {
+              if (view === currentView && view !== 'labor-statement-settings') return;
+              afterEdits(() => handleSidebarViewChange(view));
+            }}
             drawerOpen={open}
             onExpandDrawer={() => setOpen(true)}
             userId={user?.id || ''}
@@ -3453,9 +3458,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView !== 'main' && (
             <DashboardPageHeader key={`${user?.id}:${activeProjectName}:${canAccessView('approval-inbox')}`}
-              container={mainHeaderContainer} view={currentView} title={viewTitles[currentView] || ''}
+              container={mainHeaderContainer} view={currentView} title={viewTitle(currentView) || ''}
               userId={user?.id || activeUserProfile?.auth_user_id || ''} projectName={activeProjectName}
-              canApprove={canAccessView('approval-inbox')} onNavigate={handleSidebarViewChange} />
+              canApprove={canAccessView('approval-inbox')} onNavigate={view => afterEdits(() => handleSidebarViewChange(view))} />
           )}
 
           {needsReportHistory && activeProjectName && savedDataProject !== activeProjectName && (
@@ -3617,7 +3622,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             'material-order' &&
             activeProjectName && (
               <MaterialOrderUpload
-                key="material-order"
+                key={`material-order:${activeProjectName}`}
                 pageMode="order"
                 projectName={activeProjectName}
                 userProfile={activeUserProfile}
@@ -3643,6 +3648,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             'material-unit-price' &&
             activeProjectName && (
               <UnitPriceAnalysis
+                key={activeProjectName}
                 projectName={activeProjectName}
                 userProfile={activeUserProfile}
                 projectOptions={accessibleProjectNames}
@@ -3721,7 +3727,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
 
           {currentView === 'report-expense-resolution' && activeProjectName && (
-            <ExpenseResolution userProfile={activeUserProfile} />
+            <ExpenseResolution key={activeProjectName} userProfile={activeUserProfile} />
           )}
 
           {currentView === 'report-approval' && activeProjectName && (
@@ -3775,6 +3781,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       </Box>
     </Box>
     </ProcessLabelsContext.Provider>
+    </DraftNavigation.Provider>
     </DashboardToastContext.Provider>
   );
 }

@@ -1994,16 +1994,9 @@ export default function ProgressInput({
     차수에 연결된 공정은 같은 동·층 라인을 공유하므로,
     선택 공정 집계를 우선 사용하고 없으면 첫 공정 집계를 사용합니다.
   */
-  const activeTargetHouseholdCount =
-    activeTargetItem
-      ?.selectedProcessSummary
-      ?.summary
-      ?.targetCount ??
-    activeTargetItem
-      ?.processSummaries?.[0]
-      ?.summary
-      ?.targetCount ??
-    0;
+  const activeTargetSummary = activeTargetItem?.selectedProcessSummary?.summary
+    ?? activeTargetItem?.processSummaries?.[0]?.summary;
+  const activeTargetHouseholdCount = activeTargetSummary?.targetCount ?? 0;
 
   const openNewTargetDialog =
     () => {
@@ -2802,8 +2795,9 @@ export default function ProgressInput({
                 }}><Add />차수 추가</MenuItem>
               </Menu>
               <span className="pc-target-info">
-                <b>{formatDday(getDdayValue(activeTargetItem.target.target_date))}</b>
-                <span>대상 {activeTargetHouseholdCount.toLocaleString()}세대</span>
+                <b>{activeTargetHouseholdCount > 0 && activeTargetSummary.remainingCount === 0
+                  ? '목표 달성' : formatDday(getDdayValue(activeTargetItem.target.target_date))}</b>
+                <span>완료 {(activeTargetSummary?.completedCount ?? 0).toLocaleString()} / 대상 {activeTargetHouseholdCount.toLocaleString()}세대</span>
                 <span>목표일 {activeTargetItem.target.target_date}</span>
               </span>
             </>

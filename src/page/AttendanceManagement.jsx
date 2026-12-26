@@ -419,6 +419,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
   const [message, setMessage] = useState(null);
   const [staticQrImage, setStaticQrImage] = useState('');
   const [openingQrWindow, setOpeningQrWindow] = useState(false);
+  const [confirmQr, setConfirmQr] = useState(false);
   const [correction, setCorrection] = useState(null);
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionTime, setCorrectionTime] = useState('');
@@ -564,11 +565,6 @@ export default function AttendanceManagement({ projectName, canManage = false, o
   const openDynamicQrWindow = useCallback(async () => {
     if (!projectName || !canManage || openingQrRef.current) return;
 
-    const confirmed = window.confirm(
-      '출·퇴근 QR 전용 창을 열면 보안을 위해 담당자 화면은 자동 로그아웃됩니다. 계속할까요?',
-    );
-    if (!confirmed) return;
-
     const displayWindow = window.open(
       'about:blank',
       'wooklim-attendance-qr-display',
@@ -627,7 +623,6 @@ export default function AttendanceManagement({ projectName, canManage = false, o
 
   const handleTabChange = (_event, value) => {
     setTab(value);
-    if (value === 'qr' && canManage) void openDynamicQrWindow();
   };
 
   const handleDeleteWorker = async (worker) => {
@@ -1213,7 +1208,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
         {tab === 'qr' && (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(420px, 1fr) minmax(360px, 0.8fr)' }, gap: 2 }}>
             <Paper variant="outlined" sx={{ p: 2.5, textAlign: 'center', borderColor: '#cbd5e1' }}>
-              <Typography sx={{ fontSize: '1.05rem', fontWeight: 900 }}>보안 출·퇴근 QR 전용 창</Typography>
+              <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'var(--erp-navy)' }}>출·퇴근 QR 전용 창</Typography>
               <Typography sx={{ mt: 0.5, color: '#64748b', fontSize: '0.76rem' }}>{projectName}</Typography>
               {!canManage ? (
                 <Alert severity="warning" sx={{ mt: 3, textAlign: 'left' }}>
@@ -1221,21 +1216,21 @@ export default function AttendanceManagement({ projectName, canManage = false, o
                 </Alert>
               ) : (
                 <Stack spacing={2} sx={{ mt: 3 }}>
-                  <Alert severity="success" sx={{ textAlign: 'left', fontSize: '0.76rem' }}>
-                    관리 화면과 분리된 새 창에서 QR만 표시합니다. 전용 창이 열리면 원래 담당자 화면은 자동 로그아웃되며, QR 창은 표시 세션 만료 전까지 계속 작동합니다.
+                  <Alert severity="info" sx={{ textAlign: 'left', fontSize: 13 }}>
+                    전용 창을 열면 현재 계정에서 로그아웃됩니다. QR은 표시 시간이 끝날 때까지 사용할 수 있습니다.
                   </Alert>
                   <Button
                     variant="contained"
                     size="large"
                     startIcon={openingQrWindow ? <CircularProgress size={18} color="inherit" /> : <LaunchRoundedIcon />}
-                    onClick={openDynamicQrWindow}
+                    onClick={() => setConfirmQr(true)}
                     disabled={openingQrWindow}
-                    sx={{ minHeight: 54, bgcolor: '#0f6fae', fontWeight: 900 }}
+                    sx={{ minHeight: 38, fontSize: 14, fontWeight: 700 }}
                   >
                     {openingQrWindow ? 'QR 전용 창 준비 중' : '출·퇴근 QR 전용 창 열기'}
                   </Button>
                   <Typography sx={{ color: '#64748b', fontSize: '0.72rem', lineHeight: 1.65 }}>
-                    이 탭을 선택할 때 자동으로 새 창이 열립니다. 팝업이 차단됐거나 창을 다시 열어야 할 때 위 버튼을 누르세요.
+                    전용 창을 열기 전에 작성 중인 내용을 저장해 주세요.
                   </Typography>
                 </Stack>
               )}
@@ -1960,6 +1955,18 @@ export default function AttendanceManagement({ projectName, canManage = false, o
         )}
       </Box>
 
+      <Dialog open={confirmQr} onClose={() => setConfirmQr(false)} className="erp-dialog daily-confirm"
+        aria-labelledby="qr-confirm-title" maxWidth="xs" fullWidth>
+        <DialogTitle id="qr-confirm-title">출·퇴근 QR 전용 창을 열까요?</DialogTitle>
+        <DialogContent>전용 창을 열면 보안을 위해 현재 계정에서 로그아웃됩니다.</DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setConfirmQr(false)}>취소</Button>
+          <Button variant="contained" disabled={openingQrWindow} onClick={() => {
+            setConfirmQr(false);
+            void openDynamicQrWindow();
+          }}>로그아웃하고 전용 창 열기</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog
         open={Boolean(progressPreview)}
         onClose={() => !progressReviewingId && setProgressPreview(null)}

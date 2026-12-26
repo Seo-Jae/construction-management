@@ -1894,9 +1894,15 @@ export default function UserManagement({ currentUserId = '' }) {
               </Box>
             ) : visibleAccounts.length === 0 ? (
               <Box sx={{ py: 8, textAlign: 'center' }}>
-                <Typography sx={{ color: '#94a3b8', fontSize: '0.75rem' }}>
-                  해당 조건의 계정이 없습니다.
+                <Typography sx={{ color: 'var(--erp-muted)', fontSize: 13 }}>
+                  {statusFilter === 'pending' && !counts.pending ? '대기 중인 회원이 없습니다.' : '조건에 맞는 회원이 없습니다.'}
                 </Typography>
+                {counts.all > 0 && (statusFilter !== 'all' || searchText) && (
+                  <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => {
+                    setSearchText('');
+                    setStatusFilter('all');
+                  }}>전체 {counts.all.toLocaleString()}명 보기</Button>
+                )}
               </Box>
             ) : (
               visibleAccounts.map((account) => {

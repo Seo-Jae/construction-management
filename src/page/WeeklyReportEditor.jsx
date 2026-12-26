@@ -18,6 +18,7 @@ import BookmarkIcon from '@mui/icons-material/BookmarkBorder';
 import CloseIcon from '@mui/icons-material/Close';
 import TrendIcon from '@mui/icons-material/TrendingUp';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
+import { useDraftGuard, useSavedSnapshot } from '../hooks/useDraftNavigation.jsx';
 import {
   MAX_HIGHLIGHTS, writeWeeklyForm, WEEKLY_SECTIONS,
   readHighlights, readWeeklyForm, visibleLineCount,
@@ -411,7 +412,13 @@ export default function WeeklyReportEditor({
     }
   };
 
+  const draft = useMemo(() => ({ form, highlightedLineIds }), [form, highlightedLineIds]);
+  const [dirty, accept] = useSavedSnapshot(draft);
   const handleSaveDraft = async ({ silent = false } = {}) => {
+    if (loading || (!progressLoaded && !hasSavedStats)) {
+      notify(loading ? '공정 현황을 불러온 뒤 저장해 주세요.' : '공정 현황을 새로고침한 뒤 저장해 주세요.', 'warning');
+      return null;
+    }
     setSaving(true);
     setErrorMessage('');
 
@@ -469,7 +476,9 @@ export default function WeeklyReportEditor({
           });
       }
 
+      if (!savedId) throw new Error('저장 결과를 확인할 수 없습니다.');
       setDocumentId(savedId);
+      accept(draft);
 
       if (!silent) {
         notify(
@@ -591,6 +600,10 @@ export default function WeeklyReportEditor({
   };
 
   const busy = saving || completing;
+  const navigate = useDraftGuard({
+    title: '주간 업무 보고', detail: projectName, dirty, busy,
+    save: () => handleSaveDraft(),
+  });
   const waitingForStats = loading || (!progressLoaded && !hasSavedStats);
   const weekLabel = date => formatShortDate(date).slice(3);
   const action = requiresResubmission ? '재결재 요청' : '결재 요청';
@@ -600,7 +613,7 @@ export default function WeeklyReportEditor({
       <header className="wr-heading">
         <h1>주간 업무 보고 <span className="wr-status">{requiresResubmission ? '수정 중' : '작성 중'}</span></h1>
         <div className="wr-actions">
-          <Button variant="outlined" startIcon={<ListIcon />} disabled={busy} onClick={onBackToList}>목록</Button>
+          <Button variant="outlined" startIcon={<ListIcon />} disabled={busy} onClick={() => navigate(onBackToList)}>목록</Button>
           <Button variant="outlined" startIcon={preview ? <EditIcon /> : <ViewIcon />}
             onClick={() => setPreview(value => !value)}>{preview ? '작성 화면' : '미리보기'}</Button>
           <Button variant="outlined" startIcon={<RefreshIcon />} disabled={busy || loading}

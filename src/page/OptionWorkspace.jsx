@@ -197,7 +197,7 @@ function ComparePanel({ doc, counts, options, onOptions, onSave, busy, pending, 
     else save();
   };
   return <div className="pc-scroll">
-    <h3>표시 옵션 {options.length} / {optionColors.length}개<small>선택 세대</small></h3>
+    <h3>등록 {doc.optionNames.length}개 · 최대 {optionColors.length}개 비교<small>선택 세대</small></h3>
     {doc.optionNames.map(item => {
       const i = options.indexOf(item);
       return <label className="opt-line" key={item}>
@@ -297,7 +297,7 @@ export default function OptionWorkspace(props) {
       <div className="pc-tools pc-push">
         {pending && <button className="pc-btn opt-pending" onClick={() => comparison ?
           onNavigate('option-selection-status') : setPanel('excel')}>저장 전</button>}
-        <small>{comparison ? '비교 옵션 ' + options.length + ' / ' : '등록 옵션 '}{names.length}개</small>
+        <small>등록 옵션 {names.length}개{comparison && ' · 선택 ' + options.length + '개'}</small>
         {comparison ? <>
           <button className="pc-btn" aria-pressed={panel === 'settings'} disabled={!valid}
             onClick={() => setPanel(panel === 'settings' ? '' : 'settings')}><Tune />비교 옵션 설정</button>

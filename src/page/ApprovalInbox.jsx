@@ -178,7 +178,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const [comments, setComments] = useState({});
   const loadSequence = useRef(0);
   const listRef = useRef(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [actingRequestId, setActingRequestId] =
     useState('');
   const [previewRequest, setPreviewRequest] =
@@ -187,6 +187,8 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const [deletingRequestId, setDeletingRequestId] =
     useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
+  const showCounts = inbox.loaded && !loadFailed;
 
   const loadInbox = useCallback(async () => {
     const sequence = ++loadSequence.current;
@@ -196,11 +198,12 @@ export default function ApprovalInbox({ title = '결재함' }) {
       if (sequence !== loadSequence.current) return;
       const requestedId = new URLSearchParams(window.location.search).get('request');
       dispatch({ type: 'loaded', result, requestedId, today: new Date() });
-      setErrorMessage('');
+      setLoadFailed(false);
     } catch (error) {
       if (sequence !== loadSequence.current) return;
       console.error('결재함 조회 실패:', error);
-      setErrorMessage(error?.message || '결재함을 불러오지 못했습니다.');
+      setLoadFailed(true);
+      setConfirmation(null);
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
@@ -228,7 +231,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const supported = ['weekly', 'proposal'].includes(request?.report_type);
   const rejected = request?.status === 'rejected';
   const rejectedStep = rejected && steps.find(step => step.status === 'rejected');
-  const busy = !!actingRequestId || !!deletingRequestId || loading;
+  const busy = !!actingRequestId || !!deletingRequestId || loading || loadFailed;
   const canDelete = userRole === '최고관리자';
 
   useEffect(() => {
@@ -378,10 +381,15 @@ export default function ApprovalInbox({ title = '결재함' }) {
         {INBOX_FILTERS.map(({ value, label }) => (
           <button type="button" key={value} aria-pressed={filter === value} data-status={value}
             onClick={() => changeFilter(value, days)}>
-            <span>{label}</span><strong>{counts[value].toLocaleString()}</strong>
+            <span>{label}</span><strong>{showCounts ? counts[value].toLocaleString() : '–'}</strong>
           </button>
         ))}
       </div>
+      {loadFailed && <Alert severity="warning" action={
+        <Button size="small" disabled={loading} onClick={loadInbox}>다시 조회</Button>
+      }>
+        {inbox.loaded ? '최신 결재 내역을 불러오지 못해 직전 조회 결과를 표시합니다.' : '결재함을 불러오지 못했습니다.'}
+      </Alert>}
       {errorMessage && <Alert severity="error" onClose={() => setErrorMessage('')}>{errorMessage}</Alert>}
 
       <div className="approval-split" data-open={Boolean(active)}>
@@ -391,7 +399,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
             {!visible.length && (
               <div className="approval-empty" role="status">
                 <InboxOutlinedIcon />
-                {loading ? '결재 문서를 불러오는 중입니다.' : errorMessage && !inbox.loaded
+                {loading ? '결재 문서를 불러오는 중입니다.' : loadFailed
                   ? '새로고침으로 다시 조회해 주세요.' : '선택한 조건에 해당하는 결재 내역이 없습니다.'}
               </div>
             )}
@@ -417,8 +425,8 @@ export default function ApprovalInbox({ title = '결재함' }) {
           </div>
           <footer className="approval-summary">
             <span><PersonOutlineIcon />{userLabel || '-'}</span>
-            <span>처리할 결재 <b>{pendingCount.toLocaleString()}건</b></span>
-            <span>처리 결과 <b>{requesterResultCount.toLocaleString()}건</b></span>
+            <span>처리할 결재 <b>{showCounts ? pendingCount.toLocaleString() + '건' : '–'}</b></span>
+            <span>처리 결과 <b>{showCounts ? requesterResultCount.toLocaleString() + '건' : '–'}</b></span>
             <small>전체 기간 기준</small>
           </footer>
         </section>

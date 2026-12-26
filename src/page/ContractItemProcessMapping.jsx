@@ -1113,7 +1113,8 @@ function ContractItemProcessMapping({
       )}
 
       <Paper variant="outlined" sx={{ p: 1, flexShrink: 0 }}>
-        <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={0.75} useFlexGap
+          sx={{ flexWrap: 'wrap', alignItems: 'center', '& > :not(.MuiBox-root)': { flexShrink: 0 } }}>
           <TextField
             size="small"
             value={keyword}

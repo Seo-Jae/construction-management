@@ -46,6 +46,7 @@
 // v52.48.5.44.122 자재발주 기본설정·주요자재 실행물량·변경이력
 // v52.48.5.44.121 납품희망일 라벨 상단 고정
 // v52.48.5.44.120 자재발주작성 1차 - 사급자재 표준화·자재마스터·발주작성
+import { useDraftGuard, useDraftState } from '../hooks/useDraftNavigation.jsx';
 import React, {
   useCallback,
   useEffect,
@@ -600,12 +601,12 @@ export default function MaterialOrderUpload({
   const [orderDateHistoryOpen, setOrderDateHistoryOpen] = useState(false);
   const [schemaMissing, setSchemaMissing] = useState(false);
   const [toast, setToast] = useState(null);
-  const [order, setOrder] = useState({
+  const [order, setOrder, resetOrder, orderDirty, , updateOrderDefaults] = useDraftState({
     ...EMPTY_ORDER,
     orderDate: getKoreaToday(),
     requesterName: getProfileName(userProfile),
   });
-  const [orderItems, setOrderItems] = useState([]);
+  const [orderItems, setOrderItems, resetItems, itemsDirty] = useDraftState([]);
   const [selectedOrderItemKeys, setSelectedOrderItemKeys] = useState(
     () => new Set(),
   );
@@ -718,7 +719,7 @@ export default function MaterialOrderUpload({
       nextCategories.some((row) => row.id === current) ? current : firstCategoryId
     ));
     if (pageMode === 'order' && firstCategoryId) {
-      setOrder((current) => (
+      resetOrder((current) => (
         current.categoryId
           ? current
           : {
@@ -728,7 +729,7 @@ export default function MaterialOrderUpload({
             }
       ));
     }
-  }, [handleSchemaError, notify, pageMode, projectName]);
+  }, [handleSchemaError, notify, pageMode, projectName, resetOrder]);
 
   const loadOrders = useCallback(async () => {
     if (!projectName) return;
@@ -948,7 +949,7 @@ export default function MaterialOrderUpload({
         setSettingsDialogOpen(true);
       }
 
-      setOrder((current) => {
+      resetOrder((current) => {
         if (current.id) return current;
         return {
           ...current,
@@ -974,6 +975,7 @@ export default function MaterialOrderUpload({
     }
   }, [
     handleSchemaError,
+    resetOrder,
     currentUserName,
     notify,
     projectName,
@@ -1366,7 +1368,7 @@ export default function MaterialOrderUpload({
     const selectedFolderIsAvailable = categoryFolders.some((row) => (
       row.category_id === nextCategoryId && row.name === selectedOrderFolderProcess
     ));
-    setOrder({
+    resetOrder({
       ...EMPTY_ORDER,
       orderDate: getKoreaToday(),
       categoryId: nextCategoryId,
@@ -1379,7 +1381,7 @@ export default function MaterialOrderUpload({
       deliveryLocation:
         projectSettings?.default_delivery_location || '',
     });
-    setOrderItems([]);
+    resetItems([]);
     setSelectedOrderItemKeys(new Set());
     setMainTab('order');
     if (nextCategoryFolders.length > 0 && !selectedFolderIsAvailable) {
@@ -1391,6 +1393,8 @@ export default function MaterialOrderUpload({
     categoryFolders,
     notify,
     projectSettings,
+    resetItems,
+    resetOrder,
     selectedOrderFolderId,
     selectedOrderFolderProcess,
     settingsRequired,
@@ -1399,7 +1403,7 @@ export default function MaterialOrderUpload({
 
   const clearOrderEditorForFolder = useCallback(
     (categoryId, processName = '') => {
-      setOrder({
+      resetOrder({
         ...EMPTY_ORDER,
         orderDate: getKoreaToday(),
         categoryId,
@@ -1412,11 +1416,11 @@ export default function MaterialOrderUpload({
         deliveryLocation:
           projectSettings?.default_delivery_location || '',
       });
-      setOrderItems([]);
+      resetItems([]);
       setSelectedOrderItemKeys(new Set());
       setOpenMaterialHintKey('');
     },
-    [projectSettings, userProfile],
+    [projectSettings, userProfile, resetItems, resetOrder],
   );
 
   const refreshBalances = useCallback(
@@ -1532,7 +1536,7 @@ export default function MaterialOrderUpload({
         const nextFolderNames = categoryFolders
           .filter((folder) => folder.category_id === nextCategoryId)
           .map((folder) => folder.name);
-        setOrder({
+        resetOrder({
           id: row.id,
           orderNo: row.order_no || '',
           orderDate: row.order_date || getKoreaToday(),
@@ -1553,16 +1557,17 @@ export default function MaterialOrderUpload({
         setSelectedOrderFolderProcess(
           nextFolderNames.includes(nextProcessName) ? nextProcessName : '',
         );
-        setOrderItems(mapped);
+        resetItems(mapped);
         setSelectedOrderItemKeys(new Set());
         setMainTab('order');
+        return true;
       } catch (error) {
         notify('error', `발주서 불러오기 실패: ${error.message}`);
       } finally {
         setLoading(false);
       }
     },
-    [categories, categoryFolders, notify, refreshBalances, resolveRequestedMaterials],
+    [categories, categoryFolders, notify, refreshBalances, resolveRequestedMaterials, resetItems, resetOrder],
   );
 
   const loadMaterialPicker = useCallback(async () => {
@@ -1996,12 +2001,7 @@ export default function MaterialOrderUpload({
 
       const historyPayload = {
         project_name: projectName,
-        basic_defaults: {
-          requesterName: nextForm.requesterName,
-          receiverName: nextForm.receiverName,
-          receiverPhone: nextForm.receiverPhone,
-          deliveryLocation: nextForm.deliveryLocation,
-        },
+        basic_defaults: nextForm,
         material_snapshot: settingsMaterials.map((row, index) => ({
           materialId: row.materialId,
           processName: row.processName,
@@ -2034,16 +2034,7 @@ export default function MaterialOrderUpload({
       setSettingsRequired(false);
       setSettingsDialogOpen(false);
 
-      setOrder((current) => {
-        if (current.id) return current;
-        return {
-          ...current,
-          requesterName: nextForm.requesterName,
-          receiverName: nextForm.receiverName,
-          receiverPhone: nextForm.receiverPhone,
-          deliveryLocation: nextForm.deliveryLocation,
-        };
-      });
+      if (!order.id) updateOrderDefaults(nextForm);
 
       notify(
         'success',
@@ -2722,8 +2713,9 @@ export default function MaterialOrderUpload({
       const { data: persistedOrder, error: reloadError } = await supabase
         .from('material_supply_orders').select('*').eq('id', orderId).eq('project_name', projectName).single();
       if (reloadError) throw reloadError;
-      await openOrder(persistedOrder || savedRow);
+      const opened = await openOrder(persistedOrder || savedRow);
       await loadOrderMaterialOptions();
+      return Boolean(opened);
     } catch (error) {
       if (!handleSchemaError(error)) notify('error', `발주서 저장 실패: ${error.message}`);
     } finally {
@@ -2804,7 +2796,7 @@ export default function MaterialOrderUpload({
       if (error) throw error;
       const changed = Array.isArray(data) ? data[0] : data;
       if (!changed) throw new Error('문서 상태와 수정 권한을 확인해주세요.');
-      setOrder((current) => current.id === changed.id ? {
+      resetOrder((current) => current.id === changed.id ? {
         ...current, orderDate: changed.order_date, orderNo: changed.order_no,
         dateHistory: changed.order_date_history || [], createdAt: changed.created_at,
       } : current);
@@ -2841,12 +2833,12 @@ export default function MaterialOrderUpload({
       setSettingsHistory([]);
       setSettingsRequired(true);
       setSettingsTab('basic');
-      setOrder({
+      resetOrder({
         ...EMPTY_ORDER,
         orderDate: getKoreaToday(),
         requesterName: getProfileName(userProfile),
       });
-      setOrderItems([]);
+      resetItems([]);
       setMainTab('order');
 
       await Promise.all([
@@ -3105,7 +3097,7 @@ export default function MaterialOrderUpload({
       setSelectedOrderFolderProcess('');
       setProcessFoldersOpen(false);
       if (!isLocked) {
-        setOrder((current) => ({
+        resetOrder((current) => ({
           ...current,
           categoryId: addedCategory.id,
           processName: '',
@@ -3202,7 +3194,7 @@ export default function MaterialOrderUpload({
     setSelectedOrderFolderProcess(name);
     setProcessFoldersOpen(true);
     if (!isLocked) {
-      setOrder((current) => ({
+      resetOrder((current) => ({
         ...current,
         categoryId,
         processName: name,
@@ -3330,6 +3322,12 @@ export default function MaterialOrderUpload({
   ).length;
   const allOrderItemsSelected =
     orderItems.length > 0 && selectedOrderItemCount === orderItems.length;
+  const navigate = useDraftGuard({
+    title: '자재 발주서', detail: projectName,
+    dirty: pageMode === 'order' && !isLocked && (orderDirty || itemsDirty),
+    busy: saving || loading, save: () => saveOrder('draft'),
+  });
+  const switchFolder = (reset, action) => reset ? navigate(action) : action();
   const orderQuantityTotals = orderItems.reduce(
     (totals, row) => ({
       execution: totals.execution + numberValue(row.executionQuantity),
@@ -3342,7 +3340,7 @@ export default function MaterialOrderUpload({
 
   return (
     <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 0.8, p: 1 }}>
-      <Paper variant="outlined" sx={{ position: 'relative', px: 1.25, py: 0.8, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Paper variant="outlined" sx={{ px: 1.25, py: 0.8, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>
         {pageMode === 'master' && (
           <Typography sx={{ fontSize: 13, color: 'var(--erp-muted)' }}>
             전 현장에서 공통으로 사용하는 품명·규격·단위·검색 별칭을 관리합니다.
@@ -3350,7 +3348,7 @@ export default function MaterialOrderUpload({
         )}
 
         {pageMode === 'order' && (
-        <Stack direction="row" spacing={0.5} sx={{ ml: 1 }}>
+        <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
           <Button
             size="small"
             variant={supplyTab === 'private' ? 'contained' : 'outlined'}
@@ -3369,13 +3367,7 @@ export default function MaterialOrderUpload({
           <Stack
             direction="row"
             spacing={0.5}
-            sx={{
-              position: 'absolute',
-              left: '50%',
-              top: '50%',
-              transform: 'translate(-50%, -50%)',
-              zIndex: 1,
-            }}
+            sx={{ mx: 'auto', flexShrink: 0 }}
           >
             {!isLocked && (
               <Button
@@ -3431,13 +3423,13 @@ export default function MaterialOrderUpload({
         )}
 
         {pageMode === 'order' && (
-          <Stack direction="row" spacing={1} sx={{ ml: 'auto' }}>
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
           {!isLocked && <Button size="small" variant="outlined" disabled={saving} onClick={() => openMaterialRequest()} sx={{ fontWeight: 850, whiteSpace: 'nowrap' }}>신규자재요청</Button>}
           <Button
             size="small"
             variant="outlined"
             startIcon={<AddRoundedIcon fontSize="small" />}
-            onClick={createNewOrder}
+            onClick={() => navigate(createNewOrder)}
             sx={{ ml: 'auto', fontWeight: 850, whiteSpace: 'nowrap' }}
           >
             새 발주서
@@ -3710,7 +3702,7 @@ export default function MaterialOrderUpload({
             flex: 1,
             minHeight: 0,
             display: 'grid',
-            gridTemplateColumns: '300px minmax(0, 1fr)',
+            gridTemplateColumns: 'clamp(210px, 25%, 300px) minmax(0, 1fr)',
             gap: 0.8,
           }}
         >
@@ -3763,32 +3755,34 @@ export default function MaterialOrderUpload({
                             normalizeText(order.processName) !== '';
                           const shouldResetEditor =
                             folderChanged && (Boolean(order.id) || orderItems.length > 0);
-                          setSelectedOrderFolderId(category.id);
-                          if (hasProcessFolders) {
-                            setProcessFoldersOpen(
-                              selectedOrderFolderId === category.id
-                                ? !processFoldersOpen
-                                : true,
-                            );
-                            setSelectedOrderFolderProcess('');
-                            if (shouldResetEditor) {
-                              clearOrderEditorForFolder(category.id);
-                            } else if (!isLocked) {
-                              setOrder((current) => ({ ...current, categoryId: category.id, processName: '' }));
+                          switchFolder(shouldResetEditor, () => {
+                            setSelectedOrderFolderId(category.id);
+                            if (hasProcessFolders) {
+                              setProcessFoldersOpen(
+                                selectedOrderFolderId === category.id
+                                  ? !processFoldersOpen
+                                  : true,
+                              );
+                              setSelectedOrderFolderProcess('');
+                              if (shouldResetEditor) {
+                                clearOrderEditorForFolder(category.id);
+                              } else if (!isLocked) {
+                                resetOrder((current) => ({ ...current, categoryId: category.id, processName: '' }));
+                              }
+                            } else {
+                              setProcessFoldersOpen(false);
+                              setSelectedOrderFolderProcess('');
+                              if (shouldResetEditor) {
+                                clearOrderEditorForFolder(category.id);
+                              } else if (!isLocked) {
+                                resetOrder((current) => ({
+                                  ...current,
+                                  categoryId: category.id,
+                                  processName: '',
+                                }));
+                              }
                             }
-                          } else {
-                            setProcessFoldersOpen(false);
-                            setSelectedOrderFolderProcess('');
-                            if (shouldResetEditor) {
-                              clearOrderEditorForFolder(category.id);
-                            } else if (!isLocked) {
-                              setOrder((current) => ({
-                                ...current,
-                                categoryId: category.id,
-                                processName: '',
-                              }));
-                            }
-                          }
+                          });
                         }}
                         sx={{
                           justifyContent: 'flex-start',
@@ -3828,17 +3822,19 @@ export default function MaterialOrderUpload({
                                     normalizeText(order.processName) !== normalizeText(processName);
                                   const shouldResetEditor =
                                     folderChanged && (Boolean(order.id) || orderItems.length > 0);
-                                  setSelectedOrderFolderId(category.id);
-                                  setSelectedOrderFolderProcess(processName);
-                                  if (shouldResetEditor) {
-                                    clearOrderEditorForFolder(category.id, processName);
-                                  } else if (!isLocked) {
-                                    setOrder((current) => ({
-                                      ...current,
-                                      categoryId: category.id,
-                                      processName,
-                                    }));
-                                  }
+                                  switchFolder(shouldResetEditor, () => {
+                                    setSelectedOrderFolderId(category.id);
+                                    setSelectedOrderFolderProcess(processName);
+                                    if (shouldResetEditor) {
+                                      clearOrderEditorForFolder(category.id, processName);
+                                    } else if (!isLocked) {
+                                      resetOrder((current) => ({
+                                        ...current,
+                                        categoryId: category.id,
+                                        processName,
+                                      }));
+                                    }
+                                  });
                                 }}
                                 sx={{
                                   justifyContent: 'flex-start',
@@ -3980,7 +3976,7 @@ export default function MaterialOrderUpload({
                     return (
                       <Box
                         key={row.id}
-                        onClick={() => openOrder(row)}
+                        onClick={() => navigate(() => openOrder(row))}
                         sx={{
                           px: 1,
                           py: 0.72,
@@ -4119,20 +4115,22 @@ export default function MaterialOrderUpload({
                             normalizeText(order.processName) !== normalizeText(processName);
                           const shouldResetEditor =
                             folderChanged && (Boolean(order.id) || orderItems.length > 0);
-                          setSelectedOrderFolderId(nextCategoryId);
-                          setSelectedOrderFolderProcess(processName);
-                          if (shouldResetEditor) {
-                            clearOrderEditorForFolder(
-                              nextCategoryId,
-                              processName,
-                            );
-                          } else {
-                            setOrder((current) => ({
-                              ...current,
-                              categoryId: nextCategoryId,
-                              processName,
-                            }));
-                          }
+                          switchFolder(shouldResetEditor, () => {
+                            setSelectedOrderFolderId(nextCategoryId);
+                            setSelectedOrderFolderProcess(processName);
+                            if (shouldResetEditor) {
+                              clearOrderEditorForFolder(
+                                nextCategoryId,
+                                processName,
+                              );
+                            } else {
+                              resetOrder((current) => ({
+                                ...current,
+                                categoryId: nextCategoryId,
+                                processName,
+                              }));
+                            }
+                          });
                         }}
                         sx={{
                           minWidth: 'max-content',
@@ -4179,18 +4177,20 @@ export default function MaterialOrderUpload({
                               normalizeText(order.processName) !== '';
                             const shouldResetEditor =
                               folderChanged && (Boolean(order.id) || orderItems.length > 0);
-                            if (shouldResetEditor) {
-                              clearOrderEditorForFolder(category.id);
-                            } else {
-                              setOrder((current) => ({
-                                ...current,
-                                categoryId: category.id,
-                                processName: '',
-                              }));
-                            }
-                            setSelectedOrderFolderId(category.id);
-                            setSelectedOrderFolderProcess('');
-                            setProcessFoldersOpen(categoryFolderOptions.length > 0);
+                            switchFolder(shouldResetEditor, () => {
+                              if (shouldResetEditor) {
+                                clearOrderEditorForFolder(category.id);
+                              } else {
+                                resetOrder((current) => ({
+                                  ...current,
+                                  categoryId: category.id,
+                                  processName: '',
+                                }));
+                              }
+                              setSelectedOrderFolderId(category.id);
+                              setSelectedOrderFolderProcess('');
+                              setProcessFoldersOpen(categoryFolderOptions.length > 0);
+                            });
                           }}
                           sx={{
                             minWidth: 'max-content',
@@ -4276,7 +4276,7 @@ export default function MaterialOrderUpload({
             </Stack>
 
             <Box sx={{ p: 0.7, borderBottom: '1px solid #cbd5e1', bgcolor: '#eef1f4' }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', columnGap: 0.7, rowGap: 0.55 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(142px, 1fr))', columnGap: 0.7, rowGap: 1 }}>
                 <TextField size="small" label="발주일" type="date" slotProps={{ inputLabel: { shrink: true } }} value={order.orderDate} onChange={(e) => setOrder((current) => ({ ...current, orderDate: e.target.value }))} disabled={isLocked || Boolean(order.id) || saving} sx={compactDateFieldSx(order.orderDate)} />
                 <TextField size="small" label="요청자" slotProps={{ inputLabel: { shrink: true } }} value={order.requesterName} onChange={(e) => setOrder((current) => ({ ...current, requesterName: e.target.value }))} disabled={isLocked} sx={compactEntryFieldSx(order.requesterName)} />
                 <Box sx={compactSelectFieldSx(order.categoryId, isLocked)}>
@@ -4294,18 +4294,20 @@ export default function MaterialOrderUpload({
                         normalizeText(order.processName) !== '';
                       const shouldResetEditor =
                         folderChanged && (Boolean(order.id) || orderItems.length > 0);
-                      if (shouldResetEditor) {
-                        clearOrderEditorForFolder(nextCategoryId);
-                      } else {
-                        setOrder((current) => ({
-                          ...current,
-                          categoryId: nextCategoryId,
-                          processName: '',
-                        }));
-                      }
-                      setSelectedOrderFolderId(nextCategoryId);
-                      setSelectedOrderFolderProcess('');
-                      setProcessFoldersOpen(nextCategoryFolders.length > 0);
+                      switchFolder(shouldResetEditor, () => {
+                        if (shouldResetEditor) {
+                          clearOrderEditorForFolder(nextCategoryId);
+                        } else {
+                          resetOrder((current) => ({
+                            ...current,
+                            categoryId: nextCategoryId,
+                            processName: '',
+                          }));
+                        }
+                        setSelectedOrderFolderId(nextCategoryId);
+                        setSelectedOrderFolderProcess('');
+                        setProcessFoldersOpen(nextCategoryFolders.length > 0);
+                      });
                     }}
                     disabled={isLocked}
                   >
@@ -4452,8 +4454,11 @@ export default function MaterialOrderUpload({
                     <TableRow><TableCell colSpan={11} align="center" sx={{ py: 7 }}><CircularProgress size={24} /></TableCell></TableRow>
                   ) : orderItems.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} align="center" sx={{ py: 9, color: '#94a3b8' }}>
-                        상단의 + 버튼을 눌러 행을 추가한 뒤 자재마스터에서 품명을 선택해주세요. 규격(1)·규격(2)는 현장 발주확정 이력에서 선택하거나 직접 입력할 수 있습니다.
+                      <TableCell colSpan={11} align="left" sx={{ py: 2, color: 'var(--erp-muted)' }}>
+                        <Box sx={{ maxWidth: 380, whiteSpace: 'normal', wordBreak: 'keep-all', lineHeight: 1.7 }}>
+                          + 버튼으로 행을 추가한 뒤 자재 마스터에서 품명을 선택하세요.
+                          규격은 현장 발주확정 이력에서 선택하거나 직접 입력할 수 있습니다.
+                        </Box>
                       </TableCell>
                     </TableRow>
                   ) : orderItems.map((row, index) => {

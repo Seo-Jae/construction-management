@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useDraftGuard, useDraftState, useSavedSnapshot } from '../hooks/useDraftNavigation.jsx';
 import {
   Alert,
   Box,
@@ -861,7 +862,7 @@ function editDistance(value) {
   return /^\d+\.$/.test(raw) ? raw : sanitizeDistanceInput(raw);
 }
 
-function ExpenseItemEditor({ inline, month, initialItem, onClose, onSave }) {
+function ExpenseItemEditor({ inline, month, initialItem, onClose, onSave, itemRef }) {
   const [draft, setDraft] = useState(() => ({ ...initialItem }));
   const [errorText, setErrorText] = useState('');
 
@@ -879,7 +880,7 @@ function ExpenseItemEditor({ inline, month, initialItem, onClose, onSave }) {
     });
   };
 
-  const confirm = () => {
+  const collect = () => {
     if (!draft.expense_date) {
       setErrorText('사용일을 선택해주세요.');
       return;
@@ -905,14 +906,19 @@ function ExpenseItemEditor({ inline, month, initialItem, onClose, onSave }) {
       return;
     }
 
-    onSave({
+    return {
       ...draft,
       description: isRouteItem ? getDistanceKm(draft) : draft.description,
       clientId: draft.clientId || createClientId(),
       amount: String(Math.round(toNumber(draft.amount))),
       fuel_amount: draft.category === 'toll' ? String(getFuelAmount(draft) || '') : '',
       destination_time: draft.destination_time ? String(draft.destination_time).slice(0, 5) : '',
-    });
+    };
+  };
+  useImperativeHandle(itemRef, () => ({ collect }));
+  const confirm = () => {
+    const item = collect();
+    if (item) onSave(item);
   };
 
   const title = initialItem?.clientId ? '사용내역 수정' : '새 사용내역 추가';
@@ -1330,7 +1336,9 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const [claimantName, setClaimantName] = useState(
     editingDocument?.claimant_name || userProfile?.manager_name || userProfile?.name || '',
   );
-  const [items, setItems] = useState([]);
+  const [items, setItems, loadItemsSnapshot, itemsDirty] = useDraftState([]);
+  const itemRef = useRef(null);
+  const [headerDirty] = useSavedSnapshot({ month, claimDate, claimantName });
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [pdfInputKey, setPdfInputKey] = useState(0);
@@ -1346,6 +1354,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const [previewTab, setPreviewTab] = useState(null);
   const pdfInputRef = useRef(null);
   const [loading, setLoading] = useState(Boolean(editingDocument?.id));
+  const [itemsUnavailable, setItemsUnavailable] = useState(false);
+  const [retryItems, setRetryItems] = useState(0);
   const [saving, setSaving] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [message, setMessage] = useState(null);
@@ -1409,11 +1419,11 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       if (!active) return;
       if (error) {
         console.error('지출결의서 항목 조회 오류:', error);
-        setMessage({ severity: 'error', text: `항목을 불러오지 못했습니다: ${error.message}` });
-        setItems([]);
+        setItemsUnavailable(true);
       } else {
+        setItemsUnavailable(false);
         const normalized = (data || []).map(normalizeItem);
-        setItems(normalized);
+        loadItemsSnapshot(normalized);
         if (normalized.length) {
           setSelectedDate(normalized[0].expense_date);
           setCategory(normalized[0].category);
@@ -1426,7 +1436,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     return () => {
       active = false;
     };
-  }, [editingDocument?.id, initialMonth]);
+  }, [editingDocument?.id, initialMonth, loadItemsSnapshot, retryItems]);
 
   const summary = useMemo(() => summarizeExpenses(items), [items]);
 
@@ -1474,16 +1484,14 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     setItemDialogOpen(true);
   };
 
+  const mergeItem = (previous, nextItem) => previous.some(item => item.clientId === nextItem.clientId)
+    ? previous.map(item => item.clientId === nextItem.clientId ? nextItem : item)
+    : [...previous, nextItem];
+
   const handleSaveItem = (nextItem) => {
     setSelectedDate(nextItem.expense_date);
     setCategory(nextItem.category);
-    setItems((previous) => {
-      const exists = previous.some((item) => item.clientId === nextItem.clientId);
-      if (exists) {
-        return previous.map((item) => (item.clientId === nextItem.clientId ? nextItem : item));
-      }
-      return [...previous, nextItem];
-    });
+    setItems(previous => mergeItem(previous, nextItem));
     setItemDialogOpen(false);
     setEditingItem(null);
   };
@@ -1577,14 +1585,15 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     setMessage({ severity: 'success', text: `통행료 ${importedItems.length}건을 도착시간·경로·이동거리(km)·유류비와 함께 사용내역에 추가했습니다.` });
   };
 
-  const validate = () => {
+  const validate = (rows = items) => {
     if (!projectName) return '현장이 선택되지 않았습니다.';
     if (!month) return '작성월을 선택해주세요.';
     if (!claimDate) return '청구일을 입력해주세요.';
     if (!claimantName.trim()) return '영수자 이름을 입력해주세요.';
 
-    const validItems = items.filter((item) => getItemTotalAmount(item) > 0);
+    const validItems = rows.filter((item) => getItemTotalAmount(item) > 0);
     if (validItems.length === 0) return '금액이 입력된 사용내역을 한 건 이상 작성해주세요.';
+    if (validItems.length !== rows.length) return '금액이 없는 사용내역을 입력하거나 삭제해 주세요.';
 
     for (const item of validItems) {
       if (!item.expense_date) return '사용일을 입력해주세요.';
@@ -1631,7 +1640,10 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   };
 
   const handleSave = async () => {
-    const validationMessage = validate();
+    const pendingItem = itemDialogOpen ? itemRef.current?.collect() : null;
+    if (itemDialogOpen && !pendingItem) return false;
+    const rows = pendingItem ? mergeItem(items, pendingItem) : items;
+    const validationMessage = validate(rows);
     if (validationMessage) {
       setMessage({ severity: 'warning', text: validationMessage });
       return;
@@ -1640,7 +1652,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     setSaving(true);
     setMessage(null);
     try {
-      const payloadItems = items
+      const payloadItems = rows
         .filter((item) => getItemTotalAmount(item) > 0)
         .map((item, index) => ({
           expense_date: item.expense_date,
@@ -1663,7 +1675,9 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       });
 
       if (error) throw error;
+      if (!data) throw new Error('저장 결과를 확인하지 못했습니다.');
       onSaved(data, { severity: 'success', text: '지출결의서가 저장되었습니다.' });
+      return true;
     } catch (error) {
       console.error('지출결의서 저장 오류:', error);
       setMessage({ severity: 'error', text: `저장하지 못했습니다: ${error.message || error}` });
@@ -1671,6 +1685,12 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       setSaving(false);
     }
   };
+
+  const navigate = useDraftGuard({
+    title: '지출결의서', detail: projectName,
+    dirty: itemsDirty || headerDirty || itemDialogOpen,
+    busy: saving || parsingPdf, save: handleSave,
+  });
 
   if (loading) {
     return (
@@ -1685,9 +1705,21 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
 
   const actions = { onEdit: handleOpenEditItem, onDelete: handleDeleteItem, onAdd: handleOpenAddItem };
   const selection = { ...actions, summary, month, date: selectedDate, onDate: setSelectedDate, describe: getItemDisplayDetail };
+  if (itemsUnavailable) {
+    return (
+      <Stack spacing={1} alignItems="center" sx={{ py: 5 }}>
+        <Alert severity="warning">사용내역을 불러오지 못했습니다. 다시 조회한 뒤 수정해 주세요.</Alert>
+        <Stack direction="row" spacing={1}>
+          <Button variant="outlined" onClick={onBack}>목록</Button>
+          <Button variant="contained" onClick={() => setRetryItems(n => n + 1)}>다시 조회</Button>
+        </Stack>
+      </Stack>
+    );
+  }
+
   const busy = saving || parsingPdf || exportingExcel || itemDialogOpen;
   const editor = itemDialogOpen && (
-    <ExpenseItemEditor inline={view === 'table'} month={month} initialItem={editingItem}
+    <ExpenseItemEditor inline={view === 'table'} month={month} initialItem={editingItem} itemRef={itemRef}
       onClose={() => { setItemDialogOpen(false); setEditingItem(null); }} onSave={handleSaveItem} />
   );
 
@@ -1696,7 +1728,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       <div className="exp-head">
         <h1>지출결의서 작성 <span>{STATUS_LABELS[editingDocument?.status || 'draft']}</span></h1>
         <div className="exp-buttons">
-          <button onClick={onBack} disabled={busy}><ArrowBackRoundedIcon />목록</button>
+          <button onClick={() => navigate(onBack)} disabled={saving || parsingPdf || exportingExcel}><ArrowBackRoundedIcon />목록</button>
           <button disabled={busy} onClick={() => setPreviewTab(0)}><VisibilityOutlinedIcon />미리보기</button>
           <button onClick={handleExcelDownload} disabled={busy}><FileDownloadRoundedIcon />{exportingExcel ? '생성 중…' : '엑셀 다운로드'}</button>
           <button className="primary" onClick={handleSave} disabled={busy}><SaveRoundedIcon />{saving ? '저장 중…' : '저장'}</button>

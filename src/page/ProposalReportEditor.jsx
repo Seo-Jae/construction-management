@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDraftGuard, useSavedSnapshot } from '../hooks/useDraftNavigation.jsx';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, TextareaAutosize } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CalendarIcon from '@mui/icons-material/CalendarTodayOutlined';
@@ -237,7 +238,12 @@ export default function ProposalReportEditor({
     setNote('');
   };
 
+  const [dirty, accept] = useSavedSnapshot(reportPayload);
   const handleSaveDraft = async ({ silent = false } = {}) => {
+    if (approvalLocked) {
+      notify('결재 상태를 확인해 주세요. 지금은 수정본을 저장할 수 없습니다.', 'warning');
+      return null;
+    }
     if (!title.trim()) {
       notify('품의 보고 제목을 입력해주세요.', 'warning');
       return null;
@@ -255,7 +261,9 @@ export default function ProposalReportEditor({
         payload: reportPayload,
       });
 
+      if (!savedId) throw new Error('저장 결과를 확인할 수 없습니다.');
       setDocumentId(savedId);
+      accept(reportPayload);
       if (!silent) notify('작성 내용이 저장되었습니다.', 'success');
       return savedId;
     } catch (error) {
@@ -266,6 +274,11 @@ export default function ProposalReportEditor({
       setSaving(false);
     }
   };
+
+  const navigate = useDraftGuard({
+    title: '품의 보고', detail: projectName, dirty, busy: saving,
+    save: () => handleSaveDraft(),
+  });
 
   const handleOpenApproval = async () => {
     const hasReportContent = reportLines.some((line) =>
@@ -423,7 +436,7 @@ export default function ProposalReportEditor({
       <header className="pr-heading">
         <h1>품의 보고 작성 <span className="pr-status" data-status={approvalState}>{proposalStates[approvalState]}</span></h1>
         <div className="pr-actions">
-          <Button variant="outlined" startIcon={<ListIcon />} disabled={saving} onClick={onBackToList}>문서 목록</Button>
+          <Button variant="outlined" startIcon={<ListIcon />} disabled={saving} onClick={() => navigate(onBackToList)}>문서 목록</Button>
           <Button variant="outlined" startIcon={<ResetIcon />} disabled={readonly} onClick={() => setResetOpen(true)}>초기화</Button>
           <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownloadExcel} disabled={downloading}>
             {downloading ? '생성 중…' : '엑셀 다운로드'}

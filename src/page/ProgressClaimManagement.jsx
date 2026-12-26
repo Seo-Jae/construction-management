@@ -3730,7 +3730,7 @@ export default function ProgressClaimManagement({
 
 
               <TextField
-                label="회차"
+                label={activeClaimId ? '저장 회차' : '새 회차'}
                 type="number"
                 size="small"
                 value={claimNo}

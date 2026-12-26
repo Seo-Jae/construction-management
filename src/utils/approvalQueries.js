@@ -135,15 +135,29 @@ const fetchDocumentsByIds = async (documentIds) => {
   return data || [];
 };
 
+// Focus, a workflow event and the 20 s inbox timer can all fire together.
+// Cleanup is maintenance. It must never hold up the user's inbox query.
+let nextCleanupAt = 0;
+let cleanupRunning = false;
+async function scheduleApprovalCleanup() {
+  if (cleanupRunning || Date.now() < nextCleanupAt) return;
+  cleanupRunning = true;
+  try {
+    const { error } = await supabase.rpc('purge_expired_approved_report_documents');
+    if (error) throw error;
+  } catch (error) {
+    console.warn('만료된 결재 문서 정리를 다음 조회로 미룹니다.', error);
+  } finally {
+    nextCleanupAt = Date.now() + 60_000;
+    cleanupRunning = false;
+  }
+}
+
 export const fetchApprovalInboxData = async () => {
   const { userId, email, displayName, role } =
     await getCurrentApprovalIdentity();
 
-  const { error: purgeError } = await supabase.rpc(
-    'purge_expired_approved_report_documents',
-  );
-
-  if (purgeError) throw purgeError;
+  void scheduleApprovalCleanup();
 
   const [
     { data: ownSteps, error: ownStepError },
@@ -209,7 +223,7 @@ export const fetchApprovalInboxData = async () => {
     }))
     .filter((item) => item.approval_requests);
 
-  const requesterItems = (ownDocuments || []).map((document) => ({
+  const requesterItems = (ownDocuments || []).filter(document => documentMap.has(document.id)).map((document) => ({
     id: `requester-${document.id}`,
     request_id: document.id,
     item_kind: 'requester',

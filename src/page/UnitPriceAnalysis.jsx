@@ -1,3 +1,4 @@
+import { useDraftGuard, useDraftState } from '../hooks/useDraftNavigation.jsx';
 import {
   useCallback,
   useEffect,
@@ -629,9 +630,15 @@ export default function UnitPriceAnalysis({
   const [selectedMiddle, setSelectedMiddle] = useState('');
   const [selectedDetail, setSelectedDetail] = useState('');
   const [selectedSpec, setSelectedSpec] = useState(null);
-  const [draftRows, setDraftRows] = useState([]);
+  const [draftRows, editRows, resetRows, rowsDirty, commitRows] = useDraftState([]);
+  const rowsRequest = useRef(0);
+  // Ignore a delayed template if editing has started or a document has replaced it.
+  const setDraftRows = useCallback(next => {
+    rowsRequest.current += 1;
+    editRows(next);
+  }, [editRows]);
   const [selectedRowIds, setSelectedRowIds] = useState(() => new Set());
-  const [documentState, setDocumentState] = useState(EMPTY_DOCUMENT);
+  const [documentState, setDocumentState, resetMetadata, documentDirty] = useDraftState(EMPTY_DOCUMENT);
   const [printMode, setPrintMode] = useState('submitted');
   const [documentScope, setDocumentScope] = useState('current');
   const [documentSearch, setDocumentSearch] = useState('');
@@ -1265,6 +1272,7 @@ export default function UnitPriceAnalysis({
 
   const loadTemplateRows = useCallback(async (specId, target = 'draft') => {
     if (!specId) return [];
+    const request = target === 'draft' ? ++rowsRequest.current : null;
 
     const { data, error } = await supabase
       .from('unit_price_spec_items')
@@ -1318,10 +1326,11 @@ export default function UnitPriceAnalysis({
     }
 
     const draftNextRows = ensureDefaultRoundingRow(nextRows);
-    setDraftRows(draftNextRows);
+    if (request !== rowsRequest.current) return [];
+    resetRows(draftNextRows);
     setSelectedRowIds(new Set());
     return draftNextRows;
-  }, []);
+  }, [resetRows]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -1652,12 +1661,12 @@ export default function UnitPriceAnalysis({
 
   const resetDocument = async () => {
     const spec = selectedSpec || specs[0];
-    setDocumentState(EMPTY_DOCUMENT);
+    resetMetadata(EMPTY_DOCUMENT);
     if (spec) await loadTemplateRows(spec.id);
     showToast('새 일위대가 작성 상태로 초기화했습니다.', 'info');
   };
 
-  const handleSpecChange = async (
+  const handleSpecChange = (
     detailCategory,
     majorCategory = selectedMajor,
     middleCategory = selectedMiddle,
@@ -1671,9 +1680,11 @@ export default function UnitPriceAnalysis({
     setSelectedMajor(majorCategory);
     setSelectedMiddle(middleCategory);
     setSelectedDetail(detailCategory);
+    if (spec?.id === selectedSpec?.id) return;
+    rowsRequest.current += 1;
     setSelectedSpec(spec || null);
-    setDocumentState(EMPTY_DOCUMENT);
-    if (spec) await loadTemplateRows(spec.id);
+    resetMetadata(EMPTY_DOCUMENT);
+    resetRows([]);
   };
 
   const openMiddleCategoryDialog = () => {
@@ -1810,6 +1821,11 @@ export default function UnitPriceAnalysis({
       showToast('일위대가 항목을 한 개 이상 입력해주세요.', 'warning');
       return false;
     }
+    if (regularRows.some(row => !String(row.itemName || '').trim() &&
+      (row.specification || row.unit || row.remarks || toNumber(row.netQuantity) || toNumber(row.unitPrice)))) {
+      showToast('품명이 비어 있는 일위대가 항목을 확인해 주세요.', 'warning');
+      return false;
+    }
     if (draftRows.filter(isRoundingMaterial).length > 1) {
       showToast('재료비(단수정리)는 문서당 한 개만 사용할 수 있습니다.', 'warning');
       return false;
@@ -1864,6 +1880,7 @@ export default function UnitPriceAnalysis({
       if (error) throw error;
 
       const nextId = data;
+      if (!nextId) throw new Error('저장 결과를 확인하지 못했습니다.');
       const fallbackVersion = documentState.id
         ? Math.max(documentState.latestVersionNo, documentState.versionNo) + 1
         : 1;
@@ -1873,15 +1890,17 @@ export default function UnitPriceAnalysis({
         .eq('id', nextId)
         .maybeSingle();
       const nextVersion = toNumber(savedDocument?.version_no) || fallbackVersion;
-      setDocumentState((previous) => ({
-        ...previous,
+      resetMetadata({
+        ...documentState,
         id: nextId,
         documentName: resolvedDocumentName,
         versionNo: nextVersion,
         latestVersionNo: nextVersion,
-      }));
+      });
+      commitRows(draftRows);
       await loadDocuments();
       showToast(`일위대가가 ${nextVersion}차 버전으로 저장되었습니다.`);
+      return true;
     } catch (error) {
       console.error('일위대가 저장 실패:', error);
       showToast(error?.message || '일위대가 저장에 실패했습니다.', 'error');
@@ -1899,7 +1918,7 @@ export default function UnitPriceAnalysis({
       return;
     }
 
-    persistDocument(enteredDocumentName);
+    return persistDocument(enteredDocumentName);
   };
 
   const saveWithGuidedDocumentName = () => {
@@ -1943,9 +1962,10 @@ export default function UnitPriceAnalysis({
       setSelectedMiddle(spec.middle_category);
       setSelectedDetail(spec.detail_category);
       setSelectedSpec(spec);
-      setDocumentState(nextDocument);
+      resetMetadata(nextDocument);
       setSelectedRowIds(new Set());
-      setDraftRows(ensureDefaultRoundingRow(mapStoredDocumentItems(data, nextDocument)));
+      rowsRequest.current += 1;
+      resetRows(ensureDefaultRoundingRow(mapStoredDocumentItems(data, nextDocument)));
       setMainTab(0);
       showToast('저장된 일위대가를 불러왔습니다.', 'info');
     } catch (error) {
@@ -2012,9 +2032,10 @@ export default function UnitPriceAnalysis({
     setSelectedMiddle(spec.middle_category);
     setSelectedDetail(spec.detail_category);
     setSelectedSpec(spec);
-    setDocumentState(nextDocument);
+    resetMetadata(nextDocument);
     setSelectedRowIds(new Set());
-    setDraftRows(ensureDefaultRoundingRow(mapStoredDocumentItems(snapshotItems, nextDocument)));
+    rowsRequest.current += 1;
+    resetRows(ensureDefaultRoundingRow(mapStoredDocumentItems(snapshotItems, nextDocument)));
     setRevisionDialog((previous) => ({ ...previous, open: false }));
     setMainTab(0);
     showToast(
@@ -2030,7 +2051,7 @@ export default function UnitPriceAnalysis({
       showToast(error.message || '문서를 삭제하지 못했습니다.', 'error');
       return;
     }
-    if (documentState.id === document.id) setDocumentState(EMPTY_DOCUMENT);
+    if (documentState.id === document.id) resetMetadata(EMPTY_DOCUMENT);
     await loadDocuments();
     showToast('일위대가 문서를 삭제했습니다.');
   };
@@ -2333,7 +2354,7 @@ export default function UnitPriceAnalysis({
       });
       if (error) throw error;
       await loadTemplateRows(selectedTemplateSpecId, 'template');
-      if (selectedSpec?.id === selectedTemplateSpecId && !documentState.id) {
+      if (selectedSpec?.id === selectedTemplateSpecId && !documentState.id && !rowsDirty && !documentDirty) {
         await loadTemplateRows(selectedTemplateSpecId, 'draft');
       }
       showToast('규격별 기본 구성값을 저장했습니다.');
@@ -3253,7 +3274,7 @@ export default function UnitPriceAnalysis({
           })}
           {draftRows.length === 0 && (
             <TableRow>
-              <TableCell colSpan={13} align="center" sx={{ py: 6, color: '#64748b', fontSize: '0.7rem' }}>
+              <TableCell colSpan={13} align="left" sx={{ py: 3, color: '#64748b', fontSize: '0.7rem' }}>
                 규격을 선택하거나 항목을 추가해주세요.
               </TableCell>
             </TableRow>
@@ -3327,6 +3348,11 @@ export default function UnitPriceAnalysis({
     );
   };
 
+  const navigate = useDraftGuard({
+    title: '일위대가 작성', detail: projectName, dirty: documentDirty || rowsDirty,
+    busy: saving || loading, save: handleSaveDocument,
+  });
+
   if (loading && specs.length === 0) {
     return <Box sx={{ minHeight: 420, display: 'grid', placeItems: 'center' }}><CircularProgress /></Box>;
   }
@@ -3379,7 +3405,7 @@ export default function UnitPriceAnalysis({
           <Box sx={{ flex: 1, minWidth: 12 }} />
           <Stack direction="row" spacing={0.45} alignItems="center" justifyContent="flex-end" sx={{ ml: 'auto', flexShrink: 0 }}>
             <Tooltip title="새 일위대가 작성">
-              <IconButton size="small" onClick={resetDocument} sx={{ border: '1px solid #cbd5e1', borderRadius: 1 }}>
+              <IconButton size="small" onClick={() => navigate(resetDocument)} sx={{ border: '1px solid #cbd5e1', borderRadius: 1 }}>
                 <PostAddRoundedIcon fontSize="small" />
               </IconButton>
             </Tooltip>
@@ -3419,7 +3445,7 @@ export default function UnitPriceAnalysis({
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1fr) 300px' }, gap: 1.5 }}>
               <Box sx={{ minWidth: 0 }}>
                 <Paper variant="outlined" sx={{ px: 0.9, py: 0.75, mb: 1.3, bgcolor: '#f8fafc' }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '150px 190px 210px minmax(150px, 1fr) 105px' }, gap: 0.7 }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))', lg: '150px 190px 210px minmax(150px, 1fr) 105px' }, gap: 0.7 }}>
                     <TextField
                       select label="대분류" value={selectedMajor} size="small"
                       sx={compactFilterFieldSx}
@@ -3427,7 +3453,7 @@ export default function UnitPriceAnalysis({
                         const major = event.target.value;
                         const middle = specs.find((item) => item.major_category === major)?.middle_category || '';
                         const detail = specs.find((item) => item.major_category === major && item.middle_category === middle)?.detail_category || '';
-                        handleSpecChange(detail, major, middle);
+                        navigate(() => handleSpecChange(detail, major, middle));
                       }}
                     >{majorOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.35, minWidth: 0 }}>
@@ -3437,7 +3463,7 @@ export default function UnitPriceAnalysis({
                         onChange={(event) => {
                           const middle = event.target.value;
                           const detail = specs.find((item) => item.major_category === selectedMajor && item.middle_category === middle)?.detail_category || '';
-                          handleSpecChange(detail, selectedMajor, middle);
+                          navigate(() => handleSpecChange(detail, selectedMajor, middle));
                         }}
                       >{middleOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
                       {isSuperAdmin && (
@@ -3463,7 +3489,7 @@ export default function UnitPriceAnalysis({
                         </Tooltip>
                       )}
                     </Box>
-                    <TextField select label="세부규격" value={selectedDetail} size="small" sx={compactFilterFieldSx} onChange={(event) => handleSpecChange(event.target.value)}>
+                    <TextField select label="세부규격" value={selectedDetail} size="small" sx={compactFilterFieldSx} onChange={({ target: { value } }) => navigate(() => handleSpecChange(value))}>
                       {detailOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
                     </TextField>
                     <TextField
@@ -3830,7 +3856,7 @@ export default function UnitPriceAnalysis({
                       <TableCell sx={bodyCellSx}>{item.updated_at ? new Date(item.updated_at).toLocaleString('ko-KR') : '-'}</TableCell>
                       <TableCell sx={bodyCellSx}>
                         <Stack direction="row" spacing={0.3}>
-                          <Tooltip title="불러와서 편집"><IconButton size="small" color="primary" onClick={() => loadDocument(item)}><EditNoteRoundedIcon fontSize="small" /></IconButton></Tooltip>
+                          <Tooltip title="불러와서 편집"><IconButton size="small" color="primary" onClick={() => navigate(() => loadDocument(item))}><EditNoteRoundedIcon fontSize="small" /></IconButton></Tooltip>
                           <Tooltip title="버전 이력"><IconButton size="small" onClick={() => openRevisionHistory(item)}><HistoryRoundedIcon fontSize="small" /></IconButton></Tooltip>
                           <Tooltip title="다른 현장으로 복사"><IconButton size="small" onClick={() => setCopyDialog({ open: true, document: item, targetProject: projectName || accessibleProjects[0] || '', documentName: `${item.document_name} 복사본` })}><ContentCopyRoundedIcon fontSize="small" /></IconButton></Tooltip>
                           {(canManage || item.project_name === projectName) && <Tooltip title="삭제"><IconButton size="small" color="error" onClick={() => deleteDocument(item)}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton></Tooltip>}
@@ -4076,7 +4102,7 @@ export default function UnitPriceAnalysis({
                         <TableCell sx={bodyCellSx}>{revision.created_at ? new Date(revision.created_at).toLocaleString('ko-KR') : '-'}</TableCell>
                         <TableCell align="center" sx={bodyCellSx}>{isLatest ? <Chip size="small" color="primary" label="최신" /> : <Chip size="small" label="과거" />}</TableCell>
                         <TableCell align="center" sx={bodyCellSx}>
-                          <Button size="small" variant={isLatest ? 'contained' : 'outlined'} onClick={() => loadDocumentRevision(revisionDialog.document, revision)}>불러오기</Button>
+                          <Button size="small" variant={isLatest ? 'contained' : 'outlined'} onClick={() => navigate(() => loadDocumentRevision(revisionDialog.document, revision))}>불러오기</Button>
                         </TableCell>
                       </TableRow>
                     );

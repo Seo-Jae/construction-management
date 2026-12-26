@@ -301,8 +301,8 @@ export default function FeedbackCenter({
       )}
 
       <Paper variant="outlined" sx={{ mt: 1, p: 0.9, borderColor: '#cbd5e1' }}>
-      <Stack direction={{ xs: 'column', lg: 'row' }} gap={1} alignItems={{ xs: 'stretch', lg: 'center' }}>
-      <Stack direction="row" gap={0.8} flexWrap="wrap" sx={{ minWidth: 0 }}>
+      <Stack direction={{ xs: 'column', lg: 'row' }} sx={{ gap: 1, alignItems: { xs: 'stretch', lg: 'center' } }}>
+      <Box sx={{ display: 'grid', width: '100%', gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', sm: 'repeat(6, minmax(0, 1fr))' }, gap: 0.8, minWidth: 0, '& > div': { minWidth: 0 } }}>
         <Box sx={statCardSx}>
           <Typography sx={{ color: '#64748b', fontSize: 12, fontWeight: 800 }}>전체</Typography>
           <Typography sx={{ mt: 0.15, fontSize: '1.05rem', fontWeight: 950 }}>{stats.total}건</Typography>
@@ -318,7 +318,7 @@ export default function FeedbackCenter({
             </Typography>
           </Box>
         ))}
-      </Stack>
+      </Box>
           <Stack direction="row" gap={0.65} justifyContent="flex-end" sx={{ ml: 'auto', flexShrink: 0 }}>
 
 
@@ -345,8 +345,7 @@ export default function FeedbackCenter({
       >
         <Stack
           direction={{ xs: 'column', lg: 'row' }}
-          gap={0.7}
-          sx={{ p: 0.9, bgcolor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}
+          sx={{ gap: 1, p: 0.9, bgcolor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}
         >
           <TextField
             select
@@ -428,7 +427,7 @@ export default function FeedbackCenter({
 
               {!loading && filteredRows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={columnCount} align="center" sx={{ py: 6, color: '#94a3b8' }}>
+                  <TableCell colSpan={columnCount} align="left" sx={{ py: 3, color: 'var(--erp-muted)' }}>
                     등록된 제보가 없습니다.
                   </TableCell>
                 </TableRow>
