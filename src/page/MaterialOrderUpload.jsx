@@ -4299,7 +4299,7 @@ export default function MaterialOrderUpload({
                 stickyHeader
                 size="small"
                 sx={{
-                minWidth: 1040,
+                  minWidth: 836,
                   tableLayout: 'fixed',
                   borderCollapse: 'separate',
                   borderSpacing: 0,

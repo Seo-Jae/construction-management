@@ -71,7 +71,10 @@ async function readExecutionPlans(projectName) {
     .from('material_master_items').select('id,standard_name,specification,unit')
     .eq('is_active', true).in('id', batch));
   if (error) throw error;
-  return buildExecutionPlans(plans, data);
+  return {
+    plans: buildExecutionPlans(plans, data),
+    hasQuantity: plans.some(row => !row.is_excluded && Number(row.execution_quantity) > 0),
+  };
 }
 
 const INSERT_CHUNK_SIZE = 400;
@@ -2326,8 +2329,8 @@ export default function MaterialInputStatus({
   useEffect(() => {
     if (!projectName || !activeImport) return;
     let cancelled = false;
-    readExecutionPlans(projectName).then(plans => {
-      if (!cancelled) setPlanSnapshot({ activeImport, plans });
+    readExecutionPlans(projectName).then(snapshot => {
+      if (!cancelled) setPlanSnapshot({ activeImport, ...snapshot });
     }).catch(() => {
       // Plan access can be restricted independently of the receipt ledger.
       if (!cancelled) setPlanSnapshot({ activeImport, error: true });
@@ -6005,6 +6008,8 @@ export default function MaterialInputStatus({
         입고일 기준 · 금액은 공급가액과 부가세의 합계입니다. {comparing && '기간 합계는 표시된 월의 합계이며 누계는 종료 월까지의 전체 실적입니다.'}
         {tabValue === 2 && activeImport && (selectedSupplier ? '업체별 조회에서는 현장 실행물량과 투입률을 표시하지 않습니다.'
           : !planReady ? '실행물량 조회 중…' : planSnapshot?.error ? '현장 실행물량을 불러오지 못했습니다.'
+          : !planSnapshot?.hasQuantity ? '실행물량이 0보다 큰 현장 주요 자재가 없어 투입률을 표시하지 않습니다.'
+          : !filteredItemRows.some(row => row.planned != null) ? '현재 조회 결과에 실행물량과 일치하는 품목이 없습니다.'
           : '품명·규격·단위가 일치하는 현장 주요 자재만 실행물량 대비 누계 투입률을 표시합니다.')}
       </div>
 
