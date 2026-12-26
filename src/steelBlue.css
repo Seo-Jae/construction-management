@@ -94,12 +94,17 @@ html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-upda
 .erp-bar .dashboard-header-actions, .erp-bar .main-toolbar { display: flex; gap: 3px; flex-shrink: 0; }
 .erp-bar .dashboard-header-actions { margin: 0 8px; border-left: 1px solid #ffffff40; }
 .erp-scale-anchor { display: flex; align-items: center; height: var(--erp-header-height); }
+/* 배율을 바꾸는 메뉴 자체는 창 버튼처럼 크기와 두 선택 항목의 위치를 유지한다. */
+html[data-desktop-frame] #dashboard-scale-menu .MuiPopover-paper {
+  --wooklim-dashboard-scale: 1;
+}
 .erp-bar :is(.dashboard-header-actions, .main-toolbar) .MuiIconButton-root { color: white; }
 .erp-bar :is(.dashboard-header-actions, .main-toolbar, .erp-tools) .MuiIconButton-root .MuiSvgIcon-root { font-size: 20px; }
 .erp-menu .MuiPaper-root, .erp-menu.MuiPaper-root {
   margin-top: 4px; border-radius: 3px; min-width: 132px; border: 1px solid var(--erp-line);
   box-shadow: 0 6px 18px #132f491c;
 }
+.erp-menu.MuiAutocomplete-paper { margin-top: 0; }
 .erp-menu :is(.MuiMenuItem-root, .MuiAutocomplete-option) {
   font-size: 13px; color: var(--erp-ink); min-height: 34px; font-weight: 500;
 }
