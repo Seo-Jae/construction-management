@@ -23,6 +23,19 @@ test('하단에서 위로 열 때 입력칸 윗선과 오른쪽 기준을 지킨
   assert.equal(result.maxHeight, 516);
 });
 
+test('배율 목록은 90%와 100% 모두 상단바 아래에서 버튼 중앙에 맞는다', () => {
+  const button = { left: 532, right: 562, top: 0, bottom: 54 };
+  for (const scale of [0.9, 1]) {
+    const width = 132 * scale;
+    const result = anchoredListLayout({
+      viewport, anchor: button, align: 'center', width, height: 84 * scale,
+    });
+    assert.equal(result.left + width / 2, (button.left + button.right) / 2);
+    assert.equal(result.top, button.bottom + 4);
+    assert.equal(result.up, false);
+  }
+});
+
 test('왼쪽 공간이 부족하면 오른쪽 정렬 메뉴도 기준 버튼에서 오른쪽으로 펼친다', () => {
   const result = anchoredListLayout({ viewport, anchor: { ...anchor, right: 115 },
     align: 'right', width: 185, height: 210 });

@@ -29,25 +29,34 @@ html[data-desktop-frame] {
   --erp-header-height: max(42px, calc(54 * var(--erp-dip)));
 }
 html[data-desktop-frame] .erp-bar .MuiToolbar-root {
-  padding-right: calc(148 * var(--erp-dip)); app-region: drag; user-select: none;
+  padding-right: calc(148 * var(--erp-dip)); user-select: none;
 }
-html[data-desktop-frame] .erp-bar :is(button, a, input, .erp-site-select, [role=button], .dashboard-header-actions, .main-toolbar, .erp-window-tools) { app-region: no-drag; }
-html[data-desktop-frame] .erp-window-tools { display: flex; align-items: center; margin-right: 6px; }
-.erp-window-tools [data-window-command=update] { display: none; color: white; font-size: 12px; white-space: nowrap; background: #834c14; }
-html[data-screen-update=available] .erp-window-tools [data-window-command=update] { display: inline-flex; }
+/* 창 이동 범위가 배율 변경 도중에도 오른쪽 조작 버튼을 덮지 않도록 분리한다. */
+html[data-desktop-frame] .erp-bar :is(.erp-brand, .erp-tools) { height: 100%; app-region: drag; }
+html[data-desktop-frame] .erp-bar :is(button, a, input, [role=button], .main-toolbar) { app-region: no-drag; }
+html[data-desktop-frame] .erp-bar .dashboard-header-actions {
+  gap: calc(2 * var(--erp-dip)); margin: 0 calc(2 * var(--erp-dip)) 0 calc(8 * var(--erp-dip));
+  padding-inline: calc(8 * var(--erp-dip)) 0;
+}
+html[data-desktop-frame] .erp-bar :is(.dashboard-header-actions, .erp-window-tools) .MuiIconButton-root {
+  width: calc(30 * var(--erp-dip)); height: calc(34 * var(--erp-dip)); padding: calc(4 * var(--erp-dip));
+}
+html[data-desktop-frame] .erp-window-tools { display: flex; align-items: center; margin-right: calc(12 * var(--erp-dip)); }
+.erp-bar .erp-screen-update { display: none; color: white; font-size: 12px; white-space: nowrap; background: #834c14; }
+html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-update { display: inline-flex; }
 @media (max-width: 1120px) {
   .erp-bar .erp-brand { padding-inline: 9px 4px; gap: 5px; }
   .erp-bar .erp-brand strong { font-size: 15px; }
   .erp-bar .erp-brand img { width: 30px; }
   html[data-desktop-frame] .erp-bar .erp-tools { padding-left: 2px; }
-  html[data-desktop-frame] .erp-bar .dashboard-header-actions { gap: 0; margin: 0; padding-inline: 3px; }
+  html[data-desktop-frame] .erp-bar .dashboard-header-actions { margin-left: 3px; padding-left: 3px; }
   html[data-desktop-frame] .erp-bar #management-area-button { margin: 0 3px; }
   html[data-desktop-frame] .erp-bar .MuiIconButton-root { width: 29px; }
   html[data-desktop-frame] .erp-bar .erp-site-select { width: 158px; padding-left: 4px; }
   html[data-desktop-frame] .erp-bar .erp-current-site { max-width: 15vw; }
   html[data-desktop-frame] .erp-bar .erp-tools { min-width: 105px; }
-  html[data-desktop-frame][data-screen-update=available] .erp-window-tools [data-window-command=update] { padding: 0; min-width: 15px; font-size: 0; }
-  html[data-desktop-frame][data-screen-update=available] .erp-window-tools [data-window-command=update]::before { content: '↻'; font-size: 15px; }
+  html[data-desktop-frame][data-screen-update=available] .erp-screen-update { padding: 0; min-width: 15px; font-size: 0; }
+  html[data-desktop-frame][data-screen-update=available] .erp-screen-update::before { content: '↻'; font-size: 15px; }
 }
 .erp-bar .erp-brand {
   height: 100%; flex: none; display: flex; align-items: center; gap: 10px;
@@ -84,6 +93,7 @@ html[data-screen-update=available] .erp-window-tools [data-window-command=update
 .erp-bar .erp-tools.is-overview h1 { display: none; }
 .erp-bar .dashboard-header-actions, .erp-bar .main-toolbar { display: flex; gap: 3px; flex-shrink: 0; }
 .erp-bar .dashboard-header-actions { margin: 0 8px; border-left: 1px solid #ffffff40; }
+.erp-scale-anchor { display: flex; align-items: center; height: var(--erp-header-height); }
 .erp-bar :is(.dashboard-header-actions, .main-toolbar) .MuiIconButton-root { color: white; }
 .erp-bar :is(.dashboard-header-actions, .main-toolbar, .erp-tools) .MuiIconButton-root .MuiSvgIcon-root { font-size: 20px; }
 .erp-menu .MuiPaper-root, .erp-menu.MuiPaper-root {

@@ -49,10 +49,14 @@ const AnchoredListPaper = forwardRef(function AnchoredListPaper(
     const observer = new win.ResizeObserver(place);
     observer.observe(anchor);
     observer.observe(node);
+    // 배율만 바뀌면 목록의 CSS 크기는 같아도 화면상의 너비와 기준점은 달라진다.
+    const scaleObserver = new win.MutationObserver(() => place());
+    scaleObserver.observe(node.ownerDocument.documentElement, { attributes: true, attributeFilter: ['style'] });
     win.addEventListener('resize', place);
     win.addEventListener('scroll', place, true);
     return () => {
       observer.disconnect();
+      scaleObserver.disconnect();
       win.removeEventListener('resize', place);
       win.removeEventListener('scroll', place, true);
     };

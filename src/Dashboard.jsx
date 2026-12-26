@@ -1852,7 +1852,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   };
 
   const handleOpenDashboardScaleMenu = (event) => {
-    setDashboardScaleMenuAnchor(event.currentTarget);
+    setDashboardScaleMenuAnchor(event.currentTarget.closest('.erp-scale-anchor'));
   };
 
   const handleCloseDashboardScaleMenu = () => {
@@ -3118,15 +3118,18 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <span className="erp-current-site" title={activeProjectName}>{activeProjectName}</span>}
           <Box ref={setMainHeaderContainer} className={isDashboard || isWorkPage ? 'erp-tools is-overview' : 'erp-tools'} />
 
+          <Button className="erp-screen-update" data-window-command="update" size="small">화면 업데이트</Button>
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
-            <Tooltip disableInteractive title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
-              <IconButton id="dashboard-scale-button" aria-label="화면 배율 설정"
-                aria-controls={dashboardScaleMenuAnchor ? 'dashboard-scale-menu' : undefined}
-                aria-haspopup="menu" aria-expanded={Boolean(dashboardScaleMenuAnchor)}
-                onClick={handleOpenDashboardScaleMenu} sx={{ color: '#475569' }}>
-                <SettingsOutlinedIcon />
-              </IconButton>
-            </Tooltip>
+            <span className="erp-scale-anchor">
+              <Tooltip disableInteractive title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
+                <IconButton id="dashboard-scale-button" aria-label="화면 배율 설정"
+                  aria-controls={dashboardScaleMenuAnchor ? 'dashboard-scale-menu' : undefined}
+                  aria-haspopup="menu" aria-expanded={Boolean(dashboardScaleMenuAnchor)}
+                  onClick={handleOpenDashboardScaleMenu} sx={{ color: '#475569' }}>
+                  <SettingsOutlinedIcon />
+                </IconButton>
+              </Tooltip>
+            </span>
 
             <Menu
               id="dashboard-scale-menu"
@@ -3134,8 +3137,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               open={Boolean(dashboardScaleMenuAnchor)}
               onClose={handleCloseDashboardScaleMenu}
               className="erp-menu"
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-              transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+              transitionDuration={0}
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+              transformOrigin={{ vertical: 'top', horizontal: 'center' }}
               slotProps={{ list: { 'aria-labelledby': 'dashboard-scale-button', dense: true } }}
             >
               {DASHBOARD_SCALE_OPTIONS.map((scale) => (
@@ -3172,7 +3176,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             </Tooltip>
           </Box>
           <div className="erp-window-tools">
-            <Button data-window-command="update" size="small">화면 업데이트</Button>
             <Tooltip disableInteractive title="더보기 · 새로고침, 인쇄, PDF 저장, 업데이트">
               <IconButton aria-label="프로그램 더보기" aria-haspopup="menu" data-window-command="menu">
                 <MoreHorizIcon />
