@@ -4,15 +4,18 @@ const path = require('node:path');
 const { once } = require('node:events');
 const { session, dialog } = require('electron');
 
-module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notifications, printPreviews, webUpdater, updater }) => {
+module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView, tray, notifications, printPreviews, webUpdater, updater }) => {
   const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, 60000);
   const output = path.join(app.getPath('userData'), 'results');
   await fs.mkdir(output, { recursive: true });
   assert.equal(mainWindow.isMenuBarVisible(), false);
   assert.equal(pageView.getBounds().y, 54);
-  assert.equal(await mainWindow.webContents.executeJavaScript('document.querySelectorAll("button[data-action]").length'), 5);
+  assert.equal(await chromeView.webContents.executeJavaScript('document.querySelectorAll("button[data-action]").length'), 5);
   assert.equal(await contents.executeJavaScript('typeof window.desktopChrome'), 'undefined');
-  await fs.writeFile(path.join(output, 'appbar.png'), (await mainWindow.webContents.capturePage({ x: 0, y: 0, width: 1584, height: 54 })).toPNG());
+  // A BaseWindow's child surfaces are created when the window is first shown.
+  mainWindow.showInactive();
+  await chromeView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+  await fs.writeFile(path.join(output, 'appbar.png'), (await chromeView.webContents.capturePage({ x: 0, y: 0, width: 1584, height: 54 })).toPNG());
   let body = '';
   for (let attempt = 0; attempt < 100; attempt += 1) {
     body = await contents.executeJavaScript('document.getElementById("root")?.innerText || ""');
@@ -28,7 +31,7 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   assert.equal(prefs.sandbox, true);
   assert.equal(await contents.executeJavaScript('Notification.permission'), 'granted');
   assert.equal(await contents.executeJavaScript('Notification.requestPermission()'), 'granted');
-  assert.notEqual(await mainWindow.webContents.executeJavaScript('Notification.permission'), 'granted', 'Local shell is not granted web notification permission');
+  assert.notEqual(await chromeView.webContents.executeJavaScript('Notification.permission'), 'granted', 'Local shell is not granted web notification permission');
   assert.equal(tray.isDestroyed(), false);
   // Windows honors the launcher's SW_HIDE for the first ShowWindow call.
   mainWindow.show();
@@ -44,14 +47,15 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   webUpdater.activate = async () => { webClicks += 1; };
   updater.activate = async () => { programClicks += 1; };
   updater.getState = () => ({ phase: 'ready' });
-  await mainWindow.webContents.executeJavaScript('window.desktopChrome.action("update")');
+  await chromeView.webContents.executeJavaScript('window.desktopChrome.action("update")');
   for (let attempt = 0; attempt < 30 && webClicks === 0; attempt += 1) await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(webClicks, 1, 'Top update button requests a web update');
   assert.equal(programClicks, 0, 'Top update button never activates the native installer');
   // Exercise the real isolated preload and view bounds without using a saved login.
-  const verifyFrame = async enabled => {
+  const verifyFrame = async (enabled, scale) => {
     await contents.executeJavaScript(enabled
       ? `(() => {
+          document.documentElement.style.zoom = '${scale}';
           const bar = document.createElement('header');
           bar.className = 'erp-bar'; bar.dataset.windowBar = '';
           const button = document.createElement('button');
@@ -60,20 +64,28 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
           window.dispatchEvent(new Event('wooklim-frame-change'));
           button.click();
         })()`
-      : `document.querySelector('.erp-bar[data-window-bar]').remove();
+      : `document.documentElement.style.zoom = '';
+         document.querySelector('.erp-bar[data-window-bar]').remove();
          window.dispatchEvent(new Event('wooklim-frame-change'))`);
     for (let attempt = 0; attempt < 40; attempt++) {
-      if (pageView.getBounds().y === (enabled ? 0 : 54) &&
-        await mainWindow.webContents.executeJavaScript('document.body.hidden') === enabled) break;
+      if (pageView.getBounds().y === (enabled ? 0 : 54)) break;
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     assert.equal(pageView.getBounds().y, enabled ? 0 : 54);
     assert.equal(pageView.getBounds().height, mainWindow.getContentSize()[1] - (enabled ? 0 : 54));
-    assert.equal(await mainWindow.webContents.executeJavaScript('document.body.hidden'), enabled);
+    // A hidden DOM header can still intercept a native click in the view below it.
+    const children = mainWindow.contentView.children;
+    assert.equal(children.includes(pageView), true);
+    assert.equal(children.includes(chromeView), !enabled);
+    assert.equal(children.length, enabled ? 1 : 2);
+    if (!enabled) assert.equal(chromeView.getBounds().height, pageView.getBounds().y);
+    assert.equal(mainWindow.isMaximized(), false);
     assert.equal(webClicks, 1, 'Synthetic clicks do not activate a native menu action');
   };
-  await verifyFrame(true);
-  await verifyFrame(false);
+  for (const scale of [0.9, 1, 0.9]) {
+    await verifyFrame(true, scale);
+    await verifyFrame(false, scale);
+  }
   webUpdater.activate = webActivate;
   updater.activate = programActivate;
   updater.getState = programState;
@@ -242,7 +254,7 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   closedSourcePreview.window.close();
   if (!child.isDestroyed()) child.destroy();
 
-  await mainWindow.webContents.executeJavaScript('window.desktopChrome.action("print")');
+  await chromeView.webContents.executeJavaScript('window.desktopChrome.action("print")');
   for (let attempt = 0; attempt < 50 && !printPreviews.records.has(contents.id); attempt += 1) await new Promise(resolve => setTimeout(resolve, 50));
   const toolbarPreview = await printPreviews.records.get(contents.id)?.ready;
   assert.ok(toolbarPreview?.pdf?.length > 0, 'Top toolbar opens preview for the work page');
@@ -264,18 +276,18 @@ module.exports = async ({ app, mainWindow, home, contents, pageView, tray, notif
   await downloaded;
   assert.equal(await fs.readFile(downloadPath, 'utf8'), 'wooklim-download-test');
   assert.equal(await contents.executeJavaScript('window.open("file:///C:/Windows/win.ini") === null'), true);
-  const shellUrl = mainWindow.webContents.getURL();
+  const shellUrl = chromeView.webContents.getURL();
   const reloaded = once(contents, 'did-finish-load');
-  await mainWindow.webContents.executeJavaScript('window.desktopChrome.action("reload")');
+  await chromeView.webContents.executeJavaScript('window.desktopChrome.action("reload")');
   await reloaded;
-  assert.equal(mainWindow.webContents.getURL(), shellUrl, 'Reload targets the work page, not the title bar');
+  assert.equal(chromeView.webContents.getURL(), shellUrl, 'Reload targets the work page, not the title bar');
   assert.ok(contents.getURL().startsWith(home));
   assert.equal(pageView.getBounds().height, mainWindow.getContentSize()[1] - 54);
   app.once('quit', () => {
     clearTimeout(timeout);
     assert.equal(mainWindow.isDestroyed(), true, 'Explicit quit destroys the window');
     assert.equal(tray.isDestroyed(), true, 'Explicit quit removes the tray icon');
-    process.stdout.write(JSON.stringify({ passed: true, checks: ['custom-appbar', 'isolated-toolbar', 'toolbar-reload', 'toolbar-print-preview', 'production-login', 'sandbox', 'print-popup-opener', 'pdf-export', 'pdf-preview-render', 'preview-save-identical', 'print-popup-auto-close', 'blob-download', 'blocked-file-popup', 'automatic-trusted-notifications', 'close-hides-preserves-draft', 'workbook-title-bar-close', 'native-notification-show', 'popup-native-notification-show', 'notification-click-restores', 'explicit-quit'], artifacts: output }) + '\n');
+    process.stdout.write(JSON.stringify({ passed: true, checks: ['custom-appbar', 'isolated-toolbar', 'native-frame-handoff-90-100', 'toolbar-reload', 'toolbar-print-preview', 'production-login', 'sandbox', 'print-popup-opener', 'pdf-export', 'pdf-preview-render', 'preview-save-identical', 'print-popup-auto-close', 'blob-download', 'blocked-file-popup', 'automatic-trusted-notifications', 'close-hides-preserves-draft', 'workbook-title-bar-close', 'native-notification-show', 'popup-native-notification-show', 'notification-click-restores', 'explicit-quit'], artifacts: output }) + '\n');
   });
   app.quit();
 };

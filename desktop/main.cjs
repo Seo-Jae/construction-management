@@ -1,4 +1,5 @@
-const { app, BrowserWindow, WebContentsView, Menu, Tray, Notification, dialog, shell, session, screen, ipcMain, net, clipboard } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, Menu, Tray, Notification, dialog, shell, session, screen, ipcMain, net, clipboard } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
@@ -19,6 +20,7 @@ app.enableSandbox();
 const home = appUrl(app.isPackaged, process.env.WOOKLIM_DESKTOP_DEV_URL);
 const preferences = { nodeIntegration: false, nodeIntegrationInWorker: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, allowRunningInsecureContent: false };
 let mainWindow;
+let chromeView;
 let pageView;
 let applicationMenu;
 let tray;
@@ -36,7 +38,7 @@ let integrated = false;
 const trustedMainPage = event => event.sender === pageView?.webContents &&
   event.senderFrame && event.senderFrame === event.sender.mainFrame && isAppUrl(event.senderFrame.url, home);
 const PROGRAM_RELEASES = 'https://github.com/Seo-Jae/construction-management/releases/latest';
-const ownerWindow = contents => contents === pageView?.webContents ? mainWindow : BrowserWindow.fromWebContents(contents);
+const ownerWindow = contents => contents === pageView?.webContents || contents === chromeView?.webContents ? mainWindow : BrowserWindow.fromWebContents(contents);
 const pageContents = window => window === mainWindow ? pageView?.webContents : window?.webContents;
 let externalPrompt = false;
 
@@ -54,7 +56,7 @@ function publishUpdateState() {
   if (integrated && !pageView.webContents.isDestroyed()) {
     pageView.webContents.send('desktop-frame-update', webPhase);
   }
-  mainWindow.webContents.send('desktop-update-state', {
+  chromeView.webContents.send('desktop-update-state', {
     ...programState,
     web: webUpdater?.getState() || { phase: 'unknown' },
   });
@@ -126,14 +128,14 @@ function secureContents(contents) {
   contents.once('destroyed', () => clearNotifications(contents));
   contents.on('will-attach-webview', event => event.preventDefault());
   const guard = (event, url) => {
-    if (contents !== mainWindow?.webContents && (isAppUrl(url, home) || (contents !== pageView?.webContents && isInternalPopup(url, home)))) return;
+    if (contents !== chromeView?.webContents && (isAppUrl(url, home) || (contents !== pageView?.webContents && isInternalPopup(url, home)))) return;
     event.preventDefault();
     void openExternal(url, ownerWindow(contents));
   };
   contents.on('will-navigate', guard);
   contents.on('will-redirect', guard);
   contents.setWindowOpenHandler(({ url }) => {
-    if (contents === mainWindow?.webContents) return { action: 'deny' };
+    if (contents === chromeView?.webContents) return { action: 'deny' };
     if (isInternalPopup(url, home)) return {
       action: 'allow',
       overrideBrowserWindowOptions: { icon: path.join(__dirname, 'assets/app.ico'), show: !smoke, autoHideMenuBar: true, webPreferences: { ...preferences, preload: notificationPreload } },
@@ -162,7 +164,7 @@ function secureContents(contents) {
     else if (control && ['+', '='].includes(key)) action = 'zoomIn';
     else if (control && key === '-') action = 'zoomOut';
     else if (control && key === '0') action = 'resetZoom';
-    else if (contents === mainWindow?.webContents && control && !input.alt && (!input.shift || key === 'z') && ['a', 'c', 'x', 'v', 'z', 'y'].includes(key)) action = ({ a: 'selectAll', c: 'copy', x: 'cut', v: 'paste', z: input.shift ? 'redo' : 'undo', y: 'redo' })[key];
+    else if (contents === chromeView?.webContents && control && !input.alt && (!input.shift || key === 'z') && ['a', 'c', 'x', 'v', 'z', 'y'].includes(key)) action = ({ a: 'selectAll', c: 'copy', x: 'cut', v: 'paste', z: input.shift ? 'redo' : 'undo', y: 'redo' })[key];
     if (action) { event.preventDefault(); void runAction(action, ownerWindow(contents)); }
   });
 }
@@ -253,7 +255,7 @@ function configureSession() {
   });
 }
 
-async function runAction(action, window = BrowserWindow.getFocusedWindow() || mainWindow) {
+async function runAction(action, window = BaseWindow.getFocusedWindow() || mainWindow) {
   if (!window || window.isDestroyed()) return;
   const contents = pageContents(window);
   if (!contents || contents.isDestroyed()) return;
@@ -305,7 +307,7 @@ function installMenu() {
   });
   ipcMain.on('desktop-chrome-action', (event, action) => {
     // Only the local title bar's top frame can request these bounded actions.
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || event.senderFrame.url !== chromeUrl) return;
+    if (!mainWindow || mainWindow.isDestroyed() || integrated || event.sender !== chromeView?.webContents || event.senderFrame !== chromeView.webContents.mainFrame || event.senderFrame.url !== chromeUrl) return;
     if (!['reload', 'print', 'pdf', 'menu', 'update'].includes(action)) return;
     void runAction(action, mainWindow);
   });
@@ -313,20 +315,22 @@ function installMenu() {
 
 async function createMainWindow() {
   const workArea = screen.getPrimaryDisplay().workAreaSize;
-  mainWindow = new BrowserWindow({ title: '욱림건설 통합관리', width: Math.min(1600, workArea.width), height: Math.min(1000, workArea.height), minWidth: 900, minHeight: 600, show: false,
+  mainWindow = new BaseWindow({ title: '욱림건설 통합관리', width: Math.min(1600, workArea.width), height: Math.min(1000, workArea.height), minWidth: 900, minHeight: 600, show: false,
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#132f49', symbolColor: '#dbe9f8', height: CHROME_HEIGHT - 1 },
     backgroundColor: '#101e33', icon: path.join(__dirname, 'assets/app.ico'),
-    webPreferences: { ...preferences, preload: path.join(__dirname, 'chrome/preload.cjs') },
   });
   mainWindow.setMenu(null);
   setTaskbarIdentity(mainWindow);
+  chromeView = new WebContentsView({ webPreferences: { ...preferences, preload: path.join(__dirname, 'chrome/preload.cjs') } });
   pageView = new WebContentsView({ webPreferences: { ...preferences, preload: notificationPreload } });
   mainWindow.contentView.addChildView(pageView);
+  mainWindow.contentView.addChildView(chromeView);
   const layout = () => {
     if (mainWindow.isDestroyed()) return;
     const [width, height] = mainWindow.getContentSize();
     const y = integrated ? 0 : CHROME_HEIGHT;
     pageView.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
+    if (!integrated) chromeView.setBounds({ x: 0, y: 0, width, height: CHROME_HEIGHT });
   };
   const syncZoom = () => {
     if (integrated && !pageView.webContents.isDestroyed()) {
@@ -338,8 +342,11 @@ async function createMainWindow() {
   const setIntegrated = value => {
     if (mainWindow.isDestroyed() || pageView.webContents.isDestroyed() || integrated === value) return;
     integrated = value;
-    mainWindow.webContents.send('desktop-frame-layout', value);
+    // A covered local title bar can still claim native drag hits. Detach it
+    // synchronously before placing the ERP controls at the top of the window.
+    if (integrated) mainWindow.contentView.removeChildView(chromeView);
     layout();
+    if (!integrated) mainWindow.contentView.addChildView(chromeView);
     if (integrated) {
       syncZoom();
       publishUpdateState();
@@ -367,8 +374,12 @@ async function createMainWindow() {
       return;
     }
   });
-  mainWindow.on('closed', () => { if (!pageView.webContents.isDestroyed()) pageView.webContents.close(); });
-  const publishState = state => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('desktop-chrome-state', state); };
+  mainWindow.on('closed', () => {
+    for (const view of [chromeView, pageView]) {
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+    }
+  });
+  const publishState = state => { if (!mainWindow.isDestroyed()) chromeView.webContents.send('desktop-chrome-state', state); };
   pageView.webContents.on('did-start-loading', () => publishState('loading'));
   pageView.webContents.on('did-stop-loading', () => publishState(isAppUrl(pageView.webContents.getURL(), home) ? 'ready' : 'offline'));
   if (!smoke) {
@@ -377,8 +388,22 @@ async function createMainWindow() {
     });
     pageView.webContents.on('render-process-gone', () => { if (!mainWindow.isDestroyed()) void pageView.webContents.loadFile(path.join(__dirname, 'offline.html')); });
   }
-  await mainWindow.loadFile(path.join(__dirname, 'chrome/index.html'));
-  if (!smoke) { mainWindow.maximize(); mainWindow.show(); }
+  await chromeView.webContents.loadFile(path.join(__dirname, 'chrome/index.html'));
+  if (!smoke) {
+    const modePath = path.join(app.getPath('userData'), 'window-mode');
+    let maximized = false;
+    try { maximized = fs.readFileSync(modePath, 'utf8') === 'maximized'; }
+    catch (err) { if (err.code !== 'ENOENT') console.warn('창 상태를 불러오지 못했습니다.', err.code); }
+    mainWindow.on('maximize', () => { maximized = true; });
+    mainWindow.on('unmaximize', () => { maximized = false; });
+    mainWindow.on('close', () => {
+      if (!quitting) return;
+      try { fs.writeFileSync(modePath, maximized ? 'maximized' : 'normal'); }
+      catch (err) { console.warn('창 상태를 저장하지 못했습니다.', err.code); }
+    });
+    if (maximized) mainWindow.maximize();
+    mainWindow.show();
+  }
   await pageView.webContents.loadURL(home).catch(error => { if (smoke) throw error; });
   pageView.webContents.focus();
 }
@@ -477,7 +502,7 @@ else {
       setTimeout(() => void updater.check(), 12000).unref();
       setInterval(() => void updater.check(), 4 * 60 * 60 * 1000).unref();
     }
-    if (smoke) await require('./tests/smoke.cjs')({ app, mainWindow, home, contents: pageView.webContents, pageView, tray, notifications, printPreviews, webUpdater, updater });
+    if (smoke) await require('./tests/smoke.cjs')({ app, mainWindow, chromeView, home, contents: pageView.webContents, pageView, tray, notifications, printPreviews, webUpdater, updater });
   }).catch(error => {
     if (smoke) { process.stderr.write(`${error.stack}\n`); app.exit(1); }
     else { dialog.showErrorBox('프로그램 시작 오류', '프로그램을 다시 실행해주세요.\n' + error.message); app.quit(); }
