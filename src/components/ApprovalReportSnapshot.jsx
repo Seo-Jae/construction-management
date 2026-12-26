@@ -1,4 +1,5 @@
 import { Box, Typography } from '@mui/material';
+import { proposalAmount } from '../utils/proposalReport.js';
 
 const extractWeeklyLines = (payload) => {
   const form = payload?.form || {};
@@ -101,6 +102,7 @@ export default function ReportSnapshot({ request }) {
   }
 
   if (request?.report_type === 'proposal') {
+    const amount = proposalAmount(payload.amount);
     const lines = Array.isArray(payload?.reportLines)
       ? payload.reportLines.filter((line) =>
           String(line || '').trim(),
@@ -172,7 +174,7 @@ export default function ReportSnapshot({ request }) {
           </Typography>
         )}
 
-        {(payload?.itemName || payload?.amount) && (
+        {(payload?.itemName || amount) && (
           <Typography
             sx={{
               mt: 0.8,
@@ -181,10 +183,7 @@ export default function ReportSnapshot({ request }) {
             }}
           >
             품목: {payload?.itemName || '-'} / 금액:{' '}
-            {payload?.amount
-              ? Number(payload.amount).toLocaleString()
-              : '-'}
-            원
+            {amount ? amount + '원' : '-'}
           </Typography>
         )}
       </Box>

@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { parseProposalAmount } from './proposalReport.js';
 import { savedWeeklyHighlights, writeWeeklyForm } from './weeklyReportForm.js';
 import { writeWeeklyProcessStats } from './projectProcesses.js';
 
@@ -228,6 +229,13 @@ const downloadWeeklyReport = async (request) => {
   );
 };
 
+export function writeProposalAmount(worksheet, value) {
+  const cell = worksheet.getCell('E35');
+  const amount = parseProposalAmount(value);
+  cell.value = amount ?? '';
+  if (amount !== null) cell.numFmt = '#,##0';
+}
+
 const downloadProposalReport = async (request) => {
   const payload = request?.payload || {};
   const reportLines = Array.isArray(
@@ -349,13 +357,7 @@ const downloadProposalReport = async (request) => {
   worksheet.getCell('C35').value =
     payload?.itemName || '';
 
-  if (payload?.amount) {
-    worksheet.getCell('E35').value =
-      Number(payload.amount);
-    worksheet.getCell('E35').numFmt = '#,##0';
-  } else {
-    worksheet.getCell('E35').value = '';
-  }
+  writeProposalAmount(worksheet, payload.amount);
 
   worksheet.getCell('F35').value =
     payload?.note || '';

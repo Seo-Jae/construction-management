@@ -12,7 +12,8 @@ import RouteIcon from '@mui/icons-material/FactCheckOutlined';
 import SaveIcon from '@mui/icons-material/SaveOutlined';
 import SendIcon from '@mui/icons-material/SendOutlined';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
-import { proposalAmount, proposalNarrative, proposalStates } from '../utils/proposalReport.js';
+import { proposalAmount, proposalAmountText, proposalNarrative, proposalStates } from '../utils/proposalReport.js';
+import { writeProposalAmount } from '../utils/approvalReportExcel.js';
 import ApprovalReportViewer from './ApprovalReportViewer.jsx';
 import './ProposalReport.css';
 import ExcelJS from 'exceljs';
@@ -73,11 +74,7 @@ export default function ProposalReportEditor({
     return lines.slice(0, MAX_REPORT_LINES);
   });
   const [itemName, setItemName] = useState(storedPayload.itemName || '');
-  const [amount, setAmount] = useState(
-    storedPayload.amount === null || storedPayload.amount === undefined
-      ? ''
-      : String(storedPayload.amount),
-  );
+  const [amount, setAmount] = useState(() => proposalAmountText(storedPayload.amount));
   const [note, setNote] = useState(storedPayload.note || '');
   const [documentId, setDocumentId] = useState(editingDocument?.id || null);
   const [saving, setSaving] = useState(false);
@@ -393,12 +390,7 @@ export default function ProposalReportEditor({
       worksheet.getCell('B35').value = projectName;
       worksheet.getCell('C35').value = itemName;
 
-      if (amount) {
-        worksheet.getCell('E35').value = Number(amount);
-        worksheet.getCell('E35').numFmt = '#,##0';
-      } else {
-        worksheet.getCell('E35').value = '';
-      }
+      writeProposalAmount(worksheet, amount);
 
       worksheet.getCell('F35').value = note;
 

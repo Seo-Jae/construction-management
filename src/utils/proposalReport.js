@@ -16,10 +16,20 @@ export function canDeleteProposal(doc, userId, role) {
   );
 }
 
+// 기존 품의에는 숫자와 천 단위 쉼표가 포함된 문자열이 모두 저장돼 있다.
+export function proposalAmountText(value) {
+  return String(value ?? '').replace(/,/g, '').trim();
+}
+
+export function parseProposalAmount(value) {
+  const text = proposalAmountText(value);
+  if (!text) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function proposalAmount(value) {
-  if (value === '' || value == null) return '';
-  const number = Number(String(value).replace(/,/g, ''));
-  return Number.isFinite(number) ? number.toLocaleString('ko-KR') : '';
+  return parseProposalAmount(value)?.toLocaleString('ko-KR') ?? '';
 }
 
 export const proposalNarrative = title => title
