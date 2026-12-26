@@ -1,4 +1,3 @@
-// v52.48.5.44.37 자재 입고업체 Autocomplete 가상 기준좌표 보정
 import React, {
   useCallback,
   useEffect,
@@ -48,7 +47,6 @@ import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
-import ScaleAwareAutocompletePopper from '../components/ScaleAwareAutocompletePopper.jsx';
 
 import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
 const PAGE_SIZE = 1000;
@@ -202,7 +200,6 @@ const SupplierSearchAutocomplete =
 
       return (
         <Autocomplete
-          slots={{ popper: ScaleAwareAutocompletePopper }}
           options={options}
           value={
             value || null

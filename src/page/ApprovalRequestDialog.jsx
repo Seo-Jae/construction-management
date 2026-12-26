@@ -9,13 +9,6 @@ import { listApprovalCandidates } from '../utils/reportDocuments.js';
 import { availableApprovers } from '../utils/proposalReport.js';
 
 const SLOT_LABELS = ['1차 결재자', '2차 결재자', '3차 결재자'];
-// 화면 축소 전의 목록 폭으로 좌우 위치를 보정하면 입력칸에서 벗어난다.
-const approverSlots = {
-  popper: {
-    placement: 'bottom-start',
-    modifiers: [{ name: 'preventOverflow', options: { mainAxis: false } }],
-  },
-};
 
 export default function ApprovalRequestDialog({
   chooseOnly,
@@ -147,7 +140,6 @@ export default function ApprovalRequestDialog({
           : SLOT_LABELS.map((label, index) => (
             <Autocomplete
               key={label} size="small" sx={{ mt: 2 }}
-              slotProps={approverSlots}
               value={selected[index]} options={optionsForSlot(index)}
               disabled={submitting || (index > 0 && !selected[index - 1])}
               onChange={(_, candidate) => handleSelect(index, candidate)}

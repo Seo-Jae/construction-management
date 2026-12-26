@@ -1613,7 +1613,7 @@ function ContractItemProcessMapping({
                 )}
                 slotProps={{
                   paper: { sx: { mt: 0.5 } },
-                  listbox: { sx: { maxHeight: 280 } },
+                  listbox: { sx: { '--list-cap': '280px' } },
                 }}
                 sx={{ flex: 1, minWidth: 0 }}
               />

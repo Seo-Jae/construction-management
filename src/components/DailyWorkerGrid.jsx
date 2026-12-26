@@ -5,7 +5,6 @@ import {
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
 import KoreanDatePicker from './KoreanDatePicker.jsx';
-import ScaleAwareAutocompletePopper from './ScaleAwareAutocompletePopper.jsx';
 import WorkerBulkEditor from './WorkerBulkEditor.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
@@ -52,7 +51,6 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
           <td key={field}>
             {options[field] ? (
               <Autocomplete freeSolo disableClearable size="small" options={options[field]}
-                slots={{ popper: ScaleAwareAutocompletePopper }}
                 slotProps={{ popper: { className: 'daily-options' } }}
                 value={row[field] || null} inputValue={row[field]}
                 onInputChange={(_, value, reason) => { if (reason === 'input') update(value); }}

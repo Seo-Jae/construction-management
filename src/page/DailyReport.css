@@ -340,8 +340,7 @@
   appearance: none;
   margin: 0;
 }
-.daily-options.MuiAutocomplete-popper { min-width: 145px; }
-.daily-options .MuiAutocomplete-listbox { padding: 4px 0; max-height: 230px; font: 400 13px/1.45 var(--erp-font); }
+.daily-options .MuiAutocomplete-listbox { padding: 4px 0; --list-cap: 230px; font: 400 13px/1.45 var(--erp-font); }
 .daily-options .MuiAutocomplete-listbox .MuiAutocomplete-option { min-height: 30px; padding: 5px 10px; }
 .daily-status[data-dirty=true] { color: #80500b; background: #fff2d8; }
 

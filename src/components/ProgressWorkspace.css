@@ -148,7 +148,7 @@ button[data-progress-state=selected] { color:white; font-weight:700; }
 .pc-input .pc-tools { gap:6px; }
 .pc-input .pc-line:not([aria-pressed=true]):not(:disabled) { background:#e3f0fc; border-color:#7da7ce; color:#184e80; }
 .pc-input .pc-line:not(:disabled):hover { background:#1d5587; color:white; }
-.pc-input-menu.MuiPaper-root { margin-top:4px; min-width:190px; max-height:340px; border:1px solid #bfcee0; box-shadow:0 6px 20px #13345824; }
+.pc-input-menu.MuiPaper-root { --list-cap:340px; min-width:190px; border:1px solid #bfcee0; box-shadow:0 6px 20px #13345824; }
 .pc-input-menu .MuiMenuItem-root { display:flex; gap:9px; font:500 13px/1.4 var(--erp-font,"Malgun Gothic",sans-serif); min-height:34px; padding:6px 12px; color:#193e60; }
 .pc-input-menu small { margin-left:auto; color:#5b7289; }
 .pc-input-menu svg { width:17px; height:17px; color:#245d90; }

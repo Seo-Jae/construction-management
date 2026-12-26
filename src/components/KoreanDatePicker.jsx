@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -113,20 +113,12 @@ export default function KoreanDatePicker({
   const [viewMonth, setViewMonth] = useState(initial.month);
   const rootRef = useRef(null);
 
-  useEffect(() => {
-    const next = parseIsoDate(value);
-    if (next) {
-      setViewYear(next.year);
-      setViewMonth(next.month);
-    }
-  }, [value]);
-
   const openPicker = (event) => {
     if (disabled) return;
     const next = parseIsoDate(value) || parseIsoDate(today);
     setViewYear(next.year);
     setViewMonth(next.month);
-    setAnchorEl(rootRef.current || event.currentTarget);
+    setAnchorEl(buttonContent ? event.currentTarget : rootRef.current);
   };
 
   const moveMonth = (amount) => {
@@ -179,46 +171,50 @@ export default function KoreanDatePicker({
             placeholder={placeholder}
             onClick={openPicker}
             onFocus={onFocus}
-            onKeyDown={onKeyDown}
-            inputRef={inputRef}
-            InputLabelProps={{ shrink: true, ...(InputLabelProps || {}) }}
-            inputProps={{
-              readOnly: true,
-              inputMode: 'none',
-              'aria-label': ariaLabel || label || '날짜 선택',
-              ...(inputProps || {}),
+            onKeyDown={event => {
+              onKeyDown?.(event);
+              if (!event.defaultPrevented && ['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+                event.preventDefault();
+                openPicker(event);
+              }
             }}
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  {allowClear && value && (
+            inputRef={inputRef}
+            slotProps={{
+              inputLabel: { shrink: true, ...(InputLabelProps || {}) },
+              htmlInput: {
+                readOnly: true,
+                inputMode: 'none',
+                'aria-label': ariaLabel || label || '날짜 선택',
+                ...(inputProps || {}),
+              },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    {allowClear && value && (
+                      <IconButton
+                        size="small"
+                        tabIndex={-1}
+                        aria-label="날짜 선택 해제"
+                        disabled={disabled}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          emitChange('');
+                        }}
+                      >
+                        ×
+                      </IconButton>
+                    )}
                     <IconButton
                       size="small"
                       tabIndex={-1}
-                      aria-label="날짜 선택 해제"
+                      aria-label={`${label || '날짜'} 달력 열기`}
                       disabled={disabled}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        emitChange('');
-                      }}
                     >
-                      ×
+                      <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />
                     </IconButton>
-                  )}
-                  <IconButton
-                    size="small"
-                    tabIndex={-1}
-                    aria-label={`${label || '날짜'} 달력 열기`}
-                    disabled={disabled}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openPicker(event);
-                    }}
-                  >
-                    <CalendarMonthRoundedIcon sx={{ fontSize: 18 }} />
-                  </IconButton>
-                </InputAdornment>
-              ),
+                  </InputAdornment>
+                ),
+              },
             }}
             sx={{
               cursor: disabled ? 'default' : 'pointer',

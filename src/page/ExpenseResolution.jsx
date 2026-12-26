@@ -308,7 +308,7 @@ function NumericMonthField({ label, value, onChange, allowClear = false, sx }) {
                   <CloseRoundedIcon sx={{ fontSize: 17 }} />
                 </IconButton>
               )}
-              <IconButton size="small" aria-label="작성월 달력 열기" onClick={event => { event.stopPropagation(); openPicker(event); }}>
+              <IconButton size="small" aria-label="작성월 달력 열기">
                 <CalendarMonthRoundedIcon sx={{ fontSize: 19 }} />
               </IconButton>
             </InputAdornment>
@@ -402,7 +402,7 @@ function NumericDateField({ label, value, onChange, displayMode = 'full', sx }) 
           input: {
           endAdornment: (
             <InputAdornment position="end">
-              <IconButton size="small" aria-label={`${label} 달력 열기`} onClick={event => { event.stopPropagation(); openPicker(event); }}>
+              <IconButton size="small" aria-label={`${label} 달력 열기`}>
                 <CalendarMonthRoundedIcon sx={{ fontSize: 19 }} />
               </IconButton>
             </InputAdornment>

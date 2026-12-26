@@ -80,7 +80,6 @@ import ApprovalInbox from './page/ApprovalInbox.jsx';
 import WeeklyOverview from './page/WeeklyOverview.jsx';
 import WeeklyOverviewArchive from './page/WeeklyOverviewArchive.jsx';
 import MaterialOrderUpload from './page/MaterialOrderUpload.jsx';
-import ScaleAwareAutocompletePopper from './components/ScaleAwareAutocompletePopper.jsx';
 import MaterialInputStatus from './page/MaterialInputStatus.jsx';
 import UnitPriceAnalysis from './page/UnitPriceAnalysis.jsx';
 import LaborContractManagement from './page/LaborContractManagement.jsx';
@@ -3074,7 +3073,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ) && (
             <Box className="erp-site-select">
               <Autocomplete
-                slots={{ popper: ScaleAwareAutocompletePopper }}
                 slotProps={{ paper: { className: 'erp-menu' } }}
                 size="small"
                 options={
@@ -3121,7 +3119,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           <Box ref={setMainHeaderContainer} className={isDashboard || isWorkPage ? 'erp-tools is-overview' : 'erp-tools'} />
 
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
-            <Tooltip title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
+            <Tooltip disableInteractive title={`화면 배율 설정 (현재 ${Math.round(dashboardScale * 100)}%)`}>
               <IconButton id="dashboard-scale-button" aria-label="화면 배율 설정"
                 aria-controls={dashboardScaleMenuAnchor ? 'dashboard-scale-menu' : undefined}
                 aria-haspopup="menu" aria-expanded={Boolean(dashboardScaleMenuAnchor)}
@@ -3167,7 +3165,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               onOpen={handleToggleMessenger}
             />
 
-            <Tooltip title="로그아웃">
+            <Tooltip disableInteractive title="로그아웃">
               <IconButton aria-label="로그아웃" onClick={() => afterDailyEdit(onLogout)} sx={{ color: '#475569' }}>
                 <LogoutOutlinedIcon />
               </IconButton>
@@ -3175,7 +3173,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           </Box>
           <div className="erp-window-tools">
             <Button data-window-command="update" size="small">화면 업데이트</Button>
-            <Tooltip title="더보기 · 새로고침, 인쇄, PDF 저장, 업데이트">
+            <Tooltip disableInteractive title="더보기 · 새로고침, 인쇄, PDF 저장, 업데이트">
               <IconButton aria-label="프로그램 더보기" aria-haspopup="menu" data-window-command="menu">
                 <MoreHorizIcon />
               </IconButton>

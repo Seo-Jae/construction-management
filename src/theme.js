@@ -1,7 +1,9 @@
 import { createTheme } from '@mui/material/styles';
+import ScaleAwareAutocompletePopper from './components/ScaleAwareAutocompletePopper.jsx';
+import AnchoredListPaper from './components/AnchoredListPaper.jsx';
 
 // v52.48.5.40 공통 UI v1
-// 내부 업무화면(.wooklim-admin-ui)에만 적용하며 로그인/근로자 포털은 건드리지 않습니다.
+// 내부 업무화면 서식은 .wooklim-admin-ui로 제한하고, 목록 배치는 모든 화면에서 공유한다.
 export const UI_FONT_FAMILY =
   '"Roboto", "Helvetica", "Arial", sans-serif';
 
@@ -180,7 +182,14 @@ export const appTheme = createTheme({
         },
       },
     },
+    MuiAutocomplete: {
+      defaultProps: { slots: { popper: ScaleAwareAutocompletePopper } },
+    },
+    MuiMenu: {
+      defaultProps: { slots: { paper: AnchoredListPaper } },
+    },
     MuiPopover: {
+      defaultProps: { slots: { paper: AnchoredListPaper } },
       styleOverrides: {
         paper: {
           border: '1px solid #d8e0ea',

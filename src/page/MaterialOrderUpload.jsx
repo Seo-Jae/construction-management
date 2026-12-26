@@ -112,7 +112,6 @@ import {
   saveMaterialMasterWorkbook,
 } from '../utils/materialMasterExcel.js';
 import { saveMaterialOrderWorkbook } from '../utils/materialOrderExcel.js';
-import ScaleAwareAutocompletePopper from '../components/ScaleAwareAutocompletePopper.jsx';
 import MaterialAliasDialog from '../components/MaterialAliasDialog.jsx';
 import { attachMaterialAliases, isKnownMaterialAlias, isMaterialAliasSchemaMissing,
   loadMaterialAliasPages, loadMaterialRowsInBatches, matchingMaterialAliases, normalizeMaterialAlias } from '../utils/materialAliases.js';
@@ -4497,7 +4496,6 @@ export default function MaterialOrderUpload({
                         <TableCell sx={{ p: 0.35 }}>
                           <Autocomplete
                             openOnFocus
-                            slots={{ popper: ScaleAwareAutocompletePopper }}
                             size="small"
                             options={orderMaterialOptions}
                             loading={orderMaterialOptionsLoading}
@@ -4507,7 +4505,7 @@ export default function MaterialOrderUpload({
                               listbox: {
                                 sx: {
                                   p: 0,
-                                  maxHeight: 276,
+                                  '--list-cap': '276px',
                                   overflowY: 'auto',
                                   '& .MuiAutocomplete-option': {
                                     minHeight: '46px !important',
@@ -4615,7 +4613,6 @@ export default function MaterialOrderUpload({
                           <Autocomplete
                             freeSolo
                             openOnFocus
-                            slots={{ popper: ScaleAwareAutocompletePopper }}
                             size="small"
                             options={specificationSuggestions}
                             filterOptions={(options) => options}
@@ -4628,7 +4625,7 @@ export default function MaterialOrderUpload({
                               listbox: {
                                 sx: {
                                   p: 0,
-                                  maxHeight: 276,
+                                  '--list-cap': '276px',
                                   overflowY: 'auto',
                                   '& .MuiAutocomplete-option': {
                                     minHeight: '36px !important',
@@ -4687,7 +4684,6 @@ export default function MaterialOrderUpload({
                           <Autocomplete
                             freeSolo
                             openOnFocus
-                            slots={{ popper: ScaleAwareAutocompletePopper }}
                             size="small"
                             options={specification2Suggestions}
                             value={formatSpecification2(row.specification2)}
@@ -4699,7 +4695,7 @@ export default function MaterialOrderUpload({
                               listbox: {
                                 sx: {
                                   p: 0,
-                                  maxHeight: 276,
+                                  '--list-cap': '276px',
                                   overflowY: 'auto',
                                   '& .MuiAutocomplete-option': {
                                     minHeight: '36px !important',

@@ -1942,14 +1942,14 @@ export default function AttendanceWorkerPortal() {
                 value={language}
                 onChange={handleLanguageChange}
                 MenuProps={{
-                  PaperProps: {
+                  slotProps: { paper: {
                     sx: {
                       '& .MuiMenuItem-root': {
                         minHeight: appMode ? 52 : 44,
                         fontSize: appMode ? '1rem' : '0.9rem',
                       },
                     },
-                  },
+                  } },
                 }}
               >
                 {ATTENDANCE_LANGUAGES.map((item) => (

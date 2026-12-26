@@ -65,14 +65,14 @@ export default function AttendanceWorkAssignmentDialog({
   );
   const largeSelectMenuProps = appMode
     ? {
-        PaperProps: {
+        slotProps: { paper: {
           sx: {
             '& .MuiMenuItem-root': {
               minHeight: 66,
               fontSize: '1.45rem',
             },
           },
-        },
+        } },
       }
     : undefined;
 
