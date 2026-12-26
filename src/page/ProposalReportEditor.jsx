@@ -7,6 +7,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import ListIcon from '@mui/icons-material/FormatListBulleted';
+import { ReportHeader, ReportStatus } from './ReportChrome.jsx';
 import PreviewIcon from '@mui/icons-material/VisibilityOutlined';
 import ResetIcon from '@mui/icons-material/RestartAlt';
 import RouteIcon from '@mui/icons-material/FactCheckOutlined';
@@ -433,16 +434,13 @@ export default function ProposalReportEditor({
 
   return (
     <section className="pr-page">
-      <header className="pr-heading">
-        <h1>품의 보고 작성 <span className="pr-status" data-status={approvalState}>{proposalStates[approvalState]}</span></h1>
-        <div className="pr-actions">
-          <Button variant="outlined" startIcon={<ListIcon />} disabled={saving} onClick={() => navigate(onBackToList)}>문서 목록</Button>
-          <Button variant="outlined" startIcon={<ResetIcon />} disabled={readonly} onClick={() => setResetOpen(true)}>초기화</Button>
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownloadExcel} disabled={downloading}>
-            {downloading ? '생성 중…' : '엑셀 다운로드'}
-          </Button>
-        </div>
-      </header>
+      <ReportHeader title="품의 보고 작성" badge={<ReportStatus status={approvalState} />}>
+        <Button variant="outlined" startIcon={<ListIcon />} disabled={saving} onClick={() => navigate(onBackToList)}>목록</Button>
+        <Button variant="outlined" startIcon={<ResetIcon />} disabled={readonly} onClick={() => setResetOpen(true)}>초기화</Button>
+        <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleDownloadExcel} disabled={downloading}>
+          {downloading ? '생성 중…' : '엑셀 다운로드'}
+        </Button>
+      </ReportHeader>
       <div className="pr-layout pr-edit">
         <div className="pr-panel">
           <div className="pr-scroll">

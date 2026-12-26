@@ -13,12 +13,11 @@
 .pr-page h2 { font-size: 14px; }
 .pr-page h3 { font-size: 17px; line-height: 1.5; }
 .pr-page small, .pr-reason small { display: block; color: var(--erp-muted); font-size: 12px; font-weight: 400; }
-.pr-heading, .pr-heading h1, .pr-actions, .pr-tabs, .pr-bar, .pr-bar h2, .pr-byline, .pr-date, .pr-route, .pr-route li {
+.pr-actions, .pr-bar, .pr-bar h2, .pr-byline, .pr-date, .pr-route, .pr-route li {
   display: flex; align-items: center; gap: 8px;
 }
-.pr-heading, .pr-bar, .pr-byline, .pr-date { justify-content: space-between; }
-.pr-heading, .pr-actions, .pr-byline, .pr-tabs, .pr-route { flex-wrap: wrap; }
-.pr-heading { flex: none; min-height: 60px; padding: 10px 0; }
+.pr-bar, .pr-byline, .pr-date { justify-content: space-between; }
+.pr-actions, .pr-byline, .pr-route { flex-wrap: wrap; }
 .pr-page > .MuiAlert-root { margin-bottom: 10px; }
 .pr-actions { gap: 6px; }
 .pr-page .MuiButton-outlined { background: white; }
@@ -42,19 +41,6 @@
 .pr-foot { margin-top: auto; padding-block: 11px; justify-content: flex-end; border: none; border-top: 1px solid var(--erp-rule); background: #f8fafd; }
 .pr-page .pr-remove { color: var(--erp-muted); margin-right: auto; }
 .pr-page .pr-remove:hover { color: #a33932; }
-.pr-status { display: inline-flex; align-items: center; justify-content: center; min-width: 61px; white-space: nowrap;
-  font-size: 12px; letter-spacing: 0; font-weight: 700; padding: 3px 8px; border-radius: 3px; color: #465b72; background: #edf1f6; }
-.pr-status[data-status=pending] { color: #1c5f99; background: #e3effd; }
-.pr-status[data-status=approved] { color: #0a6654; background: #dff4ed; }
-.pr-status[data-status=rejected] { color: #9e3937; background: #fcece9; }
-.pr-empty { text-align: center; padding: 60px 8px; color: var(--erp-muted); }
-.pr-tabs { flex: none; padding: 0 15px; gap: 0 21px; border-bottom: 1px solid var(--erp-line); }
-.pr-tabs button {
-  background: transparent; color: var(--erp-muted); border: 0; border-bottom: 2px solid transparent; padding: 12px 2px 10px;
-}
-.pr-tabs button[aria-pressed=true], .pr-tabs button:hover { color: var(--erp-blue); border-bottom-color: currentColor; }
-.pr-page .pr-tabs button[aria-pressed=true] { font-weight: 700; }
-.pr-tabs b { padding-left: 3px; }
 .pr-list { container: document-list / inline-size; }
 .pr-row {
   --columns: 100px minmax(0,1fr) minmax(92px,14%) 106px 106px 86px;
@@ -73,7 +59,7 @@
 .pr-row button.pr-cells { min-height: 54px; }
 .pr-row .pr-quick { justify-content: flex-end; padding-right: 12px; }
 .pr-row .pr-quick .MuiButton-root { padding-inline: 8px; }
-.pr-caption { background: var(--erp-tint); position: sticky; top: 0; z-index: 1; color: #3f5871; font-size: 12px; font-weight: 700; }
+.pr-caption { min-height: 38px; background: var(--erp-tint); position: sticky; top: 0; z-index: 1; color: #3f5871; font-size: 12px; font-weight: 700; }
 .pr-row:not(.pr-caption):hover { background: #f1f7fc; }
 .pr-list .pr-row[data-selected=true] { background: #e6f1fc; box-shadow: inset 3px 0 var(--erp-blue); }
 .pr-row[data-selected=true] strong { color: #154e80; font-weight: 700; }
@@ -89,7 +75,6 @@
   .pr-row { --columns: 84px minmax(0,1fr) 77px; }
   .pr-row .pr-writer { display: none; }
   .pr-subject small { display: block; }
-  .pr-tabs { gap: 0 12px; padding: 0 9px; }
   .pr-cells > span, .pr-cells .pr-subject { padding-inline: 4px; }
 }
 .pr-info { padding: 16px; }

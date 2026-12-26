@@ -1,19 +1,19 @@
 .exp-page {
   container: expense / inline-size;
-  display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 450px; padding-top: 10px;
+  display: flex; flex-direction: column; height: 100%; min-height: 450px;
   color: var(--erp-ink); font: 13px/1.45 var(--erp-font); font-variant-numeric: tabular-nums;
   --exp-soft: #eff5fa; --exp-rule: #dce6ef; --exp-selected: #e3f1fc;
 }
 .exp-page *, .exp-page *::before, .exp-page *::after { box-sizing: border-box; min-width: 0; }
 .exp-page :is(h1,h2) { margin: 0; font-size: 14px; color: var(--erp-navy); font-weight: 700; }
 .exp-page h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; letter-spacing: -.6px; }
-.exp-page h1 span { color: var(--erp-blue); background: var(--exp-selected); padding: 3px 8px; border-radius: 3px; font-size: 12px; }
+.exp-page > .exp-toolbar { margin-block: 12px; }
 .exp-page small { font-size: 12px; color: var(--erp-muted); }
-.exp-head,.exp-toolbar,.exp-buttons,.exp-title,.exp-sum,.exp-stat,.exp-preview-actions,.exp-row-actions,.exp-detail>div {
+.exp-toolbar,.exp-buttons,.exp-title,.exp-sum,.exp-stat,.exp-preview-actions,.exp-row-actions,.exp-detail>div {
   display: flex; align-items: center; gap: 7px; flex: none;
 }
-.exp-head,.exp-toolbar,.exp-title,.exp-sum,.exp-stat { justify-content: space-between; }
-.exp-head,.exp-toolbar,.exp-buttons,.exp-title { flex-wrap: wrap; }
+.exp-toolbar,.exp-title,.exp-sum,.exp-stat { justify-content: space-between; }
+.exp-toolbar,.exp-buttons,.exp-title { flex-wrap: wrap; }
 .exp-page button:not(.MuiButtonBase-root) {
   border: 1px solid #b5cce0; border-radius: 4px; display: inline-flex; justify-content: center;
   align-items: center; gap: 5px; font: 600 13px/1.25 var(--erp-font); padding: 0 10px; min-height: 32px;
@@ -134,8 +134,19 @@
 .exp-cover-items { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,350px),1fr)); max-height: 30%; overflow: auto; }
 .exp-cover-items .exp-detail { border-right: 1px solid var(--exp-rule); }
 .exp-list .MuiTableCell-root { font-size: 13px; color: var(--erp-ink); padding: 8px 12px; white-space: nowrap; }
-.exp-list .MuiTableHead-root .MuiTableCell-root { color: var(--erp-navy); background: var(--exp-soft); font-size: 12px; }
-.exp-list .MuiChip-root { font-size: 12px; font-weight: 600; border-radius: 3px; }
+.exp-list-panel {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;
+  border: 1px solid var(--erp-line); border-radius: 3px; background: white;
+}
+.exp-list .MuiTableHead-root .MuiTableCell-root {
+  height: 38px; padding-block: 0; color: #3f5871; background: var(--erp-tint);
+  font-size: 12px; font-weight: 700; border-bottom-color: var(--erp-line);
+}
+.exp-list .MuiTableBody-root .MuiTableCell-root { height: 55px; border-bottom-color: var(--erp-rule); }
+.exp-list .MuiTableBody-root .MuiTableRow-root:hover { background: #f1f7fc; }
+@container expense (max-width: 650px) {
+  .exp-list-panel .report-filter { padding-block: 6px; }
+}
 .exp-dialog .MuiDialog-paper { border-radius: 5px; }
 .exp-dialog .MuiDialogTitle-root { font-size: 15px; font-weight: 700; color: var(--erp-navy); padding: 14px 18px; background: #f0f5fa; }
 .exp-dialog .MuiDialogActions-root { padding: 10px 16px; }

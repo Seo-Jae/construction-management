@@ -1,26 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
 import ViewIcon from '@mui/icons-material/VisibilityOutlined';
-import ListIcon from '@mui/icons-material/FormatListBulleted';
-import { REPORT_STATUS_META } from '../utils/reportDocuments.js';
+import { ReportFilter, ReportListHeader, ReportStatus as Status } from './ReportChrome.jsx';
 import { savedWeeklyHighlights } from '../utils/weeklyReportForm.js';
 import WeeklyReportSummary from './WeeklyReportSummary.jsx';
-
-function Status({ status }) {
-  return <span className="wr-status" data-status={status}>{REPORT_STATUS_META[status]?.label || status}</span>;
-}
 
 export default function WeeklyReportList({
   documents, currentUserId, loading, errorMessage, downloadingId, onRefresh,
   onCreate, onEdit, onPreview, onDownload, formatDate,
 }) {
   const [selectedId, setSelectedId] = useState(null);
-  const active = documents.find(item => item.id === selectedId);
+  const [filter, setFilter] = useState('all');
+  const rows = documents.filter(item => filter === 'all' || item.status === filter);
+  const active = rows.find(item => item.id === selectedId);
   const canEdit = item => !item.archived && currentUserId && item.author_user_id === currentUserId;
 
   useEffect(() => {
@@ -44,17 +39,13 @@ export default function WeeklyReportList({
 
   return (
     <section className="wr-page">
-      <header className="wr-heading">
-        <h1>주간 업무 보고</h1>
-        <div className="wr-actions">
-          <Button variant="outlined" startIcon={<RefreshIcon />} disabled={loading} onClick={onRefresh}>새로고침</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={onCreate}>새 보고 작성</Button>
-        </div>
-      </header>
+      <ReportListHeader title="주간 업무 보고" createLabel="새 보고 작성" loading={loading}
+        onRefresh={onRefresh} onCreate={onCreate} />
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
       <div className={'wr-list-layout' + (active ? ' has-detail' : '')}>
         <div className="wr-panel">
-          <div className="wr-panel-title"><h2><ListIcon />보고 목록</h2><span>전체 {documents.length}건</span></div>
+          <ReportFilter documents={documents} value={filter}
+            onChange={key => { setFilter(key); setSelectedId(null); }} />
           <div className="wr-scroll" aria-busy={loading}>
             <div className="wr-list-grid wr-list-header">
               <span>보고 기간</span><span className="wr-author">작성자</span>
@@ -62,8 +53,8 @@ export default function WeeklyReportList({
               <span className="wr-completed">결재 완료일</span><span>결재 상태</span>
               {!active && <span className="wr-quick">문서 작업</span>}
             </div>
-            {!documents.length && <div className="wr-empty">{loading ? '보고서 조회 중…' : '작성된 주간 업무 보고가 없습니다.'}</div>}
-            {documents.map(item => {
+            {!rows.length && <div className="report-empty">{loading ? '보고서 조회 중…' : '해당하는 주간 업무 보고가 없습니다.'}</div>}
+            {rows.map(item => {
               const highlight = savedWeeklyHighlights(item.payload)[0];
               return (
                 <div className="wr-list-grid wr-list-row" key={item.id} data-selected={selectedId === item.id}>

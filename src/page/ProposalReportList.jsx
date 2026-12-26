@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
+import { Alert, Button, Checkbox, IconButton, Tooltip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import DownloadIcon from '@mui/icons-material/Download';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import PreviewIcon from '@mui/icons-material/VisibilityOutlined';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import NextIcon from '@mui/icons-material/ChevronRight';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { deleteProposalReportDocuments } from '../utils/reportDocuments.js';
-import { canDeleteProposal, canEditProposal, proposalAmount, proposalStates, proposalTitle } from '../utils/proposalReport.js';
+import { canDeleteProposal, canEditProposal, proposalAmount, proposalTitle } from '../utils/proposalReport.js';
+import { ReportDeleteDialog, ReportFilter, ReportListHeader, ReportStatus as Status } from './ReportChrome.jsx';
 import './ProposalReport.css';
 
 const stepLabels = { approved: '승인', pending: '결재 중', rejected: '반려', cancelled: '취소' };
 const stamp = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-
-function Status({ status }) {
-  return <span className="pr-status" data-status={status}>{proposalStates[status] || status}</span>;
-}
 
 function Detail({ item, formatDate, actions, onClose }) {
   const data = item.payload || {};
@@ -143,30 +138,16 @@ export default function ProposalReportList({
 
   return (
     <section className="pr-page">
-      <header className="pr-heading">
-        <h1>품의 보고</h1>
-        <div className="pr-actions">
-          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={onRefresh} disabled={loading}>새로고침</Button>
-          <Button variant="outlined" startIcon={<DeleteIcon />} disabled={!selection.length || deleting}
-            onClick={() => setConfirmation(selection)}>선택 삭제{selection.length > 0 && ` (${selection.length})`}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={onCreate}>새 품의 작성</Button>
-        </div>
-      </header>
+      <ReportListHeader title="품의 보고" createLabel="새 품의 작성" loading={loading}
+        onRefresh={onRefresh} onCreate={onCreate}>
+        <Button variant="outlined" startIcon={<DeleteIcon />} disabled={!selection.length || deleting}
+          onClick={() => setConfirmation(selection)}>선택 삭제{selection.length > 0 && ` (${selection.length})`}</Button>
+      </ReportListHeader>
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
       <div className={'pr-layout' + (active ? ' has-detail' : '')}>
         <div className="pr-panel pr-list">
-          <nav className="pr-tabs" aria-label="결재 상태">
-            {Object.entries({ all: '전체', ...proposalStates }).map(([key, label]) => {
-              const count = key === 'all' ? documents.length : documents.filter(item => item.status === key).length;
-              if (key === 'cancelled' && count === 0 && key !== filter) return null;
-              return (
-                <button type="button" key={key} aria-pressed={filter === key}
-                  onClick={() => { if (filter !== key) { setFilter(key); setActiveId(null); setChecked([]); } }}>
-                  {label} <b>{count}</b>
-                </button>
-              );
-            })}
-          </nav>
+          <ReportFilter documents={documents} value={filter}
+            onChange={key => { setFilter(key); setActiveId(null); setChecked([]); }} />
           <div className="pr-scroll" aria-busy={loading}>
             <div className="pr-row pr-caption">
               <Checkbox size="small" checked={selection.length > 0 && selection.length === available.size}
@@ -178,7 +159,7 @@ export default function ProposalReportList({
               </div>
               {!active && <span className="pr-quick">문서 작업</span>}
             </div>
-            {!rows.length && <div className="pr-empty">{loading ? '품의 보고 조회 중…' : '해당하는 품의 보고가 없습니다.'}</div>}
+            {!rows.length && <div className="report-empty">{loading ? '품의 보고 조회 중…' : '해당하는 품의 보고가 없습니다.'}</div>}
             {rows.map(item => (
               <div key={item.id} className="pr-row" data-selected={active?.id === item.id}>
                 <Checkbox size="small" disabled={!available.has(item.id) || deleting}
@@ -203,18 +184,11 @@ export default function ProposalReportList({
         </div>
         {active && <Detail item={active} formatDate={formatDate} actions={commands(active)} onClose={() => setActiveId(null)} />}
       </div>
-      <Dialog className="erp-dialog pr-dialog" open={Boolean(confirmation)} maxWidth="xs" fullWidth
-        onClose={deleting ? undefined : () => setConfirmation(null)}>
-        <DialogTitle>품의 보고 삭제</DialogTitle>
-        <DialogContent dividers>
-          <strong>{confirmation?.length === 1 ? proposalTitle(documents.find(d => d.id === confirmation[0]) || {}) : `선택한 품의 보고 ${confirmation?.length || 0}건`}</strong>
-          <p>문서와 연결된 결재 단계가 함께 삭제됩니다. 삭제 후에는 복구할 수 없습니다.</p>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="outlined" disabled={deleting} onClick={() => setConfirmation(null)}>취소</Button>
-          <Button variant="contained" disabled={deleting} color="error" onClick={remove}>{deleting ? '삭제 중…' : '삭제'}</Button>
-        </DialogActions>
-      </Dialog>
+      <ReportDeleteDialog title="품의 보고 삭제" open={Boolean(confirmation)} busy={deleting}
+        onCancel={() => setConfirmation(null)} onConfirm={remove}>
+        <strong>{confirmation?.length === 1 ? proposalTitle(documents.find(d => d.id === confirmation[0]) || {}) : `선택한 품의 보고 ${confirmation?.length || 0}건`}</strong>
+        <p>문서와 연결된 결재 단계가 함께 삭제됩니다. 삭제 후에는 복구할 수 없습니다.</p>
+      </ReportDeleteDialog>
     </section>
   );
 }

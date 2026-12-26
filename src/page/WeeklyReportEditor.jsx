@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ListIcon from '@mui/icons-material/FormatListBulleted';
+import { ReportHeader, ReportStatus } from './ReportChrome.jsx';
 import ViewIcon from '@mui/icons-material/VisibilityOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -610,24 +611,21 @@ export default function WeeklyReportEditor({
 
   return (
     <section className="wr-page">
-      <header className="wr-heading">
-        <h1>주간 업무 보고 <span className="wr-status">{requiresResubmission ? '수정 중' : '작성 중'}</span></h1>
-        <div className="wr-actions">
-          <Button variant="outlined" startIcon={<ListIcon />} disabled={busy} onClick={() => navigate(onBackToList)}>목록</Button>
-          <Button variant="outlined" startIcon={preview ? <EditIcon /> : <ViewIcon />}
-            onClick={() => setPreview(value => !value)}>{preview ? '작성 화면' : '미리보기'}</Button>
-          <Button variant="outlined" startIcon={<RefreshIcon />} disabled={busy || loading}
-            onClick={() => { setLoading(true); setErrorMessage(''); setRefreshCount(n => n + 1); }}>
-            {loading ? '조회 중' : '새로고침'}
-          </Button>
-          <Button variant="outlined" startIcon={<DownloadIcon />} disabled={busy || waitingForStats}
-            onClick={handleDownloadExcel}>엑셀</Button>
-          <Button variant="outlined" startIcon={<SaveIcon />} disabled={busy || waitingForStats}
-            onClick={() => handleSaveDraft()}>{saving && !completing ? '저장 중' : '저장'}</Button>
-          <Button variant="contained" startIcon={<SendIcon />} disabled={busy || waitingForStats}
-            onClick={() => setConfirmOpen(true)}>{completing ? '처리 중' : action}</Button>
-        </div>
-      </header>
+      <ReportHeader title="주간 업무 보고 작성" badge={<ReportStatus>{requiresResubmission ? '수정 중' : '작성 중'}</ReportStatus>}>
+        <Button variant="outlined" startIcon={<ListIcon />} disabled={busy} onClick={() => navigate(onBackToList)}>목록</Button>
+        <Button variant="outlined" startIcon={preview ? <EditIcon /> : <ViewIcon />}
+          onClick={() => setPreview(value => !value)}>{preview ? '작성 화면' : '미리보기'}</Button>
+        <Button variant="outlined" startIcon={<RefreshIcon />} disabled={busy || loading}
+          onClick={() => { setLoading(true); setErrorMessage(''); setRefreshCount(n => n + 1); }}>
+          {loading ? '조회 중' : '새로고침'}
+        </Button>
+        <Button variant="outlined" startIcon={<DownloadIcon />} disabled={busy || waitingForStats}
+          onClick={handleDownloadExcel}>엑셀 다운로드</Button>
+        <Button variant="outlined" startIcon={<SaveIcon />} disabled={busy || waitingForStats}
+          onClick={() => handleSaveDraft()}>{saving && !completing ? '저장 중' : '저장'}</Button>
+        <Button variant="contained" startIcon={<SendIcon />} disabled={busy || waitingForStats}
+          onClick={() => setConfirmOpen(true)}>{completing ? '처리 중' : action}</Button>
+      </ReportHeader>
 
       <div className="wr-meta">
         <div><span><CalendarIcon />보고 기간</span><b>{weekStartKey.replaceAll('-', '.')} ~ {toDateKey(period.nextWeekEnd).replaceAll('-', '.')}</b></div>

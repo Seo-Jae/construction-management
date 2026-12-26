@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Checkbox,
   CircularProgress,
   Dialog,
@@ -17,7 +16,6 @@ import {
   MenuItem,
   Paper,
   Popover,
-  Snackbar,
   Stack,
   Tab,
   Table,
@@ -28,11 +26,10 @@ import {
   TableRow,
   Tabs,
   TextField,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import ListIcon from '@mui/icons-material/FormatListBulleted';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
@@ -42,7 +39,8 @@ import KeyboardDoubleArrowRightRoundedIcon from '@mui/icons-material/KeyboardDou
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import { ReportDeleteDialog, ReportFilter, ReportHeader, ReportListHeader, ReportStatus } from './ReportChrome.jsx';
+import { useDashboardToast } from '../contexts/DashboardToast.js';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
@@ -55,44 +53,6 @@ import './ExpenseResolution.css';
 import { supabase } from '../supabaseClient';
 import { downloadExpenseResolutionExcel } from '../utils/expenseResolutionExcel';
 import { parseHiPlusReceiptPdf } from '../utils/highpassReceiptPdf';
-
-const STATUS_LABELS = {
-  draft: '작성중',
-  submitted: '결재요청',
-  approved: '완료',
-  rejected: '반려',
-};
-
-const STATUS_COLORS = {
-  draft: 'default',
-  submitted: 'warning',
-  approved: 'success',
-  rejected: 'error',
-};
-
-function StatusToast({ message, onClose }) {
-  return (
-    <Snackbar
-      key={message?.id || message?.text || 'expense-toast'}
-      open={Boolean(message)}
-      autoHideDuration={3000}
-      onClose={(_, reason) => {
-        if (reason !== 'clickaway') onClose();
-      }}
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      sx={{ mt: 7, zIndex: (theme) => theme.zIndex.modal + 20 }}
-    >
-      <Alert
-        severity={message?.severity || 'info'}
-        variant="filled"
-        onClose={onClose}
-        sx={{ minWidth: 300, boxShadow: 6 }}
-      >
-        {message?.text || ''}
-      </Alert>
-    </Snackbar>
-  );
-}
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -1358,7 +1318,8 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const [retryItems, setRetryItems] = useState(0);
   const [saving, setSaving] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
-  const [message, setMessage] = useState(null);
+  const notify = useDashboardToast();
+  const [deleteItemId, setDeleteItemId] = useState(null);
   const [splitPercent, setSplitPercent] = useState(71);
   const splitContainerRef = useRef(null);
 
@@ -1443,7 +1404,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const updateItemField = (clientId, field, value) => {
     if (field === 'expense_date') {
       if (!value.startsWith(month + '-')) {
-        setMessage({ severity: 'warning', text: '사용일은 작성월 안에서 선택해 주세요.' });
+        notify('사용일은 작성월 안에서 선택해 주세요.', 'warning');
         return;
       }
       setSelectedDate(value);
@@ -1496,22 +1457,16 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     setEditingItem(null);
   };
 
-  const handleDeleteItem = (clientId) => {
-    if (!window.confirm('이 사용내역을 삭제하시겠습니까?')) return;
-    setItems((previous) => previous.filter((item) => item.clientId !== clientId));
-  };
-
   const handleTollPdfUpload = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) {
-      setMessage({ severity: 'warning', text: 'PDF 파일은 20MB 이하만 업로드할 수 있습니다.' });
+      notify('PDF 파일은 20MB 이하만 업로드할 수 있습니다.', 'warning');
       setPdfInputKey((previous) => previous + 1);
       return;
     }
 
     setParsingPdf(true);
-    setMessage(null);
     try {
       const result = await parseHiPlusReceiptPdf(file);
       const existingKeys = new Set(items.map(getTollDuplicateKey).filter(Boolean));
@@ -1536,7 +1491,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       const selectableCount = parsedRows.length - duplicatedCount;
 
       if (selectableCount === 0) {
-        setMessage({ severity: 'info', text: `PDF에서 ${parsedRows.length}건을 읽었지만 모두 현재 목록과 중복됩니다.` });
+        notify(`PDF에서 ${parsedRows.length}건을 읽었지만 모두 현재 목록과 중복됩니다.`, 'info');
         return;
       }
 
@@ -1551,7 +1506,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       setPdfImportOpen(true);
     } catch (error) {
       console.error('통행료 PDF 분석 오류:', error);
-      setMessage({ severity: 'error', text: `통행료 PDF를 읽지 못했습니다: ${error.message || error}` });
+      notify(`통행료 PDF를 읽지 못했습니다: ${error.message || error}`, 'error');
     } finally {
       setParsingPdf(false);
       setPdfInputKey((previous) => previous + 1);
@@ -1582,7 +1537,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     setCategory('toll');
     setItems((previous) => [...previous, ...importedItems]);
     setPdfImportOpen(false);
-    setMessage({ severity: 'success', text: `통행료 ${importedItems.length}건을 도착시간·경로·이동거리(km)·유류비와 함께 사용내역에 추가했습니다.` });
+    notify(`통행료 ${importedItems.length}건을 도착시간·경로·이동거리(km)·유류비와 함께 사용내역에 추가했습니다.`, 'success');
   };
 
   const validate = (rows = items) => {
@@ -1616,12 +1571,11 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const handleExcelDownload = async () => {
     const validationMessage = validate();
     if (validationMessage) {
-      setMessage({ severity: 'warning', text: validationMessage });
+      notify(validationMessage, 'warning');
       return;
     }
 
     setExportingExcel(true);
-    setMessage(null);
     try {
       const fileName = await downloadExpenseResolutionExcel({
         month,
@@ -1630,10 +1584,10 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
         projectName,
         items,
       });
-      setMessage({ severity: 'success', text: `${fileName} 파일을 만들었습니다.` });
+      notify(`${fileName} 파일을 만들었습니다.`, 'success');
     } catch (error) {
       console.error('지출결의서 엑셀 생성 오류:', error);
-      setMessage({ severity: 'error', text: `엑셀 파일을 만들지 못했습니다: ${error.message || error}` });
+      notify(`엑셀 파일을 만들지 못했습니다: ${error.message || error}`, 'error');
     } finally {
       setExportingExcel(false);
     }
@@ -1645,12 +1599,11 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     const rows = pendingItem ? mergeItem(items, pendingItem) : items;
     const validationMessage = validate(rows);
     if (validationMessage) {
-      setMessage({ severity: 'warning', text: validationMessage });
+      notify(validationMessage, 'warning');
       return;
     }
 
     setSaving(true);
-    setMessage(null);
     try {
       const payloadItems = rows
         .filter((item) => getItemTotalAmount(item) > 0)
@@ -1680,7 +1633,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
       return true;
     } catch (error) {
       console.error('지출결의서 저장 오류:', error);
-      setMessage({ severity: 'error', text: `저장하지 못했습니다: ${error.message || error}` });
+      notify(`저장하지 못했습니다: ${error.message || error}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -1703,7 +1656,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     );
   }
 
-  const actions = { onEdit: handleOpenEditItem, onDelete: handleDeleteItem, onAdd: handleOpenAddItem };
+  const actions = { onEdit: handleOpenEditItem, onDelete: setDeleteItemId, onAdd: handleOpenAddItem };
   const selection = { ...actions, summary, month, date: selectedDate, onDate: setSelectedDate, describe: getItemDisplayDetail };
   if (itemsUnavailable) {
     return (
@@ -1725,16 +1678,19 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
 
   return (
     <section className="exp-page">
-      <div className="exp-head">
-        <h1>지출결의서 작성 <span>{STATUS_LABELS[editingDocument?.status || 'draft']}</span></h1>
-        <div className="exp-buttons">
-          <button onClick={() => navigate(onBack)} disabled={saving || parsingPdf || exportingExcel}><ArrowBackRoundedIcon />목록</button>
-          <button disabled={busy} onClick={() => setPreviewTab(0)}><VisibilityOutlinedIcon />미리보기</button>
-          <button onClick={handleExcelDownload} disabled={busy}><FileDownloadRoundedIcon />{exportingExcel ? '생성 중…' : '엑셀 다운로드'}</button>
-          <button className="primary" onClick={handleSave} disabled={busy}><SaveRoundedIcon />{saving ? '저장 중…' : '저장'}</button>
-        </div>
-      </div>
-      <StatusToast message={message} onClose={() => setMessage(null)} />
+      <ReportHeader title="지출결의서 작성" badge={<ReportStatus status={editingDocument?.status || 'draft'} />}>
+        <Button variant="outlined" startIcon={<ListIcon />} onClick={() => navigate(onBack)} disabled={saving || parsingPdf || exportingExcel}>목록</Button>
+        <Button variant="outlined" startIcon={<VisibilityOutlinedIcon />} disabled={busy} onClick={() => setPreviewTab(0)}>미리보기</Button>
+        <Button variant="outlined" startIcon={<FileDownloadRoundedIcon />} onClick={handleExcelDownload} disabled={busy}>{exportingExcel ? '생성 중…' : '엑셀 다운로드'}</Button>
+        <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={handleSave} disabled={busy}>{saving ? '저장 중…' : '저장'}</Button>
+      </ReportHeader>
+      <ReportDeleteDialog title="사용내역 삭제" open={deleteItemId != null}
+        onCancel={() => setDeleteItemId(null)} onConfirm={() => {
+          setItems(previous => previous.filter(item => item.clientId !== deleteItemId));
+          setDeleteItemId(null);
+        }}>
+        이 사용내역을 삭제하시겠습니까?
+      </ReportDeleteDialog>
       <div className="exp-meta" inert={busy}>
         <NumericMonthField label="작성월" value={month} onChange={handleMonthChange} />
         <NumericDateField label="청구일" value={claimDate} onChange={setClaimDate} />
@@ -1804,13 +1760,17 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
   const projectName = userProfile?.project_name || '';
   const [monthFilter, setMonthFilter] = useState('');
   const [documents, setDocuments] = useState([]);
+  const [filter, setFilter] = useState('all');
+  const rows = documents.filter(item => filter === 'all' || (item.status || 'draft') === filter);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const reload = () => {
     setLoading(true);
     setRefresh(previous => previous + 1);
   };
-  const [message, setMessage] = useState(null);
+  const notify = useDashboardToast();
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let inactive = false;
@@ -1829,7 +1789,6 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
       const { data, error } = await query;
       if (inactive) return;
       if (error) throw error;
-      setMessage(null);
       const loadedDocuments = data || [];
       if (loadedDocuments.length === 0) {
         setDocuments([]);
@@ -1865,31 +1824,40 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
     load().catch(error => {
       if (inactive) return;
       setDocuments([]);
-      setMessage({ severity: 'error', text: '목록을 불러오지 못했습니다. ' + error.message });
+      notify('목록을 불러오지 못했습니다. ' + error.message, 'error');
     }).finally(() => {
       if (!inactive) setLoading(false);
     });
     return () => { inactive = true; };
-  }, [projectName, monthFilter, refresh]);
+  }, [projectName, monthFilter, refresh, notify]);
 
-  const handleDelete = async (document) => {
-    if (!window.confirm(`${document.expense_month.slice(0, 7)} 지출결의서를 삭제하시겠습니까?`)) return;
-    const { error } = await supabase.rpc('delete_expense_resolution', {
-      p_resolution_id: document.id,
-    });
-    if (error) {
-      setMessage({ severity: 'error', text: `삭제하지 못했습니다: ${error.message}` });
-      return;
+  const handleDelete = async () => {
+    if (deleting || !deleteTarget || deleteTarget.project_name !== projectName) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.rpc('delete_expense_resolution', { p_resolution_id: deleteTarget.id });
+      if (error) throw error;
+      notify('지출결의서가 삭제되었습니다.', 'success');
+      reload();
+    } catch (error) {
+      notify(`삭제하지 못했습니다: ${error.message}`, 'error');
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
     }
-    setMessage({ severity: 'success', text: '삭제되었습니다.' });
-    reload();
   };
 
   return (
     <section className="exp-page exp-list">
-      <div className="exp-head">
-        <h1>지출결의서 <span>{documents.length}건</span></h1>
-        <div className="exp-buttons">
+      <ReportListHeader title="지출결의서" createLabel="새 지출결의서" loading={loading}
+        onRefresh={reload} onCreate={onCreate} />
+      <ReportDeleteDialog title="지출결의서 삭제" open={Boolean(deleteTarget)} busy={deleting}
+        onCancel={() => setDeleteTarget(null)} onConfirm={handleDelete}>
+        <strong>{deleteTarget?.expense_month?.slice(0, 7)} · {deleteTarget?.claimant_name} · {formatMoney(deleteTarget?.total_amount)}원</strong>
+        <p>지출결의서와 사용내역이 함께 삭제됩니다. 삭제 후에는 복구할 수 없습니다.</p>
+      </ReportDeleteDialog>
+      <div className="exp-list-panel">
+        <ReportFilter documents={documents} value={filter} onChange={setFilter} expense>
           <NumericMonthField
             label="작성월"
             value={monthFilter}
@@ -1897,99 +1865,69 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
             allowClear
             sx={{ width: 150 }}
           />
-          <button onClick={reload} aria-label="새로고침" disabled={loading}><RefreshRoundedIcon /></button>
-          <button className="primary" onClick={onCreate}><AddRoundedIcon />새 지출결의서</button>
-        </div>
-      </div>
-      <StatusToast message={message} onClose={() => setMessage(null)} />
+        </ReportFilter>
 
-      <TableContainer sx={{ flex: 1, minHeight: 0, border: '1px solid #cbd5e1', borderRadius: 1, boxSizing: 'border-box' }}>
-        <Table stickyHeader size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell align="center" sx={{ fontWeight: 900, width: 70 }}>No.</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 900 }}>작성월</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 900 }}>현장명</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 900 }}>영수자</TableCell>
-              <TableCell align="right" sx={{ fontWeight: 900 }}>총금액</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 900 }}>상태</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 900 }}>최근 수정</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 900, width: 110 }}>관리</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {loading ? (
+        <TableContainer sx={{ flex: 1, minHeight: 0 }}>
+          <Table stickyHeader size="small">
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
-                  <CircularProgress size={28} />
-                </TableCell>
+                <TableCell align="center" sx={{ fontWeight: 900, width: 70 }}>No.</TableCell>
+                <TableCell align="center" sx={{ fontWeight: 900 }}>작성월</TableCell>
+                <TableCell align="center" sx={{ fontWeight: 900 }}>현장명</TableCell>
+                <TableCell align="center" sx={{ fontWeight: 900 }}>영수자</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 900 }}>총금액</TableCell>
+                <TableCell align="center" sx={{ fontWeight: 900 }}>상태</TableCell>
+                <TableCell align="center" sx={{ fontWeight: 900 }}>최근 수정</TableCell>
+                <TableCell align="center" sx={{ width: 180 }}>문서 작업</TableCell>
               </TableRow>
-            ) : documents.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 10, color: '#94a3b8' }}>
-                  작성된 지출결의서가 없습니다.
-                </TableCell>
-              </TableRow>
-            ) : (
-              documents.map((document, index) => (
-                <TableRow
-                  hover
-                  key={document.id}
-                  onClick={() => onEdit(document)}
-                  sx={{ cursor: 'pointer' }}
-                >
-                  <TableCell align="center">{index + 1}</TableCell>
-                  <TableCell align="center" sx={{ fontWeight: 800 }}>
-                    {document.expense_month?.slice(0, 7)}
-                  </TableCell>
-                  <TableCell>{document.project_name}</TableCell>
-                  <TableCell align="center">{document.claimant_name || document.created_by_name || '-'}</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 900 }}>
-                    {formatMoney(document.total_amount)}원
-                  </TableCell>
-                  <TableCell align="center">
-                    <Chip
-                      size="small"
-                      label={STATUS_LABELS[document.status] || document.status || '작성중'}
-                      color={STATUS_COLORS[document.status] || 'default'}
-                      variant={document.status === 'draft' ? 'outlined' : 'filled'}
-                      sx={{ fontSize: '0.66rem', height: 23 }}
-                    />
-                  </TableCell>
-                  <TableCell align="center">{formatDateTime(document.updated_at)}</TableCell>
-                  <TableCell align="center">
-                    <Stack direction="row" justifyContent="center" spacing={0.2}>
-                      <Tooltip title="수정">
-                        <IconButton
-                          size="small"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onEdit(document);
-                          }}
-                        >
-                          <EditOutlinedIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="삭제">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleDelete(document);
-                          }}
-                        >
-                          <DeleteOutlineRoundedIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
+            </TableHead>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
+                    <CircularProgress size={28} />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+              ) : rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8} align="center" className="report-empty">
+                    해당하는 지출결의서가 없습니다.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((document, index) => (
+                  <TableRow
+                    hover
+                    key={document.id}
+                    onClick={() => onEdit(document)}
+                    sx={{ cursor: 'pointer' }}
+                  >
+                    <TableCell align="center">{index + 1}</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 800 }}>
+                      {document.expense_month?.slice(0, 7)}
+                    </TableCell>
+                    <TableCell>{document.project_name}</TableCell>
+                    <TableCell align="center">{document.claimant_name || document.created_by_name || '-'}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 900 }}>
+                      {formatMoney(document.total_amount)}원
+                    </TableCell>
+                    <TableCell align="center">
+                      <ReportStatus status={document.status || 'draft'} />
+                    </TableCell>
+                    <TableCell align="center">{formatDateTime(document.updated_at)}</TableCell>
+                    <TableCell align="center">
+                      <Stack direction="row" justifyContent="center" spacing={0.75} onClick={event => event.stopPropagation()}>
+                        <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => onEdit(document)}>수정</Button>
+                        <Button variant="outlined" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => setDeleteTarget(document)}>삭제</Button>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </div>
     </section>
   );
 }
@@ -1998,27 +1936,24 @@ export default function ExpenseResolution({ userProfile }) {
   const [writing, setWriting] = useState(false);
   const [editingDocument, setEditingDocument] = useState(null);
   const [listVersion, setListVersion] = useState(0);
-  const [savedMessage, setSavedMessage] = useState(null);
+  const notify = useDashboardToast();
 
   if (writing) {
     return (
-      <>
-        <ExpenseEditor
-          userProfile={userProfile}
-          editingDocument={editingDocument}
-          onBack={() => {
-            setWriting(false);
-            setEditingDocument(null);
-          }}
-          onSaved={(_, nextMessage) => {
-            setWriting(false);
-            setEditingDocument(null);
-            setListVersion((previous) => previous + 1);
-            setSavedMessage({ ...nextMessage, id: Date.now() });
-          }}
-        />
-        <StatusToast message={savedMessage} onClose={() => setSavedMessage(null)} />
-      </>
+      <ExpenseEditor
+        userProfile={userProfile}
+        editingDocument={editingDocument}
+        onBack={() => {
+          setWriting(false);
+          setEditingDocument(null);
+        }}
+        onSaved={(_, nextMessage) => {
+          setWriting(false);
+          setEditingDocument(null);
+          setListVersion((previous) => previous + 1);
+          notify(nextMessage.text, nextMessage.severity);
+        }}
+      />
     );
   }
 
@@ -2035,7 +1970,6 @@ export default function ExpenseResolution({ userProfile }) {
           setWriting(true);
         }}
       />
-      <StatusToast message={savedMessage} onClose={() => setSavedMessage(null)} />
     </Box>
   );
 }
