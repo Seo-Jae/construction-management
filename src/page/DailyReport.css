@@ -340,8 +340,19 @@
   appearance: none;
   margin: 0;
 }
-.daily-options .MuiAutocomplete-listbox { padding: 4px 0; --list-cap: 230px; font: 400 13px/1.45 var(--erp-font); }
-.daily-options .MuiAutocomplete-listbox .MuiAutocomplete-option { min-height: 30px; padding: 5px 10px; }
+.daily-options .MuiAutocomplete-listbox {
+  --option-height: 30px;
+  --list-padding: 4px;
+  --list-cap: calc(8 * var(--option-height) + 2 * var(--list-padding));
+  box-sizing: border-box;
+  padding: var(--list-padding) 0;
+  font: 400 13px/1.45 var(--erp-font);
+}
+.daily-options .MuiAutocomplete-listbox .MuiAutocomplete-option {
+  box-sizing: border-box;
+  min-height: var(--option-height);
+  padding: 5px 10px;
+}
 .daily-status[data-dirty=true] { color: #80500b; background: #fff2d8; }
 
 @container (max-width: 990px) {
