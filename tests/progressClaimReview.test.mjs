@@ -27,6 +27,58 @@ test('전회 비교는 전회 누계가 아닌 직전 금회액으로 계산한�
   assert.equal(previousAmountForKeys(null, [base.source_key]), null);
 });
 
+const insertLine = (zone, current, total) => ({
+  source_key: 'old-' + zone, contract_item_id: 'insert-' + zone,
+  classification: '68A_' + zone + '공구', item_name: '인써트설치', unit: 'EA',
+  current_material_amount: current * 10, cumulative_quantity: total,
+  cumulative_material_amount: total * 10, cumulative_labor_amount: 0, cumulative_expense_amount: 0,
+});
+
+test('동일 규격의 공구별 전회 금액은 계약 품목 번호로 찾고 7회차 증감액을 계산한다', () => {
+  const prior = [insertLine(1, 980, 3954), insertLine(2, 450, 2100)];
+  const items = prior.map((row, i) => ({
+    ...row, classification: '68A', source_key: 'new-' + i,
+    current_material_amount: i ? 3000 : 15560,
+  }));
+  const before = structuredClone([items, prior]);
+  const comparison = compareClaimItems(items, [...prior].reverse());
+  assert.equal(comparison.amounts.get('new-0'), 9800);
+  assert.equal(claimAmount(items[0], 'current') - comparison.amounts.get('new-0'), 5760);
+  assert.equal(previousAmountForKeys(comparison, ['new-0', 'new-1']), 14300);
+  assert.equal(comparison.unmatched, 0);
+  assert.deepEqual(comparison.removed, []);
+  assert.deepEqual([items, prior], before);
+});
+
+test('변경계약에서 공구가 생략되어도 유일하게 일치하는 이월 내역만 연결한다', () => {
+  const prior = [insertLine(1, 1242, 6752), insertLine(2, 629, 3417)];
+  const current = [3417, 0, 6752].map((qty, i) => ({
+    source_key: 'new-' + i, contract_item_id: 'changed-' + i, classification: '68A',
+    item_name: '인써트설치', unit: 'EA', previous_quantity: String(qty),
+    previous_material_amount: qty * 10, previous_labor_amount: '0.00', previous_expense_amount: 0,
+  }));
+  const result = compareClaimItems(current, prior);
+  assert.deepEqual([...result.amounts.keys()].sort().map(k => result.amounts.get(k)), [6290, 0, 12420]);
+  assert.equal(result.unmatched, 0);
+  assert.deepEqual(result.removed, []);
+  const duplicate = compareClaimItems([current[0], {...current[0],source_key:'extra'}], prior);
+  assert.equal(duplicate.unmatched, 2);
+  assert.equal(duplicate.amounts.get('extra'), null);
+  const conflict = compareClaimItems([{...current[0], previous_labor_amount: 1}], prior);
+  assert.equal(conflict.amounts.get('new-0'), null);
+  const deleted = compareClaimItems([current[0]], prior);
+  assert.deepEqual(deleted.removed,[prior[0]]);
+});
+
+test('공구가 명시되어 다르면 같은 금액이라도 연결하지 않는다', () => {
+  const old = insertLine(1, 1242, 6752);
+  const row = {...insertLine(2, 50, 6802), previous_quantity: 6752,
+    previous_material_amount: 67520, previous_labor_amount: 0, previous_expense_amount: 0};
+  const comparison = compareClaimItems([row], [old]);
+  assert.equal(comparison.amounts.get(row.source_key), null);
+  assert.equal(comparison.unmatched, 1);
+});
+
 test('순서가 바뀐 기본·확장 규격을 분리하고 묶어 볼 때 금액을 한 번씩 합한다', () => {
   const expanded = {...base,option_type:'확장',source_key:'wall2',current_labor_amount:100};
   const other = {...base,classification:'지하',source_key:'old'};

@@ -15,43 +15,116 @@ export const claimAmount = (item, prefix) => costs.reduce(
   (sum, cost) => sum + (Number(item?.[prefix + '_' + cost + '_amount']) || 0), 0,
 );
 
-// Keep option rows independent even if a basic and an expanded item change positions.
-function indexItems(items) {
+export const parseClassification = (classification) => {
+  const rawClassification = String(classification || '').trim();
+  const householdMatch = rawClassification.match(
+    /^(68A|68B|84A|84B|101)(?:$|[_\s(].*)/i,
+  );
+
+  /*
+    현장 엑셀에서 동일한 세대 타입이 회차에 따라
+    68A 또는 68A_기본(1공구)처럼 다르게 표시될 수 있습니다.
+    이 표기 차이는 계약변경이 아니므로 계약 식별값에서는 68A로 통일합니다.
+  */
+  if (householdMatch) {
+    const householdType = householdMatch[1].toUpperCase();
+    return {
+      normalizedClassification: householdType,
+      housingType: householdType,
+      workZone: '',
+    };
+  }
+
+  const match = rawClassification.match(/^(.+?)_(\d+공구)$/);
+
+  if (!match) {
+    return {
+      normalizedClassification: rawClassification,
+      housingType: rawClassification,
+      workZone: '',
+    };
+  }
+
+  return {
+    normalizedClassification: rawClassification,
+    housingType: match[1].trim(),
+    workZone: match[2].trim(),
+  };
+};
+
+// The current sheet shortens household labels (68A_1공구 → 68A), while saved
+// rows retain the original classification. Match without changing either row.
+const classificationOf = item => parseClassification(item.classification || item.housing_type);
+
+function itemKey(item) {
+  return JSON.stringify([classificationOf(item).housingType, item.item_name, item.specification, item.unit, item.option_type || '기본']
+    .map(value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()));
+}
+
+function indexItems(items, keyOf) {
   const index = new Map();
   for (const item of items) {
-    const key = JSON.stringify([item.classification, item.item_name, item.specification, item.unit, item.option_type || '기본']
-      .map(value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()));
+    const key = keyOf(item);
+    if (key == null || key === '') continue;
     if (!index.has(key)) index.set(key, []);
     index.get(key).push(item);
   }
   return index;
 }
 
+// Across contract revisions IDs and row positions may both change. The carry
+// identifies a line only when all four values agree and both sides are unique.
+// Never display the cumulative amount as the prior round's current amount.
+function carryKey(item, prefix) {
+  const values = [item[prefix + '_quantity'], ...costs.map(cost => item[prefix + '_' + cost + '_amount'])];
+  if (values.some(v => v == null || String(v).trim() === '' || !Number.isFinite(Number(v)))) return null;
+  return JSON.stringify(values.map(Number));
+}
+
+const zone = row => String(row.work_zone || row.classification || '').match(/(\d+공구)\)?$/)?.[1];
+const differentZones = (a, b) => zone(a) && zone(b) && zone(a) !== zone(b);
+
+function matchUnique(group, prior, currentKey, priorKey, amounts, used) {
+  const current = indexItems(group.filter(row => !amounts.has(row.source_key)), currentKey);
+  const saved = indexItems(prior.filter(row => !used.has(row)), priorKey);
+  for (const [key, rows] of current) {
+    const matches = saved.get(key);
+    if (rows.length !== 1 || matches?.length !== 1 || differentZones(rows[0], matches[0])) continue;
+    amounts.set(rows[0].source_key, claimAmount(matches[0], 'current'));
+    used.add(matches[0]);
+  }
+}
+
+const contractId = row => row.contract_item_id;
+const exactLocation = row => classificationOf(row).normalizedClassification.toLowerCase();
+
 export function compareClaimItems(items, prior) {
   const amounts = new Map();
-  const before = indexItems(prior);
+  const before = indexItems(prior, itemKey);
+  const used = new Set();
   let unmatched = 0;
-  for (const [key, group] of indexItems(items)) {
+  for (const [key, group] of indexItems(items, itemKey)) {
     const matches = before.get(key) ?? [];
-    if (matches.length && (group.length !== matches.length || matches.length > 1)) {
-      // Identical labels cannot disambiguate different contract lines across revisions.
-      const ids = new Map(matches.filter(x => x.contract_item_id).map(x => [x.contract_item_id, x]));
-      for (const item of group) {
-        const priorItem = ids.get(item.contract_item_id);
-        if (priorItem) {
-          amounts.set(item.source_key, claimAmount(priorItem, 'current'));
-          ids.delete(item.contract_item_id);
-        } else {
-          amounts.set(item.source_key, null);
-          unmatched++;
-        }
-      }
-    } else {
-      for (const item of group) amounts.set(item.source_key, claimAmount(matches[0], 'current'));
+    if (group.length === 1 && matches.length === 1 && !differentZones(group[0], matches[0])
+        && exactLocation(group[0]) === exactLocation(matches[0])) {
+      amounts.set(group[0].source_key, claimAmount(matches[0], 'current'));
+      used.add(matches[0]);
+      continue;
     }
-    before.delete(key);
+    if (matches.length) {
+      matchUnique(group, matches, contractId, contractId, amounts, used);
+      matchUnique(group, matches, row => carryKey(row, 'previous'), row => carryKey(row, 'cumulative'), amounts, used);
+    }
+    const pending = group.filter(row => !amounts.has(row.source_key));
+    if (!pending.length) continue;
+    const remaining = matches.filter(row => !used.has(row) && claimAmount(row, 'current') !== 0);
+    // New rows have no prior payment. Leave unresolved payments out of both
+    // the delta and the removed list until the corresponding row is known.
+    for (const row of pending) amounts.set(row.source_key, remaining.length ? null : 0);
+    if (remaining.length) unmatched += pending.length;
+    for (const row of remaining) used.add(row);
   }
-  const removed = [...before.values()].flat().filter(item => claimAmount(item, 'current') !== 0);
+  const removed = prior.filter(row => !used.has(row) && claimAmount(row, 'current') !== 0);
   return { amounts, unmatched, removed };
 }
 

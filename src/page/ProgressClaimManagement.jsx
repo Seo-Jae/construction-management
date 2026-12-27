@@ -55,7 +55,7 @@ import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 import { ClaimChangeTable, ClaimComparison, ClaimHistory, ClaimMetrics } from './ProgressClaimReview.jsx';
-import { compareClaimItems, getClaimNeighbors } from '../utils/progressClaimReview.js';
+import { compareClaimItems, getClaimNeighbors, parseClassification } from '../utils/progressClaimReview.js';
 import './ProgressClaimManagement.css';
 
 const DIRECT_SECTION_START = '[직접공사비]';
@@ -954,43 +954,6 @@ const summarizeItems = (items) =>
       cumulativeExpense: 0,
     },
   );
-
-const parseClassification = (classification) => {
-  const rawClassification = String(classification || '').trim();
-  const householdMatch = rawClassification.match(
-    /^(68A|68B|84A|84B|101)(?:$|[_\s(].*)/i,
-  );
-
-  /*
-    현장 엑셀에서 동일한 세대 타입이 회차에 따라
-    68A 또는 68A_기본(1공구)처럼 다르게 표시될 수 있습니다.
-    이 표기 차이는 계약변경이 아니므로 계약 식별값에서는 68A로 통일합니다.
-  */
-  if (householdMatch) {
-    const householdType = householdMatch[1].toUpperCase();
-    return {
-      normalizedClassification: householdType,
-      housingType: householdType,
-      workZone: '',
-    };
-  }
-
-  const match = rawClassification.match(/^(.+?)_(\d+공구)$/);
-
-  if (!match) {
-    return {
-      normalizedClassification: rawClassification,
-      housingType: rawClassification,
-      workZone: '',
-    };
-  }
-
-  return {
-    normalizedClassification: rawClassification,
-    housingType: match[1].trim(),
-    workZone: match[2].trim(),
-  };
-};
 
 const buildSourceKey = ({
   classification,
@@ -3788,7 +3751,7 @@ export default function ProgressClaimManagement({
                     ? <Button onClick={() => setPriorDetail(null)}>전회 조회 실패 · 다시 조회</Button>
                     : <span>전회 조회 중…</span>
                 )}
-                {!detailed && comparison?.unmatched > 0 && <span className="pcr-minus">전회 중복 규격 {comparison.unmatched}건 비교 보류</span>}
+                {!detailed && comparison?.unmatched > 0 && <span className="pcr-minus">전회 품목 {comparison.unmatched}건 비교 보류</span>}
                 {!detailed && comparison?.removed.length > 0 && <span className="pcr-minus" title={comparison.removed.map(row => row.item_name + ' · ' + row.specification).join(', ')}>전회에만 기성이 있는 품목 {comparison.removed.length}건</span>}
               <Chip
                 size="small"
