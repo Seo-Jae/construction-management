@@ -6,7 +6,7 @@
 // v52.48.5.44.7.2 최초계약 양식 구분 안내
 // v52.48.5.44.7.1 최초계약 빈양식 다운로드
 // v52.48.5.44.7 기성 표준양식 다운로드·업로드 v1
-import React, {
+import {
   useCallback,
   useDeferredValue,
   useEffect,
@@ -26,7 +26,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   Fade,
   FormControlLabel,
   IconButton,
@@ -48,12 +47,16 @@ import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
+import { ClaimChangeTable, ClaimComparison, ClaimHistory, ClaimMetrics } from './ProgressClaimReview.jsx';
+import { compareClaimItems, getClaimNeighbors } from '../utils/progressClaimReview.js';
+import './ProgressClaimManagement.css';
 
 const DIRECT_SECTION_START = '[직접공사비]';
 const GRAND_TOTAL_LABEL = '공사비합계';
@@ -92,8 +95,6 @@ const bodyCellSx = {
 
 
 const DEFAULT_CONTRACT_VERSION = '최초계약';
-const DEFAULT_SPLIT_PERCENT = 62;
-const SPLIT_STORAGE_KEY = 'progressClaimSplitPercentV26';
 const COLUMN_WIDTHS_STORAGE_KEY = 'progressClaimColumnWidthsV26';
 const PROCESS_SEPARATOR = ' + ';
 const MAIN_ROW_HEIGHT = 40;
@@ -174,15 +175,6 @@ const loadStoredColumnWidths = () => {
   }
 
   return defaults;
-};
-
-const loadStoredSplitPercent = () => {
-  if (typeof window === 'undefined') return DEFAULT_SPLIT_PERCENT;
-
-  const storedValue = Number(window.localStorage.getItem(SPLIT_STORAGE_KEY));
-  return Number.isFinite(storedValue)
-    ? clamp(storedValue, 38, 78)
-    : DEFAULT_SPLIT_PERCENT;
 };
 
 const estimateTextWidth = (value) => {
@@ -353,6 +345,12 @@ const decodeProcessTypes = (value) =>
 const encodeProcessTypes = (values) =>
   Array.from(new Set((values || []).map((value) => String(value || '').trim()).filter(Boolean)))
     .join(PROCESS_SEPARATOR);
+
+const claimPayload = (item) => {
+  const row = { ...item, process_type: encodeProcessTypes(decodeProcessTypes(item.process_type)) };
+  delete row.validation_errors;
+  return row;
+};
 
 const getProcessDisplayLabel = (value) => {
   const processes = decodeProcessTypes(value);
@@ -1201,75 +1199,12 @@ const parseDirectCostWorksheet = (worksheet) => {
   return parsedItems;
 };
 
-function SummaryCard({
-  label,
-  value,
-  subLabel,
-  color = '#0f172a',
-  active = false,
-  onClick,
-}) {
-  return (
-    <Box
-      component={onClick ? 'button' : 'div'}
-      type={onClick ? 'button' : undefined}
-      onClick={onClick}
-      sx={{
-        minWidth: 148,
-        px: 1.25,
-        py: 0.85,
-        border: active ? '2px solid #2563eb' : '1px solid #dbe3ec',
-        borderRadius: 1.2,
-        bgcolor: active ? '#eff6ff' : '#ffffff',
-        boxShadow: active ? '0 0 0 2px rgba(37, 99, 235, 0.08)' : 'none',
-        appearance: 'none',
-        textAlign: 'left',
-        font: 'inherit',
-        cursor: onClick ? 'pointer' : 'default',
-        transition: 'border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease',
-        '&:hover': onClick
-          ? {
-              borderColor: '#60a5fa',
-              bgcolor: active ? '#eff6ff' : '#f8fafc',
-            }
-          : undefined,
-        '&:focus-visible': onClick
-          ? {
-              outline: '2px solid #2563eb',
-              outlineOffset: 2,
-            }
-          : undefined,
-      }}
-    >
-      <Typography sx={{ color: '#64748b', fontSize: 12, fontWeight: 800 }}>
-        {label}
-      </Typography>
-      <Typography
-        sx={{
-          mt: 0.15,
-          color,
-          fontSize: '0.9rem',
-          fontWeight: 900,
-          fontVariantNumeric: 'tabular-nums',
-        }}
-      >
-        {formatMoney(value)}원
-      </Typography>
-      {subLabel && (
-        <Typography sx={{ mt: 0.1, color: '#94a3b8', fontSize: 12 }}>
-          {subLabel}
-        </Typography>
-      )}
-    </Box>
-  );
-}
-
 export default function ProgressClaimManagement({
   projectName,
   processOptions = [],
 }) {
   const fileInputRef = useRef(null);
-  const splitContainerRef = useRef(null);
+  const historyToggle = useRef(null);
   const mainTableContainerRef = useRef(null);
   const unmappedTableContainerRef = useRef(null);
   const mainScrollFrameRef = useRef(null);
@@ -1305,7 +1240,10 @@ export default function ProgressClaimManagement({
   const [unmappedProcesses, setUnmappedProcesses] = useState([]);
   const [mainTableViewport, setMainTableViewport] = useState({ scrollTop: 0, height: 480 });
   const [unmappedTableViewport, setUnmappedTableViewport] = useState({ scrollTop: 0, height: 420 });
-  const [splitPercent, setSplitPercent] = useState(loadStoredSplitPercent);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [detailed, setDetailed] = useState(false);
+  const [initializing, setInitializing] = useState(true);
+  const [priorDetail, setPriorDetail] = useState(null);
   const [columnWidths, setColumnWidths] = useState(loadStoredColumnWidths);
   const [contractDetailsOpen, setContractDetailsOpen] = useState(false);
   const [currentDetailsOpen, setCurrentDetailsOpen] = useState(false);
@@ -1452,23 +1390,6 @@ export default function ProgressClaimManagement({
   useEffect(() => {
     let cancelled = false;
 
-    setItems([]);
-    setActiveClaimId(null);
-    setActiveClaimStatus('draft');
-    setHasUnsavedChanges(false);
-    setSourceFileName('');
-    setSourceProjectLabel('');
-    setSelectedKeys(new Set());
-    setUnmappedSelectedKeys(new Set());
-    setMainTypeFilter('전체');
-    setSummaryView('contract');
-    setApplySameItem(false);
-    setUnmappedTypeFilter('전체');
-    setUnmappedDialogOpen(false);
-    setProcessPickerOpen(false);
-    setMessage(null);
-    setErrorMessage('');
-
     const initializeDraft = async () => {
       const loadedClaims = await loadClaimList();
       if (cancelled) return;
@@ -1496,22 +1417,12 @@ export default function ProgressClaimManagement({
       setContractVersionLabel(nextDefaults.contractVersionLabel);
     };
 
-    initializeDraft();
+    initializeDraft().finally(() => { if (!cancelled) setInitializing(false); });
 
     return () => {
       cancelled = true;
     };
   }, [projectName, loadClaimList, loadWorkDraft, applyWorkDraft]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    try {
-      window.localStorage.setItem(SPLIT_STORAGE_KEY, String(splitPercent));
-    } catch (error) {
-      console.warn('기성관리 영역 높이 설정을 저장하지 못했습니다:', error);
-    }
-  }, [splitPercent]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1555,6 +1466,13 @@ export default function ProgressClaimManagement({
 
   const handleMainTableScroll = useCallback((event) => {
     const target = event.currentTarget;
+    // Commit an edited cell before it leaves the virtualized window.
+    const focused = document.activeElement;
+    if (focused?.classList.contains('pcr-qty') && target.contains(focused)) {
+      const cell = focused.getBoundingClientRect();
+      const view = target.getBoundingClientRect();
+      if (cell.bottom < view.top || cell.top > view.bottom) focused.blur();
+    }
     if (mainScrollFrameRef.current) cancelAnimationFrame(mainScrollFrameRef.current);
     mainScrollFrameRef.current = requestAnimationFrame(() => {
       setMainTableViewport({
@@ -1577,23 +1495,36 @@ export default function ProgressClaimManagement({
     });
   }, []);
 
+  const busy = initializing || loading || saving || draftSaving || statusChanging || Boolean(deletingClaimId);
+  const { older, newer } = useMemo(() => getClaimNeighbors(claims, claimNo), [claims, claimNo]);
+  const compareWith = items.length ? older : null;
   useEffect(() => {
-    const availableKeys = new Set(items.map((item) => item.source_key));
-    const availableUnmappedKeys = new Set(
-      items
-        .filter((item) => decodeProcessTypes(item.process_type).length === 0)
-        .map((item) => item.source_key),
-    );
+    if (!compareWith || priorDetail?.claim === compareWith) return;
+    let cancelled = false;
+    const loadPrevious = async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_progress_claim_detail', { p_claim_id: compareWith.id });
+        if (error || !Array.isArray(data?.items)) throw error || new Error('전회 상세 자료 없음');
+        if (!cancelled) setPriorDetail({ claim: compareWith, items: data.items });
+      } catch {
+        if (!cancelled) setPriorDetail({ claim: compareWith, failed: true });
+      }
+    };
+    loadPrevious();
+    return () => { cancelled = true; };
+  }, [compareWith, priorDetail]);
 
-    setSelectedKeys((previousKeys) =>
-      new Set(Array.from(previousKeys).filter((key) => availableKeys.has(key))),
-    );
-    setUnmappedSelectedKeys((previousKeys) =>
-      new Set(
-        Array.from(previousKeys).filter((key) => availableUnmappedKeys.has(key)),
-      ),
-    );
-  }, [items]);
+  const comparison = useMemo(() => {
+    if (!compareWith) return compareClaimItems(items, []);
+    if (priorDetail?.claim !== compareWith || !priorDetail.items) return null;
+    return compareClaimItems(items, priorDetail.items);
+  }, [items, compareWith, priorDetail]);
+
+  const handleEditQuantity = (original, next) => {
+    if (isClaimLocked || busy) return;
+    setHasUnsavedChanges(true);
+    setItems(rows => rows.map(row => row === original ? next : row));
+  };
 
   const validItems = useMemo(
     () => items.filter((item) => (item.validation_errors || []).length === 0),
@@ -2552,17 +2483,7 @@ export default function ProgressClaimManagement({
                 contractVersionLabel.trim(),
               p_effective_date: `${baseMonth}-01`,
               p_source_file_name: file.name,
-              p_items: syncableContractItems.map(
-                ({ validation_errors, ...item }) => ({
-                  ...item,
-                  process_type:
-                    encodeProcessTypes(
-                      decodeProcessTypes(
-                        item.process_type,
-                      ),
-                    ),
-                }),
-              ),
+              p_items: syncableContractItems.map(claimPayload),
             },
           );
 
@@ -2658,6 +2579,9 @@ export default function ProgressClaimManagement({
             });
 
           if (previousClaimError) throw previousClaimError;
+          if (Array.isArray(previousClaimDetail?.items)) {
+            setPriorDetail({ claim: previousClaim, items: previousClaimDetail.items });
+          }
 
           const inheritance = inheritPreviousProcessMappings(
             nextItems,
@@ -2724,11 +2648,6 @@ export default function ProgressClaimManagement({
       });
     } catch (error) {
       console.error('기성 엑셀 읽기 오류:', error);
-      setItems([]);
-      setSelectedKeys(new Set());
-      setUnmappedSelectedKeys(new Set());
-      setSourceFileName('');
-      setSourceProjectLabel('');
       setErrorMessage(`엑셀을 읽지 못했습니다: ${error?.message || '알 수 없는 오류'}`);
     } finally {
       setLoading(false);
@@ -3027,30 +2946,6 @@ export default function ProgressClaimManagement({
     setColumnWidths(getDefaultColumnWidths());
   };
 
-  const handleSplitterPointerDown = (event) => {
-    event.preventDefault();
-    const container = splitContainerRef.current;
-    if (!container) return;
-
-    const containerRect = container.getBoundingClientRect();
-    const startY = event.clientY;
-    const startPercent = splitPercent;
-
-    const handlePointerMove = (moveEvent) => {
-      const deltaPercent =
-        ((moveEvent.clientY - startY) / containerRect.height) * 100;
-      setSplitPercent(clamp(startPercent + deltaPercent, 38, 78));
-    };
-
-    const handlePointerUp = () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-  };
-
   const handleDraftSave = async () => {
     if (!projectName) {
       setErrorMessage('임시저장할 현장을 먼저 선택해주세요.');
@@ -3132,10 +3027,7 @@ export default function ProgressClaimManagement({
     setErrorMessage('');
 
     try {
-      const payload = validItems.map(({ validation_errors, ...item }) => ({
-        ...item,
-        process_type: encodeProcessTypes(decodeProcessTypes(item.process_type)),
-      }));
+      const payload = validItems.map(claimPayload);
       const { data, error } = await supabase.rpc('save_progress_claim', {
         p_project_name: projectName,
         p_contract_version_label: contractVersionLabel.trim(),
@@ -3403,7 +3295,11 @@ export default function ProgressClaimManagement({
     }
   };
 
+  const allowSwitch = () => !hasUnsavedChanges ||
+    window.confirm('저장하지 않은 변경 내용이 있습니다. 변경 내용을 버리고 회차를 이동하시겠습니까?');
+
   const handleLoadClaim = async (claimId) => {
+    if (busy || !claimId || claimId === activeClaimId || !allowSwitch()) return;
     setLoading(true);
     setMessage(null);
     setErrorMessage('');
@@ -3537,6 +3433,7 @@ export default function ProgressClaimManagement({
   };
 
   const handleNewClaim = async () => {
+    if (busy || !allowSwitch()) return;
     const nextDefaults = getNextClaimDefaults(claims);
 
     setLoading(true);
@@ -3647,6 +3544,22 @@ export default function ProgressClaimManagement({
     </TableCell>
   );
 
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    historyToggle.current?.focus({ preventScroll: true });
+  };
+  const empty = items.length ? '현재 필터에 해당하는 품목이 없습니다.' :
+    (busy ? '기성 자료를 불러오는 중입니다.' : (
+      <div className="pcr-empty-content">
+        <strong>{claimNo}회차 기성 내역을 작성합니다.</strong>
+        <span>기성 양식에 금회 수량을 입력한 뒤 업로드해 주세요.</span>
+        <div>
+          {older && <Button variant="outlined" onClick={() => handleLoadClaim(older.id)}>{older.claim_no}회차 열기</Button>}
+          <Button variant="outlined" disabled={isClaimLocked} onClick={() => fileInputRef.current?.click()}>기성 양식 업로드</Button>
+        </div>
+      </div>
+    ));
+
   return (
     <>
       <Snackbar
@@ -3684,335 +3597,231 @@ export default function ProgressClaimManagement({
         </Alert>
       </Snackbar>
 
-      <Box
-        ref={splitContainerRef}
-        sx={{
-          height: '100%',
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
-        <Paper
-          variant="outlined"
-          sx={{
-            flex: `0 0 calc(${splitPercent}% - 4px)`,
-            minHeight: 320,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            border: 'none',
-          }}
-        >
-          <Box
-            sx={{
-              px: 1.5,
-              pt: 1.15,
-              pb: 0.8,
-              borderBottom: 'none',
-              bgcolor: '#ffffff',
-            }}
-          >
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.75,
-                flexWrap: 'nowrap',
-                minWidth: 0,
-                minHeight: 48,
-                overflowX: 'auto',
-                pt: 0.45,
-                pb: 0.2,
-              }}
+      <section className="pcr" aria-label="기성 내역서 작성" onKeyDown={event => {
+        if (event.key === 'Escape' && historyOpen && !event.defaultPrevented && !unmappedDialogOpen && !processPickerOpen) closeHistory();
+      }}>
+        <header className="pcr-top">
+          <h1>기성 내역서 작성</h1>
+          <span className={isClaimLocked ? 'pcr-locked' : 'pcr-status'}>
+            {isClaimLocked ? '작성완료' : hasUnsavedChanges ? '수정 중' : '작성 중'}
+          </span>
+          {sourceProjectLabel && <span className="pcr-source" title={sourceFileName}>{sourceProjectLabel}</span>}
+          <div className="pcr-actions" inert={initializing || Boolean(deletingClaimId)}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xlsm"
+              hidden
+              onChange={handleExcelFile}
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={
+                loading ? <CircularProgress size={14} /> : <DownloadRoundedIcon />
+              }
+              disabled={
+                loading ||
+                saving ||
+                draftSaving ||
+                statusChanging ||
+                isClaimLocked ||
+                !projectName
+              }
+              onClick={handleDownloadClaimTemplate}
             >
+              기성 양식 다운로드
+            </Button>
 
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={
+                loading ? <CircularProgress size={14} /> : <UploadFileRoundedIcon />
+              }
+              disabled={loading || saving || draftSaving || statusChanging || isClaimLocked}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              기성 양식 업로드
+            </Button>
 
-              <TextField
-                label={activeClaimId ? '저장 회차' : '새 회차'}
-                type="number"
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={
+                draftSaving ? (
+                  <CircularProgress size={14} />
+                ) : (
+                  <SaveRoundedIcon />
+                )
+              }
+              disabled={draftSaving || saving || loading || statusChanging || isClaimLocked || items.length === 0}
+              onClick={handleDraftSave}
+            >
+              임시저장
+            </Button>
+
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={
+                saving ? (
+                  <CircularProgress size={14} color="inherit" />
+                ) : (
+                  <SaveRoundedIcon />
+                )
+              }
+              disabled={saving || draftSaving || loading || statusChanging || isClaimLocked || validItems.length === 0}
+              onClick={handleSave}
+            >
+              {activeClaimId ? '현재 회차 다시 저장' : '회차 저장'}
+            </Button>
+
+            {activeClaimId && activeClaimStatus === 'draft' && (
+              <Button
                 size="small"
-                value={claimNo}
-                onChange={(event) => {
-                  setClaimNo(Math.max(1, Number(event.target.value) || 1));
-                  setHasUnsavedChanges(true);
-                }}
-                disabled={isClaimLocked}
-                inputProps={{ min: 1 }}
-                InputLabelProps={{ shrink: true }}
-                sx={{ width: 84, flexShrink: 0 }}
-              />
-
-              <KoreanMonthSelect
-                label="기준월"
-                size="small"
-                value={baseMonth}
-                onChange={(event) => {
-                  setBaseMonth(event.target.value);
-                  setHasUnsavedChanges(true);
-                }}
-                disabled={isClaimLocked}
-                sx={{ width: 145, flexShrink: 0 }}
-              />
-
-              <TextField
-                label="계약 버전"
-                size="small"
-                value={contractVersionLabel}
-                onChange={(event) => {
-                  setContractVersionLabel(event.target.value);
-                  setHasUnsavedChanges(true);
-                }}
-                disabled={isClaimLocked}
-                InputLabelProps={{ shrink: true }}
-                sx={{ width: 150, flexShrink: 0 }}
-              />
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xlsm"
-                hidden
-                onChange={handleExcelFile}
-              />
-
-              <Box
-                sx={{
-                  ml: 'auto',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.65,
-                  flexShrink: 0,
-                }}
+                variant="outlined"
+                startIcon={
+                  statusChanging ? (
+                    <CircularProgress size={14} color="inherit" />
+                  ) : (
+                    <CheckCircleRoundedIcon />
+                  )
+                }
+                disabled={
+                  statusChanging ||
+                  saving ||
+                  draftSaving ||
+                  loading ||
+                  hasUnsavedChanges
+                }
+                onClick={handleCompleteClaim}
+                title={
+                  hasUnsavedChanges
+                    ? '변경한 내용을 회차 저장한 뒤 작성완료 처리할 수 있습니다.'
+                    : '작성완료 후에도 작성수정으로 다시 열 수 있습니다.'
+                }
               >
-                {sourceProjectLabel && (
-                  <Chip
-                    size="small"
-                    label={sourceProjectLabel}
-                    sx={{
-                      maxWidth: 300,
-                      '& .MuiChip-label': {
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      },
-                    }}
-                  />
+                작성완료
+              </Button>
+            )}
+
+            {activeClaimId && activeClaimStatus === 'completed' && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={
+                  statusChanging ? (
+                    <CircularProgress size={14} color="inherit" />
+                  ) : (
+                    <EditRoundedIcon />
+                  )
+                }
+                disabled={statusChanging || loading}
+                onClick={handleReopenClaim}
+              >
+                작성수정
+              </Button>
+            )}
+          </div>
+        </header>
+        <div className="pcr-toolbar">
+          <IconButton size="small" aria-label="이전 회차" disabled={!older || busy || listLoading} onClick={() => handleLoadClaim(older.id)}><ChevronLeftRoundedIcon /></IconButton>
+          <TextField
+            label={activeClaimId ? '저장 회차' : '새 회차'}
+            type="number"
+            size="small"
+            value={claimNo}
+            onChange={(event) => {
+              setClaimNo(Math.max(1, Number(event.target.value) || 1));
+              setHasUnsavedChanges(true);
+            }}
+            disabled={busy || isClaimLocked}
+            slotProps={{ htmlInput: { min: 1 } }}
+            InputLabelProps={{ shrink: true }}
+            sx={{ width: 84, flexShrink: 0 }}
+          />
+
+          <KoreanMonthSelect
+            label="기준월"
+            size="small"
+            value={baseMonth}
+            onChange={(event) => {
+              setBaseMonth(event.target.value);
+              setHasUnsavedChanges(true);
+            }}
+            disabled={busy || isClaimLocked}
+            sx={{ width: 145, flexShrink: 0 }}
+          />
+
+          <TextField
+            label="계약 버전"
+            size="small"
+            value={contractVersionLabel}
+            onChange={(event) => {
+              setContractVersionLabel(event.target.value);
+              setHasUnsavedChanges(true);
+            }}
+            disabled={busy || isClaimLocked}
+            InputLabelProps={{ shrink: true }}
+            sx={{ width: 150, flexShrink: 0 }}
+          />
+          <IconButton size="small" aria-label="다음 회차" disabled={!newer || busy || listLoading} onClick={() => handleLoadClaim(newer.id)}><ChevronRightRoundedIcon /></IconButton>
+          <div className="pcr-actions">
+            <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={handleNewClaim} disabled={busy || listLoading}>새 회차</Button>
+            <Button ref={historyToggle} variant="outlined" startIcon={<HistoryRoundedIcon />}
+              aria-controls={historyOpen ? 'pcr-history' : undefined} aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen(open => !open)}>기성 회차 ({claims.length})</Button>
+          </div>
+        </div>
+        <ClaimMetrics summary={summary} contract={contractTotal} current={currentTotal} cumulative={cumulativeTotal}
+          rate={cumulativeRate} count={items.length} active={summaryView} onSelect={handleSummaryViewChange} />
+        <div className={historyOpen ? 'pcr-body pcr-open' : 'pcr-body'}>
+          <div className="pcr-main">
+            <ClaimComparison summary={summary} previous={older} hasItems={items.length > 0} />
+            <section className="pcr-box pcr-sheet">
+              <div className="pcr-heading">
+                <h2>{detailed ? '기성 상세 내역' : '품목별 증감'}</h2>
+                <span className="pcr-count">표시 {filteredItems.length.toLocaleString()} / 전체 {items.length.toLocaleString()}</span>
+                {!detailed && compareWith && !comparison && (
+                  priorDetail?.claim === compareWith && priorDetail.failed
+                    ? <Button onClick={() => setPriorDetail(null)}>전회 조회 실패 · 다시 조회</Button>
+                    : <span>전회 조회 중…</span>
                 )}
-
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={
-                    loading ? <CircularProgress size={14} /> : <DownloadRoundedIcon />
-                  }
-                  disabled={
-                    loading ||
-                    saving ||
-                    draftSaving ||
-                    statusChanging ||
-                    isClaimLocked ||
-                    !projectName
-                  }
-                  onClick={handleDownloadClaimTemplate}
-                  sx={{
-                    minWidth: 128,
-                    height: 38,
-                    px: 1.2,
-                    whiteSpace: 'nowrap',
-                    fontSize: '0.72rem',
-                    borderColor: '#2563eb',
-                    color: '#1d4ed8',
-                  }}
-                >
-                  기성 양식 다운로드
-                </Button>
-
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={
-                    loading ? <CircularProgress size={14} /> : <UploadFileRoundedIcon />
-                  }
-                  disabled={loading || saving || draftSaving || statusChanging || isClaimLocked}
-                  onClick={() => fileInputRef.current?.click()}
-                  sx={{
-                    minWidth: 118,
-                    height: 38,
-                    px: 1.2,
-                    whiteSpace: 'nowrap',
-                    fontSize: '0.72rem',
-                  }}
-                >
-                  기성 양식 업로드
-                </Button>
-
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={
-                    draftSaving ? (
-                      <CircularProgress size={14} />
-                    ) : (
-                      <SaveRoundedIcon />
-                    )
-                  }
-                  disabled={draftSaving || saving || loading || statusChanging || isClaimLocked || items.length === 0}
-                  onClick={handleDraftSave}
-                  sx={{
-                    minWidth: 88,
-                    height: 38,
-                    px: 1.2,
-                    whiteSpace: 'nowrap',
-                    fontSize: '0.72rem',
-                    borderColor: '#64748b',
-                    color: '#475569',
-                  }}
-                >
-                  임시저장
-                </Button>
-
-                <Button
-                  size="small"
-                  variant="contained"
-                  startIcon={
-                    saving ? (
-                      <CircularProgress size={14} color="inherit" />
-                    ) : (
-                      <SaveRoundedIcon />
-                    )
-                  }
-                  disabled={saving || draftSaving || loading || statusChanging || isClaimLocked || validItems.length === 0}
-                  onClick={handleSave}
-                  sx={{
-                    minWidth: activeClaimId ? 132 : 94,
-                    height: 38,
-                    px: 1.2,
-                    whiteSpace: 'nowrap',
-                    fontSize: '0.72rem',
-                    bgcolor: '#0f766e',
-                    '&:hover': { bgcolor: '#115e59' },
-                  }}
-                >
-                  {activeClaimId ? '현재 회차 다시 저장' : '회차 저장'}
-                </Button>
-
-                {activeClaimId && activeClaimStatus === 'draft' && (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="success"
-                    startIcon={
-                      statusChanging ? (
-                        <CircularProgress size={14} color="inherit" />
-                      ) : (
-                        <CheckCircleRoundedIcon />
-                      )
-                    }
-                    disabled={
-                      statusChanging ||
-                      saving ||
-                      draftSaving ||
-                      loading ||
-                      hasUnsavedChanges
-                    }
-                    onClick={handleCompleteClaim}
-                    title={
-                      hasUnsavedChanges
-                        ? '변경한 내용을 회차 저장한 뒤 작성완료 처리할 수 있습니다.'
-                        : '작성완료 후에도 작성수정으로 다시 열 수 있습니다.'
-                    }
-                    sx={{
-                      minWidth: 98,
-                      height: 38,
-                      px: 1.2,
-                      whiteSpace: 'nowrap',
-                      fontSize: '0.72rem',
-                    }}
-                  >
-                    작성완료
-                  </Button>
-                )}
-
-                {activeClaimId && activeClaimStatus === 'completed' && (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="warning"
-                    startIcon={
-                      statusChanging ? (
-                        <CircularProgress size={14} color="inherit" />
-                      ) : (
-                        <EditRoundedIcon />
-                      )
-                    }
-                    disabled={statusChanging || loading}
-                    onClick={handleReopenClaim}
-                    sx={{
-                      minWidth: 98,
-                      height: 38,
-                      px: 1.2,
-                      whiteSpace: 'nowrap',
-                      fontSize: '0.72rem',
-                    }}
-                  >
-                    작성수정
-                  </Button>
-                )}
-              </Box>
-            </Box>
-
-            <Stack
-              direction="row"
-              spacing={0.8}
-              sx={{ mt: 0.9, overflowX: 'auto', pb: 0.1 }}
-            >
-              <SummaryCard
-                label="계약 직접비"
-                value={contractTotal}
-                active={summaryView === 'contract'}
-                onClick={() => handleSummaryViewChange('contract')}
-                subLabel={`전체 ${items.length.toLocaleString()}개 품목 · 재료 ${formatMoney(summary.contractMaterial)} · 노무 ${formatMoney(summary.contractLabor)} · 경비 ${formatMoney(summary.contractExpense)}`}
+                {!detailed && comparison?.unmatched > 0 && <span className="pcr-minus">전회 중복 규격 {comparison.unmatched}건 비교 보류</span>}
+                {!detailed && comparison?.removed.length > 0 && <span className="pcr-minus" title={comparison.removed.map(row => row.item_name + ' · ' + row.specification).join(', ')}>전회에만 기성이 있는 품목 {comparison.removed.length}건</span>}
+              <Chip
+                size="small"
+                color={unmappedCount > 0 ? 'warning' : 'success'}
+                variant="outlined"
+                clickable={!isClaimLocked && unmappedCount > 0}
+                onClick={!isClaimLocked && unmappedCount > 0 ? handleOpenUnmappedDialog : undefined}
+                label={`공정 미연결 ${unmappedCount.toLocaleString()}`}
+                sx={{ fontWeight: 800 }}
               />
-              <SummaryCard
-                label="금회 직접기성"
-                value={currentTotal}
-                color="#0369a1"
-                active={summaryView === 'current'}
-                onClick={() => handleSummaryViewChange('current')}
-                subLabel={`금회 발생 품목 · 재료 ${formatMoney(summary.currentMaterial)} · 노무 ${formatMoney(summary.currentLabor)} · 경비 ${formatMoney(summary.currentExpense)}`}
-              />
-              <SummaryCard
-                label="누계 직접기성"
-                value={cumulativeTotal}
-                color="#0f766e"
-                active={summaryView === 'cumulative'}
-                onClick={() => handleSummaryViewChange('cumulative')}
-                subLabel={`누계율 0% 초과 품목 · 직접비 누계율 ${(cumulativeRate * 100).toFixed(2)}%`}
-              />
-              <SummaryCard
-                label="잔여 직접기성"
-                value={contractTotal - cumulativeTotal}
-                color="#7c2d12"
-                active={summaryView === 'remaining'}
-                onClick={() => handleSummaryViewChange('remaining')}
-                subLabel="누계율 100% 미만 품목"
-              />
-            </Stack>
-
-            <Stack
-              direction="row"
-              spacing={0.7}
-              useFlexGap
-              alignItems="center"
-              sx={{ mt: 0.85, flexWrap: 'wrap' }}
-            >
+              {errorRowCount > 0 && (
+                <Chip
+                  size="small"
+                  color="error"
+                  label={`오류 ${errorRowCount.toLocaleString()}`}
+                />
+              )}
+                <div className="pcr-tabs">
+                  {[false, true].map(mode => (
+                    <button type="button" key={String(mode)} aria-pressed={detailed === mode}
+                      onClick={() => { setDetailed(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>
+                      {mode ? '상세 내역' : '회차 비교'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pcr-filters">
               <TextField
                 size="small"
                 placeholder="타입·품명·규격·공정 검색"
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
-                sx={{ width: 235 }}
+                sx={{ width: 192 }}
               />
               <TextField
                 select
@@ -4020,7 +3829,7 @@ export default function ProgressClaimManagement({
                 label="구분"
                 value={mainTypeFilter}
                 onChange={(event) => setMainTypeFilter(event.target.value)}
-                sx={{ width: 145 }}
+                sx={{ width: 125 }}
               >
                 <MenuItem value="전체">전체</MenuItem>
                 {mainTypeOptions.map((type) => (
@@ -4035,7 +3844,7 @@ export default function ProgressClaimManagement({
                 label="옵션"
                 value={optionFilter}
                 onChange={(event) => setOptionFilter(event.target.value)}
-                sx={{ width: 100 }}
+                sx={{ width: 90 }}
               >
                 {['전체', '기본', '확장'].map((option) => (
                   <MenuItem key={option} value={option}>
@@ -4067,77 +3876,31 @@ export default function ProgressClaimManagement({
                 }
                 label={
                   <Typography sx={{ fontSize: 12 }}>
-                    동일 품명에 공정 함께 적용
+                    동일 품명 함께 적용
                   </Typography>
                 }
               />
-
-              <Divider orientation="vertical" flexItem />
-
-              <Button
-                size="small"
-                variant="outlined"
-                disabled={isClaimLocked || selectedKeys.size === 0}
-                onClick={handleOpenBulkProcessPicker}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                선택 행 공정 ({selectedKeys.size.toLocaleString()})
-              </Button>
-              <Button
-                size="small"
-                disabled={isClaimLocked || selectedKeys.size === 0}
-                onClick={handleClearSelectedProcesses}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                공정 해제
-              </Button>
-              <Button
-                size="small"
-                disabled={selectedKeys.size === 0}
-                onClick={() => setSelectedKeys(new Set())}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                선택 해제
-              </Button>
-              <Button
-                size="small"
-                onClick={handleResetColumnWidths}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                열 너비 초기화
-              </Button>
-
-              <Box sx={{ flexGrow: 1 }} />
-              <Chip
-                size="small"
-                color="primary"
-                variant="outlined"
-                label={`표시 ${filteredItems.length.toLocaleString()} / 전체 ${items.length.toLocaleString()}`}
-              />
-              <Chip
-                size="small"
-                color={unmappedCount > 0 ? 'warning' : 'success'}
-                variant="outlined"
-                clickable={!isClaimLocked && unmappedCount > 0}
-                onClick={!isClaimLocked && unmappedCount > 0 ? handleOpenUnmappedDialog : undefined}
-                label={`공정 미연결 ${unmappedCount.toLocaleString()}`}
-                sx={{ fontWeight: 800 }}
-              />
-              {errorRowCount > 0 && (
-                <Chip
-                  size="small"
-                  color="error"
-                  label={`오류 ${errorRowCount.toLocaleString()}`}
-                />
-              )}
-            </Stack>
-          </Box>
-
-          <TableContainer
-            ref={mainTableContainerRef}
-            onScroll={handleMainTableScroll}
-            sx={{ flexGrow: 1, minHeight: 0, overflow: 'auto' }}
-          >
+                <div className="pcr-actions">
+                  {selectedKeys.size > 0 && <>
+                    <Button size="small" variant="outlined" disabled={busy || isClaimLocked} onClick={handleOpenBulkProcessPicker}>
+                      선택 공정 연결 ({selectedKeys.size.toLocaleString()})
+                    </Button>
+                    <Button size="small" disabled={busy || isClaimLocked} onClick={handleClearSelectedProcesses}>공정 해제</Button>
+                    <Button size="small" onClick={() => setSelectedKeys(new Set())}>선택 해제</Button>
+                  </>}
+                  {detailed && <Button size="small" onClick={handleResetColumnWidths}>열 너비 초기화</Button>}
+                </div>
+              </div>
+          <TableContainer ref={mainTableContainerRef} onScroll={handleMainTableScroll}
+            className="pcr-list" sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            {!detailed ? <ClaimChangeTable
+              visible={visibleFilteredItems} top={mainTopSpacerHeight} bottom={mainBottomSpacerHeight}
+              comparison={comparison} getKeys={getItemSourceKeys} selected={selectedKeys}
+              onSelect={handleToggleSelectedKeys} all={allFilteredSelected} some={someFilteredSelected}
+              toggleAll={handleToggleFilteredSelection} onProcess={handleOpenRowProcessPicker}
+              processLabel={getProcessDisplayLabel} locked={isClaimLocked || busy}
+              onEdit={handleEditQuantity} onError={setErrorMessage} empty={empty} rowHeight={MAIN_ROW_HEIGHT}
+            /> : (
             <Table
               stickyHeader
               size="small"
@@ -4582,309 +4345,20 @@ export default function ProgressClaimManagement({
                 )}
               </TableBody>
             </Table>
+            )}
           </TableContainer>
-        </Paper>
-
-        <Box
-          onPointerDown={handleSplitterPointerDown}
-          onDoubleClick={() => setSplitPercent(DEFAULT_SPLIT_PERCENT)}
-          title="위아래로 드래그해 영역 높이를 조절합니다. 더블클릭하면 기본 높이로 돌아갑니다."
-          sx={{
-            flex: '0 0 8px',
-            height: 8,
-            cursor: 'row-resize',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            userSelect: 'none',
-            touchAction: 'none',
-            '&::before': {
-              content: '""',
-              width: 72,
-              height: 3,
-              borderRadius: 99,
-              bgcolor: '#94a3b8',
-            },
-            '&:hover': { bgcolor: '#e0f2fe' },
-          }}
-        />
-
-        <Paper
-          variant="outlined"
-          sx={{
-            flex: '1 1 0',
-            minHeight: 170,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            borderColor: '#cbd5e1',
-          }}
-        >
-          <Stack
-            direction="row"
-            alignItems="center"
-            spacing={0.8}
-            sx={{
-              px: 1.4,
-              py: 0.8,
-              borderBottom: '1px solid #cbd5e1',
-              bgcolor: '#f8fafc',
-            }}
-          >
-            <Box sx={{ flexGrow: 1 }}>
-              <Typography
-                sx={{ color: '#0f172a', fontSize: '0.85rem', fontWeight: 900 }}
-              >
-                등록된 기성 회차
-              </Typography>
-              <Typography sx={{ color: '#64748b', fontSize: 12 }}>
-                가운데 조절바를 드래그하면 목록 영역 높이를 자유롭게 바꿀 수 있습니다.
-              </Typography>
-            </Box>
-            <Button
-              size="small"
-              startIcon={<AddRoundedIcon />}
-              onClick={handleNewClaim}
-            >
-              새 회차
-            </Button>
-            <Button
-              size="small"
-              startIcon={
-                listLoading ? (
-                  <CircularProgress size={14} />
-                ) : (
-                  <RefreshRoundedIcon />
-                )
-              }
-              disabled={listLoading}
-              onClick={loadClaimList}
-            >
-              새로고침
-            </Button>
-          </Stack>
-
-          <TableContainer sx={{ flexGrow: 1, minHeight: 0, overflow: 'auto' }}>
-            <Table stickyHeader size="small" sx={{ minWidth: 1320 }}>
-              <TableHead>
-                <TableRow>
-                  {[
-                    '회차',
-                    '기준월',
-                    '계약 버전',
-                    '계약 직접비',
-                    '금회 직접기성',
-                    '누계 직접기성',
-                    '잔여 직접기성',
-                    '누계율',
-                    '품목수',
-                    '등록·수정자',
-                    '최종 수정일',
-                    '상태',
-                    '관리',
-                  ].map((label) => (
-                    <TableCell
-                      key={label}
-                      sx={{ ...headerCellSx, textAlign: 'center' }}
-                      align="center"
-                    >
-                      {label}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {claims.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={13}
-                      align="center"
-                      sx={{ py: 5, color: '#94a3b8' }}
-                    >
-                      {listLoading
-                        ? '기성 회차를 불러오는 중입니다.'
-                        : '아직 등록된 기성 회차가 없습니다.'}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  claims.map((claim) => {
-                    const claimContractTotal =
-                      toNumber(claim.contract_material_amount) +
-                      toNumber(claim.contract_labor_amount) +
-                      toNumber(claim.contract_expense_amount);
-                    const claimCurrentTotal =
-                      toNumber(claim.current_material_amount) +
-                      toNumber(claim.current_labor_amount) +
-                      toNumber(claim.current_expense_amount);
-                    const claimCumulativeTotal =
-                      toNumber(claim.cumulative_material_amount) +
-                      toNumber(claim.cumulative_labor_amount) +
-                      toNumber(claim.cumulative_expense_amount);
-                    const claimRemainingTotal =
-                      claimContractTotal - claimCumulativeTotal;
-                    const claimRate =
-                      claimContractTotal > 0
-                        ? claimCumulativeTotal / claimContractTotal
-                        : 0;
-
-                    return (
-                      <TableRow
-                        key={claim.id}
-                        hover
-                        selected={activeClaimId === claim.id}
-                        onClick={() => handleLoadClaim(claim.id)}
-                        sx={{ cursor: 'pointer', height: DIALOG_ROW_HEIGHT }}
-                      >
-                        <TableCell sx={{ ...bodyCellSx, fontWeight: 900 }}>
-                          {claim.claim_no}회차
-                        </TableCell>
-                        <TableCell sx={bodyCellSx}>
-                          {String(claim.base_month || '').slice(0, 7)}
-                        </TableCell>
-                        <TableCell sx={bodyCellSx}>
-                          {claim.contract_version?.version_label || '-'}
-                        </TableCell>
-                        <TableCell
-                          sx={{
-                            ...bodyCellSx,
-                            ...numberCellSx,
-                            color: '#334155',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {formatMoney(claimContractTotal)}원
-                        </TableCell>
-                        <TableCell
-                          sx={{
-                            ...bodyCellSx,
-                            ...numberCellSx,
-                            color: '#0369a1',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {formatMoney(claimCurrentTotal)}원
-                        </TableCell>
-                        <TableCell
-                          sx={{
-                            ...bodyCellSx,
-                            ...numberCellSx,
-                            color: '#0f766e',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {formatMoney(claimCumulativeTotal)}원
-                        </TableCell>
-                        <TableCell
-                          sx={{
-                            ...bodyCellSx,
-                            ...numberCellSx,
-                            color: '#7c2d12',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {formatMoney(claimRemainingTotal)}원
-                        </TableCell>
-                        <TableCell sx={{ ...bodyCellSx, ...numberCellSx }}>
-                          {(claimRate * 100).toFixed(2)}%
-                        </TableCell>
-                        <TableCell sx={{ ...bodyCellSx, ...numberCellSx }}>
-                          {Number(claim.item_count || 0).toLocaleString()}
-                        </TableCell>
-                        <TableCell sx={bodyCellSx}>
-                          {claim.updated_by_name || claim.created_by_name || '-'}
-                        </TableCell>
-                        <TableCell sx={bodyCellSx}>
-                          {claim.updated_at
-                            ? new Date(claim.updated_at).toLocaleString('ko-KR')
-                            : '-'}
-                        </TableCell>
-                        <TableCell sx={bodyCellSx}>
-                          <Chip
-                            size="small"
-                            label={
-                              claim.status === 'completed' ? '작성완료' : '작성중'
-                            }
-                            color={
-                              claim.status === 'completed' ? 'success' : 'warning'
-                            }
-                            variant="outlined"
-                            sx={{ height: 21, fontSize: '0.59rem' }}
-                          />
-                        </TableCell>
-                        <TableCell
-                          align="center"
-                          sx={{
-                            ...bodyCellSx,
-                            px: 0.45,
-                            minWidth: 78,
-                          }}
-                        >
-                          <Button
-                            size="small"
-                            color="error"
-                            variant="outlined"
-                            startIcon={
-                              deletingClaimId === claim.id ? (
-                                <CircularProgress
-                                  size={12}
-                                  color="inherit"
-                                />
-                              ) : (
-                                <DeleteOutlineRoundedIcon
-                                  sx={{
-                                    fontSize:
-                                      '15px !important',
-                                  }}
-                                />
-                              )
-                            }
-                            disabled={
-                              Boolean(
-                                deletingClaimId,
-                              ) ||
-                              Number(
-                                claim.claim_no ||
-                                  0,
-                              ) !==
-                                latestRegisteredClaimNo
-                            }
-                            onClick={(event) =>
-                              handleDeleteClaim(
-                                event,
-                                claim,
-                              )
-                            }
-                            title={
-                              Number(
-                                claim.claim_no ||
-                                  0,
-                              ) ===
-                              latestRegisteredClaimNo
-                                ? `${claim.claim_no}회차 삭제`
-                                : '누계 보호를 위해 최근 회차부터 삭제할 수 있습니다.'
-                            }
-                            sx={{
-                              minWidth: 62,
-                              height: 25,
-                              px: 0.7,
-                              fontSize:
-                                '0.61rem',
-                              whiteSpace:
-                                'nowrap',
-                            }}
-                          >
-                            삭제
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-      </Box>
+              <footer className="pcr-foot">
+                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : '금회 수량 입력 · Enter로 다음 행 이동'}</span>
+                <b>금회 직접기성 {formatMoney(currentTotal)}원</b>
+              </footer>
+            </section>
+          </div>
+          {historyOpen && <ClaimHistory claims={claims} activeId={activeClaimId} latestNo={latestRegisteredClaimNo}
+            live={hasUnsavedChanges ? { claimNo, currentTotal, cumulativeTotal, contractTotal } : null}
+            getVersion={getClaimVersionLabel} busy={busy} listLoading={listLoading} onLoad={handleLoadClaim}
+            onDelete={handleDeleteClaim} onRefresh={loadClaimList} onClose={closeHistory} />}
+        </div>
+      </section>
 
       <Dialog
         open={processPickerOpen}
