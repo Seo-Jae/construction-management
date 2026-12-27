@@ -34,6 +34,7 @@ export const GUIDE_GROUPS = [
   { id: 'drawing-quantity-group', label: '타입별 도면 분석', direct: true, items: [{ id: 'drawing-quantity', label: '타입별 도면 분석' }] },
   { id: 'material-group', label: '자재관리', items: [
     { id: 'material-unit-price', label: '일위대가 작성' },
+    { id: 'material-takeoff', label: '자재 실행물량 산출' },
     { id: 'material-order', label: '자재 발주 작성', systemPreparing: true },
     { id: 'material-input-status', label: '자재 투입 현황' },
   ] },

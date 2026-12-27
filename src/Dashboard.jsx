@@ -83,6 +83,7 @@ import WeeklyOverviewArchive from './page/WeeklyOverviewArchive.jsx';
 import MaterialOrderUpload from './page/MaterialOrderUpload.jsx';
 import MaterialInputStatus from './page/MaterialInputStatus.jsx';
 import UnitPriceAnalysis from './page/UnitPriceAnalysis.jsx';
+import MaterialWallTakeoff from './page/MaterialWallTakeoff.jsx';
 import LaborContractManagement from './page/LaborContractManagement.jsx';
 import ProgressClaimManagement from './page/ProgressClaimManagement.jsx';
 import ContractItemProcessMapping from './page/ContractItemProcessMapping.jsx';
@@ -310,6 +311,7 @@ const viewTitles = {
   'material-master': '자재 마스터 관리',
   'material-input-status': '자재 투입 현황',
   'material-unit-price': '일위대가 작성',
+  'material-takeoff': '자재 실행물량 산출',
   'drawing-quantity': '타입별 도면 분석',
   'payment-claim': '기성 내역서 작성',
   'payment-contract-mapping': '계약 품목 공정 연결',
@@ -354,6 +356,7 @@ const VIEW_PERMISSION_KEYS = {
   'material-master': 'material.input.view',
   'material-input-status': 'material.input.view',
   'material-unit-price': 'material.input.view',
+  'material-takeoff': 'material.input.view',
   'payment-claim': 'claim.statement.view',
   'payment-contract-mapping': 'claim.process_link.view',
   'payment-sales-status': 'claim.sales.view',
@@ -3269,7 +3272,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
         {isWorkPage && !['approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
-          !(activeProjectName && ['material-unit-price', 'material-order', 'material-input-status'].includes(workspaceView)) &&
+          !(activeProjectName && ['material-unit-price', 'material-takeoff', 'material-order', 'material-input-status'].includes(workspaceView)) &&
           !(workspaceView === 'labor-contract' && activeProjectName) &&
           !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
           <header className="erp-heading erp-page-heading">
@@ -3619,6 +3622,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             />
           )}
 
+          {currentView === 'material-takeoff' && activeProjectName && (
+            <MaterialWallTakeoff
+              key={activeProjectName}
+              projectName={activeProjectName}
+              canManage={isSuperAdmin || hasPermission('material.input.edit', activeProjectName) === true}
+            />
+          )}
           {currentView ===
             'material-order' &&
             activeProjectName && (

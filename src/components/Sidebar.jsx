@@ -85,6 +85,10 @@ const materialMenus = [
     label: '일위대가 작성',
   },
   {
+    value: 'material-takeoff',
+    label: '자재 실행물량 산출',
+  },
+  {
     value: 'material-order',
     label: '자재 발주 작성',
   },
