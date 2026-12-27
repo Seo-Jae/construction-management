@@ -35,9 +35,10 @@ export function wallTemplates(specs, masters) {
     const runner = part(s.items ?? [], 'RUNNER', shape, masters);
     const stud = part(s.items ?? [], 'STUD', shape, masters);
     const valid = Boolean(shape && runner && stud);
-    return { id: s.id, label: s.detail_category, shape, runner, stud, valid,
+    const double = /더블|DOUBLE/i.test(s.detail_category);
+    return { id: s.id, label: s.detail_category, shape, double, runner, stud, valid,
       warn: valid && (runner.mismatch || stud.mismatch) };
-  }).sort((a,b) => Number(a.shape) - Number(b.shape));
+  }).sort((a,b) => Number(a.shape) - Number(b.shape) || Number(a.double)-Number(b.double));
 }
 
 export function changeWallLinks(current, lines, id) {
@@ -71,7 +72,10 @@ export function matchWallProfile(wall, templates) {
     choices = [width - board, width - 2 * board].filter(n => n > 0);
     explanation = width + 'T · 석고 ' + board + 'mm 기준';
   }
-  const matches = templates.filter(t => choices.includes(Number(t.shape)));
+  // A finished thickness never implies a second frame.
+  const double = /더블|DOUBLE/.test(spec);
+  if (double && !explicit.length) return review('더블 시공 형번을 확인해 주세요.');
+  const matches = templates.filter(t => Boolean(t.double) === double && choices.includes(Number(t.shape)));
   if (!matches.length) return review(explanation + ' · ' + (choices.length ? choices.join(' / ') + 'mm와 일치하는 형번이 없습니다.' : '벽체 두께를 확인해 주세요.'));
   if (matches.length > 1) return review(explanation + ' · ' + matches.map(t=>t.shape+'형').join(' / ') + ' 중 적용 형번을 확인해 주세요.');
   const [t] = matches;
@@ -95,43 +99,102 @@ export function autoLinkWalls(walls, templates, links) {
 
 const sum = (rows, key) => rows.reduce((n, row) => n + (row[key] || 0), 0);
 const rounded = n => Math.round(n * 1e6) / 1e6;
-// Round up full stock pieces once per profile, after summing its lengths.
 const pieces = (meters, mm) => Math.ceil(Math.round(meters * 1e6) / (mm * 1000));
 function totals(rows) {
   return { area: rounded(sum(rows, 'area')), runner: rounded(sum(rows, 'runner')), stud: rounded(sum(rows, 'stud')) };
 }
 
+// Keep existing one-to-one UUIDs compact. An array is an explicit breakdown of
+// the original area, never a multiplier. UI input remains text until saving.
+export function splitProblem(allocations, area) {
+  if (allocations.length < 2 || allocations.some(a => !a.id)) return '배분할 형번을 모두 선택해 주세요.';
+  if (new Set(allocations.map(a => a.id)).size !== allocations.length) return '같은 일위대가는 한 줄로 합쳐 주세요.';
+  if (allocations.some(a => !/^\d+(?:\.\d{1,6})?$/.test(String(a.area))
+      || !(Number(a.area) > 0) || Number(a.area) > area || !Number.isSafeInteger(Math.round(a.area * 1e6)))) {
+    return '각 면적은 실행면적 이내에서 0보다 크게 입력해 주세요. 소수점은 6자리까지 가능합니다.';
+  }
+  const diff = remainingArea(area, allocations);
+  if (diff) return '배분 면적이 ' + Math.abs(diff).toLocaleString('ko-KR',{ maximumFractionDigits: 6 }) +
+    '㎡ ' + (diff > 0 ? '부족합니다.' : '초과합니다.');
+  return '';
+}
+
+export function remainingArea(area, allocations) {
+  return rounded(area - allocations.reduce((n,a) => n + (Number(a.area) || 0), 0));
+}
+
+export function changeAllocation(allocations, area, index, patch) {
+  const next = allocations.map((a,i) => i === index ? { ...a,...patch } : a);
+  if ('area' in patch && index < next.length-1) {
+    const left = remainingArea(area,next.slice(0,-1));
+    next[next.length-1] = { ...next.at(-1), area: left > 0 ? left : '' };
+  }
+  return next;
+}
+
+export function persistedLinks(links) {
+  return Object.fromEntries(Object.entries(links).map(([line,value]) => [line,Array.isArray(value)
+    ? value.map(({id,area}) => ({id,area:Number(area)})) : value]));
+}
+
+// Aggregate net metres by rate first, then ceil once per physical profile.
+// A double rate already contains both frames. Its wall area is counted once.
 export function calculateWalls(walls, templates, { links, rate, runnerMM, studMM }) {
   const byId = new Map(templates.filter(t => t.valid).map(t => [t.id, t]));
   const groups = new Map();
   const measure = (area, part) => rounded(area * part.net * (100 + rate) / 100);
   const rows = walls.map(w => {
     const area = ['M2', 'M²', '㎡'].includes(clean(w.unit).toUpperCase()) ? positive(w.area) : null;
-    const id = links[w.line];
-    const template = byId.get(id);
-    const row = { ...w, area, id, template };
-    if (!area || !template) return row;
-    row.runner = measure(area, template.runner);
-    row.stud = measure(area, template.stud);
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(row);
+    const link = links[w.line];
+    const split = Array.isArray(link);
+    const id = split ? undefined : link;
+    const allocations = split ? link : id ? [{id,area}] : [];
+    const row = { ...w, area, id, split, allocations, template: byId.get(id) };
+    if (!link) return row;
+    row.problem = !area ? '실행면적과 단위를 확인해 주세요.' : split ? splitProblem(allocations,area) : '';
+    if (!row.problem && allocations.some(a => !byId.has(a.id))) row.problem = '사용할 수 없는 일위대가를 변경하거나 해제해 주세요.';
+    if (row.problem) return row;
+    const entries = allocations.map(a => {
+      const template = byId.get(a.id);
+      const entry = { ...w, id:a.id, template, area:Number(a.area),
+        runner:measure(a.area,template.runner), stud:measure(a.area,template.stud) };
+      // A mismatching master cannot be combined with another valid rate.
+      const key = template.warn ? template.id : template.shape;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
+      return entry;
+    });
+    row.entries = entries;
+    row.warn = entries.some(e => e.template.warn);
+    row.runner = rounded(sum(entries,'runner'));
+    row.stud = rounded(sum(entries,'stud'));
     return row;
   });
-  const summary = Array.from(groups, ([id, items]) => {
-    const total = totals(items);
-    return { ...total, id, items, template: byId.get(id),
+  const summary = Array.from(groups, ([key, items]) => {
+    const rates = new Map();
+    for (const entry of items) {
+      if (!rates.has(entry.id)) rates.set(entry.id,[]);
+      rates.get(entry.id).push(entry);
+    }
+    const subtotals = Array.from(rates, ([id, entries]) => {
+      const area = rounded(sum(entries,'area'));
+      const template = byId.get(id);
+      return { id, area, template, runner: measure(area,template.runner), stud: measure(area,template.stud) };
+    });
+    const total = totals(subtotals);
+    return { ...total, id:subtotals[0].id, key, items, subtotals, template:subtotals[0].template,
+      lineCount:new Set(items.map(item => item.line)).size,
       runnerCount: pieces(total.runner, runnerMM), studCount: pieces(total.stud, studMM) };
   }).sort((a,b) => Number(a.template.shape) - Number(b.template.shape));
-  const linked = rows.filter(row => row.runner != null);
-  const total = { ...totals(linked), runnerCount: sum(summary,'runnerCount'), studCount: sum(summary,'studCount') };
-  const unlinked = rows.filter(row => row.runner == null);
+  const linked = rows.filter(row => row.entries);
+  const total = { ...totals(summary), area: rounded(sum(linked,'area')),
+    runnerCount: sum(summary,'runnerCount'), studCount: sum(summary,'studCount') };
+  const unlinked = rows.filter(row => !row.entries);
   const allArea = rounded(sum(rows, 'area'));
-  // With equal net rates we can preview the length without guessing a profile.
-  // Never count that preview in the linked quantities or stock piece totals.
   const first = templates[0];
   const same = first?.valid && templates.every(t => t.valid &&
     t.runner.net === first.runner.net && t.stud.net === first.stud.net);
-  const estimate = same && unlinked.length && rows.every(w => w.area && (!w.id || w.template))
+  const estimate = same && unlinked.length && rows.every(w => w.area && !w.problem)
     ? { runner: measure(allArea,first.runner), stud: measure(allArea,first.stud), template: first } : null;
   return { rows, summary, total, allArea, linked: linked.length, unlinked, estimate };
 }

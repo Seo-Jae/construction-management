@@ -9,7 +9,7 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import { useDraftGuard, useDraftState } from '../hooks/useDraftNavigation';
-import { autoLinkWalls, calculateWalls, changeWallLinks, lengthOptions, markupOptions, matchWallProfile } from '../utils/materialWallTakeoff';
+import { autoLinkWalls, calculateWalls, changeAllocation, changeWallLinks, remainingArea, lengthOptions, markupOptions, matchWallProfile } from '../utils/materialWallTakeoff';
 import { loadWallData, saveWallData } from '../utils/materialWallData';
 import './MaterialWorkspace.css';
 import './MaterialWallTakeoff.css';
@@ -46,10 +46,67 @@ function SectionDrawing({ stud }) {
   </svg>;
 }
 
+const profileLabel = t => t.shape + '형' + (t.double ? ' 더블' : '');
+function AllocationEditor({ wall, templates, connect, locked }) {
+  const { line, area, allocations, split } = wall;
+  const [editing, setEditing] = useState(null);
+  const assign = value => connect([line], value);
+  const left = remainingArea(area,allocations);
+  const add = () => assign([
+    ...(split ? allocations : [{ id:wall.id ?? '', area:wall.id ? area : '' }]),
+    { id:'', area:split && left > 0 ? left : '' },
+  ]);
+  const remove = i => {
+    const next = allocations.filter((_,idx) => idx !== i);
+    assign(next.length === 1 ? next[0].id : next);
+  };
+  const change = (i,patch) => assign(changeAllocation(allocations, area, i, patch));
+  return <div className="wt-alloc">
+    <div className="wt-line"><b>{split ? '형번별 면적 배분' : '연결 일위대가'}</b>
+      {!locked && <div className="wt-tools">
+        {split && <Button variant="outlined" onClick={() => assign('')}>전체 해제</Button>}
+        <Button variant="outlined" disabled={!area || allocations.length >= templates.filter(t=>t.valid).length}
+          onClick={add}>{split ? '+ 형번 추가' : '면적 나누기'}</Button>
+      </div>}
+    </div>
+    {!split ? <ProfileSelect label="연결 일위대가" value={wall.id} templates={templates} onChange={assign} disabled={locked}/>
+      : <>
+        <div className="wt-alloc-line"><span>일위대가</span><span className="wt-num">면적 (㎡)</span></div>
+        {allocations.map((a,i) => <div className="wt-alloc-line" key={i}>
+          <ProfileSelect label={i+1+'번째 형번'} templates={templates.filter(t => t.id===a.id || !allocations.some(x => x.id===t.id))}
+            value={a.id} onChange={id => change(i,{id})} disabled={locked} batch/>
+          <input aria-label={i+1+'번째 면적'} inputMode="decimal" autoComplete="off"
+            value={editing === i || !a.area || a.area === '.' ? a.area : fmt(Number(a.area))}
+            disabled={locked} placeholder="0" onFocus={e => { setEditing(i); e.target.select(); }}
+            onBlur={() => {
+              setEditing(null);
+              if (String(a.area).endsWith('.')) change(i,{area:parseFloat(a.area)});
+            }}
+            onChange={e => {
+              const value = e.target.value.replaceAll(',','').replace(/^\./,'0.');
+              if (/^\d*(\.\d{0,6})?$/.test(value)) change(i,{area:value});
+            }}/>
+          {!locked && <IconButton aria-label={i+1+'번째 배분 삭제'} size="small" onClick={() => remove(i)}><Close fontSize="small"/></IconButton>}
+        </div>)}
+        <div className="wt-line wt-balance"><span>배분 {fmt(area-left)}㎡</span>
+          <b className={left ? 'wt-warn' : 'wt-stud'}>{left<0 ? '초과 ' : '잔여 '}{fmt(Math.abs(left))}㎡</b></div>
+        {!locked && <small>앞줄 면적을 바꾸면 마지막 줄에 잔여 면적이 채워집니다.</small>}
+        {wall.problem && <p role="alert" className="wt-alert">{wall.problem}</p>}
+        {wall.entries?.map(e => <section className="wt-breakdown" key={e.id}>
+          <div className="wt-line"><b>{profileLabel(e.template)}</b><span>{fmt(e.area)}㎡</span></div>
+          {parts.map(k => <div className={'wt-line wt-'+k} key={k}>
+            <span>{names[k]} · {fmt(e.template[k].net)} m/㎡</span><b>{fmt(e[k])} m</b></div>)}
+          {e.template.warn && <span className="wt-warn">자재 규격 확인 · 주요 자재 반영 제외</span>}
+        </section>)}
+        {!!wall.entries && <div className="wt-line wt-balance"><b>합계</b><b>런너 {fmt(wall.runner)} m · 스터드 {fmt(wall.stud)} m</b></div>}
+      </>}
+  </div>;
+}
+
 function WallDetails({ result, wall, templates, rate, select, connect, locked }) {
   const template = wall.template;
   const match = matchWallProfile(wall, templates);
-  const group = result.summary.find(g => g.id === wall.id);
+  const group = result.summary.find(g => g.items.some(item => item.id === wall.id));
   const index = result.rows.indexOf(wall);
   return <aside className="wt-box wt-detail" aria-label="규격별 산출 상세">
     <header><h2>규격별 산출 상세</h2>
@@ -58,24 +115,23 @@ function WallDetails({ result, wall, templates, rate, select, connect, locked })
     <div className="wt-scroll wt-body">
       <div className="wt-line"><b>{wall.location} · {wall.name}</b><strong>{fmt(wall.area)} ㎡</strong></div>
       <div className="wt-spec">{wall.spec}</div>
-      <label>연결 일위대가
-        <ProfileSelect label="연결 일위대가" value={wall.id} templates={templates} onChange={id => connect([wall.line], id)} disabled={locked}/>
-      </label>
+      <AllocationEditor {...{wall,templates,connect,locked}}/>
       {wall.area == null && <p className="wt-alert">내역서의 실행수량과 면적 단위를 확인해 주세요.</p>}
       {!template && wall.id && <p className="wt-alert">일위대가가 변경되었습니다. 규격을 다시 선택해 주세요.</p>}
-      {wall.area && !wall.id && <p className={match.id ? '' : 'wt-alert'}>
+      {wall.area && !wall.split && !wall.id && <p className={match.id ? '' : 'wt-alert'}>
         <b>{match.id ? '연결 가능' : '확인 필요'}</b> · {match.reason}
       </p>}
       {template && <p className={template.warn ? 'wt-alert' : ''}>{template.warn
         ? '확인 필요 · 자재 규격이 일치할 때까지 주요 자재 반영에서 제외됩니다.'
         : match.id === wall.id ? match.reason : '직접 지정한 형번으로 산출합니다.'}</p>}
       {parts.map(key => {
+        if (wall.split) return null;
         const item = (template ?? result.estimate?.template)?.[key];
         if (!item) return null;
         const length = template ? wall[key] : wall.area * item.net * (100 + rate) / 100;
         return <section key={key} className={'wt-part wt-' + key}>
           <SectionDrawing stud={key === 'stud'} />
-          <div><b>{names[key]} · {template ? template.shape + '형' : '공통 정미 기준'}</b>
+          <div><b>{names[key]} · {template ? profileLabel(template) : '공통 정미 기준'}</b>
             <small>{template ? item.spec.replaceAll('*', '×') : '형번 미지정'}</small></div>
           <div className="wt-line"><span>정미 {fmt(item.net)} m/㎡{rate > 0 && ' · 할증 ' + rate + '%'}</span>
             <strong>{!template && '예상 '}{fmt(length)} m</strong></div>
@@ -84,7 +140,7 @@ function WallDetails({ result, wall, templates, rate, select, connect, locked })
         </section>;
       })}
       {group && <div className="wt-subtotal">
-        <div className="wt-line"><b>{template.shape}형 합계</b><span>{group.items.length}개 규격 · {fmt(group.area)} ㎡</span></div>
+        <div className="wt-line"><b>{template.shape}형 합계</b><span>{group.lineCount}개 규격 · {fmt(group.area)} ㎡</span></div>
         {parts.map(k => <div key={k} className={'wt-line wt-' + k}><span>{names[k]}</span><b>{fmt(group[k])} m</b></div>)}
       </div>}
     </div>
@@ -124,7 +180,7 @@ function WallList({ result, templates, revision, wall, select, connect, locked }
         <b>{selected.length}개 선택</b>
         <ProfileSelect label="일괄 연결 일위대가" templates={templates} batch value={batch} onChange={setBatch} disabled={!selected.length}/>
         <Button variant="outlined" onClick={() => apply(batch)} disabled={!selected.length || !batch}>일괄 연결</Button>
-        <Button variant="outlined" onClick={() => apply('')} disabled={!selected.some(line => result.rows.some(row => row.line === line && row.id))}>연결 해제</Button>
+        <Button variant="outlined" onClick={() => apply('')} disabled={!selected.some(line => result.rows.some(row => row.line === line && (row.id || row.split)))}>연결 해제</Button>
       </div>}
     </header>
     <div className="wt-scroll">
@@ -149,8 +205,8 @@ function WallList({ result, templates, revision, wall, select, connect, locked }
             <td>{row.location || '–'}</td>
             <td className="wt-left"><button type="button" aria-expanded={active}>{row.spec || row.name}</button></td>
             <td className="wt-num">{fmt(row.area)}</td>
-            <td className={result.review.includes(row) ? 'wt-warn' : 'wt-link'}>
-              {row.template ? row.template.shape + '형' + (row.template.warn ? ' · 확인 필요' : '')
+            <td className={'wt-profiles ' + (result.review.includes(row) ? 'wt-warn' : 'wt-link')}>
+              {row.entries ? row.entries.map(e => profileLabel(e.template)).join(' / ') + (row.warn ? ' · 확인 필요' : '')
                 : result.review.includes(row) ? '확인 필요' : '연결 가능'}</td>
           </tr>;
         })}</tbody>
@@ -162,7 +218,7 @@ function WallList({ result, templates, revision, wall, select, connect, locked }
 }
 
 function GroupView({ result, draft, edit, goTo, locked }) {
-  const [expanded, setExpanded] = useState(result.summary[0]?.id);
+  const [expanded, setExpanded] = useState(result.summary[0]?.key);
   const { summary, total, unlinked } = result;
   const values = item => parts.map(k => <Fragment key={k}>
     <td className={'wt-num wt-' + k}>{fmt(item[k])}</td><td className="wt-num"><b>{fmt(item[k+'Count'])}</b></td>
@@ -187,17 +243,17 @@ function GroupView({ result, draft, edit, goTo, locked }) {
         <tbody>
           {!summary.length && <tr><td colSpan="7" className="wt-empty">연결된 규격이 없습니다. 규격별 산출에서 일위대가를 선택해 주세요.</td></tr>}
           {summary.map(g => {
-            const active = g.id === expanded;
-            return <Fragment key={g.id}>
-              <tr className={active ? 'wt-current' : ''} onClick={() => setExpanded(active ? null : g.id)}>
+            const active = g.key === expanded;
+            return <Fragment key={g.key}>
+              <tr className={active ? 'wt-current' : ''} onClick={() => setExpanded(active ? null : g.key)}>
                 <td className="wt-left"><button type="button" aria-expanded={active}>{active ? <ExpandMore/> : <ChevronRight/>}
                   {g.template.shape}형 {g.template.warn && <span className="wt-warn">규격 확인</span>}</button></td>
-                <td>{g.items.length}건</td><td className="wt-num">{fmt(g.area)}</td>{values(g)}
+                <td>{g.lineCount}건</td><td className="wt-num">{fmt(g.area)}</td>{values(g)}
               </tr>
               {active && <tr><td colSpan="7" className="wt-reasons">
-                <div><b>산출 근거</b> · {g.template.label} · 런너 {g.template.runner.net} m/㎡ · 스터드 {g.template.stud.net} m/㎡</div>
-                {g.items.map(w => <button type="button" key={w.line} onClick={() => goTo(w.line)}>
-                  <span>{w.location} · {w.spec}</span><span>{fmt(w.area)} ㎡</span>
+                {g.subtotals.map(t => <div key={t.id}><b>{t.template.label}</b> · {fmt(t.area)}㎡ · 런너 {t.template.runner.net} m/㎡ · 스터드 {t.template.stud.net} m/㎡</div>)}
+                {g.items.map(w => <button type="button" key={w.line+":"+w.id} onClick={() => goTo(w.line)}>
+                  <span>{w.location} · {w.spec} · <b>{profileLabel(w.template)}</b></span><span>{fmt(w.area)} ㎡</span>
                   <span className="wt-runner">런너 {fmt(w.runner)} m</span><span className="wt-stud">스터드 {fmt(w.stud)} m</span><ChevronRight/>
                 </button>)}
               </td></tr>}
@@ -207,7 +263,7 @@ function GroupView({ result, draft, edit, goTo, locked }) {
         {!!summary.length && <tfoot><tr><td className="wt-left">연결 합계</td><td>{result.linked}건</td><td className="wt-num">{fmt(total.area)}</td>{values(total)}</tr></tfoot>}
       </table>
     </div>
-    <footer><span>형번별 소요 길이를 합산해 한 본 길이로 나눈 뒤 올림 처리합니다.</span>
+    <footer><span>같은 형번은 단일·더블의 길이를 합쳐 한 번만 올림합니다.</span>
       {unlinked.length > 0 && <Button variant="outlined" onClick={() => goTo(unlinked[0].line)}>미집계 {unlinked.length}건 확인</Button>}
     </footer>
   </section>;
@@ -248,17 +304,17 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
   const result = useMemo(() => {
     if (!basis) return null;
     const calc = calculateWalls(basis.walls,basis.templates,draft);
-    const review = calc.rows.filter(row => row.template ? row.template.warn || !row.area
-      : row.id || !matchWallProfile(row, basis.templates).id);
+    const review = calc.rows.filter(row => row.problem || row.warn ||
+      (!row.entries && !matchWallProfile(row,basis.templates).id));
     return { ...calc, review };
   }, [basis,draft]);
   const wall = result?.rows.find(w => w.line === line);
   const save = async () => {
     if (!canManage || saving || !basis) return false;
-    const stale = result.unlinked.find(w => w.id);
+    const stale = result.unlinked.find(w => w.problem);
     if (stale) {
       select(stale.line); setGrouped(false);
-      setToast({ message: '사용할 수 없는 연결을 변경하거나 해제해 주세요.', tone: 'warning' });
+      setToast({ message: stale.problem, tone: 'warning' });
       return false;
     }
     setSaving(true);
@@ -317,7 +373,7 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
         {grouped ? <GroupView {...{ result,draft,edit,goTo,locked }}/> :
           <div className={'wt-split' + (wall ? ' wt-open' : '')}>
             <WallList {...{ result,wall,select,connect,locked }} templates={basis.templates} revision={basis.revision}/>
-            {wall && <WallDetails {...{ result,wall,select,connect,locked }} templates={basis.templates} rate={draft.rate}/>}
+            {wall && <WallDetails key={wall.line} {...{ result,wall,select,connect,locked }} templates={basis.templates} rate={draft.rate}/>}
           </div>}
         <div className="wt-notes">
           {warnings.length > 0 && <b className="wt-warn">자재 마스터 규격 확인 · {warnings.join(', ')}</b>}

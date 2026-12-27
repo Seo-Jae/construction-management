@@ -1,5 +1,5 @@
 import { supabase } from '../supabaseClient';
-import { wallTemplates } from './materialWallTakeoff';
+import { wallTemplates, persistedLinks } from './materialWallTakeoff';
 
 export async function loadWallData(project) {
   const [statement, specs, masters] = await Promise.all([
@@ -22,7 +22,7 @@ export async function loadWallData(project) {
 
 export async function saveWallData(project, basis, draft) {
   const { data, error } = await supabase.rpc('save_material_wall_settings', {
-    p_project: project, p_version: basis.version, p_counter: basis.counter, p_links: draft.links,
+    p_project: project, p_version: basis.version, p_counter: basis.counter, p_links: persistedLinks(draft.links),
     p_rate: draft.rate, p_runner_mm: draft.runnerMM, p_stud_mm: draft.studMM,
   });
   if (error) throw error;

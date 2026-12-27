@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateWalls, changeWallLinks, wallTemplates, autoLinkWalls, matchWallProfile } from '../src/utils/materialWallTakeoff.js';
+import { calculateWalls, changeAllocation, persistedLinks, changeWallLinks, wallTemplates, autoLinkWalls, matchWallProfile } from '../src/utils/materialWallTakeoff.js';
 
 // Yongin, revision 1. Shape assignments are illustrative, not site approvals.
 const areas = [16137,1537,369,3823,21423,831,1331,262,10843,21346,10980,5445,3573,1968];
@@ -114,4 +114,69 @@ test('Yongin wall boards narrow 14 finished widths to four exact one-profile mat
   assert.deepEqual(result.total,{area:3499,runner:2799.2,stud:9447.3,runnerCount:934,studCount:3636});
   assert.equal(result.unlinked.length,10);
   assert.deepEqual(result.summary.map(g=>[g.runnerCount,g.studCount]),[[509,1980],[355,1383],[70,273]]);
+});
+
+const twoFrames = spec(70);
+twoFrames.detail_category = 'C-STUD(70형 더블)';
+twoFrames.id = 'double';
+twoFrames.items[0].net_quantity = 1.6;
+twoFrames.items[1].net_quantity = 5.4;
+const rates = wallTemplates([...raw,twoFrames], [
+  ...[50,60,70,100].flatMap(n => ['RUNNER','STUD'].map((kind,i) => ({
+    standard_name:kind+' '+n+'형', specification:'0.8T '+n+'*'+(i?45:40),unit:'EA',
+  }))),
+]);
+const siteLinks = {13:'50',14:'50',15:'60',17:'60',18:'70',19:'100',20:'100',21:'100',23:'100',24:'double',25:'double'};
+
+test('Yongin 200T double rate shares the 70 stock with the existing single rate', () => {
+  const pair = calculateWalls(walls, rates, {...draft,links:{24:'double',25:'double'}});
+  assert.deepEqual(pair.total,{area:5541,runner:8865.6,stud:29921.4,runnerCount:2956,studCount:11509});
+  const all = calculateWalls(walls,rates,{...draft,links:siteLinks});
+  assert.equal(all.linked,11);
+  assert.deepEqual(all.unlinked.map(w=>w.line),[12,16,22]);
+  assert.deepEqual(all.total,{area:51328,runner:45495.2,stud:153546.3,runnerCount:15168,studCount:59058});
+  const group = all.summary.find(g => g.template.shape==='70');
+  assert.deepEqual([group.area,group.runnerCount,group.studCount,group.lineCount],[6872,3311,12891,3]);
+  assert.equal(group.subtotals.length,2);
+  assert.equal(matchWallProfile({...walls[0],spec:'120T,석고12.5*2P,단열무'},rates).id,'70');
+  assert.equal(matchWallProfile({...walls[0],spec:'C-STUD(70형 더블)'},rates).id,'double');
+  assert.equal(matchWallProfile({...walls[0],spec:'200T 더블'},rates).id,undefined);
+});
+
+test('splits fill the balance, survive reload, preserve bulk actions, and count one wall only', () => {
+  const split = changeAllocation([{id:'50',area:16137},{id:'60',area:''}],16137,0,{area:'11000.125'});
+  assert.equal(split[1].area,5136.875);
+  const saved = persistedLinks({...siteLinks,12:split});
+  assert.equal(saved[12][0].area,11000.125);
+  const params = {...draft,links:saved,rate:5};
+  const result = calculateWalls(walls,rates,JSON.parse(JSON.stringify(params)));
+  assert.equal(result.total.area,67465);
+  assert.equal(result.linked,12);
+  assert.deepEqual(result.rows[0].entries.map(e=>e.area),[11000.125,5136.875]);
+  assert.equal(result.rows[0].runner,13555.08);
+  assert.deepEqual(autoLinkWalls(walls,rates,saved)[12],saved[12]);
+  assert.equal(changeWallLinks(saved,[12],'50')[12],'50');
+  assert.deepEqual(changeWallLinks(saved,[12],''),siteLinks);
+  const mixed = calculateWalls(walls,rates,{...draft,links:{12:[{id:'70',area:137},{id:'double',area:16000}]}});
+  assert.equal(mixed.summary[0].lineCount,1);
+  assert.equal(mixed.total.runner,25709.6);
+});
+
+test('an invalid split never contributes partial metres', () => {
+  for (const [id,area] of [['60',5136],['60',5138],['50',5137],['60',0],['60',-10],['',5137],['expired',5137],['60','5137.0000001']]) {
+    const links = {12:[{id:'50',area:11000},{id,area}]};
+    const result = calculateWalls(walls,rates,{...draft,links});
+    assert.ok(result.rows[0].problem);
+    assert.equal(result.linked,0);
+    assert.equal(result.total.area,0);
+    assert.equal(result.summary.length,0);
+  }
+});
+
+test('three profiles including a double keep their rates when the last allocation auto-fills', () => {
+  const a = changeAllocation([{id:'50',area:'5000'},{id:'60',area:11137},{id:'double',area:''}],16137,1,{area:'10000'});
+  assert.equal(a[2].area,1137);
+  const result=calculateWalls(walls,rates,{...draft,links:persistedLinks({12:a})});
+  assert.deepEqual(result.summary.map(g=>g.area),[5000,10000,1137]);
+  assert.deepEqual([result.total.area,result.total.runner,result.total.stud],[16137,13819.2,46639.8]);
 });

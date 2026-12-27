@@ -60,6 +60,19 @@
   .wt .wt-spec { margin: 5px 0 15px; color: var(--erp-muted); overflow-wrap: anywhere; }
   .wt .wt-body label { display: grid; gap: 4px; }
   .wt .wt-body select { width: 100%; font-weight: 600; }
+  .wt .wt-profiles { white-space: normal; min-width: 105px; max-width: 180px; }
+  .wt .wt-alloc { display: grid; gap: 6px; }
+  .wt .wt-alloc .MuiButton-root { min-height: 28px; padding: 2px 7px; font-size: 12px; }
+  .wt .wt-alloc-line { display: grid; grid-template-columns: minmax(0,1fr) minmax(78px,27%) 28px; align-items: center; gap: 5px; }
+  .wt .wt-alloc-line>span, .wt .wt-alloc small { font: 12px/1.5 var(--erp-font); color: var(--erp-muted); }
+  .wt .wt-alloc-line :is(select,input) { width: 100%; min-width: 0; padding: 4px; font-size: 12px; }
+  .wt .wt-alloc-line input { font-family: inherit; text-align: right; color: var(--erp-navy); border: 1px solid var(--erp-line); border-radius: 3px; height: 32px; }
+  .wt .wt-alloc-line input:focus { outline: 1px solid var(--erp-blue); }
+  .wt .wt-alloc-line button { height: 28px; width: 28px; border: 1px solid var(--erp-line); border-radius: 3px; color: var(--erp-blue); }
+  .wt .wt-balance { padding: 6px 8px; background: var(--erp-tint); }
+  .wt .wt-alloc p { margin: 0; }
+  .wt .wt-breakdown { padding: 7px 3px; border-top: 1px solid var(--erp-rule); }
+  .wt .wt-breakdown .wt-line+.wt-line { margin-top: 4px; }
   .wt .wt-part { display: grid; grid-template-columns: 78px 1fr; gap: 9px 12px; align-items: center; }
   .wt .wt-part, .wt .wt-subtotal { margin-top: 14px; border-top: 1px solid var(--erp-rule); padding-top: 13px; }
   .wt .wt-section { width: 100%; }
