@@ -165,6 +165,7 @@
   .mat-work .mat-input-content { overflow: hidden; }
   .mat-actual :is(th,.MuiTableCell-alignRight) { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .mat-actual small { display: block; font-size: 12px; font-weight: 400; color: var(--erp-muted); }
+  .mat-actual .mat-wall-label { color: #17669a; white-space: nowrap; }
   .mat-actual td:is(:first-child,:nth-child(9)) { min-width: 116px; max-width: 260px; overflow-wrap: anywhere; white-space: normal; }
   .mat-work .mat-actual .MuiTableBody-root td:nth-child(5) { background: #edf6fd; font-weight: 600; color: var(--erp-blue); }
   .mat-rate { color: var(--erp-blue); min-width: 72px; font-weight: 600; }

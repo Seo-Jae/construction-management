@@ -70,6 +70,8 @@
   .wt .wt-warn, .wt .wt-alert { color: #945514; }
   .wt .wt-alert { grid-column: 1/-1; padding: 7px; background: #fff7e7; }
   .wt .wt-notes { font-size: 12px; gap: 4px 16px; }
+  .wt .wt-review { color: #80450b; font-weight: 600; border: 1px solid #e6c495; background: #fff8ee; border-radius: 3px; padding: 4px 9px; }
+  .wt .wt-metrics strong .wt-warn { color: #945514; white-space: nowrap; }
   .wt .wt-empty { padding: 36px 12px; color: var(--erp-muted); text-align: center; white-space: normal; }
   .wt .wt-groups .wt-scroll table { min-width: 730px; }
   .wt .wt-groups th.wt-runner { background: #e3f0fb; }

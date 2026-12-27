@@ -44,7 +44,7 @@ export function buildExecutionPlans(plans, materials) {
   const result = new Map();
   for (const plan of plans) {
     const item = byId.get(plan.material_id);
-    if (plan.is_excluded || !clean(item?.standard_name) || !clean(item.unit)) continue;
+    if (plan.is_excluded || plan.wall_stock_mm || !clean(item?.standard_name) || !clean(item.unit)) continue;
     const key = itemKey(item.standard_name, item.specification, item.unit);
     const qty = Number(plan.execution_quantity);
     result.set(key, !result.has(key) && Number.isFinite(qty) && qty > 0 ? qty : null);
@@ -52,24 +52,58 @@ export function buildExecutionPlans(plans, materials) {
   return result;
 }
 
-export function aggregateItemRows({ records, startMonth, endMonth, plans }) {
+// Keep a single plan for an exact type, profile and stock length. The site
+// ledger also contains door reinforcement, punching and changed lengths.
+// Do not assign the full plan to every raw variant of a profile.
+export function buildWallExecutionPlans(plans, materials) {
+  const byId = new Map(materials.map(item => [item.id, item]));
+  const result = new Map();
+  for (const plan of plans) {
+    const mm = Number(plan.wall_stock_mm);
+    const item = byId.get(plan.material_id);
+    const qty = Number(plan.execution_quantity);
+    const match = clean(item?.standard_name).match(/^(RUNNER|STUD) (\d+)형$/);
+    if (!match || item.unit !== 'EA' || plan.is_excluded || plan.is_main_material === false ||
+      !Number.isInteger(mm) || mm <= 0 || !Number.isFinite(qty) || qty <= 0) continue;
+    const label = match[1] === 'RUNNER' ? '런너' : '스터드';
+    const key = itemKey(label, match[2] + '형*L:' + mm, 'EA');
+    result.set(key, result.has(key) ? null : {
+      key, itemName: label, specification: match[2] + '형*L:' + mm, unit: 'EA',
+      standard: item.standard_name, section: item.specification, planned: qty,
+      masterKey: itemKey(item.standard_name, item.specification, item.unit),
+    });
+  }
+  return [...result.values()].filter(Boolean);
+}
+
+export function aggregateItemRows({ records, startMonth, endMonth, plans, wallPlans = [] }) {
   const items = new Map();
+  const aliases = new Map();
+  function init(key, itemName, specification, unit) {
+    if (!items.has(key)) items.set(key, {
+      key, itemName, specification, unit, suppliers: new Set(), months: new Map(),
+      monthlyQuantity: 0, monthlyAmount: 0, cumulativeQuantity: 0, cumulativeAmount: 0,
+      monthlyCount: 0, cumulativeCount: 0, latestArrivalDate: '',
+      mismatchCount: 0, excludedAmountCount: 0, reviewCount: 0,
+    });
+    return items.get(key);
+  }
+  for (const plan of wallPlans) {
+    const row = init(plan.key, plan.itemName, plan.specification, plan.unit);
+    row.wallPlan = plan;
+    aliases.set(plan.masterKey, plan.key);
+    aliases.set(plan.key, plan.key);
+  }
   for (const record of records) {
     const month = getRecordMonthKey(record);
     if (!month || month > endMonth) continue;
     const itemName = clean(record.raw_item_name);
     const specification = clean(record.raw_specification);
     const unit = clean(record.raw_unit);
-    const key = itemKey(itemName, specification, unit);
-    if (!items.has(key)) {
-      items.set(key, {
-        key, itemName, specification, unit, suppliers: new Set(), months: new Map(),
-        monthlyQuantity: 0, monthlyAmount: 0, cumulativeQuantity: 0, cumulativeAmount: 0,
-        monthlyCount: 0, cumulativeCount: 0, latestArrivalDate: '',
-        mismatchCount: 0, excludedAmountCount: 0, reviewCount: 0,
-      });
-    }
-    const row = items.get(key);
+    const rawKey = itemKey(itemName, specification, unit);
+    const aliasKey = itemKey(itemName, specification.replace(/\s+/g,'').replace(/[×x]/g,'*'), unit);
+    const key = aliases.get(rawKey) ?? aliases.get(aliasKey) ?? rawKey;
+    const row = init(key, itemName, specification, unit);
     if (record.supplier) row.suppliers.add(record.supplier);
     const quantity = Number(record.quantity) || 0;
     const excluded = record.include_in_amount === false;
@@ -91,12 +125,13 @@ export function aggregateItemRows({ records, startMonth, endMonth, plans }) {
     row.months.set(month, bucket);
   }
   return Array.from(items.values(), row => {
-    const planned = plans?.get(row.key) ?? null;
+    const planned = row.wallPlan?.planned ?? plans?.get(row.key) ?? null;
     return { ...row, supplierText: [...row.suppliers].join(', '), planned,
       remaining: planned == null ? null : planned - row.cumulativeQuantity,
       rate: planned == null ? null : row.cumulativeQuantity / planned };
   })
-    .sort((a, b) => byName.compare(a.itemName, b.itemName) || byName.compare(a.specification, b.specification));
+    .sort((a, b) => Number(!!b.wallPlan) - Number(!!a.wallPlan) ||
+      byName.compare(a.itemName, b.itemName) || byName.compare(a.specification, b.specification));
 }
 
 export function comparisonValues(row, months, metric) {

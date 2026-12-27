@@ -9,7 +9,7 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import { useDraftGuard, useDraftState } from '../hooks/useDraftNavigation';
-import { calculateWalls, changeWallLinks, lengthOptions, markupOptions } from '../utils/materialWallTakeoff';
+import { autoLinkWalls, calculateWalls, changeWallLinks, lengthOptions, markupOptions, matchWallProfile } from '../utils/materialWallTakeoff';
 import { loadWallData, saveWallData } from '../utils/materialWallData';
 import './MaterialWorkspace.css';
 import './MaterialWallTakeoff.css';
@@ -48,6 +48,7 @@ function SectionDrawing({ stud }) {
 
 function WallDetails({ result, wall, templates, rate, select, connect, locked }) {
   const template = wall.template;
+  const match = matchWallProfile(wall, templates);
   const group = result.summary.find(g => g.id === wall.id);
   const index = result.rows.indexOf(wall);
   return <aside className="wt-box wt-detail" aria-label="규격별 산출 상세">
@@ -62,7 +63,12 @@ function WallDetails({ result, wall, templates, rate, select, connect, locked })
       </label>
       {wall.area == null && <p className="wt-alert">내역서의 실행수량과 면적 단위를 확인해 주세요.</p>}
       {!template && wall.id && <p className="wt-alert">일위대가가 변경되었습니다. 규격을 다시 선택해 주세요.</p>}
-      {!template && !wall.id && <p>일위대가를 선택하면 이 규격의 소요 길이가 자재별 집계에 포함됩니다.</p>}
+      {wall.area && !wall.id && <p className={match.id ? '' : 'wt-alert'}>
+        <b>{match.id ? '연결 가능' : '확인 필요'}</b> · {match.reason}
+      </p>}
+      {template && <p className={template.warn ? 'wt-alert' : ''}>{template.warn
+        ? '확인 필요 · 자재 규격이 일치할 때까지 주요 자재 반영에서 제외됩니다.'
+        : match.id === wall.id ? match.reason : '직접 지정한 형번으로 산출합니다.'}</p>}
       {parts.map(key => {
         const item = (template ?? result.estimate?.template)?.[key];
         if (!item) return null;
@@ -94,7 +100,8 @@ function Metrics({ result, grouped }) {
   const preview = !grouped && !linked && estimate;
   return <div className="wt-metrics" aria-live="polite">
     <div>경량벽체 실행면적<strong>{fmt(allArea)} <small>㎡</small></strong></div>
-    <div>일위대가 연결<strong>{linked} <small>/ {rows.length}개 규격</small></strong></div>
+    <div>일위대가 연결<strong>{linked} <small>/ {rows.length}개 규격</small>
+      {!!result.review.length && <small className="wt-warn"> · 확인 필요 {result.review.length}</small>}</strong></div>
     {parts.map(k => <div key={k}>{names[k]} {grouped ? '환산 수량' : preview ? '예상 길이' : '연결 소요 길이'}
       <strong className={'wt-' + k}>{fmt(preview ? preview[k] : linked ? total[grouped ? k + 'Count' : k] : null)}
         <small> {grouped ? 'EA' : 'm'}</small></strong></div>)}
@@ -142,8 +149,9 @@ function WallList({ result, templates, revision, wall, select, connect, locked }
             <td>{row.location || '–'}</td>
             <td className="wt-left"><button type="button" aria-expanded={active}>{row.spec || row.name}</button></td>
             <td className="wt-num">{fmt(row.area)}</td>
-            <td className={!row.area || row.template?.warn || (row.id && !row.template) ? 'wt-warn' : 'wt-link'}>
-              {!row.area || (row.id && !row.template) ? '확인 필요' : row.template ? row.template.shape + '형' + (row.template.warn ? ' ⚠' : '') : '미연결'}</td>
+            <td className={result.review.includes(row) ? 'wt-warn' : 'wt-link'}>
+              {row.template ? row.template.shape + '형' + (row.template.warn ? ' · 확인 필요' : '')
+                : result.review.includes(row) ? '확인 필요' : '연결 가능'}</td>
           </tr>;
         })}</tbody>
         <tfoot><tr><td className="wt-left" colSpan={locked ? 2 : 3}>연결 면적</td>
@@ -237,7 +245,13 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
     queueMicrotask(() => { if (active) load(); });
     return () => { active = false; };
   }, [load]);
-  const result = useMemo(() => basis && calculateWalls(basis.walls,basis.templates,draft), [basis,draft]);
+  const result = useMemo(() => {
+    if (!basis) return null;
+    const calc = calculateWalls(basis.walls,basis.templates,draft);
+    const review = calc.rows.filter(row => row.template ? row.template.warn || !row.area
+      : row.id || !matchWallProfile(row, basis.templates).id);
+    return { ...calc, review };
+  }, [basis,draft]);
   const wall = result?.rows.find(w => w.line === line);
   const save = async () => {
     if (!canManage || saving || !basis) return false;
@@ -264,6 +278,15 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
   const navigate = useDraftGuard({ title, detail: projectName, dirty, busy: saving, save });
   const connect = (lines,id) => edit(d => ({ ...d, links: changeWallLinks(d.links, lines, id) }));
   const goTo = n => { select(n); setGrouped(false); };
+  const autoConnect = () => {
+    const links = autoLinkWalls(basis.walls, basis.templates, draft.links);
+    const added = Object.keys(links).length - Object.keys(draft.links).length;
+    if (added) edit({ ...draft, links });
+    if (result.review.length) goTo(result.review[0].line);
+    setToast({ tone: added ? 'success' : 'info', message: added
+      ? added + '개 규격을 연결했습니다. 산출 설정을 저장하면 실행물량에 반영됩니다.'
+      : '추가로 자동 연결할 규격이 없습니다. 기존 연결을 유지합니다.' });
+  };
   const locked = !canManage || saving;
   const warnings = result?.summary.filter(g => g.template.warn).map(g => g.template.shape + '형');
   return <Box className="mat-work wt">
@@ -279,6 +302,7 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
             {markupOptions.map(rate => <option key={rate} value={rate}>{rate}%</option>)}
           </select>
         </label>}
+        {canManage && basis && <Button variant="outlined" disabled={locked || loading || !!error} onClick={autoConnect}>자동 연결</Button>}
         <IconButton aria-label="실행내역서와 일위대가 새로고침" disabled={saving || loading} onClick={() => navigate(load)}><Refresh/></IconButton>
         {canManage ? <Button startIcon={<SaveOutlined/>} variant="contained" onClick={save} disabled={saving || loading || !dirty}>
           {saving ? '저장 중' : '산출 설정 저장'}</Button> : <span>조회 전용</span>}
@@ -298,8 +322,11 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
         <div className="wt-notes">
           {warnings.length > 0 && <b className="wt-warn">자재 마스터 규격 확인 · {warnings.join(', ')}</b>}
           {result.estimate && <span>전체 면적 예상량 · 런너 {fmt(result.estimate.runner)} m · 스터드 {fmt(result.estimate.stud)} m (공통 정미수량 기준)</span>}
-          {result.unlinked.length > 0 && <span>미연결·확인 필요 {result.unlinked.length}건은 집계에서 제외됩니다.</span>}
-          <span>설정 저장 시 발주서와 주요 자재 실행물량은 유지됩니다.</span>
+          {result.review.length > 0 && <button className="wt-review" onClick={() => {
+            const index = result.review.indexOf(wall);
+            goTo(result.review[(index+1)%result.review.length].line);
+          }}>확인 필요 {result.review.length}건 보기</button>}
+          <span>저장 시 일치하는 주요 자재에 본수를 반영합니다. 직접 입력한 수량과 제외 자재는 유지합니다.</span>
         </div>
       </>}
     <Snackbar open={!!toast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}

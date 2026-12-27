@@ -50,7 +50,7 @@ import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 
 import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
 import { loadMaterialRowsInBatches } from '../utils/materialAliases.js';
-import { aggregateItemRows, buildExecutionPlans, comparisonStartMonth, comparisonValues, getRecordMonthKey,
+import { aggregateItemRows, buildExecutionPlans, buildWallExecutionPlans, comparisonStartMonth, comparisonValues, getRecordMonthKey,
   getRecordRecalculatedTotal, monthsBetween } from '../utils/materialItemTotals.js';
 import './MaterialWorkspace.css';
 const PAGE_SIZE = 1000;
@@ -59,7 +59,7 @@ async function readExecutionPlans(projectName) {
   const plans = [];
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await supabase.from('material_project_materials')
-      .select('material_id, execution_quantity, is_excluded')
+      .select('material_id, execution_quantity, is_excluded, wall_stock_mm')
       .eq('project_name', projectName).eq('is_main_material', true)
       .order('material_id').range(offset, offset + 499);
     if (error) throw error;
@@ -71,8 +71,18 @@ async function readExecutionPlans(projectName) {
     .from('material_master_items').select('id,standard_name,specification,unit')
     .eq('is_active', true).in('id', batch));
   if (error) throw error;
+  const wallPlans = buildWallExecutionPlans(plans, data);
+  let wallBasis = '경량벽체 연결분';
+  if (wallPlans.length) {
+    const { data: source } = await supabase.rpc('material_wall_source', { p_project: projectName });
+    if (source?.walls?.length) {
+      const linked = source.walls.filter(w => source.links?.[w.line]).length;
+      wallBasis = '경량벽체 ' + linked + '/' + source.walls.length + ' 연결';
+    }
+  }
   return {
     plans: buildExecutionPlans(plans, data),
+    wallPlans, wallBasis,
     hasQuantity: plans.some(row => !row.is_excluded && Number(row.execution_quantity) > 0),
   };
 }
@@ -2327,13 +2337,13 @@ export default function MaterialInputStatus({
 
   const [planSnapshot, setPlanSnapshot] = useState(null);
   useEffect(() => {
-    if (!projectName || !activeImport) return;
+    if (!projectName || (activeImport && activeImport.project_name !== projectName)) return;
     let cancelled = false;
     readExecutionPlans(projectName).then(snapshot => {
-      if (!cancelled) setPlanSnapshot({ activeImport, ...snapshot });
+      if (!cancelled) setPlanSnapshot({ projectName, activeImport, ...snapshot });
     }).catch(() => {
       // Plan access can be restricted independently of the receipt ledger.
-      if (!cancelled) setPlanSnapshot({ activeImport, error: true });
+      if (!cancelled) setPlanSnapshot({ projectName, activeImport, error: true });
     });
     return () => { cancelled = true; };
   }, [projectName, activeImport]);
@@ -2756,18 +2766,25 @@ export default function MaterialInputStatus({
     (!normalizedSearch || [record.raw_item_name, record.raw_specification, record.raw_unit, record.supplier]
       .some(value => normalizeSearch(value).includes(normalizedSearch)))
   ), [records, selectedSupplier, normalizedSearch]);
-  const planReady = planSnapshot?.activeImport === activeImport;
+  const planReady = planSnapshot?.projectName === projectName && planSnapshot.activeImport === activeImport;
   const plans = planReady && !selectedSupplier ? planSnapshot?.plans : null;
   const filteredItemRows = useMemo(() => {
+    const wallPlans = tabValue === 2 && plans ? planSnapshot.wallPlans : undefined;
     const rows = aggregateItemRows({
-      records: matchingRecords, startMonth: selectedStartMonth, endMonth: selectedMonth, plans,
+      records: matchingRecords, startMonth: selectedStartMonth, endMonth: selectedMonth, plans, wallPlans,
     });
     if (!plans || !normalizedSearch) return rows;
+    const matches = row => [row.itemName, row.specification, row.unit, row.wallPlan?.standard,
+      row.wallPlan?.section, row.wallPlan && row.itemName + row.specification]
+      .some(value => value && normalizeSearch(value).includes(normalizedSearch));
+    // A master-name search must retain receipts recorded under the Korean name.
+    const complete = wallPlans?.length ? new Map(aggregateItemRows({
+      records, startMonth: selectedStartMonth, endMonth: selectedMonth, wallPlans,
+    }).filter(r => r.wallPlan).map(r => [r.key,r])) : null;
     // A supplier-only keyword can omit other receipts against the same site plan.
-    return rows.map(row => [row.itemName, row.specification, row.unit]
-      .some(value => normalizeSearch(value).includes(normalizedSearch))
-      ? row : { ...row, planned: null, remaining: null, rate: null });
-  }, [matchingRecords, selectedStartMonth, selectedMonth, plans, normalizedSearch]);
+    return rows.filter(row => row.cumulativeCount || matches(row)).map(row => matches(row)
+      ? complete?.get(row.key) ?? row : { ...row, planned: null, remaining: null, rate: null });
+  }, [matchingRecords, records, selectedStartMonth, selectedMonth, plans, planSnapshot, normalizedSearch, tabValue]);
   const filteredDetailRows = useMemo(() => matchingRecords.filter(record => {
     const month = getRecordMonthKey(record);
     return month && month >= selectedStartMonth && month <= selectedMonth;
@@ -4395,7 +4412,7 @@ export default function MaterialInputStatus({
           '누계금액',
           '최근입고일',
           '금액오류건수',
-          '실행물량', '잔여물량', '투입률',
+          '실행물량', '잔여물량', '투입률', '실행물량 기준',
         ]);
 
         filteredItemRows.forEach(
@@ -4412,6 +4429,7 @@ export default function MaterialInputStatus({
               row.latestArrivalDate,
               row.mismatchCount,
               row.planned, row.remaining, row.rate,
+              row.wallPlan && row.planned != null ? planSnapshot.wallBasis : '',
             ]);
           },
         );
@@ -4467,7 +4485,10 @@ export default function MaterialInputStatus({
         integerColumns: tabValue === 1 ? [9, 10, 11] : [10],
         centerColumns: tabValue === 1 ? [2] : [3, 9],
       });
-      if (tabValue === 2) worksheet.getColumn(13).numFmt = '0.0%';
+      if (tabValue === 2) {
+        worksheet.getColumn(13).numFmt = '0.0%';
+        worksheet.getColumn(14).width = 24;
+      }
 
       const buffer =
         await workbook.xlsx.writeBuffer();
@@ -5506,7 +5527,10 @@ export default function MaterialInputStatus({
                     <TableRow key={row.key} hover>
                       <TableCell>{row.itemName}<small>{row.specification || '-'}</small></TableCell>
                       <TableCell>{row.unit || '-'}</TableCell>
-                      <TableCell align="right">{row.planned == null ? '-' : formatNumber(row.planned)}</TableCell>
+                      <TableCell align="right" title={row.wallPlan ? row.wallPlan.standard + ' · ' + row.wallPlan.section : undefined}>
+                        {row.planned == null ? '-' : formatNumber(row.planned)}
+                        {row.wallPlan && row.planned != null && <small className="mat-wall-label">{planSnapshot.wallBasis}</small>}
+                      </TableCell>
                       <TableCell align="right">{formatNumber(row.cumulativeQuantity - row.monthlyQuantity)}
                         <small>{formatMoney(row.cumulativeAmount - row.monthlyAmount)}</small>
                       </TableCell>
@@ -6006,11 +6030,13 @@ export default function MaterialInputStatus({
 
       <div className="mat-footnote">
         입고일 기준 · 금액은 공급가액과 부가세의 합계입니다. {comparing && '기간 합계는 표시된 월의 합계이며 누계는 종료 월까지의 전체 실적입니다.'}
-        {tabValue === 2 && activeImport && (selectedSupplier ? '업체별 조회에서는 현장 실행물량과 투입률을 표시하지 않습니다.'
+        {tabValue === 2 && (activeImport || planSnapshot?.wallPlans?.length > 0) && (selectedSupplier ? '업체별 조회에서는 현장 실행물량과 투입률을 표시하지 않습니다.'
           : !planReady ? '실행물량 조회 중…' : planSnapshot?.error ? '현장 실행물량을 불러오지 못했습니다.'
           : !planSnapshot?.hasQuantity ? '실행물량이 0보다 큰 현장 주요 자재가 없어 투입률을 표시하지 않습니다.'
           : !filteredItemRows.some(row => row.planned != null) ? '현재 조회 결과에 실행물량과 일치하는 품목이 없습니다.'
-          : '품명·규격·단위가 일치하는 현장 주요 자재만 실행물량 대비 누계 투입률을 표시합니다.')}
+          : filteredItemRows.some(row => row.wallPlan && row.planned != null)
+            ? '투입률은 연결된 규격의 본수 기준입니다. 길이 변경 표기와 보강재는 별도 행에 표시합니다.'
+            : '품명·규격·단위가 일치하는 현장 주요 자재만 실행물량 대비 누계 투입률을 표시합니다.')}
       </div>
 
       <Dialog
