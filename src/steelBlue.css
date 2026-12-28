@@ -49,10 +49,17 @@ html[data-desktop-frame] .erp-window-tools { display: flex; align-items: center;
   height: 32px; padding: 0 10px; border-radius: 4px; overflow: hidden; transition: none;
 }
 .erp-bar .erp-screen-update:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-update { display: inline-flex; background: #176bc1; }
-html[data-desktop-frame][data-screen-update=important] .erp-bar .erp-screen-update { display: inline-flex; background: #c72e38; }
-html[data-screen-update=important] .erp-update-normal,
-html[data-screen-update=available] .erp-update-important { display: none; }
+/* Reserve the widest label even when the update state changes. */
+html[data-desktop-frame][data-screen-update] .erp-bar .erp-screen-update {
+  display: inline-grid; place-items: center; background: #18466a; color: #dff6ff;
+}
+.erp-screen-update > [data-update-label] { grid-area: 1 / 1; visibility: hidden; }
+html[data-screen-update=current] .erp-screen-update > [data-update-label=current],
+html[data-screen-update=unknown] .erp-screen-update > [data-update-label=unknown],
+html[data-screen-update=available] .erp-screen-update > [data-update-label=available],
+html[data-screen-update=important] .erp-screen-update > [data-update-label=important] { visibility: visible; }
+html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-update { background: #176bc1; color: white; }
+html[data-desktop-frame][data-screen-update=important] .erp-bar .erp-screen-update { background: #c72e38; color: white; }
 .erp-bar .erp-screen-update[aria-disabled=true] { cursor: progress; }
 .erp-bar .erp-screen-update[aria-disabled=true]::after {
   content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--update-progress); background: white;

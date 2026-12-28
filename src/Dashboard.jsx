@@ -3134,9 +3134,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <span className="erp-current-site" title={activeProjectName}>{activeProjectName}</span>}
           <Box ref={setMainHeaderContainer} className={isDashboard || isWorkPage ? 'erp-tools is-overview' : 'erp-tools'} />
 
-          <Button className="erp-screen-update" data-window-command="update" size="small" aria-live="polite">
-            <span className="erp-update-normal">일반 업데이트</span>
-            <span className="erp-update-important">중요 업데이트</span>
+          <Button className="erp-screen-update" data-window-command="update" size="small" aria-live="polite" aria-atomic="true">
+            <span data-update-label="current">최신 버전</span>
+            <span data-update-label="unknown">업데이트 확인</span>
+            <span data-update-label="available">일반 업데이트</span>
+            <span data-update-label="important">중요 업데이트</span>
           </Button>
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
             <span className="erp-scale-anchor">
