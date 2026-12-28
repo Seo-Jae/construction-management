@@ -67,7 +67,7 @@ const formatNoticeDate = (value) => {
 };
 
 export default function Login({ loginNotice = '' }) {
-  const [mode, setMode] = useState('login');
+  const [signupOpen, setSignupOpen] = useState(false);
   const [email, setEmail] = useState(() =>
     window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || '',
   );
@@ -111,7 +111,7 @@ export default function Login({ loginNotice = '' }) {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'signup' || projectOptions.length > 0) return;
+    if (!signupOpen) return;
 
     let active = true;
 
@@ -149,7 +149,7 @@ export default function Login({ loginNotice = '' }) {
     return () => {
       active = false;
     };
-  }, [mode, projectOptions.length]);
+  }, [signupOpen]);
 
   const visibleProjectOptions = useMemo(
     () =>
@@ -159,15 +159,21 @@ export default function Login({ loginNotice = '' }) {
     [projectOptions],
   );
 
-  const changeMode = (nextMode) => {
-    if (loading || !nextMode) return;
-    setMode(nextMode);
-    setMessage(null);
+  const handleSignupSuccess = (address, duplicate) => {
+    setEmail(address);
+    setPassword('');
+    setSignupOpen(false);
+    setMessage({
+      severity: duplicate ? 'info' : 'success',
+      text: duplicate
+        ? '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해주세요.'
+        : '가입 신청을 접수했습니다. 인증메일이 도착하면 인증을 마친 후 관리자 승인을 기다려 주세요.',
+    });
   };
 
   const handleLogin = async (event) => {
     event.preventDefault();
-    if (loading) return;
+    if (loading || signupOpen) return;
 
     setLoading(true);
     setMessage(null);
@@ -205,20 +211,6 @@ export default function Login({ loginNotice = '' }) {
     }
   };
 
-  if (mode === 'signup') return (
-    <div className="wj-bg">
-      <SignupWizard projects={visibleProjectOptions} loading={projectLoading} projectError={projectError}
-        onBack={()=>changeMode('login')} onSuccess={(address,duplicate)=>{
-          setEmail(address);
-          setPassword('');
-          setMode('login');
-          setMessage({severity:duplicate?'info':'success',text:duplicate
-            ?'이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해주세요.'
-            :'가입 신청을 접수했습니다. 인증메일이 도착하면 인증을 마친 후 관리자 승인을 기다려 주세요.'});
-        }}/>
-    </div>
-  );
-
   return (
     <Box
       sx={{
@@ -235,6 +227,15 @@ export default function Login({ loginNotice = '' }) {
         overflow: 'hidden',
       }}
     >
+      {signupOpen && (
+        <SignupWizard
+          projects={visibleProjectOptions}
+          loading={projectLoading}
+          projectError={projectError}
+          onBack={() => setSignupOpen(false)}
+          onSuccess={handleSignupSuccess}
+        />
+      )}
       <SystemNoticeDetailDialog
         open={noticeViewerOpen}
         notices={notices}
@@ -369,8 +370,10 @@ export default function Login({ loginNotice = '' }) {
               exclusive
               fullWidth
               size="small"
-              value={mode}
-              onChange={(_event, value) => changeMode(value)}
+              value="login"
+              onChange={(_event, value) => {
+                if (value === 'signup' && !loading) setSignupOpen(true);
+              }}
               sx={{
                 mt: 1.3,
                 '& .MuiToggleButton-root': {
@@ -385,7 +388,7 @@ export default function Login({ loginNotice = '' }) {
               }}
             >
               <ToggleButton value="login">로그인</ToggleButton>
-              <ToggleButton value="signup">회원가입</ToggleButton>
+              <ToggleButton value="signup" disabled={loading} aria-haspopup="dialog" aria-expanded={signupOpen}>회원가입</ToggleButton>
             </ToggleButtonGroup>
           </Box>
 

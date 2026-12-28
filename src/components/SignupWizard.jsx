@@ -1,6 +1,6 @@
 import {useState} from 'react';
-import {Autocomplete,TextField} from '@mui/material';
-import {supabase} from '../supabaseClient';
+import {Autocomplete,Dialog,TextField} from '@mui/material';
+import {submitRegistration} from '../supabaseClient';
 import {signupMetadata, projectKey} from '../utils/signupRequest.js';
 import './Signup.css';
 
@@ -16,7 +16,7 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
   const [busy,wait]=useState(false);
   const edit=(key,value)=>{set(prev=>({...prev,[key]:value}));fail('');};
   const field=(key,label,type='text',maxLength=80,autoComplete='off')=>
-    <label>{label}<input type={type} required={type!=='date'} value={form[key]}
+    <label>{label}<input type={type} autoFocus={key==='managerName'} required={type!=='date'} value={form[key]}
       autoComplete={autoComplete} maxLength={maxLength} onChange={e=>edit(key,e.target.value)}/></label>;
   const requested=form.contractor.trim()+' '+form.site.trim();
   const duplicate=projects.find(p=>projectKey(p)===projectKey(requested));
@@ -35,17 +35,20 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
       if(step===1){go(2);return;}
       wait(true);
       const email=form.email.trim().toLowerCase();
-      const result=await supabase.auth.signUp({email,password:form.password,options:{emailRedirectTo:window.location.origin,data}});
-      if(result.error)throw result.error;
-      if(result.data?.session)await supabase.auth.signOut();
-      onSuccess(email,result.data?.user?.identities?.length===0);
+      const duplicateEmail=await submitRegistration({email,password:form.password,options:{emailRedirectTo:window.location.origin,data}});
+      onSuccess(email,duplicateEmail);
     }catch(e){
       fail(e.status ? (e.status===429?'신청이 많습니다. 잠시 후 다시 시도해 주세요.':'가입을 접수하지 못했습니다. 이메일과 신청 정보를 확인해 주세요.') : e.message);
     }finally{wait(false);}
   };
   const details=step===2?signupMetadata(form):null;
-  return <form className="wj wj-signup" onSubmit={submit}>
-    <header><img src="/images/wooklim-logo.png" alt="" onError={e=>{e.target.hidden=true;}}/>욱림건설 ERP <span>회원가입</span></header>
+  return <Dialog open maxWidth={false} aria-labelledby="signup-title"
+    onClose={()=>{if(!busy)onBack();}}
+    slotProps={{paper:{sx:{m:1.5,width:740,maxWidth:'calc(100vw - 24px)',maxHeight:'calc(100dvh - 24px)',borderRadius:'6px'}}}}>
+    <form className="wj wj-signup" onSubmit={submit}>
+    <header><img src="/images/wooklim-logo.png" alt="" onError={e=>{e.target.hidden=true;}}/>욱림건설 ERP <span id="signup-title">회원가입</span>
+      <button type="button" className="wj-close" disabled={busy} aria-label="회원가입 닫기" onClick={onBack}>×</button>
+    </header>
     <div className="wj-layout">
       <aside><h2>회원가입</h2>{steps.map((t,i)=><div key={t} aria-current={step===i?'step':undefined}><b>{i<step?'✓':i+1}</b>{t}</div>)}
         <svg viewBox="0 0 160 110" fill="none" stroke="currentColor" aria-hidden="true">
@@ -85,9 +88,9 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
       {error&&<p role="alert">{error}</p>}
       </main>
     </div>
-    <footer><button type="button" disabled={busy} onClick={onBack}>로그인 화면</button><div className="wj-actions">
+    <footer><button type="button" disabled={busy} onClick={onBack}>로그인으로 돌아가기</button><div className="wj-actions">
       {step>0&&<button type="button" disabled={busy} onClick={()=>{go(step-1);fail('');}}>이전</button>}
       <button key={step} disabled={busy} className="wj-primary" type="submit">{busy?'접수 중…':step===0?'근무처 선택 →':step===1?'신청 내용 확인 →':form.kind==='new'?'가입 및 현장 신청':'회원가입 요청'}</button>
     </div></footer>
-  </form>;
+  </form></Dialog>;
 }

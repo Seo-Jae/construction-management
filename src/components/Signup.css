@@ -1,7 +1,9 @@
-.wj-bg{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;box-sizing:border-box;min-height:100dvh;background:#edf3f8;padding:16px}
 .wj,.wj *{box-sizing:border-box}
 .wj{color:#183651;background:white;font:13px/1.5 "Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
-.wj-signup{width:min(100%,740px);border:1px solid #c7d6e4;border-radius:6px;overflow:hidden;box-shadow:0 14px 40px #18365016}
+.wj-signup{width:100%;min-height:0;display:flex;flex-direction:column}
+.wj-signup .wj-layout{min-height:0;overflow:auto}
+.wj-signup .wj-layout>aside,.wj-signup .wj-layout>main{min-height:410px}
+.wj-signup header button.wj-close{margin-left:auto;font-size:21px;width:30px;min-height:30px;padding:0;line-height:1}
 .wj .wj-line,.wj header,.wj footer,.wj-actions,.wj .wj-opt,.wj-modes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .wj .wj-line,.wj footer{justify-content:space-between}
 .wj header,.wj footer{padding:13px 20px;background:#f5f8fc}
@@ -9,7 +11,7 @@
 .wj header img{width:30px;height:25px;object-fit:contain}
 .wj header span{font-size:13px;color:#4e6780;padding-left:14px;border-left:1px solid #cbd9e7}
 .wj footer{border-top:1px solid #cbd9e7}
-.wj .wj-layout{display:grid;grid-template-columns:184px minmax(0,1fr);min-height:410px}
+.wj .wj-layout{display:grid;grid-template-columns:184px minmax(0,1fr)}
 .wj aside{padding:24px 16px;background:#1c3d5c;color:white;display:flex;flex-direction:column;gap:8px}
 .wj h2,.wj h3{margin:0;font-size:18px;font-weight:700}
 .wj aside h2{margin:0 8px 15px}
@@ -51,7 +53,8 @@
 .wj-inbox .wj-person small{display:block;font-weight:400}
 .wj-inbox .wj-msg{grid-column:1/-1;padding:12px}
 @media(max-width:680px){
-.wj-bg{padding:6px}.wj .wj-layout,.wj-inbox{grid-template-columns:1fr}
+.wj .wj-layout,.wj-inbox{grid-template-columns:1fr}
+.wj-signup .wj-layout>aside,.wj-signup .wj-layout>main{min-height:0}
 .wj aside{flex-direction:row;justify-content:space-around;gap:2px;padding:8px 4px}
 .wj aside div{padding:5px;gap:4px;font-size:12px}.wj aside h2,.wj aside svg{display:none}
 .wj main,.wj header,.wj footer{padding:14px}.wj .wj-pair{gap:8px}
