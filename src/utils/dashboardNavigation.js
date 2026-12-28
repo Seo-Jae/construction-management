@@ -1,3 +1,6 @@
+// Temporary presentation label shared by the area switcher and the site menus.
+export const MATERIAL_MENU_STATUS = '준비중';
+
 // Staff still submit their own weekly reports through report-weekly.
 export function isWeeklyOverviewHidden(role, view) {
   return role === '담당자' && (view === 'weekly-overview' || view === 'weekly-overview-archive');

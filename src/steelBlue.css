@@ -111,6 +111,14 @@ html[data-desktop-frame] #dashboard-scale-menu .MuiPopover-paper {
 .erp-menu .MuiMenuItem-root.Mui-selected { background: var(--erp-selected); color: var(--erp-blue); }
 
 /* Navigation */
+.erp-menu-status {
+  flex: none; margin-inline: 5px 2px; padding: 1px 5px; border-radius: 3px;
+  background: #e8eff5; color: #405e77; font-size: 11px; font-weight: 600;
+  line-height: 1.5; white-space: nowrap;
+}
+.erp-bar .erp-menu-status { background: #355775; color: white; }
+.erp-menu .erp-menu-status { margin-left: 12px; }
+.erp-nav :is(.erp-search, .erp-favorites) .erp-menu-status { margin: 0; }
 .erp-nav .MuiDrawer-paper { color: var(--erp-ink); background: white; }
 .erp-nav .erp-search { padding: 0 12px; }
 .erp-nav .erp-favorites > .MuiListItemButton-root { padding-left: 19px; gap: 11px; }

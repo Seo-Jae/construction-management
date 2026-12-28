@@ -59,7 +59,7 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
-import { dashboardNavigation, isDashboardViewHidden } from './utils/dashboardNavigation.js';
+import { dashboardNavigation, isDashboardViewHidden, MATERIAL_MENU_STATUS } from './utils/dashboardNavigation.js';
 import { StaffAlertsProvider } from './page/MainWorkAlertDialog.jsx';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
@@ -3045,6 +3045,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             endIcon={<KeyboardArrowDownRoundedIcon />}
           >
             {managementAreaLabel}
+            {managementArea === MANAGEMENT_AREA_MATERIAL && MATERIAL_MENU_STATUS &&
+              <span className="erp-menu-status">{MATERIAL_MENU_STATUS}</span>}
           </Button>
           <Menu
             id="management-area-menu"
@@ -3086,6 +3088,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               sx={{ fontSize: '0.82rem', fontWeight: 700 }}
             >
               자재 관리
+              {MATERIAL_MENU_STATUS && <span className="erp-menu-status">{MATERIAL_MENU_STATUS}</span>}
             </MenuItem>
           </Menu>
 

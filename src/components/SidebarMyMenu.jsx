@@ -36,7 +36,10 @@ export default function SidebarMyMenu({ userId, menus, currentView, onNavigate, 
         sx={{ minWidth: 0, px: 1 }}>
         <Box sx={{ minWidth: 0 }}>
           <Tooltip title={menu.label} placement="right"><ListItemText primary={menu.label} /></Tooltip>
-          {showGroup && <Typography noWrap sx={{ fontSize: 11, color: '#64748b' }}>{menu.group}</Typography>}
+          {(showGroup || menu.statusLabel) && <Box sx={{display:'flex', alignItems:'center', gap:0.5}}>
+            {showGroup && <Typography noWrap sx={{ fontSize: 11, color: '#64748b' }}>{menu.group}</Typography>}
+            {menu.statusLabel && <span className="erp-menu-status">{menu.statusLabel}</span>}
+          </Box>}
         </Box>
       </ListItemButton>
       <Tooltip title={preferences.favorites.includes(menu.value) ? '즐겨찾기 해제' : '즐겨찾기 추가'}>

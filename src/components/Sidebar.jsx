@@ -6,7 +6,7 @@
 // v52.48.5.44.30 세대 물량 관리 독립 대메뉴 분리
 // v52.48.5.44.29 옵션관리 세대 물량 관리 메뉴 추가
 // v52.48.5.44.12 옵션관리 메뉴 추가
-import { dashboardNavigation } from '../utils/dashboardNavigation.js';
+import { dashboardNavigation, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -96,7 +96,7 @@ const materialMenus = [
     value: 'material-input-status',
     label: '자재 투입 현황',
   },
-];
+].map(item => ({ ...item, statusLabel: MATERIAL_MENU_STATUS }));
 
 const laborMenus = [{ value: 'labor-statement-settings', label: '계약·실행내역' }];
 
@@ -221,31 +221,7 @@ function SubMenuList({ items, currentView, onViewChange, canView, indented = fal
               }
             />
 
-            {item.statusLabel && (
-              <Box
-                component="span"
-                sx={{
-                  ml: 0.5,
-                  px: 0.55,
-                  py: 0.05,
-                  borderRadius: 0.5,
-                  bgcolor: 'var(--erp-tint)',
-                  color: 'var(--erp-muted)',
-                  fontSize:
-                    '0.7rem',
-                  fontWeight:
-                    800,
-                  lineHeight:
-                    1.4,
-                  whiteSpace:
-                    'nowrap',
-                }}
-              >
-                {
-                  item.statusLabel
-                }
-              </Box>
-            )}
+            {item.statusLabel && <span className="erp-menu-status">{item.statusLabel}</span>}
           </ListItemButton>
         );
       })}
@@ -925,7 +901,7 @@ export default function Sidebar({
         title={
           drawerOpen
             ? ''
-            : '자재 관리'
+            : ['자재 관리', MATERIAL_MENU_STATUS].filter(Boolean).join(' · ')
         }
         placement="right"
         arrow
@@ -935,6 +911,7 @@ export default function Sidebar({
             isMaterialView
           }
           onClick={() => toggleFolder(setMaterialOpen)}
+          aria-expanded={drawerOpen && materialOpen}
           sx={topMenuSx}
         >
           <ListItemIcon
@@ -958,6 +935,7 @@ export default function Sidebar({
             }}
           />
 
+          {drawerOpen && MATERIAL_MENU_STATUS && <span className="erp-menu-status">{MATERIAL_MENU_STATUS}</span>}
           {drawerOpen &&
             (materialOpen ? (
               <ExpandLessIcon fontSize="small" />
