@@ -1,0 +1,168 @@
+/* MUI mounts dialogs outside the workspace. Keep the same surface in every
+   menu, including nested dialogs, and never change the printed document. */
+@media screen {
+  .MuiDialog-root .MuiBackdrop-root:not(.MuiBackdrop-invisible) { background-color: rgb(13 34 54 / 36%); }
+  .MuiDialog-root .MuiDialog-paper:has(> .MuiDialogTitle-root):not(.gs-shell,.bs-guide,.project-setup) {
+    --dialog-edge: #b7ccdd;
+    --dialog-font: var(--erp-font, "Malgun Gothic", sans-serif);
+    --dialog-blue: var(--erp-blue, #225f90);
+    font: 13px/1.55 var(--dialog-font);
+    color: #162f46;
+    letter-spacing: normal;
+    &:not(.MuiDialog-paperFullScreen) {
+      border-radius: 5px;
+      box-shadow: 0 12px 40px rgb(12 37 59 / 23%), 0 0 0 1px rgb(24 57 82 / 12%);
+    }
+    & :is(.MuiTypography-root,.MuiFormLabel-root,.MuiInputBase-root,.MuiButton-root,.MuiFormHelperText-root,.MuiAlert-root) {
+      font-family: var(--dialog-font);
+      letter-spacing: normal;
+    }
+    & > .MuiDialogTitle-root {
+      flex-shrink: 0;
+      position: relative;
+      min-height: 48px;
+      padding: 12px 18px;
+      box-sizing: border-box;
+      background: #173854;
+      color: white;
+      font: 700 16px/24px var(--dialog-font);
+      border-bottom: 0;
+      overflow-wrap: anywhere;
+      & > .MuiTypography-root:only-child { color: inherit; font: inherit; }
+      & > .MuiSvgIcon-root { vertical-align: -4px; margin-right: 8px; }
+      &:has(> .MuiIconButton-root:only-of-type) { padding-right: 54px; }
+      & > .MuiIconButton-root:only-of-type {
+        position: absolute;
+        inset: 9px 12px auto auto;
+        width: 30px;
+        height: 30px;
+        padding: 4px;
+        background: transparent;
+        color: white;
+        border: 1px solid #7393ad;
+        border-radius: 3px;
+        & > svg { font-size: 18px; }
+        &:hover { background: #315673; }
+        &.Mui-disabled { opacity: .55; }
+      }
+      /* Toolbar titles contain status chips, filtering controls or explanatory text. */
+      &:has(.MuiButton-root,.MuiStack-root,.MuiBox-root,.MuiChip-root,.MuiTextField-root,.MuiTypography-root:not(:only-child)) {
+        background: #eff5fa;
+        color: #153750;
+        border-bottom: 1px solid #cbdbe7;
+        & > .MuiIconButton-root:only-of-type { color: #193d5d; background: white; border-color: var(--dialog-edge); }
+      }
+    }
+    & > .MuiDialogContent-root {
+      min-height: 0;
+      font-size: 13px;
+      scrollbar-width: thin;
+      scrollbar-color: #b5c8d9 transparent;
+      overscroll-behavior: contain;
+    }
+    & > .MuiDialogContent-dividers { border-block: 0; }
+    &:has(> .MuiDialogActions-root):not(.MuiDialog-paperFullScreen) > .MuiDialogContent-root:not(:has(table,iframe,canvas,.MuiDataGrid-root)) {
+      padding: 18px;
+    }
+    & .MuiDialogContent-root :is(.MuiTypography-body1,.MuiTypography-body2):not(table *, .MuiDataGrid-root *) {
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    & .MuiDialogContent-root :is(.MuiAlert-message,.MuiDialogContentText-root) { font-size: 13px; line-height: 1.55; }
+    & .MuiAlert-root { border-radius: 3px; }
+    & .MuiAlert-standardInfo { background: #eff5fa; color: #284c6b; }
+    & .MuiFormHelperText-root {
+      margin: 5px 0 0;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+      &:not(.Mui-error,.Mui-disabled) { color: #536b80; }
+    }
+    & .MuiInputLabel-root { font-size: 13px; font-weight: 600; }
+    & .MuiInputLabel-root.MuiInputLabel-shrink { font-size: 16px; }
+    & .MuiInputLabel-root.Mui-disabled { color: #64788a; }
+    & .MuiOutlinedInput-notchedOutline legend { font-size: 12px; }
+    & .MuiFormLabel-root:not(.Mui-error,.Mui-disabled) { color: #294a67; }
+    & .MuiFormLabel-root.Mui-focused:not(.Mui-error) { color: var(--dialog-blue); }
+    & .MuiFormLabel-asterisk { color: #af3528; }
+    & .MuiOutlinedInput-root {
+      font-size: 13px;
+      border-radius: 3px;
+      &:not(.Mui-disabled) { background-color: white; }
+      &:not(.Mui-error,.Mui-disabled) .MuiOutlinedInput-notchedOutline { border-color: var(--dialog-edge); }
+      &:hover:not(.Mui-error,.Mui-disabled) .MuiOutlinedInput-notchedOutline { border-color: #789dbe; }
+      &.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline { border-color: var(--dialog-blue); }
+      &.Mui-disabled { background: #f3f6f9; }
+      &.Mui-disabled .MuiInputBase-input { -webkit-text-fill-color: #657888; }
+      & .MuiSelect-icon:not(.Mui-disabled) { color: #375c79; }
+    }
+    /* Put the existing, accessible label above standalone inputs. Compact
+       table cells, filter bars and embedded editors retain floating labels. */
+    & :is(.MuiDialogContent-root > .MuiTextField-root,
+          .MuiDialogContent-root > .MuiStack-root > .MuiTextField-root,
+          .MuiDialogContent-root > .MuiAutocomplete-root > .MuiTextField-root,
+          .org-editor-grid .MuiTextField-root):has(> .MuiInputLabel-outlined) {
+      min-width: 0;
+      & > .MuiInputLabel-outlined {
+        position: static;
+        transform: none;
+        transition: color .15s;
+        pointer-events: auto;
+        cursor: default;
+        align-self: stretch;
+        max-width: none;
+        white-space: normal;
+        font-size: 13px;
+        line-height: 19px;
+        margin-bottom: 5px;
+      }
+      & > .MuiOutlinedInput-root {
+        min-height: 36px;
+        & .MuiOutlinedInput-notchedOutline { top: 0; }
+        & legend { display: none; }
+        & input.MuiInputBase-input::placeholder, & textarea.MuiInputBase-input::placeholder {
+          color: #677e92;
+          opacity: 1 !important;
+        }
+        & .MuiInputBase-input:not(textarea) { font-size: 13px; line-height: 1.45; }
+      }
+    }
+    & > .MuiDialogActions-root {
+      flex-wrap: wrap;
+      flex-shrink: 0;
+      padding: 10px 16px;
+      gap: 8px;
+      background: #f5f8fb;
+      border-top: 1px solid #cbdbe7;
+      & > .MuiButton-root {
+        margin-left: 0;
+        min-height: 32px;
+        min-width: 72px;
+        padding: 6px 14px;
+        white-space: normal;
+        text-transform: none;
+        font: 600 13px/1.4 var(--dialog-font);
+        border-radius: 3px;
+        box-shadow: none;
+      }
+      & .MuiButton-root:is(.MuiButton-text,.MuiButton-outlined) {
+        border: 1px solid var(--dialog-edge);
+        background: #fff;
+        &:not(.Mui-disabled).MuiButton-colorPrimary { color: #214965; }
+        &:hover { background: #e7f0f8; }
+      }
+      & .MuiButton-containedPrimary:not(.Mui-disabled), & .MuiButton-contained.MuiButton-colorPrimary:not(.Mui-disabled) {
+        background: var(--dialog-blue);
+        color: white;
+        &:hover { background: #173854; }
+      }
+      & .MuiButton-contained.Mui-disabled { background-color: #e3ebf2; color: #697f92; }
+    }
+    & .MuiButtonBase-root:focus-visible { outline: 2px solid #4e9bd1; outline-offset: 2px; }
+    @media (max-width: 600px), (max-height: 620px) {
+      &:not(.MuiDialog-paperFullScreen) { margin: 10px; max-width: calc(100% - 20px); max-height: calc(100% - 20px); }
+      & > .MuiDialogActions-root { padding: 8px 12px; gap: 6px; }
+      & > .MuiDialogActions-root > .MuiButton-root { min-width: 58px; padding-inline: 10px; }
+    }
+  }
+}

@@ -1,11 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ThemeProvider } from '@mui/material';
+import { CssBaseline, ThemeProvider } from '@mui/material';
+import ApprovalRequestDialog from '../../src/page/ApprovalRequestDialog.jsx';
+import FeedbackSubmitDialog from '../../src/components/FeedbackSubmitDialog.jsx';
 import { appTheme } from '../../src/theme.js';
 import OrganizationChart from '../../src/page/OrganizationChart.jsx';
 import { requestReason, showNotice, confirmAction } from '../../src/utils/erpFeedback.js';
 import { writes } from './fixtures.js';
 import '../../src/steelBlue.css';
+import '../../src/workspace.css';
+import '../../src/page/ProposalReport.css';
+import '../../src/index.css';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const check = (pass, why) => { if (!pass) throw Error(why); };
@@ -25,12 +30,46 @@ async function click(selector, label) {
   await sleep(70);
 }
 
+async function checkForm(name) {
+  await sleep(350);
+  const paper = one('.MuiDialog-paper');
+  const heading = one('.MuiDialogTitle-root');
+  check(getComputedStyle(heading).backgroundColor === 'rgb(23, 56, 84)', name + ' title color');
+  check(paper.scrollWidth <= paper.clientWidth + 1 && paper.getBoundingClientRect().bottom <= innerHeight, name + ' overflow');
+  const fields = paper.querySelectorAll('.MuiTextField-root');
+  check(fields.length > 0, name + ' missing fields');
+  check(!paper.querySelector('.MuiAlert-standardError'), name + ' unexpected loading error');
+  if (name === 'employee') {
+    const contact = paper.querySelectorAll('.org-editor-contact .MuiTextField-root');
+    check(contact[0].offsetTop === contact[1].offsetTop, 'contact row wrapped');
+  }
+  for (const field of fields) {
+    const label = field.querySelector('.MuiInputLabel-root');
+    const box = field.querySelector('.MuiOutlinedInput-root');
+    check(label && box, name+' invalid field ' + field.outerHTML.slice(0,850));
+    check(label.getBoundingClientRect().bottom <= box.getBoundingClientRect().top, name + ' overlapping label');
+    check(label.scrollWidth <= label.clientWidth + 1, name + ' clipped label');
+  }
+  check(one('.MuiDialogActions-root').getBoundingClientRect().bottom <= paper.getBoundingClientRect().bottom + 1, name + ' footer');
+  if (window.captureTests) {
+    window.pendingFrame = {name, rect: paper.getBoundingClientRect().toJSON()};
+    await waitFor(() => !window.pendingFrame, 'capture');
+  }
+}
 async function run() {
-  document.documentElement.style.zoom = location.search.split('=')[1];
-  createRoot(one('#root')).render(<StrictMode><ThemeProvider theme={appTheme}>
-    <OrganizationChart userRole="최고관리자" currentUserId="sample" />
+  const scale = Number(location.search.split('=')[1]);
+  document.documentElement.style.zoom = scale;
+  document.documentElement.classList.add('wooklim-dashboard-scaled');
+  document.documentElement.style.setProperty('--wooklim-dashboard-scale', scale);
+  document.documentElement.style.setProperty('--wooklim-dashboard-overlay-inverse-scale', 1 / scale);
+  document.documentElement.style.setProperty('--wooklim-dashboard-viewport-height', innerHeight / scale + 'px');
+  const root = createRoot(one('#root'));
+  const render = child => root.render(<StrictMode><ThemeProvider theme={appTheme}>
+    <CssBaseline />{child}
   </ThemeProvider></StrictMode>);
+  render(<OrganizationChart userRole="최고관리자" currentUserId="sample" />);
   await click('button', '수정');
+  await sleep(320);
   const chartY = () => one('.org-chart').getBoundingClientRect().top;
   const top = chartY();
   for (const action of ['취소', '확인']) {
@@ -42,14 +81,25 @@ async function run() {
   }
   const notice = await waitFor(() => one('.erp-notice'), 'delete result');
   check(notice.textContent.includes('조직도 항목을 삭제했습니다.'), 'wrong notice');
-  check(chartY() === top, 'layout shifted');
+  check(chartY() === top, 'layout shifted ' + top + ' to ' + chartY());
   const rect = notice.getBoundingClientRect();
   check(Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 2, 'off center');
   await sleep(3400);
   check(!one('.erp-notice') && chartY() === top, 'timer or layout failure');
 
   await click('button', '최상위 부서 추가');
-  await sleep(300);
+  await checkForm('department');
+  const field = one('.org-editor [role="combobox"]');
+  check(one('.org-editor').textContent.includes('최상위'), 'missing parent selection');
+  field.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  await waitFor(() => one('.erp-list-field'), 'type list');
+  await sleep(250);
+  const list = one('.erp-list-field').getBoundingClientRect();
+  const anchor = field.closest('.MuiOutlinedInput-root').getBoundingClientRect();
+  check(Math.abs(list.left - anchor.left) < 2 && Math.abs(list.right - anchor.right) < 2 &&
+    Math.abs(list.top - anchor.bottom) < 2, 'detached department selector');
+  await click('[role="option"]', '부서');
+  await sleep(250);
   await click('.MuiDialog-paper button', '저장');
   check(one('.MuiDialog-paper .MuiAlert-root')?.textContent.includes('부서명'), 'validation hidden by dialog');
   check(!one('.erp-notice'), 'required field auto-dismissed');
@@ -62,6 +112,10 @@ async function run() {
   check(toast.top > modal.top && toast.bottom < modal.bottom &&
     Math.abs(toast.left + toast.width / 2 - modal.left - modal.width / 2) < 2, 'dialog placement');
   await click('.erp-notice button');
+  await click('.MuiDialog-paper button', '취소');
+  await sleep(300);
+  await click('button', '최상위 직원 추가');
+  await checkForm('employee');
   await click('.MuiDialog-paper button', '취소');
   await sleep(300);
   const prompt = requestReason('반려 사유', '', 2);
@@ -84,6 +138,19 @@ async function run() {
   await click('.erp-question button', '취소');
   check(!(await nested) && dialog.open, 'nested cancellation');
   dialog.close();
+  dialog.remove();
+  render(<FeedbackSubmitDialog open sourceLabel="조직도" />);
+  await checkForm('feedback');
+  render(<ApprovalRequestDialog chooseOnly approvers={[]} reportTitle="품의 보고" projectName="예시 현장" requesterName="시험 직원"/>);
+  await waitFor(() => one('.MuiAutocomplete-root'), 'approvers');
+  await checkForm('approval');
+  render(<div className="main-workspace"><header className="erp-heading">
+    <div className="erp-actions" style={{position:'fixed',top:70,left:'55%',width:320,height:32}}>출력 일보 작성</div>
+  </header></div>);
+  await waitFor(() => one('.erp-actions'), 'dashboard actions');
+  const dispose = showNotice('일정 일자와 내용을 모두 입력해주세요.', 'warning');
+  check(one('.erp-notice').getBoundingClientRect().top > one('.erp-actions').getBoundingClientRect().bottom, 'toast covers dashboard controls');
+  dispose();
   return 'ok';
 }
 window.feedbackTest = run().catch(e => String(e.stack || e));

@@ -7,7 +7,7 @@
 .opt-trigger span { max-width:155px; overflow:hidden; text-overflow:ellipsis; }
 .opt-work .opt-pending { color:#884e0c; background:#fff6df; border-color:#e8cb8c; }
 .opt-confirm, .opt-picker { font:13px/1.45 var(--erp-font,"Malgun Gothic",sans-serif); color:#193754; }
-.opt-confirm p { margin:24px; min-width:min(320px,70vw); overflow-wrap:anywhere; }
+.opt-confirm p { margin:0; min-width:min(320px,64vw); overflow-wrap:anywhere; }
 .opt-picker { width:min(355px,87vw); display:flex; flex-direction:column; max-height:80vh; }
 .opt-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0 10px 10px; max-height:42vh; overflow:auto; gap:5px; }
 .opt-choices label { display:flex; gap:6px; align-items:center; border:1px solid #d1deeb; padding:7px; border-radius:3px; overflow-wrap:anywhere; cursor:pointer; }

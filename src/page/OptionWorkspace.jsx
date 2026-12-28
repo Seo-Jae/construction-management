@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dialog, Popover } from '@mui/material';
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Popover } from '@mui/material';
 import Apartment from '@mui/icons-material/Apartment';
 import Close from '@mui/icons-material/Close';
 import DeleteOutline from '@mui/icons-material/DeleteOutlineRounded';
@@ -351,14 +351,14 @@ export default function OptionWorkspace(props) {
       </aside>}
     </div>
     <Dialog open={Boolean(dialog)} onClose={() => setDialog(null)} aria-labelledby="opt-confirm">
-      {dialog && <div className="opt-confirm">
-        <div className="pc-head" id="opt-confirm">{dialog.action} 확인</div>
-        <p>{dialog.message}</p>
-        <div className="pc-foot">
-          <button className="pc-btn pc-push" onClick={() => setDialog(null)}>취소</button>
-          <button className="pc-btn pc-primary" onClick={() => { setDialog(null); dialog.proceed(); }}>{dialog.action}</button>
-        </div>
-      </div>}
+      {dialog && <>
+        <DialogTitle id="opt-confirm">{dialog.action} 확인</DialogTitle>
+        <DialogContent className="opt-confirm"><p>{dialog.message}</p></DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setDialog(null)}>취소</Button>
+          <Button variant="contained" onClick={() => { setDialog(null); dialog.proceed(); }}>{dialog.action}</Button>
+        </DialogActions>
+      </>}
     </Dialog>
   </div>;
 }

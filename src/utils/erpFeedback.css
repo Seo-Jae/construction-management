@@ -5,7 +5,7 @@
   display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .erp-feedback-stack > .erp-notice, dialog.erp-question {
-  font: 13px/1.55 "Malgun Gothic", "맑은 고딕", sans-serif;
+  font: 13px/1.55 var(--erp-font, "Malgun Gothic", "맑은 고딕", sans-serif);
   color: #16344e; background: white; border: 1px solid #bfd1e2;
   border-radius: 4px; box-sizing: border-box; text-align: left;
   box-shadow: 0 6px 22px #122f4929; word-break: keep-all; overflow-wrap: anywhere;
@@ -36,12 +36,13 @@ dialog.erp-question {
   margin: auto; inset: 0; position: fixed; max-height: calc(100dvh - 28px);
   padding: 0; width: min(430px, calc(100vw - 28px)); overflow: auto;
 }
-dialog.erp-question::backdrop { background: #102a434f }
-dialog.erp-question > strong { display:block; font-size:15px; padding:12px 18px; background:#eef4f9; border-bottom:1px solid #cbdbea }
+dialog.erp-question::backdrop { background: rgb(13 34 54 / 36%) }
+dialog.erp-question > strong { display:block; font-size:16px; line-height:24px; padding:12px 18px; background:#173854; color:white }
 dialog.erp-question > p { color: inherit; font: inherit; padding: 18px; margin: 0; white-space: pre-line }
 dialog.erp-question input { display:block; font: inherit; width: calc(100% - 36px); box-sizing:border-box; margin: 0 18px 16px; padding: 7px; border: 1px solid #adc5db; border-radius:3px }
-dialog.erp-question > div { padding:10px 14px; display:flex; justify-content:flex-end; gap:7px; background:#f7fafc; border-top:1px solid #d4e0eb }
-dialog.erp-question button:last-child { background: #205f91; color: white; border-color: #205f91; font-weight: 700 }
+dialog.erp-question > div { padding:10px 16px; display:flex; justify-content:flex-end; gap:8px; background:#f5f8fb; border-top:1px solid #cbdbe7 }
+dialog.erp-question button { min-width:72px; min-height:32px; font-weight:600; line-height:1.4 }
+dialog.erp-question button:last-child { background: #225f90; color: white; border-color: #225f90 }
 dialog.erp-question button:last-child:hover { background:#164970 }
 dialog.erp-question button:disabled { opacity: .48; cursor: default }
 dialog.erp-question :focus-visible, .erp-notice button:focus-visible { outline:2px solid #3075ab; outline-offset:1px }

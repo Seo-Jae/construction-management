@@ -193,12 +193,6 @@ html[data-desktop-frame] #dashboard-scale-menu .MuiPopover-paper {
 :is(.erp-overview, .erp-dialog) .MuiButton-root.Mui-disabled { color: #8b9ba9; }
 :is(.erp-overview, .erp-dialog) .MuiButton-contained.Mui-disabled { background: #e9eff4; }
 :is(.erp-overview, .erp-dialog) .MuiButton-root .MuiSvgIcon-root { font-size: 15px; }
-.erp-dialog .MuiDialog-paper { border-radius: 4px; color: var(--erp-ink); }
-.erp-dialog .MuiDialogTitle-root {
-  padding: 13px 48px 13px 18px; color: var(--erp-ink); font-weight: 700; font-size: 16px;
-  border-bottom: 1px solid var(--erp-line); background: #fff;
-}
-.erp-dialog .MuiDialogTitle-root > .MuiTypography-root { font-size: inherit; font-weight: inherit; }
 .erp-dialog :is(.MuiInputBase-root, .MuiFormLabel-root, .MuiAlert-root, .MuiListItemButton-root) { font-size: 13px; }
 
 

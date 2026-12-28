@@ -1,6 +1,7 @@
 import { createTheme } from '@mui/material/styles';
 import ScaleAwareAutocompletePopper from './components/ScaleAwareAutocompletePopper.jsx';
 import AnchoredListPaper from './components/AnchoredListPaper.jsx';
+import './dialogs.css';
 
 // v52.48.5.40 공통 UI v1
 // 내부 업무화면 서식은 .wooklim-admin-ui로 제한하고, 목록 배치는 모든 화면에서 공유한다.

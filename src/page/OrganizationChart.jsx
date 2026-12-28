@@ -31,6 +31,7 @@ import {
 } from '@mui/material';
 import { supabase } from '../supabaseClient';
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
+import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import ViewSidebarOutlined from '@mui/icons-material/ViewSidebarOutlined';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import FitScreenOutlined from '@mui/icons-material/FitScreenOutlined';
@@ -1614,7 +1615,7 @@ export default function OrganizationChart({
       severity: 'success',
       text: form.id
         ? '조직도 정보를 수정했습니다.'
-        : '조직도 항목을 추가했습니다. 배치 편집에서 위치를 격자에 맞춰 옮길 수 있습니다.',
+        : '조직도 항목을 추가했습니다.',
     });
   };
 
@@ -2683,16 +2684,14 @@ export default function OrganizationChart({
         fullWidth
         maxWidth="xs"
       >
-        <DialogTitle sx={{ pr: 6, fontWeight: 900 }}>
+        <DialogTitle>
           부서 카드 색 수정
           <IconButton
+            aria-label="닫기"
             onClick={closeColorDialog}
             disabled={savingColor}
-            sx={{ position: 'absolute', right: 8, top: 8 }}
           >
-            <Typography component="span" sx={{ fontSize: 22, lineHeight: 1 }}>
-              ×
-            </Typography>
+            <CloseOutlined />
           </IconButton>
         </DialogTitle>
         <DialogContent dividers>
@@ -2700,9 +2699,6 @@ export default function OrganizationChart({
             <Alert severity={message.severity} sx={{ mb: 1 }}>{message.text}</Alert>
           )}
           <Stack spacing={1.6}>
-            <Typography sx={{ color: '#475569', fontSize: '0.74rem', fontWeight: 800 }}>
-              {colorTarget?.department || '선택한 부서'}
-            </Typography>
 
             <Box
               sx={{
@@ -2722,7 +2718,7 @@ export default function OrganizationChart({
             </Box>
 
             <Box>
-              <Typography sx={{ mb: 0.75, color: '#64748b', fontSize: '0.68rem', fontWeight: 800 }}>
+              <Typography sx={{ mb: 0.75, fontSize: 13, fontWeight: 600 }}>
                 기본 색상
               </Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0.75 }}>
@@ -2750,7 +2746,7 @@ export default function OrganizationChart({
               </Box>
             </Box>
 
-            <Stack direction="row" spacing={1.2} alignItems="center">
+            <Stack direction="row" spacing={1.2} alignItems="flex-end">
               <Box
                 component="input"
                 type="color"
@@ -2774,7 +2770,7 @@ export default function OrganizationChart({
                 value={colorValue}
                 onChange={(event) => setColorValue(event.target.value.toUpperCase())}
                 placeholder="#166534"
-                inputProps={{ maxLength: 7 }}
+                slotProps={{ htmlInput: { maxLength: 7 } }}
               />
             </Stack>
           </Stack>
@@ -2794,11 +2790,12 @@ export default function OrganizationChart({
         </DialogActions>
       </Dialog>
 
-      <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth="sm">
-        <DialogTitle sx={{ pr: 6, fontWeight: 900 }}>
+      <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth="sm" className="org-editor">
+        <DialogTitle>
+          <AccountTreeOutlined fontSize="small" />
           {form.id ? '조직도 항목 수정' : '조직도 항목 추가'}
-          <IconButton onClick={closeDialog} disabled={saving} sx={{ position: 'absolute', right: 8, top: 8 }}>
-            <Typography component="span" sx={{ fontSize: 22, lineHeight: 1 }}>×</Typography>
+          <IconButton aria-label="닫기" onClick={closeDialog} disabled={saving}>
+            <CloseOutlined />
           </IconButton>
         </DialogTitle>
 
@@ -2806,7 +2803,7 @@ export default function OrganizationChart({
           {message && ['warning', 'error'].includes(message.severity) && (
             <Alert severity={message.severity} sx={{ mb: 1 }}>{message.text}</Alert>
           )}
-          <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+          <div className="org-editor-grid">
             <TextField
               fullWidth
               select
@@ -2828,6 +2825,7 @@ export default function OrganizationChart({
               select
               size="small"
               label="상위 조직"
+              slotProps={{ select: { displayEmpty: true } }}
               value={form.parent_id}
               onChange={(event) => {
                 const nextParentId = event.target.value;
@@ -2842,7 +2840,6 @@ export default function OrganizationChart({
                       : previous.department,
                 }));
               }}
-              helperText="하위 부서는 생성 후 같은 단계의 빈 위치에 놓이며, 배치 편집에서 격자에 맞춰 옮길 수 있습니다."
             >
               <MenuItem value="">최상위</MenuItem>
               {sortNodes(parentOptions).map((node) => (
@@ -2868,25 +2865,29 @@ export default function OrganizationChart({
                     department: event.target.value,
                   }))
                 }
-                helperText="부서명이 대분류 제목으로 표시됩니다."
               />
             ) : (
+              <TextField
+                fullWidth
+                required
+                size="small"
+                label="직책"
+                placeholder="예: 부장"
+                value={form.position_title}
+                onChange={event => setForm(previous => ({ ...previous, position_title: event.target.value }))}
+              />
+            )}
+            <TextField
+              size="small"
+              type="number"
+              label="표시 순서"
+              value={form.sort_order}
+              slotProps={{ htmlInput: { min: 0, step: 1 } }}
+              onChange={event => setForm(previous => ({ ...previous, sort_order: event.target.value }))}
+            />
+            {form.node_type === NODE_TYPES.PERSON && (
               <>
-                <TextField
-                  fullWidth
-                  required
-                  size="small"
-                  label="직책"
-                  placeholder="예: 부장"
-                  value={form.position_title}
-                  onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      position_title: event.target.value,
-                    }))
-                  }
-                />
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
+                <div className="org-editor-wide org-editor-contact">
                   <TextField
                     fullWidth
                     required
@@ -2915,12 +2916,13 @@ export default function OrganizationChart({
                       }))
                     }
                   />
-                </Stack>
-                <TextField select fullWidth size="small" label="프로필 사진 연결 계정"
+                </div>
+                <TextField className="org-editor-wide" select fullWidth size="small" label="프로필 사진 연결 계정"
+                  slotProps={{ select: { displayEmpty: true } }}
                   value={form.profile_user_id || ''}
                   disabled={!profileLinksAvailable || profileAccountsLoading || Boolean(profileAccountsError)}
                   onChange={event => setForm(previous => ({ ...previous, profile_user_id: event.target.value }))}
-                  helperText={profileAccountsLoading ? '계정 목록을 불러오는 중입니다.' : '사진을 등록한 계정을 선택하세요. 자동 연결은 이름이 일치하는 계정이 하나일 때만 적용됩니다.'}>
+                  helperText={profileAccountsLoading ? '계정 목록을 불러오는 중입니다.' : '이름이 일치하는 계정이 하나일 때만 자동으로 연결됩니다.'}>
                   <MenuItem value="">이름으로 자동 연결</MenuItem>
                   {form.profile_user_id && !profileAccounts.some(account => account.user_id === form.profile_user_id) &&
                     <MenuItem value={form.profile_user_id}>기존 연결 계정 (현재 목록에 없음)</MenuItem>}
@@ -2933,21 +2935,12 @@ export default function OrganizationChart({
               </>
             )}
 
-            <TextField
-              size="small"
-              type="number"
-              label="표시순서"
-              value={form.sort_order}
-              inputProps={{ min: 0, step: 1 }}
-              onChange={(event) =>
-                setForm((previous) => ({
-                  ...previous,
-                  sort_order: event.target.value,
-                }))
-              }
-              helperText="직원은 같은 부서 안에서 숫자가 작은 순서대로 표시됩니다."
-            />
-          </Stack>
+            <div className="org-editor-wide org-editor-help">
+              {form.node_type === NODE_TYPES.DEPARTMENT
+                ? '같은 단계에서 숫자가 작을수록 먼저 표시됩니다. 배치 편집에서 위치를 조정할 수 있습니다.'
+                : '같은 부서에서 표시 순서가 작은 직원부터 표시됩니다.'}
+            </div>
+          </div>
         </DialogContent>
 
         <DialogActions sx={{ px: 2.5, py: 1.5 }}>

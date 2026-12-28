@@ -55,20 +55,36 @@ export function showNotice(message, severity = 'info', { doc = document, onClose
     const half = stack.offsetWidth / 2;
     stack.style.setProperty('--feedback-left', box
       ? Math.max(half, Math.min(win.innerWidth / scale - half, center)) + 'px' : '50%');
+    // Keep the notice centered when the site panel narrows the action row.
+    let top = 68;
+    if (!box && !mobile) {
+      const actions = doc.querySelector('.main-workspace .erp-heading .erp-actions')?.getBoundingClientRect();
+      if (actions && actions.bottom > top * scale && actions.top < (top + stack.offsetHeight) * scale) {
+        const width = Math.max(...Array.from(stack.children, child => child.getBoundingClientRect().width));
+        if (actions.left < (win.innerWidth + width) / 2 && actions.right > (win.innerWidth - width) / 2) {
+          top = Math.ceil(actions.bottom / scale) + 8;
+        }
+      }
+    }
     stack.style.setProperty('--feedback-top', box ? Math.max(8, box.top / scale + 48) + 'px'
-      : mobile ? 'calc(84px + env(safe-area-inset-top))' : '68px');
+      : mobile ? 'calc(84px + env(safe-area-inset-top))' : top + 'px');
   }
   position();
   const frame = win.requestAnimationFrame(position);
   // MUI may still be finishing the closing transition of the source dialog.
   const settled = modal && win.setTimeout(position, 300);
   win.addEventListener('resize', position);
+  const observer = new win.ResizeObserver(position);
+  const heading = doc.querySelector('.main-workspace .erp-heading');
+  if (heading) observer.observe(heading);
+  observer.observe(stack);
   let timer;
   function dispose() {
     win.clearTimeout(timer);
     win.cancelAnimationFrame(frame);
     if (settled) win.clearTimeout(settled);
     win.removeEventListener('resize', position);
+    observer.disconnect();
     notice.remove();
     if (!stack.childElementCount) stack.remove();
   }

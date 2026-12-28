@@ -16,7 +16,6 @@ import {
 } from '@mui/material';
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import { mainDialogTypography } from './mainDialogTypography.js';
 import { supabase } from '../supabaseClient';
 import {
   FEEDBACK_BUCKET,
@@ -238,15 +237,10 @@ export default function FeedbackSubmitDialog({
       onClose={saving ? undefined : onClose}
       fullWidth
       maxWidth="sm"
-      sx={mainDialogTypography}
     >
       {saving && <LinearProgress />}
 
-      <DialogTitle sx={{ pb: 1 }}>
-        <Typography sx={{ fontSize: '1.05rem', fontWeight: 900 }}>
-          건의·오류 제보
-        </Typography>
-      </DialogTitle>
+      <DialogTitle>건의·오류 제보</DialogTitle>
 
       <DialogContent dividers>
         <Stack spacing={1.3}>

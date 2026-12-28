@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { fetchDashboardReportTasks, fetchDashboardWork } from '../utils/dashboardWorkSummary.js';
-import { mainDialogTypography } from './mainDialogTypography.js';
 import DashboardApprovalDialog from './DashboardApprovalDialog.jsx';
 
 const ITEMS = [
@@ -69,7 +68,7 @@ export default function DashboardWorkSummary({ panel, userId, projectName, canWe
       loading={enabled(selected) && !rowsFor(selected) && !selectedError} onReportNavigate={setNavigationTarget}
       onNavigate={() => { setSelected(''); onNavigate?.('approval-inbox'); }} />}
     <Dialog className="erp-dialog" open={Boolean(navigationTarget)} onClose={() => setNavigationTarget(null)} fullWidth maxWidth="xs"
-      aria-labelledby="report-navigation-title" aria-describedby="report-navigation-description" sx={mainDialogTypography}>
+      aria-labelledby="report-navigation-title" aria-describedby="report-navigation-description">
       <DialogTitle id="report-navigation-title">작성 화면으로 이동</DialogTitle>
       <DialogContent dividers>
         <Typography id="report-navigation-description" sx={{ fontSize: '0.88rem', lineHeight: 1.85, color: '#334155' }}>

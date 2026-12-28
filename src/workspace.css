@@ -120,15 +120,7 @@
   .erp-interior .MuiAlert-standardInfo { background-color: #edf4fa; color: #284c6b; }
   .erp-interior .MuiAlert-standardInfo .MuiAlert-icon { color: var(--erp-blue); }
 
-  /* Dialogs and transient feedback share the current module's theme through portals. */
-  body:has(.erp-interior) .MuiDialog-paper { border-radius: 4px; color: var(--erp-ink); }
-  body:has(.erp-interior) .MuiDialogTitle-root {
-    font-family: var(--erp-font); font-size: 16px; font-weight: 700; line-height: 1.5;
-    background: var(--erp-tint); color: var(--erp-navy); border-bottom: 1px solid var(--erp-line);
-  }
-  body:has(.erp-interior) .MuiDialogActions-root {
-    background: #f8fafc; padding: 10px 16px; gap: 6px; border-top: 1px solid var(--erp-rule);
-  }
+  /* Dialogs have a common portal stylesheet in dialogs.css. */
   body:has(.erp-interior) :is(.MuiMenuItem-root,.MuiAutocomplete-option) { font: 500 13px/1.5 var(--erp-font); min-height: 34px; }
   body:has(.erp-interior) .MuiMenuItem-root.Mui-selected { color: var(--erp-blue); background: var(--erp-selected); }
   body:has(.erp-interior) .MuiDialog-root :is(.MuiAlert-root,.MuiInputBase-root,.MuiTableCell-root) { font-size: 13px; }
