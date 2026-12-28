@@ -213,7 +213,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     return column.defaultFormat?{...column.defaultFormat,...stored}:stored;
   }
   const rowHeight=layout.rowHeight*(layout.pair?2:1);
-  const headerHeight=teamManager?30:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
+  const headerHeight=teamManager?30:id==='claim'?114+layout.headers.length*28:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
   const offsets=useMemo(()=>rowOffsets(filtered,row=>(settings.rows[row.id]??layout.rowHeight)*(layout.pair?2:1)),[filtered,settings.rows,layout.rowHeight,layout.pair]);
   const pageRowOffsets=useMemo(()=>layout.pair?offsets.flatMap((offset,index)=>index<offsets.length-1
     ?[offset,(offset+offsets[index+1])/2]:[offset]):offsets,[layout.pair,offsets]);

@@ -63,7 +63,7 @@ import { ClaimChangeTable, ClaimComparison, ClaimHistory, ClaimMetrics } from '.
 import { compareClaimItems, getClaimNeighbors, parseClassification } from '../utils/progressClaimReview.js';
 import './ProgressClaimManagement.css';
 import ClaimWorksheet from '../components/ClaimWorksheet';
-import { startClaimItems } from '../utils/claimWorksheet';
+import { claimProcessColumn, claimQuantityColumn, startClaimItems } from '../utils/claimWorksheet';
 
 const DIRECT_SECTION_START = '[직접공사비]';
 const GRAND_TOTAL_LABEL = '공사비합계';
@@ -254,6 +254,10 @@ const buildGroupedClaimItems = (sourceItems) => {
     }
 
     existing.group_source_keys.push(item.source_key);
+    // A grouped display row can have one combined amount but several different unit prices.
+    for (const key of ['material_unit_price', 'labor_unit_price', 'expense_unit_price']) {
+      if (Number(existing[key]) !== Number(item[key])) existing[key] = '혼합';
+    }
     existing.group_count += 1;
     existing.group_row_numbers.push(item.source_row_no);
     existing.group_specifications.add(String(item.specification || '').trim());
@@ -3591,7 +3595,7 @@ export default function ProgressClaimManagement({
     (busy ? '기성 자료를 불러오는 중입니다.' : (
       <div className="pcr-empty-content">
         <strong>{claimNo}회차 기성 내역을 작성합니다.</strong>
-        <span>{canStartSheet ? '품목을 불러와 노란색 I열에 금회 수량을 입력하거나 기성 양식을 업로드하세요.' : '계약 변경이나 새 계약 등록은 기성 양식을 업로드해 주세요.'}</span>
+        <span>{canStartSheet ? `품목을 불러와 노란색 ${claimQuantityColumn}열에 금회 수량을 입력하거나 기성 양식을 업로드하세요.` : '계약 변경이나 새 계약 등록은 기성 양식을 업로드해 주세요.'}</span>
         <div>
           {startSheetButton}
           {older && <Button variant="outlined" onClick={() => handleLoadClaim(older.id)}>{older.claim_no}회차 열기</Button>}
@@ -4405,7 +4409,7 @@ export default function ProgressClaimManagement({
                 {blankSheet ? <span>{busy ? '기성 자료를 불러오는 중입니다.' : canStartSheet
                   ? '빈 양식 · 품목을 불러오거나 기성 양식을 업로드하면 금회 수량을 입력할 수 있습니다.'
                   : '빈 양식 · 기성 양식을 업로드하거나 저장된 회차를 열어 주세요.'}</span> :
-                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : excel ? 'I열 금회 수량 · P열 공정 연결 · Ctrl+S 임시저장 · 수식은 계산값만 저장, 서식은 화면에만 적용' : '금회 수량 입력 · Enter로 다음 행 이동'}</span>}
+                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : excel ? `${claimQuantityColumn}열 금회 수량 · ${claimProcessColumn}열 공정 연결 · Ctrl+S 임시저장 · 수식은 계산값만 저장, 서식은 화면에만 적용` : '금회 수량 입력 · Enter로 다음 행 이동'}</span>}
                 <b>금회 직접기성 {formatMoney(currentTotal)}원</b>
               </footer>
             </section>

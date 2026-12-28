@@ -1,6 +1,7 @@
 // Screen geometry follows the supplied XLSM; bindings keep the saved document schema.
 export const excelColumn = index => { let s=''; for(let n=index+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s; };
 export const CLASSIFICATION_COLUMN_COUNT=6;
+export const CLAIM_FIRST_ROW=6;
 export const PAYROLL_ASSIGNMENT_COLUMN={key:'laborAssignment',label:'노무 원가 지정',width:148,readonly:true};
 export const PAYROLL_LAYOUT_VERSION=4;
 export const PAYROLL_DEDUCTION_COLUMN_INDEX=41;
@@ -77,15 +78,17 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   const h=(label,span=1,rows=1,tone='')=>({label,span,rows,tone});
   let physicalColumns=columns.map(c=>physical(c.key,c.width||110)),headers=null,firstRow=4,title='',rowHeight=28,pair=false;
   if(id==='claim'){
-    title='기 성 내 역 서'; firstRow=5; rowHeight=26;
+    title='기 성 내 역 서'; firstRow=CLAIM_FIRST_ROW; rowHeight=26;
     headers=[
-      [h('구분',1,2),h('품명',1,2),h('규격',1,2),h('단위',1,2),
-        h('계약내역',2),h('전회 누계',2),h('금회기성',2,1,'yellow lw-current-heading'),
-        h('누계기성',2),h('잔여기성',2),h('진행률',1,2),h('공정 연결',1,2),h('옵션',1,2),
-        h('전회 대비',2),h('계약 단가',3),h('금회 금액',3),h('검산',1,2)],
-      [h('수량'),h('금액'),h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),
+      [h('품명',1,3),h('규격',1,3),h('단위',1,3),
+        h('계약내역',9),h('전회 누계',2,2),h('금회기성',2,2,'yellow lw-current-heading'),
+        h('누계기성',2,2),h('잔여기성',2,2),h('진행률',1,3),h('공정 연결',1,3),h('옵션',1,3),
+        h('전회 대비',2,2),h('금회 금액',3,2),h('검산',1,3)],
+      [h('수량',1,2),h('재료비',2),h('노무비',2),h('경비',2),h('합계',2)],
+      [h('단가'),h('금액'),h('단가'),h('금액'),h('단가'),h('금액'),h('단가'),h('금액'),
+        h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),
         h('금액',1,1,'yellow lw-current-currentAmount'),h('수량'),h('금액'),h('수량'),h('금액'),
-        h('전회 금액'),h('증감액'),h('재료비'),h('노무비'),h('경비'),h('재료비'),h('노무비'),h('경비')]];
+        h('전회 금액'),h('증감액'),h('재료비'),h('노무비'),h('경비')]];
   }else if(id==='quantity'){
     title='세 대 물 량 D B';rowHeight=26;
   }else if(id==='ledger'){
