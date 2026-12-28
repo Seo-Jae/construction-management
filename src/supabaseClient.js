@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { registrationFlow } from './utils/signupEmail.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY =
@@ -8,7 +9,7 @@ export const SUPABASE_AUTH_STORAGE_KEY =
   'wooklim-construction-auth-session';
 
 // A signup can return a session. Keep it away from App's login listener and storage.
-export async function submitRegistration(credentials) {
+export const registration = registrationFlow(() => {
   const { auth } = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: {
       storageKey: 'wooklim-registration',
@@ -17,11 +18,8 @@ export async function submitRegistration(credentials) {
       detectSessionInUrl: false,
     },
   });
-  const { data, error } = await auth.signUp(credentials);
-  if (error) throw error;
-  if (data.session) void auth.signOut({ scope: 'local' }).catch(() => {});
-  return data.user?.identities?.length === 0;
-}
+  return auth;
+});
 
 if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
   throw new Error(

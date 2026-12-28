@@ -41,6 +41,7 @@ const REMEMBERED_EMAIL_KEY = 'wooklim-remembered-login-email';
 
 export default function Login({ loginNotice = '' }) {
   const [signupOpen, setSignupOpen] = useState(false);
+  const [pendingSignup, setPendingSignup] = useState(null);
   const [email, setEmail] = useState(() =>
     window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || '',
   );
@@ -133,7 +134,9 @@ export default function Login({ loginNotice = '' }) {
     [projectOptions],
   );
 
-  const handleSignupSuccess = (address, duplicate) => {
+  const handleSignupSuccess = (address, result) => {
+    const duplicate = result === 'duplicate';
+    setPendingSignup(null);
     setEmail(address);
     setPassword('');
     setSignupOpen(false);
@@ -141,7 +144,9 @@ export default function Login({ loginNotice = '' }) {
       severity: duplicate ? 'info' : 'success',
       text: duplicate
         ? '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해주세요.'
-        : '가입 신청을 접수했습니다. 인증메일이 도착하면 인증을 마친 후 관리자 승인을 기다려 주세요.',
+        : result === 'verified'
+          ? '이메일 인증을 완료했습니다. 관리자 승인 후 로그인해 주세요.'
+          : '가입 신청을 접수했습니다. 관리자 승인 후 로그인해 주세요.',
     });
   };
 
@@ -170,6 +175,13 @@ export default function Login({ loginNotice = '' }) {
         window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
       }
     } catch (error) {
+      if (error.code === 'email_not_confirmed') {
+        const address = email.trim().toLowerCase();
+        setPendingSignup(prev => prev?.email === address ? prev : {email:address, resendAt:0});
+        setPassword('');
+        setSignupOpen(true);
+        return;
+      }
       console.error('로그인 오류:', error);
       const isBanned = String(error?.message || '')
         .toLowerCase()
@@ -195,6 +207,8 @@ export default function Login({ loginNotice = '' }) {
     <main className="erp-signin">
       {signupOpen && (
         <SignupWizard
+          pending={pendingSignup}
+          setPending={setPendingSignup}
           projects={visibleProjectOptions}
           loading={projectLoading}
           projectError={projectError}

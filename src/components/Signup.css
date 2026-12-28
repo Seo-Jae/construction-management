@@ -39,6 +39,10 @@
 .wj-modes button[aria-pressed=true]:before{content:"✓ "}
 .wj p,.wj small{font-size:12px;color:#4b6680;margin:0;line-height:1.65}
 .wj [role=alert]{color:#a23425}
+.wj-address{background:#f3f8fd;border:1px solid #cbd9e7;border-radius:4px;padding:12px 14px}
+.wj-address strong{display:block;margin-bottom:5px;color:#174c78}
+.wj .wj-code input:not(.MuiInputBase-input):not([type=checkbox]){font:600 24px/1.5 Consolas,monospace;letter-spacing:.48em;text-indent:.48em;text-align:center;background:#fbfdff}
+.wj .wj-code input::placeholder{color:#a4b6c6}
 .wj dl{margin:0;display:grid;grid-template-columns:max-content 1fr;border-top:1px solid #cbd9e7}
 .wj dt,.wj dd{margin:0;padding:10px;border-bottom:1px solid #cbd9e7}
 .wj dt{background:#f4f7fb;color:#496582}
