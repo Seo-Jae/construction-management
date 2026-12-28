@@ -15,6 +15,7 @@ create table public.signup_project_owners (
   applicant uuid not null references auth.users(id) on delete cascade,
   approved_by uuid not null, approved_at timestamptz not null default now()
 );
+create index if not exists signup_project_owners_applicant_idx on public.signup_project_owners(applicant);
 alter table public.signup_project_requests enable row level security;
 alter table public.signup_review_delegates enable row level security;
 alter table public.signup_project_owners enable row level security;
