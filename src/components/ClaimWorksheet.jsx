@@ -14,6 +14,13 @@ const blankRows = Array.from({ length: 50 }, (_, index) => ({
 }));
 const css = sheetCss + workbookCss + `
   body { margin:0 }
+  .lw-grid .lw-outline { overflow:hidden }
+  .lw-grid .lw-outline-marker {
+    margin-left:clamp(4px, calc(var(--outline-gutter) - 18px - var(--claim-scroll-x, 0px)), 100% - 48px);
+  }
+  .lw-grid .lw-outline-bracket {
+    width:clamp(5px, calc(var(--outline-width) - 17px - max(0px, var(--claim-scroll-x, 0px) - var(--outline-gutter) + 22px)), var(--outline-width));
+  }
   .claim-status { order:2; display:flex; align-items:center; justify-content:flex-end; gap:8px;
     padding:2px 10px; background:#f4f8fc; border-top:1px solid #c8d8e9; color:#264460 }
   .claim-status input { margin:0; min-height:0; height:19px; accent-color:#246396 }

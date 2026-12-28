@@ -15,12 +15,12 @@ export function WorkbookOutlineToggle({label,collapsed,onChange,disabled}){
     onClick={event=>{event.stopPropagation();onChange(!collapsed);}}>{collapsed?'+':'−'}</button>;
 }
 
-export default function WorkbookColumnGroup({collapsed,onChange,disabled,gutterWidth,groupWidth,children}){
-  return <div className="lw-outline" role="group" aria-label="A~F 열 그룹">
-    <WorkbookOutlineLevels label="A~F열" collapsed={collapsed} onChange={onChange} disabled={disabled}/>
+export default function WorkbookColumnGroup({range='A~F',collapsed,onChange,disabled,gutterWidth,groupWidth,children}){
+  return <div className="lw-outline" role="group" aria-label={range+' 열 그룹'}>
+    <WorkbookOutlineLevels label={range+'열'} collapsed={collapsed} onChange={onChange} disabled={disabled}/>
     <div className="lw-outline-marker" style={{'--outline-gutter':gutterWidth+'px','--outline-width':groupWidth+'px'}}>
       {!collapsed&&<span className="lw-outline-bracket" aria-hidden="true"/>}
-      <WorkbookOutlineToggle label="A~F열" collapsed={collapsed} onChange={onChange} disabled={disabled}/>
+      <WorkbookOutlineToggle label={range+'열'} collapsed={collapsed} onChange={onChange} disabled={disabled}/>
     </div>
     {children}
   </div>;

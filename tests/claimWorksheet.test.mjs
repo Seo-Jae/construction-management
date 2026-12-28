@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyClaimSheetChanges, claimColumns, claimSheetRows, startClaimItems, claimQuantityColumn, claimProcessColumn } from '../src/utils/claimWorksheet.js';
-import { workbookLayout, positionWorksheetHeaders } from '../src/utils/laborWorkbookLayout.js';
+import { workbookLayout, positionWorksheetHeaders, worksheetCellAddress, excelColumn } from '../src/utils/laborWorkbookLayout.js';
 import { formatCell } from '../src/utils/laborSheetFormatting.js';
 
 const previous = {
@@ -16,7 +16,7 @@ const visible = claimSheetRows([items[2], items[0]], label => label);
 const edit = (id, value) => ({ id, key: 'current_quantity', value });
 
 test('기성 시트는 구분 없이 계약 수량과 비용별 단가·금액을 표시하고 금회 수량만 수정한다', () => {
-  const layout = workbookLayout('claim', claimColumns, '2026-11');
+  const layout = workbookLayout('claim', claimColumns, '2026-11', false);
   assert.equal(layout.firstRow, 6);
   assert.equal(layout.allPhysicalColumns.length, 22);
   const headers = positionWorksheetHeaders(layout.headers, 3, claimColumns.map((_, i) => i));
@@ -41,9 +41,21 @@ test('기성 시트는 구분 없이 계약 수량과 비용별 단가·금액�
   assert.throws(() => applyClaimSheetChanges(items, visible, [{ ...edit('a', 3), key: 'contract_quantity' }]));
 });
 
-test('품명과 규격은 자동 줄바꿈, D~T는 회계 정수, U는 백분율로 표시한다', () => {
-  assert.deepEqual(claimColumns.filter(c => c.autoHeight && c.defaultFormat.wrap && !c.defaultFormat.shrink)
-    .map(c => c.key), ['item_name', 'specification']);
+test('기본 E~J 그룹을 접어도 원본 주소와 병합 머리글을 유지한다', () => {
+  const layout = workbookLayout('claim', claimColumns, '2026-11');
+  const indices = layout.physicalColumns.map(c => c.index);
+  assert.equal(indices.map(excelColumn).join(''), 'ABCDKLMNOPQRSTUV');
+  assert.equal(layout.allPhysicalColumns.length, 22);
+  assert.equal(worksheetCellAddress(layout, layout.physicalColumns[8], 1), 'O7');
+  const headings = positionWorksheetHeaders(layout.headers, 3, indices);
+  assert.deepEqual(headings[1].map(c => [c.label,c.column,c.lastColumn]), [['수량',3,3],['합계',10,11]]);
+  assert.equal(headings[0].find(c => c.label === '계약내역').span, 3);
+  assert.equal(headings[2].find(c => c.tone.includes('lw-current-current')).column, 14);
+});
+
+test('품명과 규격은 한 줄 고정, D~T는 회계 정수, U는 백분율로 표시한다', () => {
+  assert.ok(claimColumns.every(c => !c.autoHeight));
+  assert.ok(claimColumns.slice(0, 2).every(c => !c.defaultFormat.wrap && c.defaultFormat.shrink));
   for (const c of claimColumns.slice(3, 20)) {
     assert.equal(c.defaultFormat.numberFormat, 'accounting');
     const show = value => formatCell(value, c.defaultFormat, c.numeric);
@@ -100,6 +112,30 @@ test('동일 품목 필터 후 붙여넣기와 수식 계산은 원래 행에 �
   assert.equal(row.cumulative_rate, 11999 / 30000);
   assert.equal(applyClaimSheetChanges(result, shown, [edit('b', '=P6/K6')])[1].current_quantity, 20);
   assert.equal(applyClaimSheetChanges(result, [row], [edit('a', '')])[0].current_quantity, 0);
+});
+
+test('접힌 비용 열과 절대참조·범위·금회 금액 수식이 연쇄 계산되고 저장 자료에는 값만 남는다', () => {
+  const view = list => claimSheetRows(list, x => x);
+  const first = applyClaimSheetChanges(items, view(items), [
+    edit('c', '=SUM(O6:O7)'), edit('b', '=P6/$K$6+1'), edit('a', '=SUM(E6,G6,I6)/100'),
+  ]);
+  assert.deepEqual(first.map(i => i.current_quantity), [3, 4, 7]);
+  const second = applyClaimSheetChanges(first, view([first[0]]), [edit('a', '=2*(4+1)')]);
+  assert.deepEqual(second.map(i => i.current_quantity), [10, 11, 21]);
+  assert.equal(view(second)[2].current, 6300);
+  assert.equal(view(second)[1]._formulas.current_quantity, '=P6/$K$6+1');
+  assert.doesNotMatch(JSON.stringify(second), /SUM|rowIds|_formulas/);
+  assert.throws(() => applyClaimSheetChanges(second, view(second), [edit('a', '=O8')]), /순환 참조/);
+  assert.throws(() => applyClaimSheetChanges(second, view(second), [edit('a', 45)]), /계약 수량/);
+  const replaced = applyClaimSheetChanges(second, view(second), [edit('b', '11'), edit('a', '1')]);
+  assert.deepEqual(replaced.map(i => i.current_quantity), [1, 11, 12]);
+  assert.equal(view(replaced)[1]._formulas, undefined);
+});
+
+test('기성 수식은 필터 변경 후에도 다른 품목으로 바뀌지 않는다', () => {
+  const first = applyClaimSheetChanges(items, visible, [edit('c', 5), edit('a', '=O6*2')]);
+  const second = applyClaimSheetChanges(first, claimSheetRows(first, x => x), [edit('c', 8)]);
+  assert.deepEqual(second.map(i => i.current_quantity), [16, 0, 8]);
 });
 
 test('한도 초과, 잘못된 붙여넣기, 순환 수식은 부분 반영하지 않는다', () => {

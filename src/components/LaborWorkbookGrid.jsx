@@ -12,7 +12,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
-import {CLASSIFICATION_COLUMN_COUNT,LEDGER_PROGRESS_COLUMN_INDEX,LEDGER_ZERO_BALANCE_STYLE,LEDGER_CURRENT_FILL,LEDGER_PROGRESS_EPSILON,
+import {CLASSIFICATION_COLUMN_COUNT,worksheetColumnGroup,LEDGER_PROGRESS_COLUMN_INDEX,LEDGER_ZERO_BALANCE_STYLE,LEDGER_CURRENT_FILL,LEDGER_PROGRESS_EPSILON,
   LEDGER_PROGRESS_OVERRUN_COLOR,isLedgerBalanceColumn,isZeroLedgerBalance,excelColumn,filterWorksheetHeaders,positionWorksheetHeaders,
   workbookLayout,worksheetCellAddress,worksheetExtraGeometry} from '../utils/laborWorkbookLayout';
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
@@ -92,7 +92,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const issueAt=(row,key)=>entryProblem?.rowId===String(row?.id)&&entryProblem.key===key?entryProblem:undefined;
   const editValue=(row,key)=>issueAt(row,key)?.attemptedExpression??rawValue(row,key);
   const [teamColor,setTeamColor]=useState(null);
-  const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',false);
+  const outline=worksheetColumnGroup(id);
+  const [collapsed,setCollapsed]=useWorksheetSetting(id,'collapsed',outline?.collapsed??false);
   const [active,setActive]=useState(()=>memory?.active??null),[anchor,setAnchor]=useState(()=>memory?.anchor??null);
   const [editing,setEditing]=useState(null),[error,setError]=useState('');
   const [freeze,setFreeze]=useWorksheetSetting(id,'freeze',true),[gridlines,setGridlines]=useWorksheetSetting(id,'gridlines',true);
@@ -435,6 +436,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   },[popup]);
   function scrollGrid(event){
     const view=event.currentTarget;
+    if(id==='claim')sheetRoot.current?.style.setProperty('--claim-scroll-x',view.scrollLeft+'px');
     if(memory){memory.scrollTop=view.scrollTop;memory.scrollLeft=view.scrollLeft;}
     if(scrollFrame.current===null)scrollFrame.current=popup.requestAnimationFrame(()=>{
       scrollFrame.current=null;
@@ -903,8 +905,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const group=anchor&&physical.find(p=>p.keys.includes(anchor.key));
     return group?worksheetCellAddress(layout,group,sourceRowIndex.get(anchor.id),anchor.key):address;
   }
-  const groupWidth=id==='ledger'?layout.allPhysicalColumns.slice(0,CLASSIFICATION_COLUMN_COUNT)
-    .reduce((width,column)=>width+(settings.columns[column.keys[0]]??column.width),0):0;
+  const groupColumns=outline?layout.allPhysicalColumns.slice(outline.start,outline.end):[];
+  const groupWidth=groupColumns.reduce((sum,c)=>hidden.columns.has(c.keys[0])?sum:sum+readColumnWidth(c.index),0);
+  const groupStart=outline?physical.reduce((sum,c)=>c.index<outline.start?sum+c.width:sum,0):0;
   function autoSum(){
     if(!col?.numeric||!canEdit(selected,col))return;
     const index=rows.findIndex(row=>row.id===active.id);
@@ -959,7 +962,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       pendingColumnJump.current=position;
       container.current.scrollLeft=0;
       if(hidden.columns.has(group.keys[0]))unhide('columns',[group.keys[0]]);
-      if(collapsed&&group.index<CLASSIFICATION_COLUMN_COUNT)toggleClassification(false);
+      if(collapsed&&outline&&group.index>=outline.start&&group.index<outline.end)toggleColumnGroup(false);
     }else selectPosition(position.row,column);
     return true;
   }
@@ -982,11 +985,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     pendingColumnJump.current=null;
     selectPosition(position.row,columnIndex.get(position.key));
   },[collapsed,columnIndex]);
-  function toggleClassification(next){
-    if(next===collapsed||editing)return;
+  function toggleColumnGroup(next){
+    if(!outline||next===collapsed||editing)return;
     if(next){
-      const hidden=layout.allPhysicalColumns.slice(0,CLASSIFICATION_COLUMN_COUNT).flatMap(column=>column.keys);
-      const firstVisible=layout.allPhysicalColumns[CLASSIFICATION_COLUMN_COUNT].keys[0];
+      const hidden=groupColumns.flatMap(column=>column.keys);
+      const firstVisible=(physical.find(c=>c.index>=outline.end)??physical.find(c=>c.index<outline.start))?.keys[0];
+      if(!firstVisible)return;
       const keepVisible=position=>position&&hidden.includes(position.key)?{...position,key:firstVisible}:position;
       if(active&&hidden.includes(active.key))notes.close();
       setActive(keepVisible);
@@ -998,7 +1002,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     // Keep the visible columns in place when the group is outside the viewport.
     setCollapsed(next);
     popup.requestAnimationFrame(()=>{
-      if(scrollLeft>0)view.scrollLeft=Math.max(0,scrollLeft+(next?-offset:offset));
+      if(scrollLeft>groupStart*scale)view.scrollLeft=Math.max(groupStart*scale,scrollLeft+(next?-offset:offset));
     });
   }
   const canInsert=editable&&!editing&&Boolean(selected)&&!selected._placeholder&&!selected._readonly;
@@ -1217,9 +1221,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       c.key==='paymentGap'&&(row.paymentGap!==0||row._hasPaymentGap))&&onOpenLaborPayments&&!printing&&!showFormulas;
     const jobPosting=id==='payroll'&&c.key==='process'&&!printing&&!showFormulas&&!formulaAlert?row._laborPosting:'';
     const displayLabel=jobPosting?[label,jobPosting].filter(Boolean).join(' '):label;
-    const compactLabel=costGroup;
+    const claimDescription=id==='claim'&&(c.key==='item_name'||c.key==='specification');
+    const compactLabel=costGroup||claimDescription;
     const textWidth=physical[pi].width-14-(Number(style.indent)||0)*8;
-    const displaySize=style.wrap||style.shrink===false?size:fittedSize(displayLabel,textWidth-(paymentReview?18:0),size,font,popup);
+    const fitSize=style.wrap||style.shrink===false?size:fittedSize(displayLabel,textWidth-(paymentReview?18:0),size,font,popup);
+    const displaySize=claimDescription?Math.max(Math.min(12,size),fitSize):fitSize;
     const laborAction=editable?LABOR_COST_ASSIGNMENT_LABEL:'노무 원가 확인';
     const job=jobFills.size&&c.key==='process'?payrollJobName(row):'';
     const jobFill=job&&!style.fill?jobFills.get(job):undefined;
@@ -1434,7 +1440,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       toggle:()=>setShowFormulas(value=>!value),shown:showFormulas,audit:showErrors,recalculate:onRecalculate},
     data:{filter:col&&(event=>openFilter(event,col)),clearFilter:Object.keys(columnFilters).length>0&&(()=>{setColumnFilters({});setFilterMenu(null);}),
       duplicates:col&&(()=>{const items=duplicateItems(filtered.filter(row=>!row._footer).map(row=>row[col.key]));setCommandDialog({title:'중복값 확인',items,summary:items.length?col.label+' 열의 중복값입니다.':'표시된 행에 중복값이 없습니다.'});}),
-      expand:id==='ledger'&&collapsed&&(()=>toggleClassification(false)),collapse:id==='ledger'&&!collapsed&&(()=>toggleClassification(true))},
+      expand:outline&&collapsed&&(()=>toggleColumnGroup(false)),collapse:outline&&!collapsed&&(()=>toggleColumnGroup(true))},
     review:{add:editable&&active&&(()=>openNoteAt()),addLabel:meta.note?'메모 편집':'새 메모',remove:editable&&meta.note&&(()=>{applyNote(active,'');notes.close();}),
       previous:()=>nextNote(-1),next:()=>nextNote(1),list:()=>{const items=noteItems();setCommandDialog({title:'메모 모두 보기',items,summary:items.length?'셀 주소를 누르면 해당 메모를 엽니다.':'표시된 셀에 메모가 없습니다.'});},statistics:sheetStatistics},
     view:{mode:viewMode,setMode:setViewMode,zoom:onZoom&&(()=>setZoomDialog(true)),fitSelection:range.length&&onZoom&&fitSelection},
@@ -1472,8 +1478,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onChange={value=>startEdit(selected,col,value,'bar')}
       onF2={()=>editing?toggleEditMode():startEdit(selected,col,undefined,'bar')} onCommit={()=>commit()}
       onCancel={()=>{cancelEdit();onClearCellFeedback?.();}} {...(extras.active?extras.formula:{})}/>}
-    {id==='ledger'&&<WorkbookColumnGroup collapsed={collapsed} onChange={toggleClassification} disabled={Boolean(editing)}
-      gutterWidth={44*scale} groupWidth={groupWidth*scale}/>}
+    {outline&&<WorkbookColumnGroup range={excelColumn(outline.start)+'~'+excelColumn(outline.end-1)}
+      collapsed={collapsed} onChange={toggleColumnGroup} disabled={Boolean(editing)}
+      gutterWidth={(gutter+groupStart)*scale} groupWidth={groupWidth*scale}/>}
     {error&&<WorkbookWarning error={error} onDismiss={()=>setError('')}/>}
     <div className={'lw-grid-content'+(sidePanel?' lw-grid-with-summary':'')}>
     <div ref={container} onFocusCapture={()=>{gridHasFocus.current=true;}}

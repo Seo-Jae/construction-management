@@ -1,6 +1,11 @@
 // Screen geometry follows the supplied XLSM; bindings keep the saved document schema.
 export const excelColumn = index => { let s=''; for(let n=index+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s; };
 export const CLASSIFICATION_COLUMN_COUNT=6;
+export function worksheetColumnGroup(id){
+  if(id==='claim')return {start:4,end:10,collapsed:true};
+  if(id==='ledger')return {start:0,end:CLASSIFICATION_COLUMN_COUNT,collapsed:false};
+  return null;
+}
 export const CLAIM_FIRST_ROW=6;
 export const PAYROLL_ASSIGNMENT_COLUMN={key:'laborAssignment',label:'노무 원가 지정',width:148,readonly:true};
 export const PAYROLL_LAYOUT_VERSION=4;
@@ -72,7 +77,7 @@ export function dayTone(month,day) {
   const weekday=new Date(year,m-1,day).getDay();
   return weekday===0?'day-sunday':weekday===6?'day-saturday':'';
 }
-export function workbookLayout(id, columns, month, collapsed=false) {
+export function workbookLayout(id, columns, month, collapsed=worksheetColumnGroup(id)?.collapsed) {
   const byKey=new Map(columns.map(c=>[c.key,c]));
   const physical=(keys,width)=>({keys:Array.isArray(keys)?keys:[keys],width});
   const h=(label,span=1,rows=1,tone='')=>({label,span,rows,tone});
@@ -120,9 +125,13 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   const allPhysicalColumns=physicalColumns.map((p,index)=>({...p,index,
     columns:p.keys.map(key=>byKey.get(key)||{key,label:key,readonly:true}),
   }));
-  const hidden=id==='ledger'&&collapsed?CLASSIFICATION_COLUMN_COUNT:0;
-  if(hidden)headers=[headers[0].slice(4),headers[1].slice(hidden)];
+  const group=worksheetColumnGroup(id);
   // Keep the original addresses for formulas saved before the payroll columns were hidden.
   const end=id==='payroll'?allPhysicalColumns.findIndex(column=>column.keys[0]==='gross')+1:undefined;
-  return {physicalColumns:allPhysicalColumns.slice(hidden,end),allPhysicalColumns,headers,firstRow,title,rowHeight,pair};
+  physicalColumns=allPhysicalColumns.slice(0,end);
+  if(group&&collapsed){
+    physicalColumns=physicalColumns.filter(c=>c.index<group.start||c.index>=group.end);
+    headers=filterWorksheetHeaders(headers,new Set(physicalColumns.map(c=>c.index)));
+  }
+  return {physicalColumns,allPhysicalColumns,headers,firstRow,title,rowHeight,pair};
 }
