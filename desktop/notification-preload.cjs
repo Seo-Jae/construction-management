@@ -1,15 +1,21 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // No native action function is exposed to the page. Only a trusted click
-// on a frame button can open the native menu or request a web update.
+// on a frame button can open the native menu or request update confirmation.
 ipcRenderer.on('desktop-frame-zoom', (_event, factor) => {
   document.documentElement.style.setProperty('--desktop-zoom', String(factor));
 });
 window.addEventListener('resize', () => {
   if (document.documentElement.hasAttribute('data-desktop-frame')) ipcRenderer.send('desktop-frame-resize');
 });
-ipcRenderer.on('desktop-frame-update', (_event, phase) => {
-  document.documentElement.dataset.screenUpdate = phase === 'available' ? 'available' : 'current';
+ipcRenderer.on('desktop-frame-update', (_event, notice) => {
+  const root = document.documentElement;
+  root.dataset.screenUpdate = notice.kind;
+  const button = document.querySelector('.erp-bar[data-window-bar] button[data-window-command="update"]');
+  if (!button) return;
+  button.title = notice.title;
+  button.setAttribute('aria-disabled', String(!!notice.busy));
+  button.style.setProperty('--update-progress', (notice.percent || 0) + '%');
 });
 window.addEventListener('wooklim-frame-change', () => {
   const root = document.documentElement;
@@ -20,7 +26,9 @@ window.addEventListener('wooklim-frame-change', () => {
 });
 window.addEventListener('click', event => {
   if (!event.isTrusted || !document.hasFocus()) return;
-  const action = event.target?.closest?.('.erp-bar[data-window-bar] button[data-window-command]')?.dataset.windowCommand;
+  const button = event.target?.closest?.('.erp-bar[data-window-bar] button[data-window-command]');
+  if (!button || button.getAttribute('aria-disabled') === 'true') return;
+  const action = button.dataset.windowCommand;
   if (['menu', 'update', 'recentDownloads'].includes(action)) ipcRenderer.send('desktop-frame-click', action);
 }, true);
 

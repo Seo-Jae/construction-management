@@ -4,7 +4,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const { session, dialog, shell } = require('electron');
 
-module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView, tray, notifications, printPreviews, webUpdater, updater }) => {
+module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView, tray, notifications, printPreviews, webUpdater, updater, publishUpdateState, applicationMenu }) => {
   const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, 60000);
   const output = path.join(app.getPath('userData'), 'results');
   await fs.mkdir(output, { recursive: true });
@@ -14,7 +14,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 30));
     }
-    assert.fail('Download panel timed out: ' + check.toString());
+    assert.fail('Desktop check timed out: ' + check.toString());
   };
   const panelFor = async (owner, filename, count = 1) => {
     const view = await waitFor(() => owner.contentView.children.find(v => v.webContents?.getURL().endsWith('/downloads/index.html')));
@@ -83,17 +83,36 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   const webActivate = webUpdater.activate;
   const programActivate = updater.activate;
   const programState = updater.getState;
+  const webState = webUpdater.getState;
   let webClicks = 0;
   let programClicks = 0;
   webUpdater.activate = async () => { webClicks += 1; };
   updater.activate = async () => { programClicks += 1; };
-  updater.getState = () => ({ phase: 'ready' });
-  await chromeView.webContents.executeJavaScript('window.desktopChrome.action("update")');
-  for (let attempt = 0; attempt < 30 && webClicks === 0; attempt += 1) await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(webClicks, 1, 'Top update button requests a web update');
-  assert.equal(programClicks, 0, 'Top update button never activates the native installer');
+  const setUpdates = (phase, web = 'available') => {
+    updater.getState = () => ({ phase, percent: 52 });
+    webUpdater.getState = () => ({ phase: web });
+    publishUpdateState();
+  };
+  for (const [phase, label, color] of [['current', '일반 업데이트', 'rgb(23, 107, 193)'], ['ready', '중요 업데이트', 'rgb(199, 46, 56)']]) {
+    setUpdates(phase);
+    const bar = chromeView.webContents;
+    await waitFor(() => bar.executeJavaScript(`document.getElementById('update-status').textContent === '${label}'`));
+    await waitFor(async () => (await bar.executeJavaScript("getComputedStyle(document.getElementById('update-status')).backgroundColor")) === color);
+    await bar.executeJavaScript("document.getElementById('update-status').click()");
+    await waitFor(() => phase === 'ready' ? programClicks === 1 : webClicks === 1);
+  }
+  assert.equal(webClicks, 1);
+  assert.equal(programClicks, 1);
+  applicationMenu.getMenuItemById('screen-update').click();
+  assert.equal(webClicks, 2, 'More can independently activate a screen update');
+  setUpdates('current');
+  const programItem = applicationMenu.getMenuItemById('program-update');
+  assert.equal(programItem.label, '프로그램 업데이트 확인 / 적용');
+  programItem.click();
+  assert.equal(programClicks, 2);
   // Exercise the real isolated preload and view bounds without using a saved login.
   const verifyFrame = async (enabled, scale) => {
+    const before = [webClicks, programClicks];
     await contents.executeJavaScript(enabled
       ? `(() => {
           document.documentElement.style.zoom = '${scale}';
@@ -101,6 +120,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
           bar.className = 'erp-bar'; bar.dataset.windowBar = '';
           const button = document.createElement('button');
           button.dataset.windowCommand = 'update';
+          button.style.cssText = 'position:fixed;top:0;right:290px;width:96px;height:34px;z-index:99999';
           const recent = document.createElement('button');
           recent.dataset.windowCommand = 'recentDownloads';
           recent.style.cssText = 'position:fixed;top:0;right:190px;width:38px;height:38px;z-index:99999';
@@ -125,10 +145,31 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     assert.equal(children.length, enabled ? 1 : 2);
     if (!enabled) assert.equal(chromeView.getBounds().height, pageView.getBounds().y);
     assert.equal(mainWindow.isMaximized(), false);
-    assert.equal(webClicks, 1, 'Synthetic clicks do not activate a native menu action');
+    assert.deepEqual([webClicks, programClicks], before, 'Synthetic clicks cannot activate either update');
   };
   for (const scale of [0.9, 1, 0.9]) {
     await verifyFrame(true, scale);
+    const clickNotice = async () => {
+      const x = await contents.executeJavaScript('Math.floor(document.querySelector("[data-window-command=update]").getBoundingClientRect().left + 10)');
+      contents.focus();
+      for (const type of ['mouseDown', 'mouseUp']) contents.sendInputEvent({ type, x, y: 14, button: 'left', clickCount: 1 });
+    };
+    const previous = [webClicks, programClicks];
+    setUpdates('downloading');
+    await waitFor(() => contents.executeJavaScript('document.documentElement.dataset.screenUpdate === "important" && document.querySelector("[data-window-command=update]").title.includes("52%")'));
+    await clickNotice();
+    setUpdates('ready');
+    await waitFor(() => contents.executeJavaScript('document.querySelector("[data-window-command=update]").title.includes("재시작")'));
+    assert.deepEqual([webClicks, programClicks], previous, 'Downloading never starts either action');
+    await clickNotice();
+    await waitFor(() => programClicks === previous[1] + 1);
+    assert.equal(webClicks, previous[0]);
+    setUpdates('current');
+    await waitFor(() => contents.executeJavaScript('document.documentElement.dataset.screenUpdate === "available"'));
+    await clickNotice();
+    await waitFor(() => webClicks === previous[0] + 1);
+    assert.equal(programClicks, previous[1] + 1);
+    assert.equal(await contents.executeJavaScript('window.desktopRetainedDraft'), 'unsaved-draft');
     const filename = '욱림건설 다운로드 확인 ' + scale + '.txt';
     await saveBlob(contents, filename);
     const panel = await panelFor(mainWindow, filename);
@@ -154,6 +195,8 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   webUpdater.activate = webActivate;
   updater.activate = programActivate;
   updater.getState = programState;
+  webUpdater.getState = webState;
+  publishUpdateState();
   mainWindow.close();
   assert.equal(mainWindow.isDestroyed(), false, 'X preserves the running window');
   assert.equal(mainWindow.isVisible(), false, 'X hides to tray');

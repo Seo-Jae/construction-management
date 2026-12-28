@@ -55,13 +55,16 @@ function publishUpdateState() {
   const webPhase = webUpdater?.getState().phase || 'unknown';
   const screenItem = applicationMenu?.getMenuItemById('screen-update');
   if (screenItem) screenItem.label = webPhase === 'available' ? '새 화면 적용' : '화면 업데이트 확인';
+  const notice = createUpdater.updateNotice(programState, webPhase);
   if (integrated && !pageView.webContents.isDestroyed()) {
-    pageView.webContents.send('desktop-frame-update', webPhase);
+    pageView.webContents.send('desktop-frame-update', notice);
   }
-  chromeView.webContents.send('desktop-update-state', {
-    ...programState,
-    web: webUpdater?.getState() || { phase: 'unknown' },
-  });
+  chromeView.webContents.send('desktop-update-state', notice);
+}
+
+function activateUpdateNotice() {
+  const notice = createUpdater.updateNotice(updater?.getState() || {}, webUpdater?.getState().phase);
+  if (!notice.busy) void runAction(notice.kind === 'important' ? 'programUpdate' : 'update', mainWindow);
 }
 
 function setTaskbarIdentity(window) {
@@ -320,6 +323,7 @@ function installMenu() {
     // Only the local title bar's top frame can request these bounded actions.
     if (!mainWindow || mainWindow.isDestroyed() || integrated || event.sender !== chromeView?.webContents || event.senderFrame !== chromeView.webContents.mainFrame || event.senderFrame.url !== chromeUrl) return;
     if (!['reload', 'print', 'pdf', 'menu', 'update'].includes(action)) return;
+    if (action === 'update') return activateUpdateNotice();
     void runAction(action, mainWindow);
   });
 }
@@ -369,6 +373,7 @@ async function createMainWindow() {
   });
   ipcMain.on('desktop-frame-click', (event, command) => {
     if (integrated && trustedMainPage(event) && ['menu', 'update', 'recentDownloads'].includes(command)) {
+      if (command === 'update') return activateUpdateNotice();
       void runAction(command, mainWindow);
     }
   });
@@ -514,7 +519,7 @@ else {
       setTimeout(() => void updater.check(), 12000).unref();
       setInterval(() => void updater.check(), 4 * 60 * 60 * 1000).unref();
     }
-    if (smoke) await require('./tests/smoke.cjs')({ app, mainWindow, chromeView, home, contents: pageView.webContents, pageView, tray, notifications, printPreviews, webUpdater, updater });
+    if (smoke) await require('./tests/smoke.cjs')({ app, mainWindow, chromeView, home, contents: pageView.webContents, pageView, tray, notifications, printPreviews, webUpdater, updater, publishUpdateState, applicationMenu });
   }).catch(error => {
     if (smoke) { process.stderr.write(`${error.stack}\n`); app.exit(1); }
     else { dialog.showErrorBox('프로그램 시작 오류', '프로그램을 다시 실행해주세요.\n' + error.message); app.quit(); }

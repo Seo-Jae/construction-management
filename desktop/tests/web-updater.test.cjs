@@ -53,21 +53,37 @@ test('a stale check cannot replace state for a newly loaded page', async () => {
   assert.equal(controller.getState().phase, 'unknown');
 });
 
-test('toolbar shows only web updates even when a native installer is ready', () => {
+test('toolbar prioritizes the important update and restores the general update when it clears', () => {
+  const { updateNotice } = require('../updater.cjs');
   const fs = require('node:fs');
   const vm = require('node:vm');
-  const button = { dataset: {} };
+  const button = { dataset: {}, style: { setProperty(key, value) { this[key] = value; } } };
   let onUpdate;
   vm.runInNewContext(fs.readFileSync(require.resolve('../chrome/toolbar.js'), 'utf8'), {
     document: { querySelectorAll: () => [], getElementById: () => button },
     window: { desktopChrome: { onState: () => {}, onUpdate: callback => { onUpdate = callback; } } },
   });
-  onUpdate({ phase: 'current', web: { phase: 'available' } });
-  assert.equal(button.textContent, '업데이트 필요'); assert.equal(button.disabled, false); assert.equal(button.dataset.pending, 'true');
-  onUpdate({ phase: 'downloading', web: { phase: 'available' } });
-  assert.equal(button.textContent, '업데이트 필요'); assert.equal(button.disabled, false);
-  onUpdate({ phase: 'current', web: { phase: 'unknown' } }); assert.equal(button.textContent, '업데이트 확인');
-  onUpdate({ phase: 'current', web: { phase: 'current' } }); assert.equal(button.textContent, '최신 버전');
-  onUpdate({ phase: 'ready', web: { phase: 'available' } }); assert.equal(button.textContent, '업데이트 필요'); assert.equal(button.disabled, false);
-  onUpdate({ phase: 'ready', web: { phase: 'current' } }); assert.equal(button.textContent, '최신 버전'); assert.equal(button.dataset.pending, 'false');
+  for (const phase of ['checking', 'current', 'idle', 'error']) {
+    onUpdate(updateNotice({ phase }, 'available'));
+    assert.equal(button.textContent, '일반 업데이트');
+    assert.equal(button.dataset.kind, 'available');
+    assert.equal(button.disabled, false);
+  }
+  for (const web of ['current', 'available', 'unknown']) {
+    onUpdate(updateNotice({ phase: 'downloading', percent: 64 }, web));
+    assert.equal(button.textContent, '중요 업데이트');
+    assert.equal(button.style['--update-progress'], '64%');
+    assert.equal(button.disabled, true);
+    onUpdate(updateNotice({ phase: 'ready' }, web));
+    assert.equal(button.textContent, '중요 업데이트');
+    assert.equal(button.dataset.kind, 'important');
+    assert.equal(button.disabled, false);
+    onUpdate(updateNotice({ phase: 'installing' }, web));
+    assert.equal(button.disabled, true);
+  }
+  onUpdate(updateNotice({ phase: 'current' }, 'available'));
+  assert.equal(button.textContent, '일반 업데이트');
+  assert.equal(button.disabled, false);
+  onUpdate(updateNotice({}, 'unknown')); assert.equal(button.textContent, '업데이트 확인');
+  onUpdate(updateNotice({}, 'current')); assert.equal(button.textContent, '최신 버전');
 });

@@ -44,3 +44,22 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
   }
   return { check, activate, installDownloaded, getState: () => state };
 };
+
+// Both title bars use the same priority. The explicit commands in More stay independent.
+module.exports.updateNotice = function updateNotice(program, webPhase) {
+  if (['downloading', 'ready', 'installing'].includes(program.phase)) {
+    const percent = Math.min(100, Math.max(0, Math.floor(Number(program.percent) || 0)));
+    const title = {
+      downloading: `프로그램 다운로드 중 · ${percent}%`,
+      ready: '작업을 저장한 뒤 프로그램을 업데이트하고 재시작합니다.',
+      installing: '프로그램 업데이트 적용 중',
+    }[program.phase];
+    return { kind: 'important', label: '중요 업데이트', title, busy: program.phase !== 'ready', percent };
+  }
+  if (webPhase === 'available') {
+    return { kind: 'available', label: '일반 업데이트', title: '작업을 저장한 뒤 새로고침하여 최신 화면을 적용합니다.' };
+  }
+  return webPhase === 'current'
+    ? { kind: 'current', label: '최신 버전', title: '현재 최신 화면입니다. 클릭하여 새 버전을 확인하세요.' }
+    : { kind: 'unknown', label: '업데이트 확인', title: '화면 버전을 확인하지 못했습니다. 클릭하여 다시 확인하세요.' };
+};

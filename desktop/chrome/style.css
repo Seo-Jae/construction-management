@@ -12,4 +12,6 @@ svg{height:17px;width:17px;fill:none;stroke:currentColor;stroke-width:1.65;strok
 .window-space{width:148px;height:30px;margin-left:13px;border-left:1px solid #30445a;flex-shrink:0}
 @media(max-width:1000px){.connection{display:none}}
 #update-status{width:auto;padding:0 12px;margin-right:12px;white-space:nowrap;background:#18466a;color:#dff6ff;font-size:11px;-webkit-app-region:no-drag}#update-status[hidden]{display:none}#update-status:disabled{cursor:default;opacity:.8}
-#update-status[data-pending=true]{background:#754d10;color:#fff0c2;border-color:#bd8735;font-weight:700}
+#update-status:is([data-kind=available],[data-kind=important]){background:#176bc1;color:white;font-size:12px;font-weight:700;position:relative;overflow:hidden;border-radius:4px;transition:none}
+#update-status[data-kind=important]{background:#c72e38}
+#update-status:disabled::after{content:'';position:absolute;bottom:0;left:0;height:3px;width:var(--update-progress);background:#fff}

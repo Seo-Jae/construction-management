@@ -43,8 +43,18 @@ html[data-desktop-frame] .erp-bar :is(.dashboard-header-actions, .erp-window-too
   width: calc(30 * var(--erp-dip)); height: calc(34 * var(--erp-dip)); padding: calc(4 * var(--erp-dip));
 }
 html[data-desktop-frame] .erp-window-tools { display: flex; align-items: center; margin-right: calc(12 * var(--erp-dip)); }
-.erp-bar .erp-screen-update { display: none; color: white; font-size: 12px; white-space: nowrap; background: #834c14; }
-html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-update { display: inline-flex; }
+.erp-bar .erp-screen-update {
+  display: none; flex: none; color: white; font-size: 12px; font-weight: 700; white-space: nowrap;
+  height: 32px; padding: 0 10px; border-radius: 4px; overflow: hidden; transition: none;
+}
+html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-update { display: inline-flex; background: #176bc1; }
+html[data-desktop-frame][data-screen-update=important] .erp-bar .erp-screen-update { display: inline-flex; background: #c72e38; }
+html[data-screen-update=important] .erp-update-normal,
+html[data-screen-update=available] .erp-update-important { display: none; }
+.erp-bar .erp-screen-update[aria-disabled=true] { cursor: progress; }
+.erp-bar .erp-screen-update[aria-disabled=true]::after {
+  content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--update-progress); background: white;
+}
 @media (max-width: 1120px) {
   .erp-bar .erp-brand { padding-inline: 9px 4px; gap: 5px; }
   .erp-bar .erp-brand strong { font-size: 15px; }
@@ -56,8 +66,7 @@ html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-upda
   html[data-desktop-frame] .erp-bar .erp-site-select { width: 158px; padding-left: 4px; }
   html[data-desktop-frame] .erp-bar .erp-current-site { max-width: 15vw; }
   html[data-desktop-frame] .erp-bar .erp-tools { min-width: 105px; }
-  html[data-desktop-frame][data-screen-update=available] .erp-screen-update { padding: 0; min-width: 15px; font-size: 0; }
-  html[data-desktop-frame][data-screen-update=available] .erp-screen-update::before { content: '↻'; font-size: 15px; }
+  html[data-desktop-frame] .erp-bar .erp-screen-update { padding-inline: 6px; font-size: 11px; }
 }
 .erp-bar .erp-brand {
   height: 100%; flex: none; display: flex; align-items: center; gap: 10px;
