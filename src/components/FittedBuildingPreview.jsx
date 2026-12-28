@@ -5,7 +5,24 @@ import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
 import BuildingGrid from '../BuildingGrid';
 import { getPackedTypeExceptionRowCount } from '../utils/buildingTypeFooter.js';
 
-export default function FittedBuildingPreview({ buildings }) {
+import { setupPreview } from '../utils/setupPreview.js';
+
+function PreviewGrid({ building, typeFooterRowSlots, selectedLine, onSelectLine }) {
+  const display = useMemo(() => building.display ?? setupPreview(building.name, building.config),
+    [building]);
+  return <Box sx={{ flexShrink: 0 }}>
+    <div className="gs-line-head">
+      {display.counts.map((_, i) => onSelectLine
+        ? <button type="button" key={i} aria-pressed={selectedLine === i}
+            onPointerDown={event => event.stopPropagation()} onClick={() => onSelectLine(i)}>{i + 1}라인</button>
+        : <span key={i}>{i + 1}라인</span>)}
+    </div>
+    <BuildingGrid buildingName={building.name} config={building.config}
+      cellDisplayData={display.cells} typeFooterRowSlots={typeFooterRowSlots} readOnly />
+  </Box>;
+}
+
+export default function FittedBuildingPreview({ buildings, selectedLine, activeId, onSelectLine }) {
   const typeFooterRowSlots = useMemo(() => buildings.reduce(
     (maxRows, building) => Math.max(maxRows, 1 + getPackedTypeExceptionRowCount(building.config)),
     1,
@@ -65,7 +82,7 @@ export default function FittedBuildingPreview({ buildings }) {
     const measure = () => {
       const width = content.current.offsetWidth;
       const height = content.current.offsetHeight;
-      const scale = Math.min(1, Math.max(0, viewport.current.clientWidth - 24) / Math.max(1, width), Math.max(0, viewport.current.clientHeight - 24) / Math.max(1, height));
+      const scale = Math.min(1.65, Math.max(0, viewport.current.clientWidth - 24) / Math.max(1, width), Math.max(0, viewport.current.clientHeight - 24) / Math.max(1, height));
       setSize(previous => previous.width === width && previous.height === height && previous.scale === scale ? previous : { width, height, scale });
     };
     const observer = new ResizeObserver(measure);
@@ -77,7 +94,7 @@ export default function FittedBuildingPreview({ buildings }) {
   return (
     <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, px: 1, py: 0.5, flexShrink: 0, borderBottom: '1px solid #e2e8f0', bgcolor: '#fff' }}>
-        <Typography sx={{ mr: 'auto', color: '#64748b', fontSize: 12 }}>휠: 확대·축소 · 드래그: 이동</Typography>
+        <Typography sx={{ mr: 'auto', color: '#64748b', fontSize: 12 }}>휠로 확대·축소 · 드래그로 이동</Typography>
         <Tooltip title="축소"><span><IconButton size="small" aria-label="골구도 축소" disabled={scale <= 0.1} onClick={() => zoom(-0.1)}><RemoveRoundedIcon /></IconButton></span></Tooltip>
         <Typography sx={{ minWidth: 48, textAlign: 'center', fontSize: 12 }}>{Math.round(scale * 100)}%</Typography>
         <Tooltip title="확대"><span><IconButton size="small" aria-label="골구도 확대" disabled={scale >= 3} onClick={() => zoom(0.1)}><AddRoundedIcon /></IconButton></span></Tooltip>
@@ -95,9 +112,9 @@ export default function FittedBuildingPreview({ buildings }) {
           <Box sx={{ position: 'absolute', left: `calc(50% + ${view.x}px)`, top: `calc(50% + ${view.y}px)`, transform: 'translate(-50%, -50%)', width: size.width * scale, height: size.height * scale }}>
         <Box ref={content} sx={{ position: 'absolute', top: 0, left: 0, width: 'max-content', display: 'flex', alignItems: 'flex-end', gap: 4, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
           {buildings.map(building => (
-            <Box key={building.id} sx={{ flexShrink: 0 }}>
-              <BuildingGrid buildingName={building.name} config={building.config} typeFooterRowSlots={typeFooterRowSlots} readOnly />
-            </Box>
+            <PreviewGrid key={building.id} building={building} typeFooterRowSlots={typeFooterRowSlots}
+              selectedLine={building.id === activeId ? selectedLine : null}
+              onSelectLine={building.id === activeId ? onSelectLine : undefined} />
           ))}
         </Box>
           </Box>

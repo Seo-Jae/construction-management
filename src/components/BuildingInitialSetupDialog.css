@@ -1,0 +1,136 @@
+.gs-shell.MuiDialog-paper {
+  --gs-line: #cbdbe7;
+  --gs-blue: #205e8d;
+  --gs-pale: #eef5fa;
+  --gs-muted: #526b81;
+  margin: 14px;
+  width: min(1880px, calc(100% - 28px));
+  height: min(1066px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100% - 28px);
+  border-radius: 5px;
+  background: #f3f6fa;
+  color: #173752;
+  font: 13px/1.5 var(--erp-font, 'Malgun Gothic', sans-serif);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  container-type: inline-size;
+}
+.gs-shell .MuiDialogTitle-root, .gs-shell footer, .gs-shell .gs-band, .gs-shell .gs-sum, .gs-shell .gs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.gs-shell .MuiDialogTitle-root { padding: 8px 16px; min-height: 48px; font: inherit; font-size: 16px; font-weight: 700; background: #173854; color: white; }
+.gs-shell .MuiDialogTitle-root > span { border-left: 1px solid #65829c; padding-left: 13px; margin-left: 5px; font-size: 13px; color: #d9e8f6; font-weight: 500; overflow-wrap: anywhere; }
+.gs-shell .MuiButton-root, .gs-shell .gs-canvas .MuiIconButton-root {
+  font: 600 12px var(--erp-font, 'Malgun Gothic', sans-serif);
+  min-width: 0;
+  padding: 4px 9px;
+  min-height: 29px;
+  border: 1px solid #b4cbdf;
+  border-radius: 3px;
+  color: var(--gs-blue);
+  white-space: nowrap;
+  background: white;
+}
+.gs-shell .MuiButton-root:hover, .gs-shell .gs-canvas .MuiIconButton-root:hover { background: #eaf4fd; border-color: var(--gs-blue); }
+.gs-shell .MuiButton-root.Mui-disabled { opacity: .55; }
+.gs-shell .MuiButton-startIcon { margin-right: 3px; }
+.gs-shell .MuiDialogTitle-root button { margin-left: auto; color: white; background: none; border-color: #7795ae; }
+.gs-shell .MuiDialogTitle-root button:hover { background: #2b506e; }
+.gs-shell .MuiDialogTitle-root .MuiIconButton-root { padding: 4px; }
+.gs-shell .MuiDialogContent-root, .gs-shell .MuiDialogTitle-root + .MuiDialogContent-root { padding: 12px; min-height: 0; }
+.gs-shell .gs-layout, .gs-shell .gs-edit { margin: 0; padding: 0; border: none; min-width: 0; min-height: 0; }
+.gs-shell .gs-layout {
+  display: grid;
+  gap: 10px;
+  height: 100%;
+  grid-template-columns: clamp(158px, 14%, 240px) minmax(455px, 1fr) minmax(320px, 1.14fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.gs-layout > *, .gs-layout .gs-special { border: 1px solid var(--gs-line); border-radius: 4px; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: white; overflow: hidden; }
+.gs-layout .gs-band { background: #f7fafc; border-bottom: 1px solid var(--gs-line); padding: 7px 11px; min-height: 46px; font-size: 14px; font-weight: 700; justify-content: space-between; flex-wrap: wrap; }
+.gs-layout .gs-band > span { overflow-wrap: anywhere; }
+.gs-layout .gs-band strong, .gs-shell footer strong, .gs-layout .gs-sum strong { color: var(--gs-blue); font-size: 15px; }
+.gs-layout .gs-buildings { overflow: auto; }
+.gs-layout .gs-building {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr auto;
+  gap: 3px 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e0e9f1;
+  text-align: left;
+  color: #173752;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.gs-layout .gs-building small { grid-column: 1/-1; font-size: 12px; color: var(--gs-muted); }
+.gs-layout .gs-building:hover { background: #f3f8fc; }
+.gs-layout .gs-building[aria-pressed=true] { box-shadow: inset 3px 0 var(--gs-blue); background: #e1f0fc; color: #164f7f; }
+.gs-layout .gs-building.Mui-focusVisible { outline: 2px solid var(--gs-blue); outline-offset: -2px; }
+.gs-shell .gs-edit { padding: 18px 12px 12px; overflow-y: auto; flex: 1; }
+.gs-layout .MuiInputBase-root { color: #173752; font: inherit; background: white; border-radius: 3px; }
+.gs-layout .MuiOutlinedInput-notchedOutline { border-color: #b7ccdd; }
+.gs-layout .MuiInputBase-input { padding: 8px 10px; }
+.gs-layout .MuiInputLabel-root { font-family: inherit; font-size: 14px; color: #365775; }
+.gs-layout .MuiTable-root { table-layout: fixed; margin: 14px 0; }
+.gs-layout .MuiTableCell-root { border: 1px solid var(--gs-line); color: inherit; text-align: center; padding: 5px 4px; font: inherit; }
+.gs-layout .MuiTableCell-head { background: var(--gs-pale); font-size: 12px; font-weight: 700; height: 33px; }
+.gs-layout .MuiTableCell-head:first-child { width: 13%; }
+.gs-layout .MuiTableCell-head:nth-child(5) { width: 12%; }
+.gs-layout .MuiTableCell-head:last-child { width: 79px; }
+.gs-layout .MuiTableRow-root.Mui-selected { background: #e4f2ff; }
+.gs-layout .MuiTableRow-root.Mui-selected td:first-child { box-shadow: inset 3px 0 #397eaf; font-weight: 700; }
+.gs-layout td .MuiInputBase-input { padding: 5px 2px; text-align: center; }
+.gs-layout td .MuiButton-root { width: 100%; padding: 4px; }
+.gs-layout .gs-note, .gs-layout .gs-special p { color: #405e78; font-size: 12px; line-height: 1.7; }
+.gs-layout .gs-note { padding: 9px 10px; background: #f2f7fb; border-left: 3px solid #7fa6c8; }
+.gs-layout .gs-sum { padding: 10px 2px; justify-content: space-between; }
+.gs-layout .gs-special { margin-top: 4px; }
+.gs-layout .gs-special p { margin: 9px 11px; }
+.gs-layout .gs-exception { display: grid; grid-template-columns: .7fr 1fr 1.3fr auto auto; gap: 6px; align-items: center; padding: 12px 8px 6px; border-top: 1px solid #e6edf4; }
+.gs-layout .MuiFormControlLabel-root { margin: 0; }
+.gs-layout .MuiCheckbox-root { padding: 3px; color: var(--gs-blue); }
+.gs-layout .MuiFormControlLabel-label { font: inherit; font-size: 12px; }
+.gs-layout .gs-canvas { flex: 1; min-height: 0; background: #fafcfe; }
+.gs-layout .gs-canvas .MuiIconButton-root { padding: 3px; }
+.gs-layout .gs-canvas .MuiIconButton-root svg { font-size: 18px; }
+.gs-layout .gs-canvas .MuiTypography-root { font-family: inherit; }
+.gs-layout .gs-line-head { display: flex; padding-left: 23px; gap: 2px; margin-bottom: 4px; }
+.gs-layout .gs-line-head > * { width: 41px; text-align: center; padding: 4px 0; font: 600 11px/1.5 var(--erp-font, 'Malgun Gothic', sans-serif); background: #e1edf7; color: #164a72; border: none; }
+.gs-layout .gs-line-head button { cursor: pointer; }
+.gs-layout .gs-line-head button:hover { background: #c8e0f2; }
+.gs-layout .gs-line-head button[aria-pressed=true] { color: white; background: var(--gs-blue); }
+.gs-layout .gs-empty { height: 100%; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; text-align: center; color: var(--gs-muted); padding: 15px; }
+.gs-layout .gs-empty svg { font-size: 34px; color: #7594ae; }
+.gs-shell footer { background: white; border-top: 1px solid var(--gs-line); padding: 10px 16px; }
+.gs-shell footer strong { margin-left: 6px; }
+.gs-shell footer span { margin-left: auto; color: var(--gs-muted); font-size: 12px; }
+.gs-shell footer .MuiButton-root { margin-left: 5px; background: var(--gs-blue); color: white; font-size: 13px; min-height: 34px; padding: 6px 18px; border: 0; }
+.gs-shell footer .MuiButton-root:hover { background: #174d78; }
+@container (max-width: 995px) {
+  .gs-shell .gs-layout { grid-template-columns: minmax(430px,1.3fr) minmax(285px,1fr); grid-template-rows: auto minmax(0,1fr); }
+  .gs-layout aside { grid-column: 1/-1; flex-direction: row; }
+  .gs-layout aside .gs-band { border-bottom: 0; border-right: 1px solid var(--gs-line); }
+  .gs-layout .gs-buildings { display: flex; }
+  .gs-layout .gs-building { min-width: 135px; padding: 5px 10px; }
+  .gs-layout .gs-band { padding: 6px 8px; }
+  .gs-shell .gs-edit { padding-inline: 8px; }
+  .gs-layout .gs-exception { grid-template-columns: .7fr 1fr 1.3fr; }
+  .gs-layout .gs-note { padding: 5px 7px; }
+  .gs-layout .MuiTable-root { margin: 9px 0; }
+  .gs-layout .MuiTableCell-root { padding-block: 3px; }
+  .gs-layout .gs-sum { padding: 5px 2px; }
+  .gs-layout .gs-canvas .MuiTypography-root { font-size: 11px; }
+}
+@container (max-width: 760px) {
+  .gs-shell .gs-layout { grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto 450px; height: auto; }
+  .gs-shell .gs-edit { flex: none; }
+  .gs-layout .MuiTable-root { min-width: 390px; }
+  .gs-shell footer span { display: none; }
+  .gs-shell footer { justify-content: space-between; }
+  .gs-shell .MuiDialogTitle-root { flex-wrap: wrap; }
+}
