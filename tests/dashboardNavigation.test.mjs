@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardNavigation, isDashboardViewHidden, isWeeklyOverviewHidden } from '../src/utils/dashboardNavigation.js';
+import { dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, materialMenus } from '../src/utils/dashboardNavigation.js';
+
+test('자재 관리 소메뉴는 준비중으로 표시하고 바로가기와 화면 복원에서도 열지 않는다', () => {
+  assert.deepEqual(materialMenus.map(item => item.value), [
+    'material-unit-price', 'material-takeoff', 'material-order', 'material-input-status',
+  ]);
+  for (const item of materialMenus) {
+    assert.equal(item.statusLabel, '준비중');
+    assert.equal(item.disabled, true);
+    assert.equal(isDashboardViewPaused(item.value), true);
+    for (const role of ['담당자', '관리자', '최고관리자']) {
+      assert.equal(isDashboardViewHidden(role, item.value), false);
+    }
+  }
+  for (const view of ['material-master', 'main', 'labor-statement-settings', 'daily']) {
+    assert.equal(isDashboardViewPaused(view), false);
+  }
+});
 
 test('only the insulation option screen is paused for every role, including during session restore', () => {
   for (const role of ['', '담당자', '관리자', '최고관리자', '안전관리자']) {

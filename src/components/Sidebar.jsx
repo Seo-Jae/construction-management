@@ -6,7 +6,7 @@
 // v52.48.5.44.30 세대 물량 관리 독립 대메뉴 분리
 // v52.48.5.44.29 옵션관리 세대 물량 관리 메뉴 추가
 // v52.48.5.44.12 옵션관리 메뉴 추가
-import { dashboardNavigation, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
+import { dashboardNavigation, isDashboardViewPaused, materialMenus, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -78,25 +78,6 @@ const optionMenus = [
   { value: 'option-selection-status', label: '옵션현황(선택)' },
   { value: 'option-comparison', label: '옵션별 비교' },
 ];
-
-const materialMenus = [
-  {
-    value: 'material-unit-price',
-    label: '일위대가 작성',
-  },
-  {
-    value: 'material-takeoff',
-    label: '자재 실행물량 산출',
-  },
-  {
-    value: 'material-order',
-    label: '자재 발주 작성',
-  },
-  {
-    value: 'material-input-status',
-    label: '자재 투입 현황',
-  },
-].map(item => ({ ...item, statusLabel: MATERIAL_MENU_STATUS }));
 
 const laborMenus = [{ value: 'labor-statement-settings', label: '계약·실행내역' }];
 
@@ -475,7 +456,9 @@ export default function Sidebar({
         drawerOpen={drawerOpen}
         currentView={currentView}
         onNavigate={handleViewChange}
-        menus={[primary, secondary, ...shortcutMenus].filter((menu) => menu && !menu.disabled && (!menu.adminOnly || isSuperAdmin) && canAccessView(menu.value))
+        menus={[primary, secondary, ...shortcutMenus].filter((menu) => menu &&
+          (!menu.disabled || isDashboardViewPaused(menu.value)) &&
+          (!menu.adminOnly || isSuperAdmin) && canAccessView(menu.value))
           .map((menu) => menu.value === 'feedback' && isSuperAdmin ? { ...menu, label: '건의·오류 관리' } : menu)}
       />
       {drawerOpen && userRole === '담당자' && (primary || hasApprovalAccess || hasOrganizationAccess) &&

@@ -1,5 +1,15 @@
-// Temporary presentation label shared by the area switcher and the site menus.
+// Clear the temporary status to re-enable the four site tools together.
 export const MATERIAL_MENU_STATUS = '준비중';
+export const materialMenus = [
+  { value: 'material-unit-price', label: '일위대가 작성' },
+  { value: 'material-takeoff', label: '자재 실행물량 산출' },
+  { value: 'material-order', label: '자재 발주 작성' },
+  { value: 'material-input-status', label: '자재 투입 현황' },
+].map(item => ({ ...item, statusLabel: MATERIAL_MENU_STATUS, disabled: Boolean(MATERIAL_MENU_STATUS) }));
+
+export function isDashboardViewPaused(view) {
+  return materialMenus.some(item => item.value === view && item.disabled);
+}
 
 // Staff still submit their own weekly reports through report-weekly.
 export function isWeeklyOverviewHidden(role, view) {

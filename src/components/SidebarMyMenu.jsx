@@ -31,8 +31,8 @@ export default function SidebarMyMenu({ userId, menus, currentView, onNavigate, 
   const favoriteMenus = findMenus(preferences.favorites);
   const renderRow = (menu, showGroup = false) => (
     <Box key={menu.value} sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-      <ListItemButton selected={currentView === menu.value}
-        onClick={() => { onNavigate(menu.value); setQuery(''); }}
+      <ListItemButton selected={currentView === menu.value} disabled={menu.disabled}
+        onClick={menu.disabled ? undefined : () => { onNavigate(menu.value); setQuery(''); }}
         sx={{ minWidth: 0, px: 1 }}>
         <Box sx={{ minWidth: 0 }}>
           <Tooltip title={menu.label} placement="right"><ListItemText primary={menu.label} /></Tooltip>
@@ -43,7 +43,7 @@ export default function SidebarMyMenu({ userId, menus, currentView, onNavigate, 
         </Box>
       </ListItemButton>
       <Tooltip title={preferences.favorites.includes(menu.value) ? '즐겨찾기 해제' : '즐겨찾기 추가'}>
-        <IconButton size="small" disabled={!userId} aria-label={`${menu.label} 즐겨찾기 ${preferences.favorites.includes(menu.value) ? '해제' : '추가'}`}
+        <IconButton size="small" disabled={!userId || menu.disabled} aria-label={`${menu.label} 즐겨찾기 ${preferences.favorites.includes(menu.value) ? '해제' : '추가'}`}
           aria-pressed={preferences.favorites.includes(menu.value)} onClick={() => toggleFavorite(menu.value)}
           sx={{ color: preferences.favorites.includes(menu.value) ? '#b77900' : '#64748b' }}>
           {preferences.favorites.includes(menu.value) ? <StarIcon sx={{ fontSize: 17 }} /> : <StarBorderIcon sx={{ fontSize: 17 }} />}

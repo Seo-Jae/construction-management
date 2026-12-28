@@ -59,7 +59,7 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
-import { dashboardNavigation, isDashboardViewHidden, MATERIAL_MENU_STATUS } from './utils/dashboardNavigation.js';
+import { dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, MATERIAL_MENU_STATUS } from './utils/dashboardNavigation.js';
 import { StaffAlertsProvider } from './page/MainWorkAlertDialog.jsx';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
@@ -914,7 +914,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     return true;
   };
 
-  const canAccessView = (
+  const canShowMenu = (
     view,
     projectName = '',
   ) => {
@@ -972,6 +972,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       ? legacyCanAccessView(view)
       : permissionResult;
   };
+
+  // A paused menu still appears in its folder but cannot open from a link or a restored session.
+  const canAccessView = (view, projectName) =>
+    !isDashboardViewPaused(view) && canShowMenu(view, projectName);
 
   const dashboardAllowedProjectNames =
     hasAllProjectAccess
@@ -1105,6 +1109,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     if (
       storedView &&
+      !isDashboardViewPaused(storedView) &&
       !isDashboardViewHidden(userRole, storedView) &&
       !(userRole === '담당자' && storedView === 'admin-dashboard') &&
       storedView !== 'messenger' &&
@@ -3263,7 +3268,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             userId={user?.id || ''}
             userRole={userRole}
             canView={(view) =>
-              canAccessView(
+              canShowMenu(
                 view,
                 GLOBAL_PERMISSION_VIEWS.has(view)
                   ? ''
