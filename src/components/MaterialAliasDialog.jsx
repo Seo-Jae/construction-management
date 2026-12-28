@@ -1,3 +1,4 @@
+import DialogCloseButton from './DialogCloseButton.jsx';
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent,
   DialogTitle, FormControlLabel, Paper, Stack, TextField, Typography } from '@mui/material';
@@ -83,12 +84,15 @@ export default function MaterialAliasDialog({ projectName, proposal, review = fa
     && normalizeMaterialAlias(`${row.keyword} ${row.standard_name} ${row.specification} ${row.process_name}`)
       .includes(normalizeMaterialAlias(search)));
   return <Dialog open onClose={() => !busy && onClose()} fullWidth maxWidth={review ? 'md' : 'sm'}>
-    <DialogTitle sx={{ fontWeight: 900 }}>{review ? `공동 검색어 검토 · ${projectName}` : '같은 자재의 다른 검색어 연결'}</DialogTitle>
+    <DialogTitle sx={{ fontWeight: 900 }}>
+      {review ? `공동 검색어 검토 · ${projectName}` : '같은 자재의 다른 검색어 연결'}
+      <DialogCloseButton onClick={onClose} disabled={busy} />
+    </DialogTitle>
     <DialogContent dividers>
       {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
       {review ? <Stack spacing={1.5}>
         <Alert severity="info">이 현장에서 등록한 검색어를 검토합니다. 승인하면 공통 검색어로 표시되며, 해제하면 추천에서 제외됩니다. 서로 다른 규격·용도의 자재를 같은 뜻으로 연결하지 않도록 확인해주세요.</Alert>
-        <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
+        <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <TextField size="small" label="검색어·품명 검색" value={search} onChange={(e) => { setSearch(e.target.value); setSelected([]); }} />
           <TextField select size="small" label="상태" value={filter} onChange={(e) => { setFilter(e.target.value); setSelected([]); }} slotProps={{ select: { native: true } }}>
             <option value="">전체</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

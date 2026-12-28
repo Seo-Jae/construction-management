@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import {
@@ -31,7 +32,6 @@ import {
 } from '@mui/material';
 import { supabase } from '../supabaseClient';
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
-import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import ViewSidebarOutlined from '@mui/icons-material/ViewSidebarOutlined';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import FitScreenOutlined from '@mui/icons-material/FitScreenOutlined';
@@ -2686,13 +2686,7 @@ export default function OrganizationChart({
       >
         <DialogTitle>
           부서 카드 색 수정
-          <IconButton
-            aria-label="닫기"
-            onClick={closeColorDialog}
-            disabled={savingColor}
-          >
-            <CloseOutlined />
-          </IconButton>
+          <DialogCloseButton onClick={closeColorDialog} disabled={savingColor} />
         </DialogTitle>
         <DialogContent dividers>
           {message && ['warning', 'error'].includes(message.severity) && (
@@ -2794,9 +2788,7 @@ export default function OrganizationChart({
         <DialogTitle>
           <AccountTreeOutlined fontSize="small" />
           {form.id ? '조직도 항목 수정' : '조직도 항목 추가'}
-          <IconButton aria-label="닫기" onClick={closeDialog} disabled={saving}>
-            <CloseOutlined />
-          </IconButton>
+          <DialogCloseButton onClick={closeDialog} disabled={saving} />
         </DialogTitle>
 
         <DialogContent dividers>
@@ -2935,7 +2927,7 @@ export default function OrganizationChart({
               </>
             )}
 
-            <div className="org-editor-wide org-editor-help">
+            <div className="org-editor-wide erp-dialog-hint">
               {form.node_type === NODE_TYPES.DEPARTMENT
                 ? '같은 단계에서 숫자가 작을수록 먼저 표시됩니다. 배치 편집에서 위치를 조정할 수 있습니다.'
                 : '같은 부서에서 표시 순서가 작은 직원부터 표시됩니다.'}

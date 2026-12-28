@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useDraftGuard, useDraftState, useSavedSnapshot } from '../hooks/useDraftNavigation.jsx';
 import {
@@ -1112,6 +1113,7 @@ function TollPdfImportDialog({
     <Dialog className="erp-dialog exp-dialog" open={open} onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle sx={{ fontSize: '1rem', fontWeight: 900 }}>
         통행료 PDF 가져오기
+        <DialogCloseButton onClick={onClose} />
       </DialogTitle>
       <DialogContent dividers sx={{ p: 1.5 }}>
         <Stack spacing={1.1}>
@@ -1134,7 +1136,7 @@ function TollPdfImportDialog({
             />
           )}
           <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f8fafc', boxShadow: 'none' }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={0.8} alignItems={{ md: 'center' }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={0.8} sx={{ alignItems: { md: 'flex-end' } }}>
               <TextField
                 label="출발지 일괄 입력"
                 size="small"

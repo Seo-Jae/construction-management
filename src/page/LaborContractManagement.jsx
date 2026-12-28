@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import {
@@ -3802,6 +3803,7 @@ export default function LaborContractManagement({ projectName = '' }) {
         >
           {batchActionDialog?.title ||
             '일괄 상태 변경'}
+          <DialogCloseButton onClick={closeBatchStatusAction} disabled={batchActionSaving} />
         </DialogTitle>
 
         <DialogContent dividers>

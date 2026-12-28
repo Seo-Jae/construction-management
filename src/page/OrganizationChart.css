@@ -5,15 +5,6 @@
   align-items: start;
 }
 .org-editor-wide, .org-editor-grid > .MuiAlert-root { grid-column: 1 / -1; min-width: 0; }
-.org-editor-help {
-  background: var(--erp-tint);
-  border-left: 3px solid #759bb9;
-  padding: 9px 12px;
-  color: #405d75;
-  font-size: 12px;
-  line-height: 1.6;
-  word-break: keep-all;
-}
 @media (max-width: 540px) {
   .org-editor-grid, .org-editor-contact { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }

@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import React, {
   useCallback,
@@ -1143,6 +1144,7 @@ export default function WorkerMasterManagement({
           {draft.id
             ? '근로자 정보 수정'
             : '근로자 등록'}
+          <DialogCloseButton onClick={() => setEditorOpen(false)} disabled={saving} />
         </DialogTitle>
 
         <DialogContent dividers>

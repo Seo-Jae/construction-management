@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.112 업무자료 목록 분류박스 동일폭
 // v52.48.5.44.111 업무자료 목록 분류표시
@@ -1329,12 +1330,13 @@ export default function BusinessLibrary({
         </Box>
       </Paper>
 
-      <Dialog open={editorOpen} onClose={saving ? undefined : () => setEditorOpen(false)} fullWidth maxWidth="sm" slotProps={{ paper:{ sx:{ height:'min(720px, calc(100vh - 40px))' } } }}>
+      <Dialog open={editorOpen} onClose={saving ? undefined : () => setEditorOpen(false)} fullWidth maxWidth="sm" slotProps={{ paper:{ sx:{ height:'min(754px, calc(100vh - 40px))' } } }}>
         <DialogTitle sx={{ fontSize:15, fontWeight:800 }}>
           {editorMode === 'create' ? '업무자료 등록' : editorMode === 'version' ? '새 버전 등록' : '업무자료 수정'}
+          <DialogCloseButton onClick={() => setEditorOpen(false)} disabled={saving} />
         </DialogTitle>
         <DialogContent dividers sx={{ pt:2.5, overflowY:'auto' }}>
-          <Stack sx={{ rowGap:2 }}>
+          <Stack sx={{ rowGap:1.5 }}>
             <Stack direction={{ xs:'column', sm:'row' }} sx={{ gap:1.5 }}>
               <TextField select size="small" label="분류" value={form.category} onChange={updateForm('category')} sx={{ ...fieldSx, minWidth:180 }}>
                 {BUSINESS_LIBRARY_CATEGORIES.map((category) => <MenuItem key={category} value={category}>{category}</MenuItem>)}
@@ -1344,7 +1346,7 @@ export default function BusinessLibrary({
             <TextField size="small" label="자료 제목" value={form.title} onChange={updateForm('title')} inputProps={{ maxLength:200 }} fullWidth sx={fieldSx} />
             <TextField multiline minRows={4} maxRows={8} label="설명" value={form.description} onChange={updateForm('description')} inputProps={{ maxLength:10000 }} fullWidth sx={fieldSx} />
             <Paper variant="outlined" sx={{ p:1.2, borderColor:'#d8e0ea', bgcolor:'#fbfdff' }}>
-              <Stack direction={{ xs:'column', sm:'row' }} gap={1} alignItems={{ sm:'center' }}>
+              <Stack direction={{ xs:'column', sm:'row' }} gap={1} sx={{ alignItems:{ sm:'center' } }}>
                 <Box sx={{ flex:1, minWidth:0 }}>
                   <Typography sx={{ fontSize: 12, fontWeight:800, color:'#334155' }}>설명 이미지</Typography>
                   <Typography sx={{ mt:0.2, fontSize: 12, color:'#64748b' }}>이미지를 첨부한 뒤 각 이미지마다 설명을 입력할 수 있습니다. 상세보기에서는 설명과 이미지가 한 묶음으로 표시됩니다. · 파일당 5MB · 최대 5장</Typography>
@@ -1442,7 +1444,7 @@ export default function BusinessLibrary({
                       파일 선택
                       <input hidden type="file" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} />
                     </Button>
-                    <Typography sx={{ mt:0.7, fontSize: 12, color:selectedFile?.size > BUSINESS_LIBRARY_MAX_FILE_BYTES ? '#dc2626' : '#64748b' }}>
+                    <Typography className="erp-dialog-hint" data-warning={selectedFile?.size > BUSINESS_LIBRARY_MAX_FILE_BYTES || undefined} sx={{ mt:0.75 }}>
                       {selectedFile ? `${selectedFile.name} · ${formatBusinessLibraryBytes(selectedFile.size)}` : '파일당 최대 45MB · 6MB 초과 파일은 중단 시 이어올리기를 지원합니다.'}
                     </Typography>
                   </Box>

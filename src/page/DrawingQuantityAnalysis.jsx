@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
@@ -4150,8 +4151,8 @@ function OpeningEditorDialog({
                 위치 두 점을 다시 지정하지 않습니다. 주기표 항목은 도면 위치를 그대로 사용하고, 수동 항목은 실·규격·공정만 입력합니다.
               </Typography>
             </Box>
-            <Button variant="outlined" onClick={onClose}>닫기</Button>
           </Box>
+          <DialogCloseButton onClick={onClose} />
         </DialogTitle>
         <DialogContent sx={{ p: 0, overflow: 'hidden' }}>
           <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0,1fr) 390px' } }}>
@@ -4196,7 +4197,7 @@ function OpeningEditorDialog({
                 </Alert>
               )}
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 0.75, mb: 1.2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 0.75, alignItems: 'end', mb: 1.2 }}>
                 <TextField
                   required
                   size="small"
@@ -5165,6 +5166,11 @@ function FullDrawingDialog({
   const canvasOpeningEditable = panelMode === 'deduction';
   const canvasWallZoneEditable = panelMode === 'quantity' && lightweightWallZoneMode && !wallZoneCaptureTarget;
 
+  const closeWallZoneEditor = () => {
+    setWallZoneEditorOpen(false);
+    setWallZoneEditorDraft(null);
+  };
+
   return (
     <Dialog open={open} onClose={onClose} fullScreen>
       <DialogTitle sx={{ px: 2, py: 1.05, borderBottom: '1px solid #e2e8f0' }}>
@@ -5177,8 +5183,8 @@ function FullDrawingDialog({
               실 설정·공제면적 설정·실별 공정 물량확인을 오른쪽 고정 패널에서 전환합니다.
             </Typography>
           </Box>
-          <Button variant="outlined" onClick={onClose} sx={{ ml: 'auto', flexShrink: 0 }}>닫기</Button>
         </Box>
+        <DialogCloseButton onClick={onClose} />
       </DialogTitle>
 
       <DialogContent sx={{ p: 0, overflow: 'hidden' }}>
@@ -5889,15 +5895,13 @@ function FullDrawingDialog({
 
       <Dialog
         open={wallZoneEditorOpen}
-        onClose={() => {
-          setWallZoneEditorOpen(false);
-          setWallZoneEditorDraft(null);
-        }}
+        onClose={closeWallZoneEditor}
         fullWidth
         maxWidth="md"
       >
         <DialogTitle sx={{ pb: 1 }}>
           {wallZoneEditorDraft?.zoneCode || 'DW'} 구성 설정
+          <DialogCloseButton onClick={closeWallZoneEditor} />
         </DialogTitle>
         <DialogContent dividers sx={{ display: 'grid', gap: 1.15 }}>
           {wallZoneEditorDraft && (
@@ -6086,10 +6090,7 @@ function FullDrawingDialog({
             DW 삭제
           </Button>
           <Button
-            onClick={() => {
-              setWallZoneEditorOpen(false);
-              setWallZoneEditorDraft(null);
-            }}
+            onClick={closeWallZoneEditor}
           >
             취소
           </Button>

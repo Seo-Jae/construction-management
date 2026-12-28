@@ -1,3 +1,4 @@
+import DialogCloseButton from './DialogCloseButton.jsx';
 import React, {
   useEffect,
   useMemo,
@@ -370,6 +371,7 @@ export default function LaborWorkerExcelImportDialog({
         sx={{ fontWeight: 900 }}
       >
         기존 노무비 Excel 업로드
+        <DialogCloseButton onClick={() => onClose?.()} disabled={loading || importing} />
       </DialogTitle>
 
       <DialogContent dividers>

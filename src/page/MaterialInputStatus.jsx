@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import React, {
@@ -6332,6 +6333,7 @@ export default function MaterialInputStatus({
           }}
         >
           입고일 확인 및 금액 포함 결정
+          <DialogCloseButton onClick={() => setDateReviewDialogOpen(false)} />
         </DialogTitle>
 
         <DialogContent dividers>
@@ -6354,8 +6356,7 @@ export default function MaterialInputStatus({
                 mt: 1,
                 p: 1,
                 display: 'flex',
-                alignItems:
-                  'center',
+                alignItems: 'flex-end',
                 gap: 0.8,
                 flexWrap:
                   'wrap',
@@ -6832,6 +6833,7 @@ export default function MaterialInputStatus({
           }}
         >
           입고일·금액 포함 수정
+          <DialogCloseButton onClick={() => setRecordEditOpen(false)} disabled={recordEditSaving} />
         </DialogTitle>
 
         <DialogContent dividers>

@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction, requestReason } from '../utils/erpFeedback.js';
 // v52.48.5.44.83 근태관리 상단 탭 선택 밑줄 화면배율 위치 보정
@@ -2035,7 +2036,10 @@ export default function AttendanceManagement({ projectName, canManage = false, o
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle sx={{ fontWeight: 900 }}>{noticeDraft.id ? '공지사항 수정' : '공지사항 등록'}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 900 }}>
+          {noticeDraft.id ? '공지사항 수정' : '공지사항 등록'}
+          <DialogCloseButton onClick={() => setNoticeEditorOpen(false)} disabled={noticeSaving} />
+        </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={1.5}>
             <TextField

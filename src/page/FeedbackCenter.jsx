@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.87 제보 목록 접수일 한 줄 및 제목 열 폭 조정
 // v52.48.5.44.86 제보 상태·답변 관리 및 처리완료 종결
@@ -13,7 +14,6 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  IconButton,
   MenuItem,
   Paper,
   Stack,
@@ -558,6 +558,7 @@ export default function FeedbackCenter({
               </>
             )}
           </Stack>
+          <DialogCloseButton onClick={() => setSelected(null)} disabled={savingAdmin} />
         </DialogTitle>
 
         <DialogContent dividers>
@@ -658,7 +659,7 @@ export default function FeedbackCenter({
                   </Stack>
 
                   {adminDraft.status === 'received' && (
-                    <Typography sx={{ color: '#64748b', fontSize: 12 }}>
+                    <Typography className="erp-dialog-hint">
                       접수 상태에서 답변을 저장하면 자동으로 확인중으로 변경됩니다.
                     </Typography>
                   )}

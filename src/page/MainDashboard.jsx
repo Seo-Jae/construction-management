@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import NoticeImage from '../components/NoticeImage.jsx';
 import { NOTICE_TARGETS, noticeTargetsFor } from '../utils/noticeDisplay.js';
@@ -472,6 +473,7 @@ function NoticeManageDialog({
         }}
       >
         공지사항 관리
+        <DialogCloseButton onClick={onClose} disabled={saving} />
       </DialogTitle>
 
       <DialogContent dividers sx={{ p: 0, minHeight: 0, overflow: 'hidden' }}>
@@ -583,7 +585,7 @@ function NoticeManageDialog({
                   </Box>
                 ))}
               </Box>
-              <Typography sx={{ mt: 0.75, fontSize: 12, color: draft.display_target === 'dashboard' ? '#53687d' : '#874913' }}>
+              <Typography className="erp-dialog-hint" data-warning={draft.display_target === 'dashboard' ? undefined : true} sx={{ mt: 0.75 }}>
                 {draft.display_target === 'dashboard' ? '로그인한 회원에게만 표시됩니다.'
                   : '로그인하지 않아도 누구나 본문과 첨부 이미지를 볼 수 있습니다.'}
               </Typography>

@@ -1,3 +1,4 @@
+import DialogCloseButton from './DialogCloseButton.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -172,6 +173,7 @@ export default function MessengerBroadcastDialog({
             선택한 사용자에게 같은 내용을 각각 1:1 메시지로 전송합니다.
           </Typography>
         </Box>
+        <DialogCloseButton onClick={handleClose} disabled={sending} />
       </DialogTitle>
 
       <DialogContent dividers sx={{ p: 0 }}>
