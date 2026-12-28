@@ -1,5 +1,14 @@
 document.querySelectorAll('[data-action]').forEach(button => {
-  button.addEventListener('click', () => window.desktopChrome.action(button.dataset.action));
+  let pressed;
+  button.addEventListener('pointerdown', () => { pressed = button.disabled ? null : button.dataset.kind; });
+  button.addEventListener('keydown', event => {
+    if (!event.repeat && ['Enter', ' '].includes(event.key)) pressed = button.dataset.kind;
+  });
+  button.addEventListener('click', () => {
+    const before = pressed;
+    pressed = undefined;
+    if (before === undefined || before === button.dataset.kind) window.desktopChrome.action(button.dataset.action, button.dataset.kind);
+  });
 });
 window.desktopChrome.onState(state => {
   document.body.dataset.state = state;

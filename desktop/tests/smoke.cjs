@@ -149,17 +149,23 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   };
   for (const scale of [0.9, 1, 0.9]) {
     await verifyFrame(true, scale);
-    const clickNotice = async () => {
+    const clickNotice = async (events = ['mouseDown', 'mouseUp']) => {
       const x = await contents.executeJavaScript('Math.floor(document.querySelector("[data-window-command=update]").getBoundingClientRect().left + 10)');
       contents.focus();
-      for (const type of ['mouseDown', 'mouseUp']) contents.sendInputEvent({ type, x, y: 14, button: 'left', clickCount: 1 });
+      for (const type of events) contents.sendInputEvent({ type, x, y: 14, button: 'left', clickCount: 1 });
     };
     const previous = [webClicks, programClicks];
     setUpdates('downloading');
     await waitFor(() => contents.executeJavaScript('document.documentElement.dataset.screenUpdate === "important" && document.querySelector("[data-window-command=update]").title.includes("52%")'));
-    await clickNotice();
+    await contents.executeJavaScript(`window.pressedBusy = false; window.releasedBusy = false;
+      window.addEventListener('pointerdown', () => { window.pressedBusy = true; }, { once: true });
+      window.addEventListener('click', () => { window.releasedBusy = true; }, { once: true });`);
+    await clickNotice(['mouseDown']);
+    await waitFor(() => contents.executeJavaScript('window.pressedBusy'));
     setUpdates('ready');
     await waitFor(() => contents.executeJavaScript('document.querySelector("[data-window-command=update]").title.includes("재시작")'));
+    await clickNotice(['mouseUp']);
+    await waitFor(() => contents.executeJavaScript('window.releasedBusy'));
     assert.deepEqual([webClicks, programClicks], previous, 'Downloading never starts either action');
     await clickNotice();
     await waitFor(() => programClicks === previous[1] + 1);

@@ -62,9 +62,10 @@ function publishUpdateState() {
   chromeView.webContents.send('desktop-update-state', notice);
 }
 
-function activateUpdateNotice() {
+function activateUpdateNotice(expectedKind) {
   const notice = createUpdater.updateNotice(updater?.getState() || {}, webUpdater?.getState().phase);
-  if (!notice.busy) void runAction(notice.kind === 'important' ? 'programUpdate' : 'update', mainWindow);
+  if (notice.busy || expectedKind !== notice.kind) return;
+  void runAction(notice.kind === 'important' ? 'programUpdate' : 'update', mainWindow);
 }
 
 function setTaskbarIdentity(window) {
@@ -319,11 +320,11 @@ function installMenu() {
       (notificationWindows.has(event.sender) && isInternalPopup(event.senderFrame.url, home));
     if (allowed) void printPreviews.open(event.sender);
   });
-  ipcMain.on('desktop-chrome-action', (event, action) => {
+  ipcMain.on('desktop-chrome-action', (event, action, expectedKind) => {
     // Only the local title bar's top frame can request these bounded actions.
     if (!mainWindow || mainWindow.isDestroyed() || integrated || event.sender !== chromeView?.webContents || event.senderFrame !== chromeView.webContents.mainFrame || event.senderFrame.url !== chromeUrl) return;
     if (!['reload', 'print', 'pdf', 'menu', 'update'].includes(action)) return;
-    if (action === 'update') return activateUpdateNotice();
+    if (action === 'update') return activateUpdateNotice(expectedKind);
     void runAction(action, mainWindow);
   });
 }
@@ -371,9 +372,9 @@ async function createMainWindow() {
   ipcMain.on('desktop-frame-mounted', (event, enabled) => {
     if (trustedMainPage(event) && typeof enabled === 'boolean') setIntegrated(enabled);
   });
-  ipcMain.on('desktop-frame-click', (event, command) => {
+  ipcMain.on('desktop-frame-click', (event, command, expectedKind) => {
     if (integrated && trustedMainPage(event) && ['menu', 'update', 'recentDownloads'].includes(command)) {
-      if (command === 'update') return activateUpdateNotice();
+      if (command === 'update') return activateUpdateNotice(expectedKind);
       void runAction(command, mainWindow);
     }
   });

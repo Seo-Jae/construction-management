@@ -8,7 +8,10 @@ ipcRenderer.on('desktop-frame-zoom', (_event, factor) => {
 window.addEventListener('resize', () => {
   if (document.documentElement.hasAttribute('data-desktop-frame')) ipcRenderer.send('desktop-frame-resize');
 });
+let updateKind = null;
+let pressedUpdate;
 ipcRenderer.on('desktop-frame-update', (_event, notice) => {
+  updateKind = notice.busy ? null : notice.kind;
   const root = document.documentElement;
   root.dataset.screenUpdate = notice.kind;
   const button = document.querySelector('.erp-bar[data-window-bar] button[data-window-command="update"]');
@@ -24,12 +27,25 @@ window.addEventListener('wooklim-frame-change', () => {
   root.toggleAttribute('data-desktop-downloads', active);
   ipcRenderer.send('desktop-frame-mounted', active);
 });
+// A press begun during a download or on a different notice must not request a restart.
+function rememberUpdate(event) {
+  if (!event.isTrusted) return;
+  pressedUpdate = event.target?.closest?.('button[data-window-command="update"]') ? updateKind : undefined;
+}
+window.addEventListener('pointerdown', rememberUpdate, true);
+window.addEventListener('keydown', event => {
+  if (!event.repeat && ['Enter', ' '].includes(event.key)) rememberUpdate(event);
+}, true);
 window.addEventListener('click', event => {
   if (!event.isTrusted || !document.hasFocus()) return;
+  const pressed = pressedUpdate;
+  pressedUpdate = undefined;
   const button = event.target?.closest?.('.erp-bar[data-window-bar] button[data-window-command]');
   if (!button || button.getAttribute('aria-disabled') === 'true') return;
   const action = button.dataset.windowCommand;
-  if (['menu', 'update', 'recentDownloads'].includes(action)) ipcRenderer.send('desktop-frame-click', action);
+  if (action === 'update') {
+    if (updateKind && (pressed === undefined || pressed === updateKind)) ipcRenderer.send('desktop-frame-click', action, updateKind);
+  } else if (['menu', 'recentDownloads'].includes(action)) ipcRenderer.send('desktop-frame-click', action);
 }, true);
 
 contextBridge.exposeInMainWorld('desktopPrint', { preview: () => ipcRenderer.send('desktop-print-preview') });

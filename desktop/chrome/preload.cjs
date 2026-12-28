@@ -1,8 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktopChrome', {
-  action: action => {
-    if (['reload', 'print', 'pdf', 'menu', 'update'].includes(action)) ipcRenderer.send('desktop-chrome-action', action);
+  action: (action, expectedKind) => {
+    if (['reload', 'print', 'pdf', 'menu', 'update'].includes(action)) ipcRenderer.send('desktop-chrome-action', action, expectedKind);
   },
   onState: callback => {
     if (typeof callback !== 'function') return;
