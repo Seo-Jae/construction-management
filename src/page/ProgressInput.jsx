@@ -35,6 +35,7 @@ import {
   Add, Apartment, CalendarMonth, Check, EditOutlined, EditRoad, ExpandLess, ExpandMore, Tune, ViewListOutlined,
 } from '@mui/icons-material';
 import useFittedFloors from '../hooks/useFittedFloors.js';
+import { bindProgressDrag } from '../utils/progressDragSelection.js';
 import '../components/ProgressWorkspace.css';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
@@ -2724,6 +2725,12 @@ export default function ProgressInput({
     : '날짜 선택';
 
   useFittedFloors(gridRef, Math.max(0, ...sortedBuildings.map(([, config]) => config.floors || 1)));
+  const canDrag = gridReady && !savingProgress && !targetLineEditMode && sortedBuildings.length > 0;
+  useEffect(() => {
+    if (!canDrag || !gridRef.current || !setSelectedCells) return;
+    return bindProgressDrag(gridRef.current, setSelectedCells);
+  }, [canDrag, setSelectedCells, projectName, selectedProcess, selectedStatusAction,
+    progressDate, buildingConfigs, unitProgressData]);
 
   const selectionBar = selectionCount > 0 ? (
     <div role="group" aria-label="선택 세대 반영" className="pc-selection">
@@ -3185,6 +3192,7 @@ export default function ProgressInput({
           <div className="pc-legend">
             <span><i />작업 전</span><span><i className="pc-working" />작업 중</span>
             <span><i className="pc-done" />완료</span><span><i className="pc-selected" />선택</span>
+            {canDrag && <span className="pc-drag-hint">드래그로 선택 · 선택한 세대에서 시작하면 해제</span>}
           </div>
           <span className="pc-totals">{gridReady ? <>완료 {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()}세대
             <b>{Number(progressPercentage).toFixed(1)}%</b></> : '조회 중'}</span>

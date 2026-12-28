@@ -26,9 +26,17 @@ export default function useFittedFloors(gridRef, floors) {
       lastRowHeight = row.offsetHeight;
     }
     fit();
-    const observer = new ResizeObserver(fit);
+    // Fitting changes the observed grid height. Batch those writes outside delivery.
+    let frame;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     observer.observe(view);
     observer.observe(row);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [gridRef, floors]);
 }

@@ -938,7 +938,8 @@ export default function BuildingGrid({
                         <Box
                           component="button"
                           type="button"
-                          aria-pressed={onInspectCell ? selected : undefined}
+                          aria-pressed={onInspectCell || (progressCompleted != null && onCellClick) ? selected : undefined}
+                          data-progress-cell-key={progressCompleted != null && onCellClick && !onInspectCell ? cellKey : undefined}
                           data-progress-state={progressCompleted == null || onInspectCell ? undefined : selected ? 'selected' : progress?.status || '작업전'}
                           disabled={
                             (readOnly && !onInspectCell) ||
