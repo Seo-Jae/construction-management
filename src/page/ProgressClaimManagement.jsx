@@ -3196,14 +3196,8 @@ export default function ProgressClaimManagement({
               startIcon={
                 loading ? <CircularProgress size={14} /> : <DownloadRoundedIcon />
               }
-              disabled={
-                loading ||
-                saving ||
-                draftSaving ||
-                statusChanging ||
-                isClaimLocked ||
-                !projectName
-              }
+              disabled={busy || !projectName || (isClaimLocked && !items.length)}
+              title={isClaimLocked ? '작성완료 상태를 유지하고 엑셀로 내려받기' : undefined}
               onClick={handleDownloadClaimTemplate}
             >
               기성 양식 다운로드
