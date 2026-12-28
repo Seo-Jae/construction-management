@@ -18,6 +18,8 @@ import { createPortal } from 'react-dom';
 import { CacheProvider } from '@emotion/react';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useClaimWindow } from '../hooks/useClaimWindow.js';
+import ContractorClaimDialog from './ContractorClaimDialog.jsx';
+import { registrationKey } from '../utils/contractorClaim.js';
 import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
 import {
   Alert,
@@ -918,8 +920,11 @@ const parseDirectCostWorksheet = (worksheet) => {
 
 export default function ProgressClaimManagement({
   projectName,
+  userProfile,
   processOptions = [],
 }) {
+  const userId = userProfile?.auth_user_id || userProfile?.id;
+  const [contractorReview, setContractorReview] = useState(null);
   const fileInputRef = useRef(null);
   const historyToggle = useRef(null);
   const mainTableContainerRef = useRef(null);
@@ -975,6 +980,7 @@ export default function ProgressClaimManagement({
   const [message, setMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const onWorksheetClose = useCallback(() => {
+    setContractorReview(null);
     setUnmappedDialogOpen(false);
     setProcessPickerOpen(false);
   }, []);
@@ -1630,6 +1636,34 @@ export default function ProgressClaimManagement({
     }
   };
 
+  const canImportClaim = claim => !busy && !isClaimLocked && !activeClaimId &&
+    Number(claimNo) === claim.round && baseMonth === claim.month &&
+    !claims.some(saved => Number(saved.claim_no) === claim.round);
+
+  const importReviewedClaim = (claim, audit, name) => {
+    if (!canImportClaim(claim) || audit.blocked) return;
+    if (items.length && !editorWindow.confirm('작성 화면의 내용을 검산한 품목으로 교체할까요? 저장된 회차는 변경되지 않습니다.')) return;
+    const reviewed = audit.rows.map(({ item, ref, saved }) => ({
+      ...item,
+      source_key: saved?.source_key || ref.source,
+      process_type: saved?.process_type || '',
+    }));
+    setItems(reviewed);
+    setSelectedKeys(new Set());
+    setUnmappedSelectedKeys(new Set());
+    setKeyword('');
+    setOnlyUnmapped(false);
+    setMainTypeFilter('전체');
+    setOptionFilter('전체');
+    setSummaryView('contract');
+    setApplySameItem(false);
+    setSourceFileName(name);
+    setSourceProjectLabel(claim.project);
+    setHasUnsavedChanges(true);
+    setContractorReview(null);
+    setMessage({severity:'success', text: `${claim.round}회차 ${reviewed.length}개 품목을 불러왔습니다. 아직 저장하지 않았습니다.`});
+  };
+
   const handleExcelFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -1648,6 +1682,15 @@ export default function ProgressClaimManagement({
 
       const standardTemplate =
         parseStandardClaimWorkbook(workbook);
+
+      // Registered originals must never enter the standard template's contract sync path.
+      const profileKey = registrationKey(userId, projectName);
+      if (!standardTemplate && (workbook.worksheets.some(s => s.name.includes('갑지')) ||
+        (profileKey && localStorage.getItem(profileKey)))) {
+        if (!workbook.worksheets.length) throw Error('엑셀 시트가 없습니다.');
+        setContractorReview({ book: workbook, name: file.name });
+        return;
+      }
 
       let parsedItems;
       let projectLabel;
@@ -2854,6 +2897,11 @@ export default function ProgressClaimManagement({
 
   const editor = (
     <>
+      {contractorReview && <ContractorClaimDialog
+        site={projectName} user={userId} initial={contractorReview.book ? contractorReview : null}
+        claims={claims} canApply={canImportClaim} onApply={importReviewedClaim}
+        onClose={() => setContractorReview(null)}
+      />}
       <Snackbar
         open={Boolean(errorMessage || message)}
         autoHideDuration={3000}
@@ -2904,6 +2952,9 @@ export default function ProgressClaimManagement({
             {excel && <Button variant="outlined" aria-expanded={showSettings} onClick={() => setShowSettings(value => !value)}>
               {showSettings ? '회차·필터 접기' : '회차·필터'}
             </Button>}
+            <Button size="small" variant="outlined" disabled={busy} onClick={() => setContractorReview({})}>
+              원청 양식·검산
+            </Button>
             <input
               ref={fileInputRef}
               type="file"

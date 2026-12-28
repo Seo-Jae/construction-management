@@ -1,0 +1,58 @@
+dialog.cc-dialog {
+  --ink:#183855; --line:#ccdbea; --accent:#1f6294;
+  width:min(1600px,96vw); height:min(880px,94vh); max-height:96vh; max-width:98vw;
+  margin:auto; padding:0; color:var(--ink); background:#f3f7fb; border:1px solid #9db6ce;
+  border-radius:6px; box-shadow:0 18px 60px #132b4655; font:13px/1.48 "Malgun Gothic",sans-serif;
+  font-variant-numeric:tabular-nums; overflow:hidden;
+}
+.cc-dialog[open]{ display:grid; grid-template-rows:auto auto minmax(0,1fr) auto }
+.cc-dialog::backdrop { background:#10284166 }
+.cc-dialog * { box-sizing:border-box }
+.cc-dialog :is(header,nav,footer,h3) { display:flex; align-items:center; gap:8px; padding:10px 15px; background:white; border-bottom:1px solid var(--line); margin:0 }
+.cc-dialog header { color:white; background:#173c5b; padding:8px 16px }
+.cc-dialog header strong { font-size:16px }
+.cc-dialog header span { color:#d6e6f4; padding-left:8px; border-left:1px solid #7a9ab3 }
+.cc-dialog :is(button,select,input[type=search]) { background:white; color:var(--ink); font:inherit; min-height:31px; border:1px solid #abc4da; border-radius:3px; padding:4px 10px }
+.cc-dialog button { cursor:pointer; font-weight:600; white-space:nowrap }
+.cc-dialog button:hover:not(:disabled),.cc-dialog button[aria-pressed=true] { color:#0f5388; border-color:#4078a6; background:#e5f1fa }
+.cc-dialog button.cc-primary { background:var(--accent); color:white; border-color:var(--accent) }
+.cc-dialog button:disabled { opacity:.52; cursor:default }
+.cc-dialog header button { margin-left:auto; font-size:20px; background:transparent; color:white; border:0; line-height:1 }
+.cc-dialog nav span,.cc-dialog footer span { flex:1; min-width:0; color:#47627d }
+.cc-dialog nav span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:8px }
+.cc-dialog footer { border-top:1px solid var(--line); border-bottom:none }
+.cc-dialog main { min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(410px,32%,485px); padding:12px; gap:12px }
+.cc-dialog :is(section,aside) { background:white; border:1px solid var(--line); border-radius:4px; min-width:0; overflow:auto }
+.cc-dialog .cc-preview { display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden }
+.cc-dialog .cc-empty { display:grid; align-content:center; justify-items:center; gap:10px; color:#60758a; padding:20px }
+.cc-dialog .cc-empty strong { color:var(--ink); font-size:16px }
+.cc-dialog h3 { font:700 14px/1.5 "Malgun Gothic",sans-serif; background:#f1f6fb; padding:9px 12px }
+.cc-dialog small { display:block; color:#536d86; font-size:12px; font-weight:400 }
+.cc-dialog h3 :is(input,small:last-child) { margin-left:auto }
+.cc-dialog .cc-scroll { overflow:auto }
+.cc-dialog table { border-collapse:separate; border-spacing:0; width:100%; font-size:12px; text-align:right; white-space:nowrap }
+.cc-dialog :is(td,th) { padding:8px 6px; border-bottom:1px solid #dde7f1; line-height:1.45 }
+.cc-dialog thead th { position:sticky; top:0; z-index:1; background:#e9f1f8; border-bottom:1px solid #bfd1e2 }
+.cc-dialog .cc-scroll :is(th,td):nth-child(-n+4) { text-align:center }
+.cc-dialog .cc-scroll :is(th,td):nth-child(3) { min-width:155px; white-space:normal; text-align:left; overflow-wrap:anywhere }
+.cc-dialog .cc-scroll tbody tr:hover { background:#e4f1fc }
+.cc-dialog .cc-changed { background:#fffaef }
+.cc-dialog .cc-error { background:#fff1ee }
+.cc-dialog .cc-totals th { text-align:center }
+.cc-dialog .cc-totals tr:last-child td { font-weight:700; color:#115887 }
+.cc-dialog .cc-sums,.cc-dialog .cc-config { padding:10px 13px; display:grid; gap:7px; border-bottom:1px solid var(--line) }
+.cc-dialog .cc-sums div,.cc-dialog .cc-config label { display:flex; justify-content:space-between; align-items:center }
+.cc-dialog .cc-warn { color:#ad461a; font-weight:700 }
+.cc-dialog .cc-good { color:#087252 }
+.cc-dialog .cc-filters { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:12px }
+.cc-dialog .cc-filters button { padding:6px 3px; font-size:12px }
+.cc-dialog .cc-filters strong { display:block; font-size:16px }
+.cc-dialog p { margin:12px; line-height:1.7 }
+.cc-dialog .cc-alert { background:#fff6e5; color:#804611; border-left:3px solid #d49a41; padding:7px 10px; overflow-wrap:anywhere; margin:10px 12px }
+.cc-dialog .cc-check { display:flex; gap:6px; align-items:center; margin-right:12px; cursor:pointer; font-weight:600 }
+.cc-dialog aside summary { cursor:pointer }
+.cc-dialog .cc-config select { width:66% }
+@media(max-width:880px) {
+  .cc-dialog main { grid-template-columns:100%; grid-template-rows:44% minmax(0,1fr); overflow:auto }
+  .cc-dialog h3 small { display:none }
+}
