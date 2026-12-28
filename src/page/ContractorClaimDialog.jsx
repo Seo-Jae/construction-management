@@ -1,20 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ExcelJS from 'exceljs';
 import { claimAmount } from '../utils/progressClaimReview.js';
-import { auditClaim, blocks, detectFormat, makeRegistration, range, readContractorClaim, registrationKey } from '../utils/contractorClaim.js';
+import { auditClaim, blocks, detectFormat, makeRegistration, range, readContractorClaim } from '../utils/contractorClaim.js';
+import { checkProjectFormat, saveProjectFormat } from '../utils/projectClaimFormat.js';
 import { supabase } from '../supabaseClient.js';
 import './ContractorClaimDialog.css';
 
 const amount = n => n == null ? '—' : n.toLocaleString('ko-KR');
 const money = n => n == null ? '대조 불가' : amount(n)+'원';
 const errorMessage = e => e.message || '파일을 읽지 못했습니다.';
-function loadRegistration(key) {
-  try {
-    const saved = key && JSON.parse(localStorage.getItem(key));
-    if (saved?.rows?.length && saved.format?.starts?.length === 4 && saved.totals?.length === 4) return saved;
-  } catch { /* Registration remains available if this browser has no saved format. */ }
-  return null;
-}
 
 function compare(book, format, profile) {
   if (!book) return {};
@@ -92,17 +86,19 @@ function Preview({claim, audit, filter}) {
   </section>;
 }
 
-export default function ContractorClaimDialog({site,user,initial,claims,onClose,onApply,canApply}) {
+export default function ContractorClaimDialog({site,initialShared,initial,claims,onClose,onApply,canApply}) {
   const dialog = useRef(null);
   const picker = useRef(null);
-  const key = registrationKey(user,site);
-  const [profile,setProfile] = useState(()=>loadRegistration(key));
+  const [shared,setShared] = useState(initialShared);
+  const profile = shared.registration;
+  const mayRegister = profile ? shared.canEdit : shared.canCreate;
   const [setup,setSetup] = useState(!profile);
   const [file,setFile] = useState(initial);
   const [format,setFormat] = useState(()=>profile?.format || (initial && detectFormat(initial.book)));
   const [checked,setChecked] = useState(false);
   const [filter,setFilter] = useState(0);
   const [loading,setLoading] = useState(false);
+  const [pending,setPending] = useState(false);
   const [message,setMessage] = useState('');
   const [prior,setPrior] = useState(null);
   const baseline = setup ? null : profile;
@@ -137,7 +133,7 @@ export default function ContractorClaimDialog({site,user,initial,claims,onClose,
   const openFile = async event => {
     const source = event.target.files?.[0];
     event.target.value = '';
-    if (!source) return;
+    if (!source || pending) return;
     reset(setup);
     setLoading(true);
     try {
@@ -148,28 +144,39 @@ export default function ContractorClaimDialog({site,user,initial,claims,onClose,
     } catch { setMessage('엑셀 파일을 열지 못했습니다. 원본을 확인해 주세요.'); }
     finally { setLoading(false); }
   };
-  const register = () => {
+  const register = async () => {
+    if (pending || !mayRegister || !checked) return;
+    if (profile && !dialog.current.ownerDocument.defaultView.confirm(site+'의 모든 담당자가 사용하는 양식을 교체할까요? 기존 기성 자료는 유지됩니다.')) return;
+    setPending(true);
     try {
-      if (!key) throw Error('로그인 계정 정보를 확인해 주세요.');
-      if (profile && !dialog.current.ownerDocument.defaultView.confirm('이 현장의 기존 로컬 양식을 교체할까요?')) return;
-      localStorage.setItem(key,JSON.stringify(registration));
-      setProfile(registration); setFile(null); setChecked(false); setSetup(false);
-      setMessage(registration.round+'회차 양식을 등록했습니다. 다음 회차 원본을 선택하세요.');
-    } catch (e) { setMessage(key ? '이 기기에 저장할 수 없습니다. 저장 공간을 확인해 주세요.' : e.message); }
+      const result = await saveProjectFormat(supabase,site,shared,registration);
+      setShared(result); setFile(null); setChecked(false); setSetup(false);
+      setMessage(registration.round+'회차 양식을 현장에 공유했습니다. 다음 회차 원본을 선택하세요.');
+    } catch (e) { setMessage(errorMessage(e)); }
+    finally { setPending(false); }
   };
   const mismatch = claim?.detailRound && claim.detailRound !== claim.round;
-  const transferable = audit && !audit.blocked && !previous.loading && !previous.problem && canApply(claim);
-  const update = patch => {setFormat({...format,...patch});setChecked(false);};
-  return <dialog ref={dialog} className="cc-dialog" aria-label="원청 기성청구서" onCancel={e=>{e.preventDefault();onClose();}}>
-    <header><strong>원청 기성청구서</strong><span>{site}</span><button onClick={onClose} aria-label="검산 닫기">×</button></header>
-    <nav>
-      <button disabled={loading} aria-pressed={setup} onClick={()=>reset(true)}>{profile?'양식 재등록':'최초 등록'}</button>
+  const transferable = shared.canCreate && audit && !audit.blocked && !previous.loading && !previous.problem && canApply(claim);
+  const apply = async () => {
+    if (pending || !transferable || !checked) return;
+    setPending(true);
+    try {
+      await checkProjectFormat(supabase,site,shared.revision);
+      if (dialog.current?.open) onApply(claim,audit,file.name);
+    } catch (e) { setMessage(errorMessage(e)); }
+    finally { setPending(false); }
+  };
+  const update = patch => {setFormat({...format,...patch});setChecked(false);setMessage('');};
+  return <dialog ref={dialog} className="cc-dialog" aria-label="원청 기성청구서" onCancel={e=>{e.preventDefault();if (!pending) onClose();}}>
+    <header><strong>원청 기성청구서</strong><span>{site} · 현장 공용</span><button disabled={pending} onClick={onClose} aria-label="검산 닫기">×</button></header>
+    <nav inert={pending}>
+      <button disabled={loading || !mayRegister} aria-pressed={setup} onClick={()=>reset(true)}>{profile?'양식 재등록':'최초 등록'}</button>
       <button disabled={loading || !profile} aria-pressed={!setup} onClick={()=>reset(false)}>회차 업로드</button>
       <span title={file?.name}>{file?.name || (profile && !setup ? profile.round+'회차 양식 · '+profile.project : '갑지와 내역서를 포함한 엑셀 원본')}</span>
       <input hidden ref={picker} type="file" accept=".xlsx,.xlsm" onChange={openFile}/>
-      <button className="cc-primary" disabled={loading} onClick={()=>picker.current.click()}>{loading?'읽는 중…':setup?'기준 엑셀 선택':'회차 엑셀 선택'}</button>
+      <button className="cc-primary" disabled={loading || (setup && !mayRegister)} onClick={()=>picker.current.click()}>{loading?'읽는 중…':setup?'기준 엑셀 선택':'회차 엑셀 선택'}</button>
     </nav>
-    <main>
+    <main inert={pending}>
       {claim ? <Preview key={file.name} claim={claim} audit={audit} filter={filter}/> :
         <section className="cc-empty"><strong>{problem || message || (setup?'기준 회차의 원본을 선택하세요.':'검산할 기성청구서를 선택하세요.')}</strong>
           <span>{setup?'직접공사비 상세 품목과 전회·금회·누계 열을 확인한 뒤 등록합니다.':'등록한 양식으로 품목을 연결하고 직전 회차의 누계와 대조합니다.'}</span></section>}
@@ -189,15 +196,17 @@ export default function ContractorClaimDialog({site,user,initial,claims,onClose,
         {registration && <table className="cc-totals"><thead><tr><th>구분</th><th>전회 누계</th><th>금회</th><th>누계</th></tr></thead><tbody><Totals label={claim.round+'회 원본'} values={claim.totals}/></tbody></table>}
         {!!mismatch && <p className="cc-alert">내역서 제목은 {claim.detailRound}회차입니다. 갑지의 {claim.round}회차를 기준으로 읽었습니다.</p>}
         {claim && problem && <p className="cc-alert">{problem}</p>}
-        {!format && <p>기준 양식은 현재 기기의 로그인 계정과 현장별로 보관합니다. 원본 파일은 서버에 전송하지 않습니다.</p>}
+        {setup && <p>양식 설정과 품목별 검산 기준을 이 현장의 기성 담당자와 공유합니다. 엑셀 원본은 업로드하지 않습니다.</p>}
+        {!mayRegister && <p>{profile?'공유 양식 교체에는 기성 수정 권한이 필요합니다.':'최초 등록에는 기성 작성 권한이 필요합니다.'}</p>}
       </aside>
     </main>
     <footer>{claim && <label className="cc-check"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>현장명과 갑지 {claim.round}회차{audit?.differences?' 및 이월 차이':''}를 확인했습니다.</label>}
-      <span role="status">{file && message ? message : setup?'이 기기 · 계정별 등록　|　기존 기성 자료 유지':
+      <span role="status">{pending?'현장 양식 확인 중…':file && message ? message : setup?'현장 공용 양식　|　기존 기성 자료 유지':
+      !shared.canCreate?'조회 전용 · 기성 작성 권한이 필요합니다.':
       audit && !transferable ? audit.blocked || previous.problem ? '이월 금액 또는 품목 확인 필요 · 작성 반영 보류' : previous.loading ? '저장본을 대조하고 있습니다.' : '조회 전용 · 같은 연월의 미저장 신규 회차에서만 작성할 수 있습니다.' : '검산 후 작성 화면에만 불러옵니다. 저장은 별도입니다.'}</span>
-      <button onClick={onClose}>닫기</button>
-      {setup ? <button className="cc-primary" disabled={!registration || !checked || loading} onClick={register}>양식 등록</button> :
-        <button className="cc-primary" disabled={!transferable || !checked || loading} onClick={()=>onApply(claim,audit,file.name)}>작성 화면에 반영</button>}
+      <button disabled={pending} onClick={onClose}>닫기</button>
+      {setup ? <button className="cc-primary" disabled={pending || !mayRegister || !registration || !checked || loading} onClick={register}>양식 등록</button> :
+        <button className="cc-primary" disabled={pending || !transferable || !checked || loading} onClick={apply}>작성 화면에 반영</button>}
     </footer>
   </dialog>;
 }

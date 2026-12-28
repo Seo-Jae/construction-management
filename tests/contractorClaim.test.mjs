@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
+import { checkProjectFormat, getProjectFormat, saveProjectFormat } from '../src/utils/projectClaimFormat.js';
 import {
-  auditClaim, detectFormat, makeRegistration, readContractorClaim, registrationKey,
+  auditClaim, detectFormat, makeRegistration, readContractorClaim,
 } from '../src/utils/contractorClaim.js';
 
 const read = readContractorClaim;
@@ -35,15 +36,44 @@ const first = read(workbook(6));
 const saved = JSON.parse(JSON.stringify(makeRegistration(first)));
 const upload = book => read(book,saved.format,saved);
 
+test('공유 양식은 현장 단위로 읽고 등록 버전을 확인한 뒤 반영한다', async () => {
+  const sites = new Map();
+  const client = () => ({ async rpc(method, args) {
+    const site = args.p_project_name;
+    const state = sites.get(site) || { revision:0, registration:null, canCreate:true, canEdit:true };
+    if (method === 'get_project_claim_format') return {data:structuredClone(state)};
+    assert.equal(method,'save_project_claim_format');
+    if (state.revision !== args.p_revision) return {error:{code:'PT409'}};
+    sites.set(site,{...state,registration:structuredClone(args.p_registration),revision:state.revision+1});
+    return {data:state.revision+1};
+  }});
+  const first = client(), second = client();
+  const blank = await getProjectFormat(first,'A');
+  const shared = await saveProjectFormat(first,'A',blank,saved);
+  assert.deepEqual(await getProjectFormat(second,'A'),shared);
+  assert.equal((await getProjectFormat(second,'B')).registration,null);
+  await assert.rejects(saveProjectFormat(second,'A',blank,saved),/변경/);
+  await checkProjectFormat(second,'A',1);
+  await saveProjectFormat(first,'A',shared,saved);
+  await assert.rejects(checkProjectFormat(second,'A',1),/변경/);
+});
+
+test('권한 오류나 비정상 공유 양식은 미등록으로 간주하지 않는다', async () => {
+  const denied = {rpc:async()=>({error:{code:'42501'}})};
+  await assert.rejects(getProjectFormat(denied,'B'),/권한/);
+  const incomplete = {rpc:async()=>({data:{revision:1,registration:{...saved,rows:[{}]}}})};
+  await assert.rejects(getProjectFormat(incomplete,'A'),/확인/);
+  const viewer = {rpc:async()=>({data:{revision:1,registration:saved,canCreate:false,canEdit:false}})};
+  await assert.rejects(checkProjectFormat(viewer,'A',1),/권한/);
+  await assert.rejects(saveProjectFormat(viewer,'A',{revision:1,canEdit:false},saved),/권한/);
+});
+
 test('갑지 회차를 사용하고 제목 불일치와 직접비 소계·간접비를 구분한다', () => {
   assert.equal(first.round,6);
   assert.equal(first.detailRound,2);
   assert.equal(first.month,'2026-03');
   assert.deepEqual(first.totals,[3000,3000,200,3200]);
   assert.equal(first.items.length,2);
-  assert.notEqual(registrationKey('a','현장'),registrationKey('b','현장'));
-  assert.notEqual(registrationKey('a','현장'),registrationKey('a','다른현장'));
-  assert.equal(registrationKey(null,'현장'),null);
 });
 
 test('계약 수량으로 동명 품목을 구분하고 행 재정렬에도 원래 등록 키를 찾는다', () => {

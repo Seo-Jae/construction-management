@@ -19,7 +19,7 @@ import { CacheProvider } from '@emotion/react';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useClaimWindow } from '../hooks/useClaimWindow.js';
 import ContractorClaimDialog from './ContractorClaimDialog.jsx';
-import { registrationKey } from '../utils/contractorClaim.js';
+import { getProjectFormat } from '../utils/projectClaimFormat.js';
 import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
 import {
   Alert,
@@ -920,10 +920,8 @@ const parseDirectCostWorksheet = (worksheet) => {
 
 export default function ProgressClaimManagement({
   projectName,
-  userProfile,
   processOptions = [],
 }) {
-  const userId = userProfile?.auth_user_id || userProfile?.id;
   const [contractorReview, setContractorReview] = useState(null);
   const fileInputRef = useRef(null);
   const historyToggle = useRef(null);
@@ -1664,6 +1662,19 @@ export default function ProgressClaimManagement({
     setMessage({severity:'success', text: `${claim.round}회차 ${reviewed.length}개 품목을 불러왔습니다. 아직 저장하지 않았습니다.`});
   };
 
+  const openContractorReview = async () => {
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      const shared = await getProjectFormat(supabase, projectName);
+      setContractorReview({ shared });
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleExcelFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -1684,12 +1695,13 @@ export default function ProgressClaimManagement({
         parseStandardClaimWorkbook(workbook);
 
       // Registered originals must never enter the standard template's contract sync path.
-      const profileKey = registrationKey(userId, projectName);
-      if (!standardTemplate && (workbook.worksheets.some(s => s.name.includes('갑지')) ||
-        (profileKey && localStorage.getItem(profileKey)))) {
+      if (!standardTemplate) {
         if (!workbook.worksheets.length) throw Error('엑셀 시트가 없습니다.');
-        setContractorReview({ book: workbook, name: file.name });
-        return;
+        const shared = await getProjectFormat(supabase, projectName);
+        if (shared.registration || workbook.worksheets.some(s => s.name.includes('갑지'))) {
+          setContractorReview({ shared, file: { book: workbook, name: file.name } });
+          return;
+        }
       }
 
       let parsedItems;
@@ -2898,7 +2910,7 @@ export default function ProgressClaimManagement({
   const editor = (
     <>
       {contractorReview && <ContractorClaimDialog
-        site={projectName} user={userId} initial={contractorReview.book ? contractorReview : null}
+        site={projectName} initialShared={contractorReview.shared} initial={contractorReview.file || null}
         claims={claims} canApply={canImportClaim} onApply={importReviewedClaim}
         onClose={() => setContractorReview(null)}
       />}
@@ -2952,7 +2964,7 @@ export default function ProgressClaimManagement({
             {excel && <Button variant="outlined" aria-expanded={showSettings} onClick={() => setShowSettings(value => !value)}>
               {showSettings ? '회차·필터 접기' : '회차·필터'}
             </Button>}
-            <Button size="small" variant="outlined" disabled={busy} onClick={() => setContractorReview({})}>
+            <Button size="small" variant="outlined" disabled={busy} onClick={openContractorReview}>
               원청 양식·검산
             </Button>
             <input

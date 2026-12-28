@@ -9,8 +9,6 @@ export const blocks = ['계약내역', '전회기성', '금회기성', '누계�
 export const defaults = [5, 14, 19, 24];
 export const col = n => n > 26 ? col(Math.floor((n - 1) / 26)) + col((n - 1) % 26 + 1) : String.fromCharCode(64 + n);
 export const range = (start, i) => col(start) + '~' + col(start + (i ? 4 : 8));
-export const registrationKey = (user, site) => user && site
-  ? 'erp.claim.format.v1.' + JSON.stringify([user,site]) : null;
 
 function title(sheet) {
   const text = readText(sheet.getRow(1), 1);
