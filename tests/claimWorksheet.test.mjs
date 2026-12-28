@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyClaimSheetChanges, claimColumns, claimSheetRows, startClaimItems, claimQuantityColumn, claimProcessColumn } from '../src/utils/claimWorksheet.js';
 import { workbookLayout, positionWorksheetHeaders } from '../src/utils/laborWorkbookLayout.js';
+import { formatCell } from '../src/utils/laborSheetFormatting.js';
 
 const previous = {
   claim_id: 'old', id: 'old-row', classification: '세대', item_name: '벽체', specification: '100T',
@@ -11,13 +12,13 @@ const previous = {
   cumulative_quantity: 20, cumulative_material_amount: 1999, cumulative_labor_amount: 4000, cumulative_expense_amount: 0,
 };
 const items = ['a', 'b', 'c'].map(source_key => ({ ...startClaimItems([previous], true)[0], source_key }));
-const visible = claimSheetRows([items[2], items[0]], { amounts: new Map([['a', 1300], ['c', 2000]]) }, label => label);
+const visible = claimSheetRows([items[2], items[0]], label => label);
 const edit = (id, value) => ({ id, key: 'current_quantity', value });
 
 test('기성 시트는 구분 없이 계약 수량과 비용별 단가·금액을 표시하고 금회 수량만 수정한다', () => {
   const layout = workbookLayout('claim', claimColumns, '2026-11');
   assert.equal(layout.firstRow, 6);
-  assert.equal(layout.allPhysicalColumns.length, 29);
+  assert.equal(layout.allPhysicalColumns.length, 22);
   const headers = positionWorksheetHeaders(layout.headers, 3, claimColumns.map((_, i) => i));
   const covered = new Set();
   for (const cell of headers.flat()) {
@@ -26,7 +27,7 @@ test('기성 시트는 구분 없이 계약 수량과 비용별 단가·금액�
       for (let c = cell.column; c <= cell.lastColumn; c++) covered.add(r + ',' + c);
     }
   }
-  assert.equal(covered.size, 29 * 3);
+  assert.equal(covered.size, 22 * 3);
   assert.deepEqual(headers[1].map(cell => [cell.label, cell.column, cell.lastColumn]),
     [['수량', 3, 3], ['재료비', 4, 5], ['노무비', 6, 7], ['경비', 8, 9], ['합계', 10, 11]]);
   assert.deepEqual(headers[2].slice(0, 8).map(cell => cell.label), Array(4).fill(['단가', '금액']).flat());
@@ -37,16 +38,34 @@ test('기성 시트는 구분 없이 계약 수량과 비용별 단가·금액�
   assert.throws(() => applyClaimSheetChanges(items, visible, [{ ...edit('a', 3), key: 'contract_quantity' }]));
 });
 
+test('품명과 규격은 자동 줄바꿈, D~T는 회계 정수, U는 백분율로 표시한다', () => {
+  assert.deepEqual(claimColumns.filter(c => c.autoHeight && c.defaultFormat.wrap && !c.defaultFormat.shrink)
+    .map(c => c.key), ['item_name', 'specification']);
+  for (const c of claimColumns.slice(3, 20)) {
+    assert.equal(c.defaultFormat.numberFormat, 'accounting');
+    const show = value => formatCell(value, c.defaultFormat, c.numeric);
+    assert.equal(show(0), '-');
+    assert.equal(show('0.00'), '-');
+    assert.equal(show(''), '');
+    assert.equal(show('1,234.56'), '1,235');
+    assert.equal(show('혼합'), '혼합');
+  }
+  assert.equal(formatCell(0, claimColumns[20].defaultFormat, true), '0.00%');
+  const result = applyClaimSheetChanges(items, visible, [edit('c', '12.3456')]);
+  assert.equal(result[2].current_quantity, 12.3456);
+  assert.equal(formatCell(result[2].current_quantity, claimColumns[14].defaultFormat, true), '12');
+});
+
 test('계약 합계 단가와 금액은 각각 더하며 기존 원 단위 조정과 구분 정보는 보존한다', () => {
   const item = { ...items[0], material_unit_price: '100.25', expense_unit_price: '20',
     contract_material_amount: 10024, contract_expense_amount: 2000 };
-  const [row] = claimSheetRows([item], null, label => label);
+  const [row] = claimSheetRows([item], label => label);
   assert.deepEqual(claimColumns.slice(4, 12).map(column => row[column.key]),
     ['100.25', 10024, 200, 20000, '20', 2000, 320.25, 32024]);
   assert.equal(row.original.classification, '세대');
   assert.equal(row.original.contractUnitPrice, undefined);
   assert.equal(applyClaimSheetChanges([item], [row], [edit('a', '=K6-E6-G6')])[0].current_quantity, 20);
-  assert.equal(claimSheetRows([{ ...item, labor_unit_price: '혼합' }], null, label => label)[0].contractUnitPrice, '혼합');
+  assert.equal(claimSheetRows([{ ...item, labor_unit_price: '혼합' }], label => label)[0].contractUnitPrice, '혼합');
 });
 
 test('전회 누계의 개별 금액과 공정은 유지하고 이전 회차 ID와 금회 기성은 이월하지 않는다', () => {
@@ -64,25 +83,24 @@ test('전회 누계의 개별 금액과 공정은 유지하고 이전 회차 ID�
   assert.throws(() => startClaimItems([], true));
 });
 
-test('동일 품목 필터 후 붙여넣기와 수식 계산은 원래 행에 반영하고 전회 대비 금액을 구분한다', () => {
+test('동일 품목 필터 후 붙여넣기와 수식 계산은 원래 행에 반영하고 전회 누계와 금회 금액을 구분한다', () => {
   const result = applyClaimSheetChanges(items, visible, [edit('c', '=D6-$M$6'), edit('a', '=O6/4')]);
   assert.equal(result[0].current_quantity, 20);
   assert.equal(result[1], items[1]);
   assert.equal(result[2].current_quantity, 80);
   assert.equal(result[2].cumulative_quantity, 100);
-  const [row] = claimSheetRows(result, { amounts: new Map([['a', 1300]]) }, label => label);
+  const shown = claimSheetRows(result, label => label);
+  const [row] = shown;
   assert.equal(row.previous, 5999);
   assert.equal(row.current, 6000);
-  assert.equal(row.delta, 4700);
   assert.equal(row.remaining, 18001);
   assert.equal(row.cumulative_rate, 11999 / 30000);
-  const shown = claimSheetRows(result, null, label => label);
-  assert.equal(applyClaimSheetChanges(result, shown, [edit('b', '=AA6/G6')])[1].current_quantity, 20);
+  assert.equal(applyClaimSheetChanges(result, shown, [edit('b', '=P6/K6')])[1].current_quantity, 20);
   assert.equal(applyClaimSheetChanges(result, [row], [edit('a', '')])[0].current_quantity, 0);
 });
 
 test('한도 초과, 잘못된 붙여넣기, 순환 수식은 부분 반영하지 않는다', () => {
-  for (const bad of ['81', '1,2', '1.23456', '-3', '=O7', '=1/0', '=D50', '=AA7', '=AD6']) {
+  for (const bad of ['81', '1,2', '1.23456', '-3', '=O7', '=1/0', '=D50', '=W6', '=AA6', '=AD6']) {
     assert.throws(() => applyClaimSheetChanges(items, visible, [edit('c', '7'), edit('a', bad)]), /O7/);
     assert.equal(items[2].current_quantity, 0);
   }

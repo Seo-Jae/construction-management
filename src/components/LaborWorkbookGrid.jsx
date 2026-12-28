@@ -49,22 +49,39 @@ const ROW_OUTLINE_WIDTH=28;
 const PAYROLL_ATTENDANCE_HEIGHT=21;
 const formatPayrollTotal=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:4});
 const ledgerPercent=new Intl.NumberFormat('ko-KR',{style:'percent',minimumIntegerDigits:2,minimumFractionDigits:1,maximumFractionDigits:1});
-function fittedSize(text,width,size,font,popup){
-  const key=font+'|'+size+'|'+text;
+function measuredWidth(text,size,font,popup,weight='normal'){
+  const key=weight+'|'+font+'|'+size+'|'+text;
   let measured=widths.get(key);
   if(measured==null){
     let ctx=measureContexts.get(popup);
     if(!ctx){
       ctx=popup.document.createElement('canvas').getContext('2d');
-      if(!ctx)return size;
+      if(!ctx)return 0;
       measureContexts.set(popup,ctx);
     }
-    ctx.font=`${size}px ${font}`;
+    ctx.font=`${weight} ${size}px ${font}`;
     measured=ctx.measureText(String(text)).width;
     if(widths.size>12000)widths.clear();
     widths.set(key,measured);
   }
+  return measured;
+}
+function fittedSize(text,width,size,font,popup){
+  const measured=measuredWidth(text,size,font,popup);
   return measured>width?Math.max(6,size*width/measured):size;
+}
+// Measure before virtualization so scroll positions and page breaks use the same heights as the cells.
+function wrappedHeight(value,width,style,defaultFont,popup){
+  const font=style.font&&style.font!=='기본 글꼴'?style.font:defaultFont;
+  const size=(style.fontSize||11)*4/3,available=width-15-(Number(style.indent)||0)*8;
+  let lines=1,used=0;
+  for(const char of String(value).replace(/\r\n?/g,'\n')){
+    if(char==='\n'){lines++;used=0;continue;}
+    const advance=measuredWidth(char,size,font,popup,style.bold?'bold':'normal');
+    if(used&&used+advance>available){lines++;used=0;}
+    used+=advance;
+  }
+  return Math.ceil(lines*size*1.3)+6;
 }
 export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',documentLabel, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
@@ -214,7 +231,21 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   const rowHeight=layout.rowHeight*(layout.pair?2:1);
   const headerHeight=teamManager?30:id==='claim'?114+layout.headers.length*28:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
-  const offsets=useMemo(()=>rowOffsets(filtered,row=>(settings.rows[row.id]??layout.rowHeight)*(layout.pair?2:1)),[filtered,settings.rows,layout.rowHeight,layout.pair]);
+  const offsets=useMemo(()=>{
+    const fit=physical.filter(p=>p.columns[0].autoHeight);
+    return rowOffsets(filtered,row=>{
+      let height=settings.rows[row.id]??layout.rowHeight;
+      if(settings.rows[row.id]==null&&fit.length){
+        for(const {columns:[column],width} of fit){
+          if(!row[column.key])continue;
+          const style={...column.defaultFormat,...formats[`${id}:${row.id}:${column.key}`]};
+          if(style.wrap)height=Math.max(height,wrappedHeight(row[column.key],width,style,page.settings.font,popup));
+        }
+      }
+      return height*(layout.pair?2:1);
+    });
+  },[filtered,settings.rows,layout.rowHeight,layout.pair,physical,formats,id,page.settings.font,popup]);
+  const rowSizeAt=index=>(offsets[index+1]-offsets[index])/(layout.pair?2:1);
   const pageRowOffsets=useMemo(()=>layout.pair?offsets.flatMap((offset,index)=>index<offsets.length-1
     ?[offset,(offset+offsets[index+1])/2]:[offset]):offsets,[layout.pair,offsets]);
   const start=paginated?0:Math.max(0,rowAtOffset(offsets,scrollTop/scale-headerHeight)-8);
@@ -1079,8 +1110,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   }
   function rowHeading(row,label){
     if(teamManager)return null;
-    const size=settings.rows[row.id]??layout.rowHeight;
     const index=rowIndex.get(row.id);
+    const size=rowSizeAt(index);
     const line=layout.pair?label-layout.firstRow-sourceRowIndex.get(row.id)*2:0;
     const visualRow=layout.pair?index*2+line:index;
     const groupDetail=indirectExpanded&&indirectGroup?.rows.includes(row);
@@ -1152,7 +1183,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const progressOverrun=!noLaborBalance&&progressDelta>LEDGER_PROGRESS_EPSILON;
     const label=showFormulas&&expression?expression:formulaAlert?(rateIssue?'단가 확인':formulaIssue.code):text;
     const font=style.font&&style.font!=='기본 글꼴'?style.font:page.settings.font;
-    const size=(style.fontSize||(teamManager?9:11))*4/3,rowSize=settings.rows[row.id]??layout.rowHeight;
+    const size=(style.fontSize||(teamManager?9:11))*4/3,rowSize=rowSizeAt(ri);
     const sourceIndex=sourceRowIndex.get(row.id);
     const sheetRow=layout.firstRow+sourceIndex*lineCount+(layout.pair?physicalRow%2:0);
     const noteAddress=worksheetCellAddress(layout,physical[pi],sourceIndex,c.key);
@@ -1230,6 +1261,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
           flexShrink:style.wrap||compactLabel||splitStatus?1:0,overflow:compactLabel||splitStatus?'hidden':undefined,
           textOverflow:compactLabel||splitStatus?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',
+          ...(c.autoHeight&&style.wrap&&{whiteSpace:'pre-wrap',lineBreak:'anywhere'}),
           fontSize:displaySize}}>{label}{jobPosting&&<small className="lw-payroll-job-posting">{label?' ':''}{jobPosting}</small>}</span>}
         {paymentReview&&<button type="button" className="lw-payment-cell-review" aria-haspopup="dialog" style={{fontSize:displaySize}}
           aria-label={(row.code||'전체 공종')+' '+c.label+' 상세 '+label}

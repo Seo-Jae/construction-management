@@ -22,7 +22,7 @@ const css = sheetCss + workbookCss + `
   @media print { .claim-status {display:none} }
 `;
 
-export default function ClaimWorksheet({ items, visible, comparison, processLabel, projectName, month, claimNo,
+export default function ClaimWorksheet({ items, visible, processLabel, projectName, month, claimNo,
   locked, grouped, onChange, onProcess, onSave, onError }) {
   const [root, setRoot] = useState(null);
   const [selectionTarget, setSelectionTarget] = useState(null);
@@ -32,8 +32,8 @@ export default function ClaimWorksheet({ items, visible, comparison, processLabe
   const popup = root?.ownerDocument.defaultView;
   const preview = items.length === 0;
   const editable = !preview && !locked && !grouped;
-  const rows = useMemo(() => preview ? blankRows : claimSheetRows(visible, comparison, processLabel),
-    [preview, visible, comparison, processLabel]);
+  const rows = useMemo(() => preview ? blankRows : claimSheetRows(visible, processLabel),
+    [preview, visible, processLabel]);
   const save = useRef(null);
   const invalid = useRef(false);
   useLayoutEffect(() => {

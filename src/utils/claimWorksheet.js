@@ -1,20 +1,25 @@
-import { claimAmount, parseClaimQuantity, previousAmountForKeys, updateClaimQuantity } from './progressClaimReview.js';
+import { claimAmount, parseClaimQuantity, updateClaimQuantity } from './progressClaimReview.js';
 import { evaluateExpression } from './workbookExpression.js';
 import { CLAIM_FIRST_ROW, excelColumn } from './laborWorkbookLayout.js';
 
+const accounting = { numberFormat: 'accounting', decimals: 0, symbol: '', zeroText: '-' };
 const column = (key, label, width, numeric = false, format = {}) => ({
-  key, label, width, numeric, readonly: true, defaultFormat: { shrink: true, ...format },
+  key, label, width, numeric, readonly: true,
+  defaultFormat: { shrink: true, ...(numeric && !format.numberFormat && accounting), ...format },
 });
-const amount = (key, label) => column(key, label, 124, true, { numberFormat: 'comma' });
+const amount = (key, label) => column(key, label, 124, true);
+const description = (key, label, width) => ({
+  ...column(key, label, width, false, { wrap: true, shrink: false }), autoHeight: true,
+});
 export const claimColumns = [
-  column('item_name', '품명', 180),
-  column('specification', '규격', 245), column('unit', '단위', 48),
+  description('item_name', '품명', 180),
+  description('specification', '규격', 245), column('unit', '단위', 48),
   column('contract_quantity', '계약 수량', 95, true),
   column('material_unit_price', '재료비 단가', 90, true), amount('contract_material_amount', '재료비 금액'),
   column('labor_unit_price', '노무비 단가', 90, true), amount('contract_labor_amount', '노무비 금액'),
   column('expense_unit_price', '경비 단가', 90, true), amount('contract_expense_amount', '경비 금액'),
   column('contractUnitPrice', '합계 단가', 95, true, { bold: true }),
-  column('contract', '합계 금액', 130, true, { numberFormat: 'comma', bold: true }),
+  column('contract', '합계 금액', 130, true, { bold: true }),
   column('previous_quantity', '전회 누계 수량', 95, true), amount('previous', '전회 누계 금액'),
   { ...column('current_quantity', '금회 수량', 100, true, { fill: '#fff4cc', color: '#124c88', bold: true }),
     readonly: false, convertInput(value, link) {
@@ -25,31 +30,25 @@ export const claimColumns = [
   amount('cumulative', '누계 금액'), column('remainingQuantity', '잔여 수량', 95, true),
   amount('remaining', '잔여 금액'), column('cumulative_rate', '진행률', 86, true, { numberFormat: 'percent', decimals: 2 }),
   column('processLabel', '공정 연결', 154, false, { color: '#145997', underline: true }),
-  column('option_type', '옵션', 80), amount('lastAmount', '전회 금액'), amount('delta', '증감액'),
-  amount('current_material_amount', '금회 재료비'),
-  amount('current_labor_amount', '금회 노무비'), amount('current_expense_amount', '금회 경비'),
-  column('validation', '검산', 180),
 ];
 
 const fieldsByLetter = new Map(claimColumns.map((field, index) => [excelColumn(index), field.key]));
 export const claimQuantityColumn = excelColumn(claimColumns.findIndex(field => field.key === 'current_quantity'));
 export const claimProcessColumn = excelColumn(claimColumns.findIndex(field => field.key === 'processLabel'));
 const dependsOnQuantity = new Set(['current', 'cumulative_quantity', 'cumulative', 'remainingQuantity', 'remaining',
-  'cumulative_rate', 'delta', 'current_material_amount', 'current_labor_amount', 'current_expense_amount']);
+  'cumulative_rate']);
 
-export function claimSheetRows(items, comparison, processLabel) {
+export function claimSheetRows(items, processLabel) {
   return items.map(item => {
-    const lastAmount = previousAmountForKeys(comparison, item.group_source_keys || [item.source_key]);
     const contract = claimAmount(item, 'contract'), cumulative = claimAmount(item, 'cumulative');
     const current = claimAmount(item, 'current');
     const prices = [item.material_unit_price, item.labor_unit_price, item.expense_unit_price];
     const contractUnitPrice = prices.includes('혼합') ? '혼합' : prices.reduce((sum, price) => sum + (Number(price) || 0), 0);
     return {
       ...item, id: item.source_key, original: item, contractUnitPrice, contract, cumulative, current,
-      previous: claimAmount(item, 'previous'), lastAmount, delta: lastAmount == null ? null : current - lastAmount,
+      previous: claimAmount(item, 'previous'),
       remaining: contract - cumulative, remainingQuantity: item.contract_quantity - item.cumulative_quantity,
       processLabel: item.group_process_mixed ? '공정 혼합' : processLabel(item.process_type) || '공정 선택',
-      validation: item.validation_errors?.join(', ') || '',
     };
   });
 }

@@ -39,7 +39,7 @@ export function formatCell(value,meta={},numericColumn=false) {
       minimumFractionDigits:digits,maximumFractionDigits:digits});
     const symbol=kind==='number'?'':meta.symbol??'₩';
     if(kind==='accounting'){
-      const signed=value===0?'−':value<0?(meta.negativeStyle==='red-minus'?'-'+amount:'('+amount+')'):amount;
+      const signed=value===0?(meta.zeroText??'−'):value<0?(meta.negativeStyle==='red-minus'?'-'+amount:'('+amount+')'):amount;
       return (symbol?symbol+'   ':'')+signed;
     }
     const unsigned=symbol+amount;

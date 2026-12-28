@@ -3943,7 +3943,7 @@ export default function ProgressClaimManagement({
                 </div>
               </div>}
           {excel ? <ClaimWorksheet
-            key={activeClaimId || 'draft'} items={items} visible={filteredItems} comparison={comparison}
+            key={activeClaimId || 'draft'} items={items} visible={filteredItems}
             processLabel={getProcessDisplayLabel} projectName={projectName} month={baseMonth} claimNo={claimNo}
             locked={isClaimLocked || busy} grouped={applySameItem}
             onProcess={handleOpenRowProcessPicker} onSave={handleDraftSave} onError={setErrorMessage}
