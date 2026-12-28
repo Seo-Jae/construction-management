@@ -1,9 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildConstructionSource,readConstructionSource} from '../src/utils/laborConstructionSource.js';
+import {buildConstructionSource,readConstructionSource,readConstructionRecords,QuantityLoadTimeout} from '../src/utils/laborConstructionSource.js';
 import {packConstructionSource,restoreWorkbookConstruction} from '../src/utils/laborConstructionSnapshot.js';
 const configs={'101동':{floors:2,unitsPerFloor:2,pilotiFloors:[1]}};
 const q=(process_type,unit,quantity)=>({process_type,building:'101동',unit,quantity});
+const timeout={code:'57014',message:'canceling statement due to statement timeout'};
+function pagedClient(onPage) {
+  return {from(table) {
+    return {
+      select(){return this},eq(){return this},order(){return this},in(){return Promise.resolve({data:[]})},
+      range(start){return table==='labor_unit_quantities'?onPage(start):{data:[]}},
+    };
+  }};
+}
+test('only the timed-out quantity page is retried, with no duplicate rows',async()=>{
+  const offsets=[];
+  const records=await readConstructionRecords(pagedClient(start=>{
+    offsets.push(start);
+    if(!start)return {count:1001,data:Array.from({length:1000},(_,id)=>({id}))};
+    return offsets.length===2?{error:timeout}:{data:[{id:1000}]};
+  }),'용인');
+  assert.deepEqual(offsets,[0,1000,1000]);
+  assert.equal(records.unitQuantities.length,1001);
+  assert.equal(records.unitQuantities.at(-1).id,1000);
+});
+test('persistent timeout stops after one retry and access errors never retry',async()=>{
+  let calls=0;
+  await assert.rejects(readConstructionRecords(pagedClient(()=>{calls++;throw timeout}),'용인'),
+    e=>e instanceof QuantityLoadTimeout && e.message.includes('다시 불러와') && e.cause===timeout);
+  assert.equal(calls,2);
+  const denied={code:'42501',message:'조회 권한이 없습니다.'};
+  await assert.rejects(readConstructionRecords(pagedClient(()=>{calls++;return {error:denied}}),'용인'),e=>e===denied);
+  assert.equal(calls,3);
+});
 test('stored applied quantities keep zero, missing, process-specific values and construction dates',()=>{
  const result=buildConstructionSource({buildingConfigs:configs,documents:[],month:'2025-07',progress:[{...q('경량골조','201',0),status:'작업완료',completion_date:'2025-07-03'}],unitQuantities:[q('경량벽체','201',99),q('경량골조','201',12),q('경량석고','201',15),q('아트월','201',0),q('몰딩','201','71.0000'),q('단열','201',null)]});
  assert.equal(result.rowsByProcess.경량골조[0].quantity,12);

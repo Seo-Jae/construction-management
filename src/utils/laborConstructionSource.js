@@ -55,17 +55,37 @@ export function buildConstructionSource({buildingConfigs,documents,progress,mont
     return {...unit,id:unit.cellKey,quantity:resolved,measurementUnit:numeric!==null?(['몰딩','걸레받이'].includes(quantityName)?'M':'M2'):q?.measurementUnit||'',missing:resolved!==null?'':q?.missingItems?.join(', ')||'연결된 세대별 물량 없음' ,status:constructionPeriod(record?.status,record?.completion_date,month),date:record?.completion_date||''};});}
   return {month,loadedAt:new Date().toISOString(),processes,quantityProcesses,rowsByProcess,quantityConfigured:savedQuantities.size>0||documents.some(d=>d.option_category==='household_quantity')};
 }
+export class QuantityLoadTimeout extends Error {
+  constructor(cause) {
+    super('세대 물량 조회 시간이 초과됐습니다. 잠시 후 다시 불러와 주세요.',{cause});
+  }
+}
+
+// Only retry the failed read. Never replay a workbook save or other pages.
+async function readPage(request) {
+  for (let attempt=0; ;attempt++) {
+    try {
+      const result=await request();
+      if(result.error)throw result.error;
+      return result;
+    } catch(error) {
+      if(!/statement timeout/i.test(error?.message||''))throw error;
+      if(attempt)throw new QuantityLoadTimeout(error);
+      await new Promise(resolve=>setTimeout(resolve,350));
+    }
+  }
+}
+
 export async function readConstructionRecords(client,projectName){
-  const docs=client.from('option_status_documents').select('option_category,unit_values,updated_at').eq('project_name',projectName).in('option_category',['insulation','selection','household_quantity']);
+  const docs=readPage(()=>client.from('option_status_documents').select('option_category,unit_values,updated_at').eq('project_name',projectName).in('option_category',['insulation','selection','household_quantity']));
   async function readPages(table,columns){
     const size=1000;
-    const page=(offset,count=false)=>{
+    const page=(offset,count=false)=>readPage(()=>{
       const query=client.from(table);
       return (count?query.select(columns,{count:'exact'}):query.select(columns))
         .eq('project_name',projectName).order('id').range(offset,offset+size-1);
-    };
+    });
     const first=await page(0,true);
-    if(first.error)throw first.error;
     const rows=[...first.data];
     if(rows.length<size)return rows;
     if(Number.isInteger(first.count)){
@@ -73,7 +93,6 @@ export async function readConstructionRecords(client,projectName){
         const offsets=Array.from({length:4},(_,i)=>offset+i*size).filter(start=>start<first.count);
         const results=await Promise.all(offsets.map(start=>page(start)));
         for(const result of results){
-          if(result.error)throw result.error;
           rows.push(...result.data);
         }
       }
@@ -81,7 +100,6 @@ export async function readConstructionRecords(client,projectName){
     }
     for(let offset=size;;offset+=size){
       const result=await page(offset);
-      if(result.error)throw result.error;
       rows.push(...result.data);
       if(result.data.length<size)return rows;
     }
@@ -90,7 +108,7 @@ export async function readConstructionRecords(client,projectName){
     readPages('unit_progress','building,unit,process_type,status,completion_date'),
     readPages('labor_unit_quantities','process_type,building,unit,quantity'),
     readPages('project_unit_types','building,unit,unit_type'),
-  ]);if(documentResult.error)throw documentResult.error;
+  ]);
   return {documents:documentResult.data||[],progress,unitQuantities,projectUnitTypes};
 }
 export async function readConstructionSource(client,projectName,buildingConfigs,month){

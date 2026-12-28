@@ -38,7 +38,7 @@ import {normalizePayrollPrintRows,payrollPrintNeedsArchive} from '../utils/labor
 import {constructionPaymentProcess, constructionAssignmentKey} from '../utils/laborConstructionLayout';
 import {getBuildingCellKeys,getCellKey} from '../utils/buildingUnits';
 import {applyConstructionPaymentAmounts,closedConstructionPayments,constructionPaymentKeys,removeConstructionPayments,setConstructionTeam} from '../utils/laborConstructionPayments';
-import {buildConstructionSource,readConstructionRecords,readConstructionSource} from '../utils/laborConstructionSource';
+import {buildConstructionSource,readConstructionRecords,readConstructionSource,QuantityLoadTimeout} from '../utils/laborConstructionSource';
 import {packConstructionSource,restoreWorkbookConstruction} from '../utils/laborConstructionSnapshot';
 import {applyQuantityEdits,rebaseQuantityEdits,updateQuantityEdits,workbookQuantitySheet} from '../utils/laborWorkbookQuantities';
 import { supabase } from '../supabaseClient';
@@ -80,16 +80,22 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   const sourceRef=useRef(null);
   const constructionRecords=useRef(null);
   const [constructionData,setConstructionData]=useState(null);
+  const [quantityLoadError,setQuantityLoadError]=useState('');
   function loadConstructionRecords(force=false){
     const previous=constructionRecords.current;
     if(!force&&previous?.projectName===projectName)return previous.promise;
+    setQuantityLoadError('');
     const request={projectName};
     request.promise=readConstructionRecords(supabase,projectName).then(records=>{
       request.result=records;
       if(constructionRecords.current===request)setConstructionData(request);
       return records;
     }).catch(error=>{
-      if(constructionRecords.current===request)constructionRecords.current=null;
+      if(constructionRecords.current===request){
+        constructionRecords.current=null;
+        setQuantityLoadError(error instanceof QuantityLoadTimeout
+          ? error.message : '세대 물량을 불러오지 못했습니다. 다시 불러와 주세요.');
+      }
       throw error;
     });
     constructionRecords.current=request;
@@ -167,7 +173,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
   return {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
-    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
+    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,loadConstructionRecords,quantityLoadError,commitQuantityRecords,
     stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft};
 }
 
@@ -264,7 +270,7 @@ function LaborWorkbookView(props) {
     session,contract,windowView,getViews,openView,closeView}=props;
   const {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy:workbookBusy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
-    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,commitQuantityRecords,
+    saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,loadConstructionRecords,quantityLoadError,commitQuantityRecords,
     stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft}=session;
   const {editor,payment:pendingPayment,approved,initial}=windowView;
   const busy=workbookBusy||contract.busy;
@@ -1173,9 +1179,9 @@ function LaborWorkbookView(props) {
         action={<button type="button" disabled={busy} onClick={()=>go('split')}>노임분할표 열기</button>}>
         미분류 경비 {view.unclassifiedExpenses}건이 집계에서 빠져 있습니다. 노임분할표의 [경비] A열을 확인해 주세요.
       </WorkbookToast>}
-      {viewId==='quantity'&&!quantitySource&&<WorkbookToast key={'quantity:'+historyMonth}
-        action={!history&&<button type="button" disabled={busy} onClick={()=>action(()=>loadConstruction(true))}>다시 불러오기</button>}>
-        {history?'이 마감본에 저장된 세대 물량이 없습니다.':'세대 물량을 불러오지 못했거나 불러오는 중입니다.'}
+      {viewId==='quantity'&&!quantitySource&&<WorkbookToast key={'quantity:'+historyMonth+quantityLoadError}
+        action={!history&&quantityLoadError&&<button type="button" disabled={busy} onClick={()=>loadConstructionRecords().catch(()=>{})}>다시 불러오기</button>}>
+        {history?'이 마감본에 저장된 세대 물량이 없습니다.':quantityLoadError||'세대 물량을 불러오는 중입니다.'}
       </WorkbookToast>}
       {viewId==='quantity'&&quantitySource&&!quantitySheet?.rows.length&&<WorkbookToast>골구도에 등록된 세대가 없습니다.</WorkbookToast>}
       {view&&<LaborWorkbookGrid selectionTarget={selectionTarget} formulaReferences={formulaReferences}
