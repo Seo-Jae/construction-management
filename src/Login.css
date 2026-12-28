@@ -88,7 +88,7 @@
   font-weight: 700;
 }
 .signin-submit:hover:not(:disabled) { background: #164c77; }
-.signin-account footer, .signin-news header {
+.signin-account footer, .signin-news header, .signin-options {
   display: flex;
   justify-content: space-between;
   align-items: center;

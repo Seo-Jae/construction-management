@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { registrationFlow } from './utils/signupEmail.js';
+import { passwordRecovery, sendResetEmail } from './utils/passwordRecovery.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY =
@@ -8,18 +9,24 @@ const SUPABASE_PUBLISHABLE_KEY =
 export const SUPABASE_AUTH_STORAGE_KEY =
   'wooklim-construction-auth-session';
 
-// A signup can return a session. Keep it away from App's login listener and storage.
-export const registration = registrationFlow(() => {
+// Neither signup nor password recovery should reach App's login listener or storage.
+let transientClientId = 0;
+function isolatedAuth(storageKey) {
   const { auth } = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: {
-      storageKey: 'wooklim-registration',
+      storageKey: `${storageKey}-${++transientClientId}`,
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
   });
   return auth;
-});
+}
+
+export const registration = registrationFlow(() => isolatedAuth('wooklim-registration'));
+const recoveryAuth = () => isolatedAuth('wooklim-recovery');
+export const createRecovery = () => passwordRecovery(recoveryAuth);
+export const requestPasswordReset = email => sendResetEmail(recoveryAuth(), email);
 
 if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
   throw new Error(

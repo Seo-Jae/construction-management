@@ -40,7 +40,8 @@ import {
 } from '../utils/memberPermissions.js';
 import MemberPermissionTree, { ScopeSelect, MenuEditor } from './MemberPermissionTree.jsx';
 import './UserManagement.css';
-import { supabase } from '../supabaseClient';
+import { requestPasswordReset, supabase } from '../supabaseClient';
+import { resetError } from '../utils/passwordRecovery.js';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 
 const ROLE_OPTIONS = ['담당자', '안전관리자', '관리자', '최고관리자'];
@@ -414,6 +415,7 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
   const [permissionCopySourceId, setPermissionCopySourceId] = useState('');
   const [permissionCompareOpen, setPermissionCompareOpen] = useState(false);
   const [deleteRequest, setDeleteRequest] = useState(null);
+  const [resetTarget, setResetTarget] = useState(null);
   const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
   const [projectOptions, setProjectOptions] = useState([]);
   const [reviews,setReviews]=useState({pending:[],delegates:[]});
@@ -591,6 +593,8 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
     selectedAccount && String(selectedAccount.auth_user_id) === String(currentUserId),
   );
   const selectedIsSuperAdmin = selectedAccount?.role === '최고관리자';
+  const canSendReset = accounts.some(account =>
+    account.auth_user_id === currentUserId && account.role === '최고관리자' && account.account_status === 'active');
   const selectedIsProcessing = Boolean(selectedAccount && processingId === selectedAccount.auth_user_id);
   const selectedIsDirty = Boolean(
     selectedAccount &&
@@ -1142,6 +1146,24 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
     }
   };
 
+  const sendReset = async () => {
+    if (!canSendReset || processingId || !resetTarget?.email) return;
+    const target = accounts.find(a => a.auth_user_id === resetTarget.auth_user_id);
+    if (target?.email !== resetTarget.email) return;
+    setProcessingId(target.auth_user_id);
+    setErrorMessage('');
+    setSuccessMessage('');
+    try {
+      await requestPasswordReset(target.email);
+      setSuccessMessage(`${target.manager_name || target.email} 회원에게 비밀번호 재설정 메일을 요청했습니다.`);
+    } catch (error) {
+      setErrorMessage(resetError(error, 'email'));
+    } finally {
+      setProcessingId('');
+      setResetTarget(null);
+    }
+  };
+
   const openDeleteDialog = (account) => {
     if (!account) return;
 
@@ -1202,7 +1224,9 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
       window.dispatchEvent(new CustomEvent('user-account-changed'));
     } catch (error) {
       console.error('회원 계정 삭제 오류:', error);
-      setErrorMessage(error?.message || '회원 계정을 삭제하지 못했습니다.');
+      setErrorMessage(error?.message?.includes('필수 업무 데이터')
+        ? '연결된 필수 업무 자료가 있어 삭제할 수 없습니다. 업무 담당자를 변경하거나 계정을 사용중지해 주세요.'
+        : '회원 계정을 삭제하지 못했습니다. 대상 이메일과 삭제 권한을 확인해 주세요.');
     } finally {
       setProcessingId('');
     }
@@ -1901,6 +1925,10 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
                   .join(' · ')}
               </small>
             </div>
+            {canSendReset && selectedAccount.email && (
+              <button type="button" className="um-push" style={{ flexShrink: 0 }}
+                onClick={() => setResetTarget(selectedAccount)}>비밀번호 재설정 메일</button>
+            )}
           </div>
           <nav>
             {tabs.map((label, i) => (
@@ -2209,6 +2237,25 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
         </DialogActions>
       </Dialog>
 
+      <Dialog className="erp-dialog um-dialog" open={Boolean(resetTarget)}
+        onClose={() => { if (!processingId) setResetTarget(null); }} maxWidth="xs" fullWidth>
+        <DialogTitle>비밀번호 재설정 메일 발송</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 13, fontWeight: 700, overflowWrap: 'anywhere', mb: 1 }}>
+            {resetTarget?.manager_name} · {resetTarget?.email}
+          </Typography>
+          <Typography sx={{ fontSize: 13 }}>
+            회원이 로그인 화면의 ‘비밀번호 찾기 → 받은 인증번호 입력’에서 직접 변경합니다.
+            승인 상태와 접근 권한은 유지됩니다.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={!!processingId} onClick={() => setResetTarget(null)}>취소</Button>
+          <Button variant="contained" disabled={!!processingId || !canSendReset} onClick={sendReset}>
+            {processingId ? '발송 중…' : '메일 발송'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog
         className="erp-dialog um-dialog"
         open={Boolean(deleteRequest)}

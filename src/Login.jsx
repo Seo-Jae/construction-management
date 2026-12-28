@@ -6,6 +6,7 @@ import {
 } from '@mui/icons-material';
 import './Login.css';
 import SignupWizard from './components/SignupWizard.jsx';
+import PasswordRecovery from './components/PasswordRecovery.jsx';
 import { supabase } from './supabaseClient';
 import SystemNoticeDetailDialog from './components/SystemNoticeDialog.jsx';
 import { fetchSystemNotices, formatSystemNoticeDate } from './utils/systemNotices.js';
@@ -41,6 +42,7 @@ const REMEMBERED_EMAIL_KEY = 'wooklim-remembered-login-email';
 
 export default function Login({ loginNotice = '' }) {
   const [signupOpen, setSignupOpen] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const [pendingSignup, setPendingSignup] = useState(null);
   const [email, setEmail] = useState(() =>
     window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || '',
@@ -152,7 +154,7 @@ export default function Login({ loginNotice = '' }) {
 
   const handleLogin = async (event) => {
     event.preventDefault();
-    if (loading || signupOpen) return;
+    if (loading || signupOpen || recovering) return;
 
     setShowPassword(false);
     setLoading(true);
@@ -205,6 +207,16 @@ export default function Login({ loginNotice = '' }) {
 
   return (
     <main className="erp-signin">
+      {recovering && (
+        <PasswordRecovery initialEmail={email} onClose={() => setRecovering(false)}
+          onSuccess={address => {
+            setRecovering(false);
+            setEmail(address);
+            setPassword('');
+            setPendingSignup(previous => previous?.email === address ? null : previous);
+            setMessage({ severity: 'success', text: '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' });
+          }} />
+      )}
       {signupOpen && (
         <SignupWizard
           pending={pendingSignup}
@@ -283,19 +295,28 @@ export default function Login({ loginNotice = '' }) {
                 </button>
               </div>
             </div>
-            <label className="signin-remember">
-              <input
-                type="checkbox"
-                checked={rememberEmail}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setRememberEmail(checked);
-                  if (!checked) window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
-                }}
-                disabled={loading}
-              />
-              아이디 기억하기
-            </label>
+            <div className="signin-options">
+              <label className="signin-remember">
+                <input
+                  type="checkbox"
+                  checked={rememberEmail}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setRememberEmail(checked);
+                    if (!checked) window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+                  }}
+                  disabled={loading}
+                />
+                아이디 기억하기
+              </label>
+              <button type="button" className="signin-link" disabled={loading} aria-haspopup="dialog"
+                onClick={() => {
+                  setMessage(null);
+                  setShowPassword(false);
+                  setPassword('');
+                  setRecovering(true);
+                }}>비밀번호 찾기</button>
+            </div>
             <button className="signin-submit" type="submit" disabled={loading}>
               {loading ? '로그인 중...' : <>로그인 <ArrowForward /></>}
             </button>
