@@ -14,6 +14,17 @@ const blankRows = Array.from({ length: 50 }, (_, index) => ({
 }));
 const css = sheetCss + workbookCss + `
   body { margin:0 }
+  /* Fit merge and sort controls above the group captions in the claim ribbon. */
+  .lw-ribbon .lw-align-text:has(> button:nth-child(3)) { grid-template-rows: repeat(3, 20px); }
+  .lw-ribbon .lw-align-group .lw-align-text:has(> button:nth-child(3)) button {
+    box-sizing: border-box; height: 20px; min-height: 20px; padding-block: 0;
+  }
+  .lw-ribbon .lw-edit-tools:has(.lw-edit-select) {
+    grid-template-columns: repeat(3, max-content);
+    grid-auto-flow: column;
+  }
+  .lw-ribbon-home .lw-ribbon-group .xl-styles { grid-template-columns: repeat(4, minmax(62px, max-content)); }
+  .lw-ribbon-home .lw-ribbon-group { padding-inline: 6px; }
   .lw-grid .lw-outline { overflow:hidden }
   .lw-grid .lw-outline-marker {
     margin-left:clamp(4px, calc(var(--outline-gutter) - 18px - var(--claim-scroll-x, 0px)), 100% - 48px);

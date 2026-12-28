@@ -61,8 +61,8 @@
   .pcr .pcr-window-open { display: grid; justify-items: center; gap: 12px; padding: 56px 16px; color: var(--erp-muted); }
   .pcr .pcr-window-open strong { font-size: 16px; color: var(--erp-navy); }
   .pcr-window { height: var(--wooklim-dashboard-viewport-height, 100vh); }
-  .pcr-window .pcr { gap: 4px; }
-  .pcr-window .pcr-top { background: #217346; color: white; padding: 5px 10px; min-height: 40px; box-sizing: border-box; --erp-line: #ffffff66; }
+  .pcr-window .pcr { gap: 4px; --pcr-ribbon-green: #217346; }
+  .pcr-window .pcr-top { background: var(--pcr-ribbon-green); color: white; padding: 5px 10px; min-height: 40px; box-sizing: border-box; --erp-line: #ffffff66; }
   .pcr-window .pcr-top h1 { color: white; font-size: 17px; }
   .pcr-window .pcr-top .pcr-round-label { font-size: 13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:16cqw; }
   .pcr-window .pcr-top .pcr-round-nav { display:flex; align-items:center; gap:4px; flex-shrink:0; }
@@ -81,20 +81,52 @@
   .pcr-window .pcr-top .MuiButton-root:disabled { opacity: .6; }
   .pcr-window .pcr-top .MuiButton-contained { --erp-blue: white; --erp-navy: #e7f4ee; color: #185c38 !important; }
   .pcr-window .pcr-compact { gap: 0; }
-  .pcr-window .pcr .pcr-body.pcr-with-settings { grid-template-columns:minmax(0,1fr) min(368px,48cqw); gap:4px; }
-  .pcr-window .pcr-settings { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
-  .pcr-window .pcr :is(.pcr-settings,.pcr-history) .pcr-heading { box-sizing:border-box; }
-  .pcr-window .pcr-settings > .pcr-heading { background:var(--erp-tint); border-bottom:1px solid var(--erp-line); }
+  /* Both drawers start below the workbook's green ribbon tabs. */
+  .pcr-window .pcr-compact .pcr-body:is(.pcr-with-settings,.pcr-open) {
+    --pcr-tab-height: 30px;
+    grid-template-columns: minmax(0,1fr) min(368px,48cqw);
+    gap: 0;
+    background: linear-gradient(var(--pcr-ribbon-green) var(--pcr-tab-height), transparent 0);
+  }
+  .pcr-window .pcr-compact .pcr-body > aside {
+    margin-top: var(--pcr-tab-height);
+    display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+    border-radius: 0; border-width: 0 0 0 1px;
+    font: 400 13px/1.5 var(--erp-font); font-variant-numeric: tabular-nums;
+    letter-spacing: 0; color: var(--erp-ink);
+  }
+  .pcr-window .pcr-compact aside > .pcr-heading {
+    box-sizing: border-box; height: 46px; flex-wrap: nowrap; padding: 7px 12px;
+    font: 700 15px/1.4 var(--erp-font); letter-spacing: -.25px;
+    background: var(--erp-tint); border-bottom: 1px solid var(--erp-line);
+  }
+  .pcr-window .pcr-compact aside > .pcr-heading > svg { width: 18px; height: 18px; }
+  .pcr-window .pcr-compact aside .MuiIconButton-root { width: 30px; height: 30px; }
+  .pcr-window .pcr-compact aside :is(.MuiInputBase-root,.MuiButton-root,.MuiTypography-root,.MuiChip-root) {
+    font-family: inherit; font-size: 13px; letter-spacing: 0;
+  }
+  .pcr-window .pcr-compact aside .MuiInputLabel-root { font: 500 15px/1.45 var(--erp-font); }
+  .pcr-window .pcr-compact aside :is(.pcr-rounds,.pcr-settings-body) { scrollbar-width: thin; overflow-y: auto; }
+  .pcr-window .pcr-compact .pcr-rounds p { margin: 0; padding: 16px 12px; font: inherit; }
+  .pcr-window .pcr-compact .pcr-rounds .pcr-round { padding: 12px 12px 5px; font: inherit; }
+  .pcr-window .pcr-compact .pcr-rounds strong { font-size: 16px; }
+  .pcr-window .pcr-compact .pcr-rounds details { padding: 0 12px 12px; }
+  .pcr-window .pcr-compact .pcr-rounds dd { overflow-wrap: anywhere; }
   .pcr-window .pcr-settings > .pcr-heading .MuiButton-root { margin-left:auto; }
-  .pcr-window .pcr-settings-body { padding:14px 10px; overflow:auto; }
-  .pcr-window .pcr-round-fields { display:grid; grid-template-columns:95px 1fr; gap:14px 8px; margin-bottom:10px; }
+  .pcr-window .pcr-settings-body { padding: 18px 12px 12px; }
+  .pcr-window .pcr-round-fields { display:grid; grid-template-columns:95px minmax(0,1fr); gap:16px 10px; margin-bottom:14px; }
   .pcr-window .pcr-round-fields > :last-child { grid-column:1/-1; }
   .pcr-window .pcr-round-fields > *, .pcr-window .pcr-filters > .MuiFormControl-root { width:100%; }
-  .pcr-window .pcr-settings .pcr-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .pcr-window .pcr-settings .pcr-metrics button { padding:8px; border:1px solid var(--erp-rule); }
-  .pcr-window .pcr-settings .pcr-metrics strong { font-size:15px; overflow-wrap:anywhere; }
-  .pcr-window .pcr-settings .pcr-heading h2 { font-size:14px; }
-  .pcr-window .pcr-settings .pcr-filters { gap:12px; }
+  .pcr-window .pcr-settings .pcr-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); overflow: hidden; }
+  .pcr-window .pcr-settings .pcr-metrics button { padding: 9px; font: 500 13px/1.45 var(--erp-font); letter-spacing: 0; }
+  .pcr-window .pcr-settings .pcr-metrics button:nth-child(odd) { border-left: 0; }
+  .pcr-window .pcr-settings .pcr-metrics button:nth-child(n+3) { border-top: 1px solid var(--erp-rule); }
+  .pcr-window .pcr-settings .pcr-metrics strong { margin: 3px 0; font-size: 16px; overflow-wrap: anywhere; }
+  .pcr-window .pcr-settings-body .pcr-heading { box-sizing: border-box; padding: 14px 0 10px; }
+  .pcr-window .pcr-settings-body .pcr-heading h2 { font: 700 14px/1.4 var(--erp-font); }
+  .pcr-window .pcr-settings .pcr-filters { padding: 0 0 12px; gap: 14px 8px; }
+  .pcr-window .pcr-settings .pcr-filters .MuiFormControlLabel-root { margin: 0; }
+  .pcr-window .pcr-settings .pcr-filters .MuiCheckbox-root { padding: 2px 5px 2px 0; }
   .pcr-window .pcr-settings .pcr-filters .pcr-actions:empty { display:none; }
   @container claim (max-width: 1540px) {
     .pcr-window .pcr .pcr-top { gap:5px; }

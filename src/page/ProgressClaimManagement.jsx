@@ -55,6 +55,8 @@ import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -3806,9 +3808,9 @@ export default function ProgressClaimManagement({
             </section>
           </div>
           {excel && showSettings && <aside className="pcr-box pcr-settings" id="pcr-settings" aria-label="필터 및 회차 설정">
-            <div className="pcr-heading">필터·설정
+            <div className="pcr-heading"><TuneRoundedIcon />필터·설정
               <Button size="small" disabled={!filtersActive} onClick={() => handleSummaryViewChange('contract')}>필터 초기화</Button>
-              <IconButton size="small" aria-label="필터 및 회차 설정 닫기" onClick={closeSettings}>×</IconButton>
+              <IconButton size="small" aria-label="필터 및 회차 설정 닫기" onClick={closeSettings}><CloseRoundedIcon /></IconButton>
             </div>
             <div className="pcr-settings-body">
               <div className="pcr-round-fields">{roundFields}</div>
