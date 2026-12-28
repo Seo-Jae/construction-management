@@ -58,11 +58,25 @@
   .pcr .pcr-compare tfoot, .pcr .pcr-compare thead th:nth-child(3), .pcr .pcr-items thead th:is(:nth-child(5),:nth-child(6)) { background: #e7f1fb; font-weight: 700; color: var(--erp-navy); }
   .pcr .pcr-sheet { flex: 1; overflow: hidden; }
   .pcr .pcr-workbook { flex: 1; display: block; width: 100%; min-height: 0; border: 0; }
-  .erp-interior .pcr.pcr-expanded { position: fixed; inset: 0; z-index: 1250; background: #f5f8fb; padding: 0 10px 8px; gap: 4px; }
-  .pcr.pcr-expanded .pcr-metrics { display: none; }
+  .pcr .pcr-window-open { display: grid; justify-items: center; gap: 12px; padding: 56px 16px; color: var(--erp-muted); }
+  .pcr .pcr-window-open strong { font-size: 16px; color: var(--erp-navy); }
+  .pcr-window { height: 100vh; }
+  .pcr-window .pcr { gap: 4px; }
+  .pcr-window .pcr-top { background: #217346; color: white; padding: 5px 10px; min-height: 40px; box-sizing: border-box; --erp-line: #ffffff66; }
+  .pcr-window .pcr-top h1 { color: white; font-size: 17px; }
+  .pcr-window .pcr-top .pcr-round-label { font-size: 13px; }
+  .pcr-window .pcr-top .MuiButton-root { border: 1px solid var(--erp-line); min-height: 28px !important; }
+  .pcr-window .pcr-top .MuiButton-outlined { --erp-blue: white; --erp-tint: #ffffff30; background: #ffffff0f; color: white; }
+  .pcr-window .pcr-top .MuiButton-root:disabled { opacity: .6; }
+  .pcr-window .pcr-top .MuiButton-contained { --erp-blue: white; --erp-navy: #e7f4ee; color: #185c38 !important; }
+  .pcr-window .pcr-compact { gap: 0; }
+  .pcr-window .pcr-compact :is(.pcr-toolbar,.pcr-metrics,.pcr-sheet > .pcr-heading,.pcr-filters) { display: none; }
+  .pcr-window .pcr-compact .pcr-sheet { border: none; border-radius: 0; }
+  .pcr-window .pcr .pcr-body { min-height: 320px; }
   .pcr .pcr-tabs { gap: 0; }
-  .pcr .pcr-tabs button { font-size: 13px; font-weight: 600; padding: 5px 12px; color: var(--erp-muted); border: 1px solid var(--erp-line); }
-  .pcr .pcr-tabs button:first-child { border-radius: 3px 0 0 3px; }
+  .pcr .pcr-tabs .MuiButton-root { margin-right: 8px; }
+  .pcr .pcr-tabs button[aria-pressed] { font-size: 13px; font-weight: 600; padding: 5px 12px; color: var(--erp-muted); border: 1px solid var(--erp-line); }
+  .pcr .pcr-tabs button:nth-child(2) { border-radius: 3px 0 0 3px; }
   .pcr .pcr-tabs button:last-child { border-radius: 0 3px 3px 0; }
   .pcr .pcr-tabs button[aria-pressed=true] { background: var(--erp-blue); border-color: var(--erp-blue); color: white; }
   .pcr .pcr-filters { padding: 6px 10px 8px; gap: 6px 9px; }

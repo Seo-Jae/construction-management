@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import createCache from '@emotion/cache';
+
+export function useClaimWindow(projectName, onError, onDetach) {
+  const current = useRef(null);
+  const [sheet, setSheet] = useState(null);
+
+  const open = useCallback(() => {
+    const existing = current.current;
+    if (existing && !existing.win.closed) {
+      existing.win.focus();
+      return true;
+    }
+    // Open synchronously on the click, including before any draft/contract requests.
+    const screen = window.screen;
+    const width = screen.availWidth > 16 ? screen.availWidth - 16 : 1480;
+    const height = screen.availHeight > 48 ? screen.availHeight - 48 : 860;
+    const left = (screen.availLeft || 0) + 8;
+    const top = (screen.availTop || 0) + 4;
+    const win = window.open('', '_blank',
+      `popup=yes,resizable=yes,scrollbars=yes,width=${width},height=${height},left=${left},top=${top}`);
+    if (!win) {
+      onError('기성 내역서 창을 열 수 없습니다. 팝업을 허용한 뒤 다시 눌러 주세요.');
+      return false;
+    }
+    const doc = win.document;
+    doc.title = projectName + ' · 기성 내역서 작성';
+    doc.documentElement.lang = 'ko';
+    // Static app styles and dynamic MUI rules must both live in the child document.
+    for (const style of document.head.querySelectorAll('style:not([data-emotion]),link[rel="stylesheet"]')) {
+      const copy = doc.importNode(style, true);
+      if (style.href) copy.href = style.href;
+      doc.head.append(copy);
+    }
+    const root = doc.createElement('main');
+    root.className = 'wooklim-admin-ui erp-interior pcr-window';
+    doc.body.append(root);
+    const cache = createCache({ key: 'claim', container: doc.head, prepend: true });
+    const session = { win, root, cache };
+    current.current = session;
+    setSheet(session);
+    win.focus();
+    return true;
+  }, [projectName, onError]);
+
+  useEffect(() => {
+    if (!sheet) return;
+    const { win } = sheet;
+    const commitCell = () => {
+      const active = sheet.root.querySelector('iframe')?.contentDocument?.activeElement;
+      if (active?.matches('input,textarea')) active.blur();
+    };
+    const detached = () => {
+      if (current.current !== sheet) return;
+      current.current = null;
+      onDetach();
+      setSheet(null);
+    };
+    win.addEventListener('beforeunload', commitCell);
+    win.addEventListener('pagehide', detached);
+    // Electron can destroy a native window without a pagehide event.
+    const timer = window.setInterval(() => { if (win.closed) detached(); }, 400);
+    return () => {
+      window.clearInterval(timer);
+      win.removeEventListener('beforeunload', commitCell);
+      win.removeEventListener('pagehide', detached);
+      if (!win.closed) win.close();
+    };
+  }, [sheet, onDetach]);
+
+  return { sheet, open };
+}

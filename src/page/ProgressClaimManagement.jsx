@@ -14,6 +14,11 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { CacheProvider } from '@emotion/react';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import { useClaimWindow } from '../hooks/useClaimWindow.js';
+import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
 import {
   Alert,
   Autocomplete,
@@ -1206,9 +1211,9 @@ export default function ProgressClaimManagement({
   const [mainTableViewport, setMainTableViewport] = useState({ scrollTop: 0, height: 480 });
   const [unmappedTableViewport, setUnmappedTableViewport] = useState({ scrollTop: 0, height: 420 });
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [view, setView] = useState('excel');
-  const [expandedSheet, setExpandedSheet] = useState(false);
-  const detailed = view === 'detail', excel = view === 'excel';
+  const [view, setView] = useState('compare');
+  const [showSettings, setShowSettings] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(null);
   const [initializing, setInitializing] = useState(true);
   const [priorDetail, setPriorDetail] = useState(null);
   const [columnWidths, setColumnWidths] = useState(loadStoredColumnWidths);
@@ -1222,6 +1227,20 @@ export default function ProgressClaimManagement({
   const [deletingClaimId, setDeletingClaimId] = useState(null);
   const [message, setMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const onWorksheetClose = useCallback(() => {
+    setUnmappedDialogOpen(false);
+    setProcessPickerOpen(false);
+  }, []);
+  const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose);
+  const excel = Boolean(sheet), detailed = !excel && view === 'detail';
+  const editorWindow = sheet?.win ?? window;
+  const openWorksheet = () => {
+    if (!excel) {
+      setShowSettings(Boolean(keyword || onlyUnmapped || applySameItem || mainTypeFilter !== '전체' ||
+        optionFilter !== '전체' || summaryView !== 'contract'));
+    }
+    return openWindow();
+  };
 
   const claimProcessOptions = useMemo(
     () => buildClaimProcessOptions(processOptions),
@@ -2330,7 +2349,7 @@ export default function ProgressClaimManagement({
       });
 
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      const link = editorWindow.document.createElement('a');
 
       const safeProjectName = normalizeExcelFileName(projectName);
       const safeVersion = normalizeExcelFileName(contractVersionLabel);
@@ -2339,7 +2358,7 @@ export default function ProgressClaimManagement({
       link.download =
         `${safeProjectName}_${claimNo}회차_${baseMonth}_${safeVersion}_기성입력양식.xlsx`;
 
-      document.body.appendChild(link);
+      editorWindow.document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
@@ -2631,7 +2650,7 @@ export default function ProgressClaimManagement({
     if (
       applySameItem &&
       sameItemCount > 1 &&
-      !window.confirm(
+      !editorWindow.confirm(
         `${getItemTypeLabel(targetItem)} 구분의 동일 품명 ${sameItemCount.toLocaleString()}개 행에 "${nextLabel}"을 적용하시겠습니까?`,
       )
     ) {
@@ -2654,7 +2673,7 @@ export default function ProgressClaimManagement({
       }),
     );
     return true;
-  }, [applySameItem, items]);
+  }, [applySameItem, items, editorWindow]);
 
   const handleOpenRowProcessPicker = useCallback((item) => {
     if (isClaimLocked) return;
@@ -2951,10 +2970,12 @@ export default function ProgressClaimManagement({
 
       if (error) throw error;
 
+      setSavedDraft({ items, claimNo, baseMonth, contractVersionLabel });
       setMessage({
         severity: 'success',
         text: `${claimNo}회차 작업내용을 임시저장했습니다. 계약 검증과 관계없이 다시 불러올 수 있습니다.`,
       });
+      return true;
     } catch (error) {
       console.error('기성 임시저장 오류:', error);
       setErrorMessage(
@@ -2964,6 +2985,15 @@ export default function ProgressClaimManagement({
       setDraftSaving(false);
     }
   };
+
+  const draftIsCurrent = savedDraft?.items === items && savedDraft.claimNo === claimNo &&
+    savedDraft.baseMonth === baseMonth && savedDraft.contractVersionLabel === contractVersionLabel;
+  useDraftGuard({
+    title: '기성 내역서', detail: projectName + ' · ' + claimNo + '회차 (임시저장)',
+    dirty: hasUnsavedChanges && !draftIsCurrent && items.length > 0 && !isClaimLocked,
+    busy: saving || draftSaving || statusChanging || Boolean(deletingClaimId),
+    save: handleDraftSave,
+  });
 
   const handleSave = async () => {
     if (!projectName) {
@@ -2981,7 +3011,7 @@ export default function ProgressClaimManagement({
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = editorWindow.confirm(
       `${projectName} ${claimNo}회차 직접비 ${validItems.length.toLocaleString()}개 품목을 저장하시겠습니까?` +
         (errorRowCount > 0 ? `\n오류 ${errorRowCount}개 행은 저장에서 제외됩니다.` : '') +
         (unmappedCount > 0 ? `\n공정 미연결 ${unmappedCount}개 품목은 미연결 상태로 저장됩니다.` : ''),
@@ -3054,7 +3084,7 @@ export default function ProgressClaimManagement({
     }
 
     if (
-      !window.confirm(
+      !editorWindow.confirm(
         `${projectName} ${targetClaimNo}회차 등록자료를 삭제하시겠습니까?\n\n- 해당 회차의 기성 품목/연결자료가 삭제됩니다.\n- 이 계약버전을 사용하는 등록 회차가 더 없으면, 표준양식에서 생성된 계약품목 원본도 함께 초기화됩니다.\n- 기존 외부 계약원본은 자동 삭제하지 않습니다.\n- 삭제 후에는 되돌릴 수 없습니다.`,
       )
     ) {
@@ -3262,8 +3292,8 @@ export default function ProgressClaimManagement({
     }
   };
 
-  const allowSwitch = () => !hasUnsavedChanges ||
-    window.confirm('저장하지 않은 변경 내용이 있습니다. 변경 내용을 버리고 회차를 이동하시겠습니까?');
+  const allowSwitch = () => !hasUnsavedChanges || draftIsCurrent ||
+    editorWindow.confirm('저장하지 않은 변경 내용이 있습니다. 변경 내용을 버리고 회차를 이동하시겠습니까?');
 
   const handleLoadClaim = async (claimId) => {
     if (busy || !claimId || claimId === activeClaimId || !allowSwitch()) return;
@@ -3325,7 +3355,7 @@ export default function ProgressClaimManagement({
       return;
     }
 
-    if (!window.confirm(
+    if (!editorWindow.confirm(
       `${claimNo}회차를 작성완료 처리하시겠습니까?\n필요한 경우 현장담당자·관리자·최고관리자 모두 작성수정으로 다시 열 수 있습니다.`,
     )) {
       return;
@@ -3365,7 +3395,7 @@ export default function ProgressClaimManagement({
   const handleReopenClaim = async () => {
     if (!activeClaimId) return;
 
-    if (!window.confirm(
+    if (!editorWindow.confirm(
       `${claimNo}회차의 작성완료 상태를 해제하고 수정 가능 상태로 변경하시겠습니까?`,
     )) {
       return;
@@ -3520,6 +3550,7 @@ export default function ProgressClaimManagement({
     (!older || getClaimVersionLabel(older) === contractVersionLabel.trim());
   const startSheet = async () => {
     if (!canStartSheet || busy) return;
+    if (!excel && !openWorksheet()) return;
     setLoading(true);
     setErrorMessage('');
     try {
@@ -3546,7 +3577,6 @@ export default function ProgressClaimManagement({
       applyWorkDraft({ items: draftItems, claim_no: claimNo, base_month: baseMonth,
         contract_version_label: contractVersionLabel.trim() });
       setHasUnsavedChanges(true);
-      setView('excel');
     } catch (error) {
       setErrorMessage(error.message || '품목을 불러오지 못했습니다.');
     } finally {
@@ -3570,7 +3600,7 @@ export default function ProgressClaimManagement({
       </div>
     ));
 
-  return (
+  const editor = (
     <>
       <Snackbar
         open={Boolean(errorMessage || message)}
@@ -3607,7 +3637,7 @@ export default function ProgressClaimManagement({
         </Alert>
       </Snackbar>
 
-      <section className={excel && expandedSheet ? 'pcr pcr-expanded' : 'pcr'} aria-label="기성 내역서 작성" onKeyDown={event => {
+      <section className={excel && !showSettings ? 'pcr pcr-compact' : 'pcr'} aria-label="기성 내역서 작성" onKeyDown={event => {
         if (event.key === 'Escape' && historyOpen && !event.defaultPrevented && !unmappedDialogOpen && !processPickerOpen) closeHistory();
       }}>
         <header className="pcr-top">
@@ -3615,8 +3645,13 @@ export default function ProgressClaimManagement({
           <span className={isClaimLocked ? 'pcr-locked' : 'pcr-status'}>
             {isClaimLocked ? '작성완료' : hasUnsavedChanges ? '수정 중' : '작성 중'}
           </span>
-          {sourceProjectLabel && <span className="pcr-source" title={sourceFileName}>{sourceProjectLabel}</span>}
+          {excel ? <span className="pcr-round-label">{projectName} · {baseMonth} · {claimNo}회차</span> :
+            sourceProjectLabel && <span className="pcr-source" title={sourceFileName}>{sourceProjectLabel}</span>}
+          {excel && !showSettings && startSheetButton}
           <div className="pcr-actions" inert={initializing || Boolean(deletingClaimId)}>
+            {excel && <Button variant="outlined" aria-expanded={showSettings} onClick={() => setShowSettings(value => !value)}>
+              {showSettings ? '회차·필터 접기' : '회차·필터'}
+            </Button>}
             <input
               ref={fileInputRef}
               type="file"
@@ -3733,6 +3768,7 @@ export default function ProgressClaimManagement({
                 작성수정
               </Button>
             )}
+            {excel && <Button variant="outlined" onClick={() => sheet.win.close()}>닫기</Button>}
           </div>
         </header>
         <div className="pcr-toolbar">
@@ -3800,7 +3836,7 @@ export default function ProgressClaimManagement({
                 )}
                 {!detailed && comparison?.unmatched > 0 && <span className="pcr-minus">전회 품목 {comparison.unmatched}건 비교 보류</span>}
                 {!detailed && comparison?.removed.length > 0 && <span className="pcr-minus" title={comparison.removed.map(row => row.item_name + ' · ' + row.specification).join(', ')}>전회에만 기성이 있는 품목 {comparison.removed.length}건</span>}
-              {blankSheet ? startSheetButton : <Chip
+              {blankSheet ? showSettings && startSheetButton : <Chip
                 size="small"
                 color={unmappedCount > 0 ? 'warning' : 'success'}
                 variant="outlined"
@@ -3816,16 +3852,15 @@ export default function ProgressClaimManagement({
                   label={`오류 ${errorRowCount.toLocaleString()}`}
                 />
               )}
-                {excel && <Button variant="outlined" size="small" aria-pressed={expandedSheet}
-                  onClick={() => setExpandedSheet(value => !value)}>{expandedSheet ? '기본 크기' : '시트 확대'}</Button>}
-                <div className="pcr-tabs">
-                  {['excel', 'compare', 'detail'].map(mode => (
+                {!excel && <div className="pcr-tabs">
+                  <Button size="small" variant="contained" endIcon={<OpenInNewRoundedIcon />} onClick={openWorksheet}>엑셀 작성</Button>
+                  {['compare', 'detail'].map(mode => (
                     <button type="button" key={mode} aria-pressed={view === mode}
                       onClick={() => { setView(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>
-                      {mode === 'excel' ? '엑셀 작성' : mode === 'detail' ? '상세 내역' : '회차 비교'}
+                      {mode === 'detail' ? '상세 내역' : '회차 비교'}
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
               {!blankSheet && <div className="pcr-filters">
               <TextField
@@ -4383,6 +4418,7 @@ export default function ProgressClaimManagement({
       </section>
 
       <Dialog
+        container={sheet?.root.ownerDocument.body}
         open={processPickerOpen}
         onClose={() => setProcessPickerOpen(false)}
         fullWidth
@@ -4450,6 +4486,7 @@ export default function ProgressClaimManagement({
       </Dialog>
 
       <Dialog
+        container={sheet?.root.ownerDocument.body}
         open={unmappedDialogOpen}
         onClose={() => setUnmappedDialogOpen(false)}
         fullWidth
@@ -4749,4 +4786,16 @@ export default function ProgressClaimManagement({
       </Dialog>
     </>
   );
+  if (!sheet) return editor;
+  return <>
+    <section className="pcr" aria-label="기성 내역서 작성">
+      <header className="pcr-top"><h1>기성 내역서 작성</h1></header>
+      <div className="pcr-box pcr-window-open">
+        <strong>{projectName} · {baseMonth} · {claimNo}회차</strong>
+        <span>별도 창에서 기성 내역서를 열었습니다.</span>
+        <Button variant="contained" endIcon={<OpenInNewRoundedIcon />} onClick={openWorksheet}>작성 창으로 이동</Button>
+      </div>
+    </section>
+    {createPortal(<CacheProvider value={sheet.cache}>{editor}</CacheProvider>, sheet.root)}
+  </>;
 }

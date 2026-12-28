@@ -14,6 +14,7 @@
     "desktop:test": "npm --prefix desktop test"
   },
   "dependencies": {
+    "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@formulajs/formulajs": "4.6.1",
