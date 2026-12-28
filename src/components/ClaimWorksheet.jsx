@@ -8,6 +8,10 @@ import workbookCss from './laborWorkbook.css?inline';
 
 // The workbook owns document-level keyboard, clipboard and print handlers, as in the payroll window.
 const frameDocument = '<!doctype html><html lang="ko"><head><title>기성 내역서</title></head><body><div id="claim-root"></div></body></html>';
+// Display-only rows keep the sheet selectable without creating any claim items.
+const blankRows = Array.from({ length: 50 }, (_, index) => ({
+  id: 'claim-preview-' + index, _readonly: true, _placeholder: true,
+}));
 const css = sheetCss + workbookCss + `
   body { margin:0 }
   .claim-status { order:2; display:flex; align-items:center; justify-content:flex-end; gap:8px;
@@ -26,14 +30,16 @@ export default function ClaimWorksheet({ items, visible, comparison, processLabe
   const [zoom, setZoom] = useState(80);
   const history = useRef({ undo: [], redo: [] });
   const popup = root?.ownerDocument.defaultView;
-  const editable = !locked && !grouped;
-  const rows = useMemo(() => claimSheetRows(visible, comparison, processLabel), [visible, comparison, processLabel]);
+  const preview = items.length === 0;
+  const editable = !preview && !locked && !grouped;
+  const rows = useMemo(() => preview ? blankRows : claimSheetRows(visible, comparison, processLabel),
+    [preview, visible, comparison, processLabel]);
   const save = useRef(null);
   const invalid = useRef(false);
   useLayoutEffect(() => {
-    save.current = !locked ? onSave : null;
+    save.current = !preview && !locked ? onSave : null;
     return () => { save.current = null; };
-  }, [locked, onSave]);
+  }, [preview, locked, onSave]);
   useEffect(() => {
     if (!popup) return;
     function shortcut(event) {
@@ -96,7 +102,7 @@ export default function ClaimWorksheet({ items, visible, comparison, processLabe
             onPatch={patch} formats={formats} onFormat={styles => patch([], null, styles)}
             onUndo={() => travel(true)} onRedo={() => travel(false)} selectionTarget={selectionTarget}
             onCellAction={(row, column) => {
-              if (!locked && column.key === 'processLabel') { onProcess(row.original); return true; }
+              if (!preview && !locked && column.key === 'processLabel') { onProcess(row.original); return true; }
               return false;
             }} />
         </section>
