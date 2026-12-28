@@ -4,6 +4,27 @@ const queue = [];
 let running = 0;
 const MAX_READS = 4;
 
+// An unavailable task is neither completed nor pending. Skip only explicit access denials.
+export async function readTask(enabled, read) {
+  if (!enabled) return null;
+  try {
+    const result = await read();
+    if (!result.error && result.status !== 403) return result;
+    return taskFailure(result.error, result.status);
+  } catch (error) {
+    return taskFailure(error);
+  }
+}
+
+function taskFailure(error, status) {
+  if (error?.code === '42501' || Number(status ?? error?.status ?? error?.statusCode) === 403) return null;
+  return { error: error || new Error('조회 실패') };
+}
+
+export function taskFailureMessage(titles) {
+  return titles.length ? `${titles.join(' · ')} 조회 실패. 새로고침해 주세요.` : '';
+}
+
 function drain() {
   while (running < MAX_READS && queue.length) {
     const { read, resolve, reject } = queue.shift();

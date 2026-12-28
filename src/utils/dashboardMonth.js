@@ -21,9 +21,9 @@ export function monthReports(userId, project, month) {
       .eq('project_name', project).or(variants.join(',')).order('date').order('id')));
 }
 
-export function monthContracts(userId, project, month) {
-  return sharedDashboardRead(['contracts', userId, project, month], () =>
-    pages(() => supabase.rpc('labor_get_contract_month', {
+export function monthContractCount(userId, project, month) {
+  return sharedDashboardRead(['contract-count', userId, project, month], () =>
+    dashboardRead(() => supabase.rpc('staff_contract_task_count', {
       p_project_name: project, p_contract_month: month,
-    }).order('requirement_id')));
+    })));
 }

@@ -12,8 +12,8 @@ import Report from '@mui/icons-material/AssignmentOutlined';
 import Progress from '@mui/icons-material/QueryStatsOutlined';
 import Contract from '@mui/icons-material/DescriptionOutlined';
 import { supabase } from '../supabaseClient';
-import { dashboardRead } from '../utils/dashboardReads.js';
-import { monthContracts, monthReports } from '../utils/dashboardMonth.js';
+import { dashboardRead, readTask, taskFailureMessage } from '../utils/dashboardReads.js';
+import { monthContractCount, monthReports } from '../utils/dashboardMonth.js';
 import { ALERT_SESSION_KEY, hiddenKey, readPreference, workAlertRows } from '../utils/staffWorkAlerts.js';
 import './MainWorkAlertDialog.css';
 
@@ -54,17 +54,15 @@ export function StaffAlertsProvider({ enabled, userId, projectName, today, view,
     const request = { scope, revision, onDashboard };
     const month = today.slice(0, 7);
     Promise.all([
-      (canDaily || canContract) && monthReports(userId, projectName, month),
-      canProgress && dashboardRead(() => supabase.from('unit_progress')
+      readTask(canDaily, () => monthReports(userId, projectName, month)),
+      readTask(canProgress, () => dashboardRead(() => supabase.from('unit_progress')
         .select('building', { count: 'exact', head: true })
-        .eq('project_name', projectName).eq('completion_date', today).neq('status', '작업전')),
-      canContract && monthContracts(userId, projectName, month),
+        .eq('project_name', projectName).eq('completion_date', today).neq('status', '작업전'))),
+      readTask(canContract, () => monthContractCount(userId, projectName, month)),
     ]).then(([reports, progress, contracts]) => {
       if (valid) setSnapshot({ ...request, rows: workAlertRows({
-        today, reports, progress, contracts, canDaily, canProgress, canContract,
+        today, reports, progress, contracts,
       }) });
-    }).catch(() => {
-      if (valid) setSnapshot({ ...request, rows: workAlertRows({ today, canDaily, canProgress, canContract }) });
     });
     return () => { valid = false; };
   }, [active, scope, userId, projectName, today, canDaily, canProgress, canContract, revision, onDashboard]);
@@ -109,7 +107,7 @@ export default function StaffWorkAlerts({ dashboardPanel, alerts, onNavigate, ap
 
   const date = today.replaceAll('-', '.') + ' (' + '일월화수목금토'[new Date(today).getUTCDay()] + ')';
   const pending = (rows || []).filter(row => row.pending);
-  const unknown = rows?.some(row => row.pending == null);
+  const unknown = taskFailureMessage((rows || []).filter(row => row.pending == null).map(row => row.title));
   const total = pending.length + unreadCount;
   const move = target => {
     closeLogin();
@@ -140,7 +138,7 @@ export default function StaffWorkAlerts({ dashboardPanel, alerts, onNavigate, ap
     </footer>
   </>;
   const notice = !rows ? <p className="wa-note" role="status">업무를 확인하고 있습니다.</p>
-    : unknown && <p className="wa-note" role="status">일부 업무를 조회하지 못했습니다. 새로고침해 주세요.</p>;
+    : unknown && <p className="wa-note" role="status">{unknown}</p>;
   const site = <span className="wa-site" title={projectName}>{projectName}</span>;
   const time = <time dateTime={today}>{date}</time>;
   const line = (row) => {

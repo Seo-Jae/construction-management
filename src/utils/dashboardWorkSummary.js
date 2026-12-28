@@ -1,7 +1,7 @@
-import { dashboardRead } from './dashboardReads.js';
-import { monthContracts, monthReports } from './dashboardMonth.js';
+import { dashboardRead, readTask } from './dashboardReads.js';
+import { monthContractCount, monthReports } from './dashboardMonth.js';
 import { supabase } from '../supabaseClient';
-import { buildDashboardReportTasks, getDashboardReportPeriod } from './dashboardReportTasks.js';
+import { summarizeReportReads, getDashboardReportPeriod } from './dashboardReportTasks.js';
 
 export const groupDashboardWork = ({ documents, steps, userId, projectName, reportTypes, canApprove }) => {
   const rows = documents.filter((row) => row.project_name === projectName);
@@ -28,16 +28,14 @@ const readAll = async (query) => {
 
 export const fetchDashboardReportTasks = async ({ userId, projectName, canDaily, canWeekly, canContract }) => {
   const period = getDashboardReportPeriod();
-  const [reports, weeklyReports, contracts] = await Promise.all([
-    canContract || canDaily ? monthReports(userId, projectName, period.month) : { data: [] },
-    canWeekly && period.weeklyDue ? readAll(() => supabase.from('weekly_reports')
+  const [reports, weekly, contracts] = await Promise.all([
+    readTask(canDaily, () => monthReports(userId, projectName, period.month)),
+    readTask(canWeekly && period.weeklyDue, async () => ({ data: await readAll(() => supabase.from('weekly_reports')
       .select('id, project_name, week_start, status').eq('project_name', projectName)
-      .eq('week_start', period.weekStart).eq('status', 'completed').order('id')) : [],
-    canContract || canDaily ? monthContracts(userId, projectName, period.month) : { data: [] },
+      .eq('week_start', period.weekStart).eq('status', 'completed').order('id')) })),
+    readTask(canContract, () => monthContractCount(userId, projectName, period.month)),
   ]);
-  if (reports.error || contracts.error) throw reports.error || contracts.error;
-  return buildDashboardReportTasks({ projectName, period, canDaily, canWeekly, canContract,
-    dailyReports: reports.data, weeklyReports, contracts: contracts.data, contractDailyReports: reports.data });
+  return summarizeReportReads({ projectName, period, reports, weekly, contracts });
 };
 
 export const fetchDashboardWork = async (options) => {

@@ -4,8 +4,8 @@ import { ALERT_SESSION_KEY, hiddenKey, readPreference, workAlertRows } from '../
 
 const today = '2026-12-28';
 const base = {
-  today, canDaily: true, canProgress: true, canContract: true,
-  reports: { data: [] }, contracts: { data: [] }, progress: { count: 0 },
+  today,
+  reports: { data: [] }, contracts: { data: 0 }, progress: { count: 0 },
 };
 
 test('login prompt respects the existing daily key without hiding the work list', () => {
@@ -37,18 +37,25 @@ test('a monthly missing contract is counted by person and is one actionable cate
     { date: '26.12.27', workers: [{ name: 'A' }, { name: 'B' }] },
     { date: '26.12.28', workers: [{ name: 'A' }] },
   ] };
-  const rows = workAlertRows({ ...base, reports, progress: { count: 5 } });
+  const rows = workAlertRows({ ...base, reports, progress: { count: 5 }, contracts: { data: 2 } });
   assert.deepEqual(rows.map(row => row.pending), [false, false, true]);
   assert.equal(rows[2].detail, '2명 미작성');
-  assert.deepEqual(workAlertRows({ ...base, reports, canContract: false, canDaily: false })
+  assert.deepEqual(workAlertRows({ ...base, reports: null, contracts: null })
     .map(row => row.view), ['progress-input']);
 });
 
 test('partial failures do not become completed tasks or inflate missing counts', () => {
   const failed = { error: new Error('offline') };
-  assert.deepEqual(workAlertRows({ ...base, reports: failed }).map(row => row.pending), [null, true, null]);
+  assert.deepEqual(workAlertRows({ ...base, reports: failed }).map(row => row.pending), [null, true, false]);
   assert.deepEqual(workAlertRows({ ...base, contracts: failed, progress: failed })
     .map(row => row.pending), [true, null, null]);
   assert.deepEqual(workAlertRows({ ...base, reports: { data: [{ date: today, today_task: '작업 없음' }] },
     progress: { count: 1 } }).map(row => row.pending), [false, false, false]);
+});
+
+test('contract-only and permission-denied alerts do not require daily report access', () => {
+  const rows = workAlertRows({ today, contracts: { data: 3 } });
+  assert.deepEqual(rows.map(row => row.detail), ['3명 미작성']);
+  assert.equal(workAlertRows({ today, contracts: { data: null } })[0].pending, null);
+  assert.deepEqual(workAlertRows({ ...base, contracts: null }).map(row => row.view), ['daily', 'progress-input']);
 });

@@ -1,5 +1,5 @@
 import { normalizeWorkforceDate } from './workforceSummary.js';
-import { countMissingContracts } from './contractWorkSummary.js';
+import { taskFailureMessage } from './dashboardReads.js';
 
 export const getDashboardReportPeriod = (now = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -25,7 +25,7 @@ export const hasMeaningfulDailyReport = (report) => {
 };
 
 export const buildDashboardReportTasks = ({ projectName, period, canDaily, canWeekly, canContract,
-  dailyReports = [], weeklyReports = [], contracts = [], contractDailyReports = [] }) => {
+  dailyReports = [], weeklyReports = [], missingContracts = 0 }) => {
   const tasks = [];
   if (canDaily && !dailyReports.some((row) => row.project_name === projectName
     && normalizeWorkforceDate(row.date) === period.today && hasMeaningfulDailyReport(row))) {
@@ -35,12 +35,26 @@ export const buildDashboardReportTasks = ({ projectName, period, canDaily, canWe
     && row.week_start === period.weekStart && row.status === 'completed')) {
     tasks.push({ id: `weekly:${period.weekStart}`, title: '주간업무보고', status: '미작성', view: 'report-weekly' });
   }
-  // Contract rows come from the project/month-scoped RPC.
-  const missingContracts = countMissingContracts(contracts, contractDailyReports.filter((report) =>
-    report.project_name === projectName && normalizeWorkforceDate(report.date)?.slice(0, 7) === period.month));
-  if ((canContract || canDaily) && missingContracts > 0) {
+  if (canContract && missingContracts > 0) {
     tasks.push({ id: `contract:${period.month}`, title: '근로계약서', status: '미작성', canNavigate: canContract,
       detail: `${Number(period.month.slice(5))}월 미작성 대상 ${missingContracts.toLocaleString()}명`, view: 'labor-contract' });
   }
   return tasks;
 };
+
+export function summarizeReportReads({ projectName, period, reports, weekly, contracts }) {
+  const failed = [];
+  function available(result, label, validate) {
+    if (!result) return false;
+    if (!result.error && validate(result.data)) return true;
+    failed.push(label);
+    return false;
+  }
+  const canDaily = available(reports, '출력 일보', Array.isArray);
+  const canWeekly = available(weekly, '주간업무보고', Array.isArray);
+  const canContract = available(contracts, '근로계약서', n => Number.isInteger(n) && n >= 0);
+  const tasks = failed.length && !canDaily && !canWeekly && !canContract ? null
+    : buildDashboardReportTasks({ projectName, period, canDaily, canWeekly, canContract,
+      dailyReports: reports?.data, weeklyReports: weekly?.data, missingContracts: contracts?.data });
+  return { tasks, error: taskFailureMessage(failed) };
+}

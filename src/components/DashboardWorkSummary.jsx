@@ -29,8 +29,8 @@ export default function DashboardWorkSummary({ panel, userId, projectName, canWe
           : Promise.resolve({ approvals: [], received: [] }),
       ]);
       if (!active || current !== request) return;
-      setReports(reportResult.status === 'fulfilled' ? reportResult.value : null);
-      setReportError(reportResult.status === 'fulfilled' ? '' : '작성할 보고를 불러오지 못했습니다.');
+      setReports(reportResult.status === 'fulfilled' ? reportResult.value.tasks : null);
+      setReportError(reportResult.status === 'fulfilled' ? reportResult.value.error : '작성할 보고를 불러오지 못했습니다.');
       setGroups(approvalResult.status === 'fulfilled' ? approvalResult.value : null);
       setError(approvalResult.status === 'fulfilled' ? '' : '결재 현황을 불러오지 못했습니다.');
     };

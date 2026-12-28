@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDashboardReportTasks, getDashboardReportPeriod, hasMeaningfulDailyReport } from '../src/utils/dashboardReportTasks.js';
+import { readTask } from '../src/utils/dashboardReads.js';
+import { summarizeReportReads, buildDashboardReportTasks, getDashboardReportPeriod, hasMeaningfulDailyReport } from '../src/utils/dashboardReportTasks.js';
 
 const period = getDashboardReportPeriod(new Date('2026-09-17T00:00:00Z'));
 const base = { projectName: 'A', period, canDaily: true, canWeekly: true, canContract: true };
@@ -39,47 +40,42 @@ test('only completed reports in the current project/week satisfy the weekly task
   assert.equal(buildDashboardReportTasks({ ...base, weeklyReports }).some((row) => row.view === 'report-weekly'), false);
 });
 
-test('contracts count once per task type until final confirmation', () => {
-  const tasks = buildDashboardReportTasks({ ...base, contracts: [
-    { status: 'required' }, { status: 'required' }, { status: 'form_ready' },
-    { status: 'manager_confirmed' }, { status: 'excluded' }, { status: 'rejected' },
-  ] });
+test('unfinished contracts count as one task and respect contract access even when daily is enabled', () => {
+  const tasks = buildDashboardReportTasks({ ...base, missingContracts: 7 });
   assert.equal(tasks.length, 3);
-  assert.equal(tasks[2].detail, '9월 미작성 대상 4명');
+  assert.equal(tasks[2].detail, '9월 미작성 대상 7명');
+  assert.equal(buildDashboardReportTasks({ ...base, canContract: false, missingContracts: 7 }).length, 2);
+  assert.equal(buildDashboardReportTasks({ ...base, canDaily: false, canWeekly: false, missingContracts: 7 }).length, 1);
 });
 
 test('completed work and inaccessible menus do not contribute to the count', () => {
   assert.equal(buildDashboardReportTasks({ ...base, canDaily: false, canWeekly: false, canContract: false,
-    contracts: [{ status: 'required' }] }).length, 0);
+    missingContracts: 1 }).length, 0);
   assert.equal(buildDashboardReportTasks({ ...base,
     dailyReports: [{ project_name: 'A', date: period.today, today_task: 'done' }],
     weeklyReports: [{ project_name: 'A', week_start: period.weekStart, status: 'completed' }],
-    contracts: [{ status: 'manager_confirmed' }],
+    missingContracts: 0,
   }).length, 0);
 });
 
-test('monthly daily report workers without registered contract targets count once by normalized name', () => {
-  const tasks = buildDashboardReportTasks({ ...base, contracts: [
-    { name: '완료자', status: 'form_ready' }, { name: '제외자', status: 'excluded' },
-    { name: '미입력', status: 'required' },
-  ], contractDailyReports: [
-    { project_name: 'A', date: '26.09.17', workers: [{ name: '신 규' }, { name: '완료자' }, { name: '제외자' }, { name: '미입력' }] },
-    { project_name: 'A', date: '2026-09-18', workers: [{ name: '신규', job: '다른 직종' }, { name: '' }] },
-    { project_name: 'B', date: '2026-09-17', workers: [{ name: '다른 현장' }] },
-    { project_name: 'A', date: '2026-08-17', workers: [{ name: '이전 월' }] },
-  ] });
-  const contracts = tasks.filter((row) => row.view === 'labor-contract');
-  assert.equal(contracts.length, 1);
-  assert.equal(contracts[0].detail, '9월 미작성 대상 3명');
+test('disabled reads are skipped and permission denials are omitted, but expired sessions are not', async () => {
+  let calls = 0;
+  assert.equal(await readTask(false, () => calls++), null);
+  assert.equal(calls, 0);
+  assert.equal(await readTask(true, () => ({ error: { code: '42501' } })), null);
+  assert.equal(await readTask(true, () => { throw { status: 403 }; }), null);
+  assert.ok((await readTask(true, () => ({ error: { status: 401 } }))).error);
 });
 
-test('seven unfinished contracts stay visible without granting contract-menu access', () => {
-  const tasks = buildDashboardReportTasks({ ...base, canContract: false,
-    contracts: Array.from({ length: 7 }, (_, index) => ({ name: `worker${index}`, status: 'form_ready' })),
-    dailyReports: [{ project_name: 'A', date: '26.09.17', workers: [{ name: 'worker0' }] }],
-  });
-  assert.equal(tasks.some((row) => row.view === 'daily'), false);
-  const task = tasks.find((row) => row.view === 'labor-contract');
-  assert.equal(task.detail, '9월 미작성 대상 7명');
-  assert.equal(task.canNavigate, false);
+test('failures identify only failed reports and leave independent counts intact', async () => {
+  const failed = await readTask(true, async () => { throw Error('offline'); });
+  const empty = { data: [] };
+  const partial = summarizeReportReads({ ...base, reports: empty, weekly: empty, contracts: failed });
+  assert.deepEqual(partial.tasks.map(t => t.view), ['daily', 'report-weekly']);
+  assert.match(partial.error, /^근로계약서 조회 실패/);
+  const missing = summarizeReportReads({ ...base, reports: failed, weekly: failed, contracts: { data: 3 } });
+  assert.deepEqual(missing.tasks.map(t => t.view), ['labor-contract']);
+  assert.match(missing.error, /^출력 일보 · 주간업무보고 조회 실패/);
+  assert.equal(summarizeReportReads({ ...base, reports: failed, contracts: { data: null } }).tasks, null);
+  assert.deepEqual(summarizeReportReads({ ...base, reports: empty, contracts: null }).tasks.map(t => t.view), ['daily']);
 });
