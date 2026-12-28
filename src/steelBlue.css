@@ -45,8 +45,10 @@ html[data-desktop-frame] .erp-bar :is(.dashboard-header-actions, .erp-window-too
 html[data-desktop-frame] .erp-window-tools { display: flex; align-items: center; margin-right: calc(12 * var(--erp-dip)); }
 .erp-bar .erp-screen-update {
   display: none; flex: none; color: white; font-size: 12px; font-weight: 700; white-space: nowrap;
+  margin-inline-start: calc(10 * var(--erp-dip));
   height: 32px; padding: 0 10px; border-radius: 4px; overflow: hidden; transition: none;
 }
+.erp-bar .erp-screen-update:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 html[data-desktop-frame][data-screen-update=available] .erp-bar .erp-screen-update { display: inline-flex; background: #176bc1; }
 html[data-desktop-frame][data-screen-update=important] .erp-bar .erp-screen-update { display: inline-flex; background: #c72e38; }
 html[data-screen-update=important] .erp-update-normal,
