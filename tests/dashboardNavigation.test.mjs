@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contractMappingMenu, dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, managementAreas, materialMenus, resolveManagementArea } from '../src/utils/dashboardNavigation.js';
+import { contractMappingMenu, dashboardNavigation, drawingQuantityMenu, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, managementAreas, materialMenus, resolveManagementArea } from '../src/utils/dashboardNavigation.js';
 
 test('상단 공사 관리만 열리고 안전·자재 관리는 준비중으로 표시해 저장된 영역과 직접 진입도 차단한다', () => {
   assert.deepEqual(managementAreas.map(area => [area.label, area.statusLabel]), [
@@ -15,7 +15,20 @@ test('상단 공사 관리만 열리고 안전·자재 관리는 준비중으로
   assert.equal(isDashboardViewPaused('construction'), false);
 });
 
-test('계약 품목 공정 연결만 준비중이고 기성 내역서는 계속 열 수 있다', () => {
+test('공무 관리의 타입별 도면 분석은 준비중으로 표시하고 모든 역할의 직접 진입과 복원을 막는다', () => {
+  assert.equal(drawingQuantityMenu.group, '공무 관리');
+  assert.equal(drawingQuantityMenu.label, '타입별 도면 분석');
+  assert.equal(drawingQuantityMenu.statusLabel, '준비중');
+  assert.equal(drawingQuantityMenu.disabled, true);
+  assert.equal(drawingQuantityMenu.value, 'drawing-quantity');
+  assert.equal(isDashboardViewPaused('drawing-quantity'), true);
+  for (const role of ['담당자', '관리자', '최고관리자']) {
+    assert.equal(isDashboardViewHidden(role, drawingQuantityMenu.value), false);
+  }
+  assert.equal(isDashboardViewPaused('labor-statement-settings'), false);
+});
+
+test('계약 품목 공정 연결은 준비중이고 기성 내역서는 계속 열 수 있다', () => {
   assert.equal(contractMappingMenu.statusLabel, '준비중');
   assert.equal(contractMappingMenu.disabled, true);
   assert.equal(isDashboardViewPaused('payment-contract-mapping'), true);

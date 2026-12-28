@@ -23,9 +23,14 @@ export const contractMappingMenu = {
   disabled: true, statusLabel: '준비중',
 };
 
+export const drawingQuantityMenu = {
+  value: 'drawing-quantity', label: '타입별 도면 분석', group: '공무 관리',
+  disabled: true, statusLabel: '준비중',
+};
+
 export function isDashboardViewPaused(view) {
   return managementAreas.some(area => area.statusLabel && (area.value === view || (area.view && area.view === view)))
-    || (view === contractMappingMenu.value && contractMappingMenu.disabled)
+    || [contractMappingMenu, drawingQuantityMenu].some(item => item.value === view && item.disabled)
     || materialMenus.some(item => item.value === view && item.disabled);
 }
 

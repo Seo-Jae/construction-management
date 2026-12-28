@@ -6,7 +6,7 @@
 // v52.48.5.44.30 세대 물량 관리 독립 대메뉴 분리
 // v52.48.5.44.29 옵션관리 세대 물량 관리 메뉴 추가
 // v52.48.5.44.12 옵션관리 메뉴 추가
-import { contractMappingMenu, dashboardNavigation, isDashboardViewPaused, materialMenus, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
+import { contractMappingMenu, dashboardNavigation, drawingQuantityMenu, isDashboardViewPaused, materialMenus, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -128,7 +128,7 @@ const shortcutMenus = [
   { value: 'attendance', label: '근태관리' },
   { value: 'approval-inbox', label: '결재함' },
   { value: 'organization-chart', label: '조직도' },
-  { value: 'drawing-quantity', label: '타입별 도면 분석', group: '공무 관리' },
+  drawingQuantityMenu,
   { value: 'business-library', label: '업무자료실' },
   { value: 'feedback', label: '건의·오류 제보' },
   { value: 'guide', label: '가이드 설정', adminOnly: true },
@@ -287,8 +287,8 @@ export default function Sidebar({
       'report-',
     );
 
-  const isOfficeView = isPaymentView || isLaborView || currentView === 'drawing-quantity';
-  const hasOfficeMenu = hasPaymentMenu || hasLaborMenu || canAccessView('drawing-quantity');
+  const isOfficeView = isPaymentView || isLaborView || currentView === drawingQuantityMenu.value;
+  const hasOfficeMenu = hasPaymentMenu || hasLaborMenu || canAccessView(drawingQuantityMenu.value);
   const [favoritesContainer, setFavoritesContainer] = useState(null);
   const [dailyOpen, setDailyOpen] = useSidebarFolder(userId, 'daily');
   const [constructionOpen, setConstructionOpen] = useSidebarFolder(userId, 'construction');
@@ -1100,25 +1100,17 @@ export default function Sidebar({
 
 
 
-      {canAccessView('drawing-quantity') && (
-      <Tooltip
-        title={drawerOpen ? '' : '타입별 도면 분석'}
-        placement="right"
-        arrow
-      >
-        <ListItemButton
-          selected={currentView === 'drawing-quantity'}
-          onClick={() => handleViewChange('drawing-quantity')}
-          sx={constructionSectionSx}
-        >
-
-          <ListItemText
-            primary="타입별 도면 분석"
-            sx={{ opacity: drawerOpen ? 1 : 0 }}
-          />
-        </ListItemButton>
-      </Tooltip>
-      )}
+            {canAccessView(drawingQuantityMenu.value) && (
+              <ListItemButton
+                disabled={drawingQuantityMenu.disabled}
+                selected={!drawingQuantityMenu.disabled && currentView === drawingQuantityMenu.value}
+                onClick={drawingQuantityMenu.disabled ? undefined : () => handleViewChange(drawingQuantityMenu.value)}
+                sx={constructionSectionSx}
+              >
+                <ListItemText primary={drawingQuantityMenu.label} />
+                {drawingQuantityMenu.statusLabel && <span className="erp-menu-status">{drawingQuantityMenu.statusLabel}</span>}
+              </ListItemButton>
+            )}
 
 
 

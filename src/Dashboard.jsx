@@ -3635,7 +3635,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               />
             )}
 
-          {currentView === 'drawing-quantity' && activeProjectName && (
+          {currentView === 'drawing-quantity' && activeProjectName && canAccessView(currentView, activeProjectName) && (
             <DrawingQuantityAnalysis
               projectName={activeProjectName}
               userProfile={activeUserProfile}
