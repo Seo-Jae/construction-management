@@ -66,7 +66,10 @@ import { claimRoundOptions, compareClaimItems, getClaimNeighbors, parseClassific
 import './ProgressClaimManagement.css';
 import { parseStandardClaimWorkbook, populateClaimTemplate, readNumber, readText, writeClaimTemplate } from '../utils/progressClaimTemplate.js';
 import ClaimWorksheet from '../components/ClaimWorksheet';
-import { claimProcessColumn, claimQuantityColumn, startClaimItems } from '../utils/claimWorksheet';
+import {
+  applyClaimSheetChanges, claimProcessColumn, claimQuantityColumn, claimSheetRows,
+  restoreClaimFormulas, serializeClaimFormulas, startClaimItems,
+} from '../utils/claimWorksheet';
 
 const DIRECT_SECTION_START = '[직접공사비]';
 const GRAND_TOTAL_LABEL = '공사비합계';
@@ -725,7 +728,7 @@ const buildSourceKey = ({
 const normalizeContractItemIdentities = (sourceItems) => {
   const duplicateCounter = new Map();
 
-  return sourceItems.map((item, index) => {
+  const normalized = sourceItems.map((item, index) => {
     const rawClassification = String(
       item?.classification || item?.housing_type || '',
     ).trim();
@@ -760,6 +763,7 @@ const normalizeContractItemIdentities = (sourceItems) => {
       work_zone: workZone,
     };
   });
+  return restoreClaimFormulas(normalized, sourceItems);
 };
 
 const parseDirectCostWorksheet = (worksheet) => {
@@ -1087,7 +1091,7 @@ export default function ProgressClaimManagement({
     return data || null;
   }, [projectName]);
 
-  const applyWorkDraft = useCallback((draft) => {
+  const applyWorkDraft = useCallback((draft, existingId = null) => {
     const draftItems = Array.isArray(draft?.items)
       ? normalizeContractItemIdentities(
           draft.items.map((item) => ({
@@ -1100,9 +1104,13 @@ export default function ProgressClaimManagement({
         )
       : [];
 
-    setActiveClaimId(null);
+    setActiveClaimId(existingId);
     setActiveClaimStatus('draft');
-    setHasUnsavedChanges(false);
+    setHasUnsavedChanges(Boolean(existingId));
+    setSavedDraft(existingId ? {
+      items: draftItems, claimNo: Number(draft.claim_no), baseMonth: String(draft.base_month).slice(0, 7),
+      contractVersionLabel: draft.contract_version_label || DEFAULT_CONTRACT_VERSION,
+    } : null);
     setClaimNo(Number(draft?.claim_no) || 1);
     setBaseMonth(String(draft?.base_month || '').slice(0, 7));
     setContractVersionLabel(
@@ -1144,6 +1152,7 @@ export default function ProgressClaimManagement({
         }
       } catch (draftError) {
         console.warn('기성 임시저장 조회 오류:', draftError);
+        if (!cancelled) setErrorMessage('임시저장 자료를 불러오지 못했습니다. ' + draftError.message);
       }
 
       setClaimNo(nextDefaults.claimNo);
@@ -1256,8 +1265,11 @@ export default function ProgressClaimManagement({
 
   const handleEditQuantity = (original, next) => {
     if (isClaimLocked || busy) return;
+    const updated = applyClaimSheetChanges(items, claimSheetRows(items, getProcessDisplayLabel), [
+      { id: original.source_key, key: 'current_quantity', value: next.current_quantity },
+    ]);
     setHasUnsavedChanges(true);
-    setItems(rows => rows.map(row => row === original ? next : row));
+    setItems(updated);
   };
 
   const validItems = useMemo(
@@ -2257,7 +2269,7 @@ export default function ProgressClaimManagement({
     setErrorMessage('');
 
     try {
-      const payload = items.map((item) => ({
+      const payload = serializeClaimFormulas(items).map((item) => ({
         ...item,
         process_type: encodeProcessTypes(decodeProcessTypes(item.process_type)),
       }));
@@ -2328,7 +2340,7 @@ export default function ProgressClaimManagement({
     setErrorMessage('');
 
     try {
-      const payload = validItems.map(claimPayload);
+      const payload = serializeClaimFormulas(validItems).map(claimPayload);
       const { data, error } = await supabase.rpc('save_progress_claim', {
         p_project_name: projectName,
         p_contract_version_label: contractVersionLabel.trim(),
@@ -2613,6 +2625,18 @@ export default function ProgressClaimManagement({
       if (error) throw error;
 
       const claim = data?.claim;
+      if (claim?.status === 'draft') {
+        const draft = await loadWorkDraft(claim.claim_no).catch(() => {
+          setErrorMessage('임시저장 여부를 확인하지 못해 회차 저장본을 열었습니다.');
+          return null;
+        });
+        if (draft && Date.parse(draft.updated_at) > Date.parse(claim.updated_at) &&
+            draft.contract_version_label === claim.contract_version_label &&
+            editorWindow.confirm(claim.claim_no + '회차에 더 최근에 임시저장한 자료가 있습니다. 불러오시겠습니까?')) {
+          applyWorkDraft(draft, claimId);
+          return;
+        }
+      }
       const detailItems = normalizeContractItemIdentities(
         (data?.items || []).map((item) => ({
           ...item,
@@ -3776,7 +3800,7 @@ export default function ProgressClaimManagement({
                 {blankSheet ? <span>{busy ? '기성 자료를 불러오는 중입니다.' : canStartSheet
                   ? '빈 양식 · 품목을 불러오거나 기성 양식을 업로드하면 금회 수량을 입력할 수 있습니다.'
                   : '빈 양식 · 기성 양식을 업로드하거나 저장된 회차를 열어 주세요.'}</span> :
-                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : excel ? `${claimQuantityColumn}열 금회 수량 · ${claimProcessColumn}열 공정 연결 · Ctrl+S 임시저장 · 수식은 계산값만 저장, 서식은 화면에만 적용` : '금회 수량 입력 · Enter로 다음 행 이동'}</span>}
+                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : excel ? `${claimQuantityColumn}열 금회 수량 · ${claimProcessColumn}열 공정 연결 · Ctrl+S 임시저장 · 수식과 계산값 저장 · 서식은 화면에만 적용` : '금회 수량 입력 · Enter로 다음 행 이동'}</span>}
                 <b>금회 직접기성 {formatMoney(currentTotal)}원</b>
               </footer>
             </section>

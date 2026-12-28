@@ -1,5 +1,5 @@
 import { claimAmount, parseClaimQuantity, updateClaimQuantity } from './progressClaimReview.js';
-import { completeFormula, evaluateExpression } from './workbookExpression.js';
+import { completeFormula, evaluateExpression, formulaReferences, mapWorksheetReferences } from './workbookExpression.js';
 import { CLAIM_FIRST_ROW, excelColumn } from './laborWorkbookLayout.js';
 
 const accounting = { numberFormat: 'accounting', decimals: 0, symbol: '', zeroText: '-' };
@@ -32,30 +32,88 @@ export const claimColumns = [
 ];
 
 const fieldsByLetter = new Map(claimColumns.map((field, index) => [excelColumn(index), field.key]));
-// Session-only. Item copies and undo keep the expression, JSON saves only the computed quantity.
+// Only claim saves serialize formulas. Contract master sync and next rounds must not inherit them.
 const quantityFormula = Symbol('claimQuantityFormula');
 export const claimQuantityColumn = excelColumn(claimColumns.findIndex(field => field.key === 'current_quantity'));
 export const claimProcessColumn = excelColumn(claimColumns.findIndex(field => field.key === 'processLabel'));
 const dependsOnQuantity = new Set(['current', 'cumulative_quantity', 'cumulative', 'remainingQuantity', 'remaining',
   'cumulative_rate']);
 
-export function claimSheetRows(items, processLabel) {
-  // Suppress stale cell addresses in a filtered or regrouped view. The underlying
-  // references remain live and the formula is visible again in its original view.
-  const matchingViews = new Map();
+// Keep only referenced rows, including the interior of ranges, instead of
+// storing a copy of the entire sheet for every formula.
+function bindFormula(text, lookup) {
+  const bindings = {};
+  const rowNumber = ref => Number(ref.match(/\d+$/)?.[0]);
+  for (const { from, to = from, wholeColumn } of formulaReferences(text)) {
+    const first = Math.min(rowNumber(from), rowNumber(to));
+    const last = Math.max(rowNumber(from), rowNumber(to));
+    if (wholeColumn || !Number.isInteger(first)) throw Error('참조할 행 번호를 지정해 주세요.');
+    for (let row = first; row <= last; row++) {
+      const id = lookup(row);
+      if (!id) throw Error('참조할 품목을 찾을 수 없습니다. 셀 주소를 확인해 주세요.');
+      bindings[row] = id;
+    }
+  }
+  return { text, bindings };
+}
+
+export function serializeClaimFormulas(items) {
+  const ids = new Set(items.map(item => item.source_key));
   return items.map(item => {
     const formula = item[quantityFormula];
-    if (formula && !matchingViews.has(formula.rowIds)) {
-      matchingViews.set(formula.rowIds, formula.rowIds.length === items.length &&
-        items.every((row, i) => row.source_key === formula.rowIds[i]));
+    if (!formula) return item;
+    if (Object.values(formula.bindings).some(id => !ids.has(id))) {
+      throw Error(item.item_name + ' 수식이 저장에서 제외되는 품목을 참조합니다. 오류 행을 먼저 확인해 주세요.');
     }
+    const saved = { ...item, quantity_formula: formula };
+    delete saved[quantityFormula];
+    return saved;
+  });
+}
+
+export function restoreClaimFormulas(items, sourceItems = items) {
+  const ids = new Map(sourceItems.map((item, i) => [item.source_key, items[i].source_key]));
+  return items.map(item => {
+    if (!Object.hasOwn(item, 'quantity_formula')) return item;
+    const { quantity_formula: formula, ...rest } = item;
+    if (formula == null) return rest;
+    if (typeof formula.text !== 'string' || !formula.text.startsWith('=')) {
+      throw Error(item.item_name + '의 저장된 수식을 확인해 주세요.');
+    }
+    rest[quantityFormula] = bindFormula(formula.text, row => ids.get(formula.bindings?.[row]));
+    return rest;
+  });
+}
+
+function displayedFormula(formula, positions) {
+  if (!formula) return;
+  const position = row => positions.get(formula.bindings[row]);
+  const rows = Object.keys(formula.bindings).map(Number);
+  if (rows.every(row => position(row) === row)) return formula.text;
+  // Never show a reference to a different item when a filter hides a source
+  // or inserts unrelated rows in the middle of a range.
+  if (rows.some(row => !position(row))) return;
+  for (const { from, to } of formulaReferences(formula.text)) {
+    if (!to) continue;
+    const a = Number(from.match(/\d+$/)[0]), b = Number(to.match(/\d+$/)[0]);
+    for (let i = Math.min(a, b); i < Math.max(a, b); i++) {
+      if (position(i + 1) !== position(i) + 1) return;
+    }
+  }
+  return mapWorksheetReferences(formula.text, ref => ({ ...ref, row: position(ref.row) }));
+}
+
+export function claimSheetRows(items, processLabel) {
+  const positions = new Map(items.map((item, i) => [item.source_key, CLAIM_FIRST_ROW + i]));
+  return items.map(item => {
+    const formula = displayedFormula(item[quantityFormula], positions);
     const contract = claimAmount(item, 'contract'), cumulative = claimAmount(item, 'cumulative');
     const current = claimAmount(item, 'current');
     const prices = [item.material_unit_price, item.labor_unit_price, item.expense_unit_price];
     const contractUnitPrice = prices.includes('혼합') ? '혼합' : prices.reduce((sum, price) => sum + (Number(price) || 0), 0);
     return {
       ...item, id: item.source_key, original: item, contractUnitPrice, contract, cumulative, current,
-      ...(formula && matchingViews.get(formula.rowIds) && { _formulas: { current_quantity: formula.text } }),
+      ...(formula && { _formulas: { current_quantity: formula } }),
       previous: claimAmount(item, 'previous'),
       remaining: contract - cumulative, remainingQuantity: item.contract_quantity - item.cumulative_quantity,
       processLabel: item.group_process_mixed ? '공정 혼합' : processLabel(item.process_type) || '공정 선택',
@@ -73,15 +131,15 @@ export function applyClaimSheetChanges(items, rows, changes) {
   for (const item of items) {
     if (item[quantityFormula]) edits.set(item.source_key, item[quantityFormula]);
   }
-  // Share the same row order across formulas entered one at a time.
-  let rowIds = edits.values().next().value?.rowIds;
-  if (rowIds && (rowIds.length !== rows.length || !rows.every((row, i) => row.id === rowIds[i]))) rowIds = null;
   for (const change of changes) {
     if (change.key !== 'current_quantity' || !positions.has(change.id)) throw Error('금회 수량만 수정할 수 있습니다.');
     const text = String(change.value).trim();
     if (text.startsWith('=')) {
-      rowIds ??= rows.map(row => row.id);
-      edits.set(change.id, { text: completeFormula(text), rowIds });
+      try {
+        edits.set(change.id, bindFormula(completeFormula(text), row => rows[row - CLAIM_FIRST_ROW]?.id));
+      } catch (error) {
+        throw Error(claimQuantityColumn + (positions.get(change.id) + CLAIM_FIRST_ROW) + ' · ' + error.message, { cause: error });
+      }
     } else edits.set(change.id, { value: change.value });
   }
   const updates = new Map(), pending = new Set();
@@ -96,7 +154,7 @@ export function applyClaimSheetChanges(items, rows, changes) {
       if (edit.text) {
         value = evaluateExpression(edit.text, (address, sheet) => {
           const ref = /^([A-Z]+)(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
-          const refId = ref && edit.rowIds[Number(ref[2]) - CLAIM_FIRST_ROW];
+          const refId = ref && edit.bindings[Number(ref[2])];
           const key = ref && fieldsByLetter.get(ref[1]);
           if (!byId.has(refId) || !key || sheet) throw Error('셀 주소를 확인해 주세요.');
           if (edits.has(refId) && (key === 'current_quantity' || dependsOnQuantity.has(key))) {

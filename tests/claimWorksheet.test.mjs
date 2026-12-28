@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyClaimSheetChanges, claimColumns, claimSheetRows, startClaimItems, claimQuantityColumn, claimProcessColumn } from '../src/utils/claimWorksheet.js';
+import {
+  applyClaimSheetChanges, claimColumns, claimSheetRows, startClaimItems, claimQuantityColumn, claimProcessColumn,
+  restoreClaimFormulas, serializeClaimFormulas,
+} from '../src/utils/claimWorksheet.js';
 import { workbookLayout, positionWorksheetHeaders, worksheetCellAddress, excelColumn } from '../src/utils/laborWorkbookLayout.js';
 import { formatCell } from '../src/utils/laborSheetFormatting.js';
 
@@ -114,7 +117,7 @@ test('동일 품목 필터 후 붙여넣기와 수식 계산은 원래 행에 �
   assert.equal(applyClaimSheetChanges(result, [row], [edit('a', '')])[0].current_quantity, 0);
 });
 
-test('접힌 비용 열과 절대참조·범위·금회 금액 수식이 연쇄 계산되고 저장 자료에는 값만 남는다', () => {
+test('접힌 비용 열과 절대참조·범위·금회 금액 수식이 연쇄 계산되고 계약 원본에는 수식이 섞이지 않는다', () => {
   const view = list => claimSheetRows(list, x => x);
   const first = applyClaimSheetChanges(items, view(items), [
     edit('c', '=SUM(O6:O7)'), edit('b', '=P6/$K$6+1'), edit('a', '=SUM(E6,G6,I6)/100'),
@@ -130,6 +133,43 @@ test('접힌 비용 열과 절대참조·범위·금회 금액 수식이 연쇄 
   const replaced = applyClaimSheetChanges(second, view(second), [edit('b', '11'), edit('a', '1')]);
   assert.deepEqual(replaced.map(i => i.current_quantity), [1, 11, 12]);
   assert.equal(view(replaced)[1]._formulas, undefined);
+});
+
+const save = list => JSON.parse(JSON.stringify(serializeClaimFormulas(list)));
+const view = list => claimSheetRows(list, x => x);
+
+test('기성 회차와 임시본을 JSON으로 재조회한 후 수식·범위·금액이 다시 계산된다', () => {
+  const saved = save(applyClaimSheetChanges(items, view(items), [
+    edit('a', '=SUM(E6,G6,I6)/100'), edit('b', '=P6/$K$6+1'), edit('c', '=SUM(O6:O7)'),
+  ]));
+  assert.deepEqual(saved[1].quantity_formula, { text: '=P6/$K$6+1', bindings: { 6: 'a' } });
+  assert.deepEqual(saved.map(i => i.current_quantity), [3, 4, 7]);
+  const loaded = restoreClaimFormulas(saved);
+  assert.deepEqual(view(loaded).map(r => r._formulas.current_quantity), saved.map(i => i.quantity_formula.text));
+  assert.throws(() => applyClaimSheetChanges(loaded, view(loaded), [edit('a', '=O8')]), /순환 참조/);
+  const edited = applyClaimSheetChanges(loaded, view(loaded), [edit('a', 10)]);
+  const reopened = restoreClaimFormulas(save(edited));
+  assert.equal(view(reopened)[0]._formulas, undefined);
+  assert.deepEqual(reopened.map(i => i.current_quantity), [10, 11, 21]);
+  assert.equal(view(reopened)[2].current, 6300);
+  assert.equal(view(reopened)[2].cumulative, 12299);
+  assert.equal(view(reopened)[2].remaining, 17701);
+  assert.equal(view(reopened)[2].cumulative_rate, 12299 / 30000);
+  assert.ok(startClaimItems(saved, true).every(i => i.current_quantity === 0 && !i.quantity_formula));
+  assert.deepEqual(restoreClaimFormulas(items.map(i => ({ ...i, quantity_formula: null }))), items);
+});
+
+test('필터에서 입력한 참조는 품목 키 정규화와 정렬 후에도 원래 품목을 가리킨다', () => {
+  const edited = applyClaimSheetChanges(items, visible, [edit('c', 5), edit('a', '=$O$6*2')]);
+  assert.throws(() => serializeClaimFormulas(edited.slice(0, 2)), /제외되는 품목/);
+  const saved = save(edited);
+  assert.throws(() => restoreClaimFormulas(saved.slice(0, 2)), /참조할 품목/);
+  const loaded = restoreClaimFormulas(saved.map(i => ({ ...i, source_key: 'new-' + i.source_key })), saved);
+  assert.equal(view(loaded)[0]._formulas.current_quantity, '=$O$8*2');
+  assert.equal(view([loaded[2], loaded[0]])[1]._formulas.current_quantity, '=$O$6*2');
+  assert.equal(view([loaded[0]])[0]._formulas, undefined);
+  const next = applyClaimSheetChanges(loaded, view(loaded), [edit('new-c', 11)]);
+  assert.deepEqual(next.map(i => i.current_quantity), [22, 0, 11]);
 });
 
 test('기성 수식은 필터 변경 후에도 다른 품목으로 바뀌지 않는다', () => {
