@@ -30,7 +30,13 @@ import PersonOutlined from '@mui/icons-material/PersonOutlined';
 import CompareArrows from '@mui/icons-material/CompareArrows';
 import History from '@mui/icons-material/History';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
-import { groupPermissions, resolvePermission, updateOverrides } from '../utils/memberPermissions.js';
+import {
+  LABOR_CLOSE,
+  canCopyRegular,
+  groupPermissions,
+  resolvePermission,
+  updateOverrides,
+} from '../utils/memberPermissions.js';
 import MemberPermissionTree, { ScopeSelect, MenuEditor } from './MemberPermissionTree.jsx';
 import './UserManagement.css';
 import { supabase } from '../supabaseClient';
@@ -166,11 +172,11 @@ const buildCommonOverridesForPermissionCopy = ({
   );
 
   const projectSpecificOverrides = normalizePermissionOverrides(targetDraft?.permissionOverrides).filter(
-    (item) => item.scopeKey !== PERMISSION_SCOPE_COMMON,
+    (item) => item.scopeKey !== PERMISSION_SCOPE_COMMON || item.permissionKey === LABOR_CLOSE,
   );
 
   const commonOverrides = (Array.isArray(permissions) ? permissions : [])
-    .filter((permission) => !permission.is_sensitive)
+    .filter(canCopyRegular)
     .flatMap((permission) => {
       const permissionKey = String(permission.permission_key || '').trim();
       if (!permissionKey) return [];
@@ -676,7 +682,7 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
     );
 
     const regularDifferences = (accessCatalog.permissions || [])
-      .filter((permission) => !permission.is_sensitive)
+      .filter(canCopyRegular)
       .filter((permission) => {
         const permissionKey = String(permission.permission_key || '').trim();
         return sourceGrantedSet.has(permissionKey) !== targetGrantedSet.has(permissionKey);
@@ -1822,7 +1828,8 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
 
                 <Typography sx={{ color: '#64748b', fontSize: '0.6rem', lineHeight: 1.55 }}>
                   사용자 구분·직급·접근현장·권한 템플릿은 변경하지 않습니다. 기준 계정의 '모든 접근현장 공통'
-                  실제 권한과 특수권한만 맞추며, 대상 계정에 이미 설정된 현장별 예외권한은 유지합니다.
+                  실제 권한과 특수권한만 맞추며, 대상 계정에 이미 설정된 현장별 예외와 노임 월마감 권한은
+                  유지합니다.
                 </Typography>
               </Box>
             </>
@@ -2085,7 +2092,7 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
             {' → '}
             대상: {selectedAccount?.manager_name || selectedAccount?.email || '-'}
             <br />
-            모든 접근현장 공통 권한과 특수권한의 차이만 표시합니다.
+            공통 권한과 특수권한의 차이를 표시합니다. 노임 월마감은 별도로 지정합니다.
           </Alert>
 
           {permissionCopyDifferences.length === 0 ? (

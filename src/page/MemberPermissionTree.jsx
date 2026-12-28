@@ -1,3 +1,4 @@
+import { LABOR_CLOSE, followsLaborEdit } from '../utils/memberPermissions.js';
 import { useState } from 'react';
 import { permissionBatch, resolvePermission } from '../utils/memberPermissions.js';
 
@@ -6,7 +7,7 @@ const notes = {
   'construction.weekly_overview': '담당자에게는 주간 업무 총괄 메뉴가 표시되지 않습니다.',
   'construction.weekly_archive': '담당자에게는 주간 업무 총괄 메뉴가 표시되지 않습니다.',
   'construction.dashboard': '현장 일정 등록과 수정은 Dashboard 수정 권한이 필요합니다.',
-  'labor.statement': '작성 권한에는 문서 저장과 월마감이 포함됩니다. 노임 조회 권한도 확인하세요.',
+  'labor.statement': '문서 작성과 저장에 사용합니다. 담당자의 월마감은 별도로 허용하세요.',
   'material.input': '일위대가 작성, 자재 실행물량 산출, 자재 투입 현황의 조회 권한이 함께 바뀝니다.',
   'construction.progress': '공종별 현황 입력과 옵션 관리가 조회 권한을 함께 사용합니다.',
   'report.expense': '본인 지출결의서에 대한 별도 접근 기준은 유지됩니다.',
@@ -29,11 +30,27 @@ export function MenuEditor({ menu, catalog, draft, scope, change }) {
   const fixed = draft.role === '최고관리자' || (scope !== '*' && menu.global);
   const effectiveScope = menu.global ? '*' : scope;
   const state = (key) => resolvePermission(catalog, draft, key, effectiveScope);
+  const close = menu.id === LABOR_CLOSE;
+  if (close && followsLaborEdit(draft.role)) {
+    return (
+      <div className="um-actions">
+        관리자와 최고관리자는 기존 내역서 작성 권한에 따라 월마감할 수 있습니다.
+      </div>
+    );
+  }
   const dashboard = menu.id === 'construction.dashboard';
   const dashboardKeys = ['construction.dashboard.view', 'construction.dashboard.manage'];
   const mode = !state(dashboardKeys[0]).granted ? 'deny' : state(dashboardKeys[1]).granted ? 'edit' : 'view';
   return (
     <div className="um-actions">
+      {close && (
+        <small>
+          노임 조회와 내역서 작성이 모두 필요합니다.{' '}
+          {scope === '*'
+            ? '공통 허용은 모든 접근 현장에 적용됩니다. 한 곳만 허용하려면 먼저 현장을 선택하세요.'
+            : '이 현장에만 적용합니다.'}
+        </small>
+      )}
       {notes[menu.id] && <small>{notes[menu.id]}</small>}
       {menu.global && scope !== '*' && <small>전체 현장 공통에서 설정하는 메뉴입니다.</small>}
       {dashboard && dashboardKeys.every((key) => menu.actions.some((p) => p.permission_key === key)) && (
@@ -66,7 +83,7 @@ export function MenuEditor({ menu, catalog, draft, scope, change }) {
               <strong>{p.action_label}</strong>
               {p.is_preparing && ' · 준비 중'}
               <small>
-                템플릿 {base ? '허용' : '미부여'} › 개인 {effectLabel[common]}
+                {close ? '기본 미부여' : base ? '템플릿 허용' : '템플릿 미부여'} › 개인 {effectLabel[common]}
                 {effectiveScope !== '*' && ' › 현장 ' + effectLabel[project]}
               </small>
             </div>
@@ -120,8 +137,8 @@ export default function MemberPermissionTree({ groups, ask, ...props }) {
                         변경합니다.
                       </p>
                       <p>
-                        특수권한, 준비 중인 기능과 다른 범위의 설정은 유지됩니다. 저장 전까지 변경을 취소할 수
-                        있습니다.
+                        노임 월마감, 특수권한, 준비 중인 기능과 다른 범위의 설정은 유지됩니다. 저장 전까지
+                        변경을 취소할 수 있습니다.
                       </p>
                       {menus.some((m) => m.id === 'report.expense') && (
                         <p>담당자와 관리자의 소속 현장 지출결의서 기본 접근은 유지됩니다.</p>

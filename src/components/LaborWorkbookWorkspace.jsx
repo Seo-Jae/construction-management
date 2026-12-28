@@ -260,7 +260,7 @@ export default function LaborWorkbookWorkspace(props){
 }
 
 function LaborWorkbookView(props) {
-  const {popup,projectName,currentUserId,currentUserName,canManage,versions,onReadVersion,onSave,buildingConfigs=EMPTY_CONFIG,
+  const {popup,projectName,currentUserId,currentUserName,canManage,canCloseMonth=false,versions,onReadVersion,onSave,buildingConfigs=EMPTY_CONFIG,
     session,contract,windowView,getViews,openView,closeView}=props;
   const {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy:workbookBusy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
@@ -680,9 +680,12 @@ function LaborWorkbookView(props) {
   const monthControls=displayed&&<div className="lw-month-controls">
     <LaborMonthNavigation popup={popup} month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives}
       unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>
-    <button type="button" disabled={!editable} onClick={()=>{setError('');setClosePreview(true);}}>월마감</button>
+    <button type="button" disabled={!editable||!canCloseMonth}
+      title={canCloseMonth?undefined:'이 현장의 노임 월마감 권한이 필요합니다.'}
+      onClick={()=>{setError('');setClosePreview(true);}}>월마감</button>
   </div>;
   async function closeMonth(){
+    if(!canCloseMonth||!editable)throw Error('현재 문서를 월마감할 권한이 없습니다.');
     requireSavedDocument('월마감');
     const report=(percent,detail)=>setCloseProgress({percent,detail});
     try{
@@ -1260,7 +1263,7 @@ function LaborWorkbookView(props) {
         onApply={applyExpenseLedgerLinks} onClose={closeLaborDialog}/>}
     {displayed&&directLaborDialog?.sheet==='process'&&<WorkbookRelatedLabor records={directLaborRecords(displayed)} month={displayed.month}
       onClose={()=>setDirectLaborDialog(null)}/>}
-    {closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
+    {canCloseMonth&&closeSummary&&<WorkbookMonthClosePreview month={state.month} summary={closeSummary} issues={closeIssues} error={error}
       progress={closeProgress} busy={busy} onReviewCell={openCloseReviewCell} onClose={()=>action(closeMonth)} onCancel={()=>{setClosePreview(false);setError('');}}/>}
     {closeResult&&<WorkbookMonthCloseResult {...closeResult} onDismiss={()=>setCloseResult(null)}/>}
     {settings&&displayed&&<div className="sheet-dialog-backdrop"><div className="sheet-dialog lw-rates"><h3>공제율 설정</h3><p>원본 엑셀의 계산값을 초기 기준으로 옮겼습니다. 적용할 요율을 직접 설정할 수 있습니다.</p>{!persisted&&!history&&<label>첫 작성월<input type="month" disabled={!editable} value={displayed.month} onChange={e=>{if(e.target.value)edit(next=>({...next,month:e.target.value}));}}/></label>}<label>작성자<input readOnly value={author||''}/></label>{Object.keys(DEFAULT_RATES).map((k,i)=><label key={k}>{['일당 비과세 기준','소득세 계산율','소득세 최소액','주민세율','국민연금율','건강보험율','장기요양율','고용보험율','보험 적용 공수'][i]}<input type="number" step="any" min="0" disabled={!editable} value={displayed.rates[k]} onChange={e=>edit(next=>({...next,rates:{...next.rates,[k]:e.target.value}}))}/></label>)}<button onClick={()=>setSettings(false)}>닫기</button></div></div>}

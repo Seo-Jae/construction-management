@@ -64,6 +64,7 @@ import './workspace.css';
 import DashboardToast from './components/DashboardToast.jsx';
 import DashboardPageHeader from './components/DashboardPageHeader.jsx';
 import DailyReport from './page/DailyReport.jsx';
+import { canCloseLaborMonth } from './utils/memberPermissions.js';
 import { DraftNavigation, useDraftNavigation } from './hooks/useDraftNavigation.jsx';
 import { formatYYMMDD, normalizeDailyReportJob, reportDateFromKey } from './utils/dailyReportCalendar.js';
 import MonthlyWorkerStatus from './page/MonthlyWorkerStatus.jsx';
@@ -995,6 +996,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               ? fallbackProjectName
               : accessibleProjectNames[0] || ''
           );
+
+  const canWriteLabor = Boolean(isSuperAdmin || hasPermission('labor.statement.manage', activeProjectName) === true);
 
   const canManageAttendance = Boolean(
     isSuperAdmin ||
@@ -3657,7 +3660,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   setBuildingConfigSnapshot(current => current?.projectName === projectName ? { projectName, configs } : current);
                   setBuildingSetupVersion(version => version + 1);
                 }}
-                canManage={Boolean(isSuperAdmin || hasPermission('labor.statement.manage', activeProjectName) === true)}
+                canManage={canWriteLabor}
+                canCloseMonth={canCloseLaborMonth(userRole, activeProjectName, canWriteLabor, runtimeAccess?.permissionOverrides)}
               />
             )}
 

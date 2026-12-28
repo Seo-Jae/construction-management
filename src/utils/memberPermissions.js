@@ -1,3 +1,18 @@
+export const LABOR_CLOSE = 'labor.statement.close';
+export const followsLaborEdit = (role) => role === '최고관리자' || role === '관리자';
+
+// Closing is never granted by an ordinary template, account copy or read-only batch.
+export function canCloseLaborMonth(role, project, canEdit, overrides = []) {
+  if (!project || !canEdit) return false;
+  if (followsLaborEdit(role)) return true;
+  const effect = (scope) =>
+    overrides.find((o) => o.permissionKey === LABOR_CLOSE && o.scopeKey === scope)?.effect;
+  return (effect(project) ?? effect('*')) === 'allow';
+}
+
+export const canCopyRegular = (permission) =>
+  !permission.is_sensitive && permission.permission_key !== LABOR_CLOSE;
+
 // One entry per underlying permission family, including screens that share a gate.
 const sections = [
   [
@@ -48,6 +63,7 @@ const sections = [
     [
       ['labor.cost', '노임 조회 · 계약 및 실행내역'],
       ['labor.statement', '내역서 작성'],
+      [LABOR_CLOSE, '노임 월마감'],
       ['labor.documents', '노임 서류'],
     ],
   ],
@@ -97,7 +113,7 @@ export function groupPermissions(permissions) {
   const families = new Map();
   for (const p of permissions) {
     if (p.is_sensitive || !p.permission_key) continue;
-    const id = p.permission_key.replace(/\.[^.]+$/, '');
+    const id = p.permission_key === LABOR_CLOSE ? LABOR_CLOSE : p.permission_key.replace(/\.[^.]+$/, '');
     if (!families.has(id)) families.set(id, []);
     families.get(id).push(p);
   }
@@ -125,9 +141,11 @@ export function groupPermissions(permissions) {
 }
 
 export function resolvePermission(catalog, draft, key, scope = '*') {
-  const base = catalog.templatePermissions.some(
-    (p) => p.template_code === draft.permissionTemplateCode && p.permission_key === key,
-  );
+  const base =
+    key !== LABOR_CLOSE &&
+    catalog.templatePermissions.some(
+      (p) => p.template_code === draft.permissionTemplateCode && p.permission_key === key,
+    );
   const lookup = (s) =>
     draft.permissionOverrides.find((o) => o.permissionKey === key && o.scopeKey === s)?.effect;
   const common = lookup('*');
@@ -135,14 +153,32 @@ export function resolvePermission(catalog, draft, key, scope = '*') {
   const direct = scope === '*' ? common : project;
   const effect = project || common;
   const fixed = draft.role === '최고관리자';
-  const granted = fixed || (effect ? effect === 'allow' : base);
+  const close = key === LABOR_CLOSE;
+  const granted = close
+    ? canCloseLaborMonth(
+        draft.role,
+        scope,
+        resolvePermission(catalog, draft, 'labor.statement.manage', scope).granted &&
+          (followsLaborEdit(draft.role) ||
+            resolvePermission(catalog, draft, 'labor.cost.view', scope).granted),
+        draft.permissionOverrides,
+      )
+    : fixed || (effect ? effect === 'allow' : base);
   return {
     base,
     common,
     project,
     direct: direct || 'inherit',
     granted,
-    label: fixed ? '최고관리자' : granted ? '허용' : effect === 'deny' ? '차단' : '미부여',
+    label: fixed
+      ? '최고관리자'
+      : granted
+        ? '허용'
+        : close && (followsLaborEdit(draft.role) || effect === 'allow')
+          ? '작성 불가'
+          : effect === 'deny'
+            ? '차단'
+            : '미부여',
   };
 }
 
@@ -152,7 +188,10 @@ export function permissionBatch(menus, effect, scope) {
     return menu.actions
       .filter(
         (p) =>
-          !p.is_sensitive && !p.is_preparing && (effect !== 'allow' || p.permission_key.endsWith('.view')),
+          p.permission_key !== LABOR_CLOSE &&
+          !p.is_sensitive &&
+          !p.is_preparing &&
+          (effect !== 'allow' || p.permission_key.endsWith('.view')),
       )
       .map((p) => ({ permissionKey: p.permission_key, effect }));
   });

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LABOR_CLOSE,
+  canCloseLaborMonth,
+  canCopyRegular,
   groupPermissions,
   permissionBatch,
   resolvePermission,
@@ -87,4 +90,47 @@ test('project overrides do not affect other sites or global menus, super admin s
   assert.equal(resolvePermission(catalog, draft, view, '용인').granted, false);
   assert.equal(resolvePermission(catalog, draft, view, '서울').granted, true);
   assert.equal(resolvePermission(catalog, { ...draft, role: '최고관리자' }, view, '용인').granted, true);
+});
+
+test('workbook editing alone never confers closing on staff, and project exceptions take priority', () => {
+  const allow = { permissionKey: LABOR_CLOSE, scopeKey: '용인', effect: 'allow' };
+  const common = { ...allow, scopeKey: '*' };
+  const deny = { ...allow, effect: 'deny' };
+  assert.equal(canCloseLaborMonth('담당자', '용인', true), false);
+  assert.equal(canCloseLaborMonth('담당자', '용인', false, [allow]), false);
+  assert.equal(canCloseLaborMonth('담당자', '용인', true, [allow]), true);
+  assert.equal(canCloseLaborMonth('담당자', '서울', true, [allow]), false);
+  assert.equal(canCloseLaborMonth('담당자', '용인', true, [common, deny]), false);
+  assert.equal(canCloseLaborMonth('담당자', '서울', true, [common, deny]), true);
+  for (const role of ['관리자', '최고관리자']) {
+    assert.equal(canCloseLaborMonth(role, '용인', true, [deny]), true);
+    assert.equal(canCloseLaborMonth(role, '용인', false), false);
+  }
+});
+
+test('close has its own menu and cannot be copied or granted by template or batch', () => {
+  const close = make(LABOR_CLOSE);
+  const menus = groupPermissions([close, make(edit)])[0].menus;
+  assert.deepEqual(
+    menus.map((m) => m.entry.permission_key),
+    [edit, LABOR_CLOSE],
+  );
+  for (const effect of ['allow', 'deny', 'inherit']) {
+    assert.ok(!permissionBatch(menus, effect, '*').some((c) => c.permissionKey === LABOR_CLOSE));
+  }
+  assert.equal(canCopyRegular(close), false);
+  const template = {
+    templatePermissions: [view, edit, LABOR_CLOSE].map((permission_key) => ({
+      template_code: 'site',
+      permission_key,
+    })),
+  };
+  assert.equal(resolvePermission(template, base, LABOR_CLOSE).granted, false);
+  assert.equal(resolvePermission(template, { ...base, role: '관리자' }, LABOR_CLOSE).granted, true);
+  assert.equal(resolvePermission(catalog, { ...base, role: '관리자' }, LABOR_CLOSE).granted, false);
+  const grants = [{ scopeKey: '용인', permissionKey: LABOR_CLOSE, effect: 'allow' }];
+  const member = { ...base, permissionOverrides: grants };
+  assert.equal(resolvePermission(template, member, LABOR_CLOSE, '용인').granted, true);
+  assert.equal(resolvePermission(template, member, LABOR_CLOSE, '서울').granted, false);
+  assert.equal(resolvePermission(catalog, member, LABOR_CLOSE, '용인').granted, false);
 });
