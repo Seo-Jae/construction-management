@@ -57,6 +57,7 @@ import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
 import { dashboardNavigation, isDashboardViewHidden } from './utils/dashboardNavigation.js';
+import { StaffAlertsProvider } from './page/MainWorkAlertDialog.jsx';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
 import './workspace.css';
@@ -1034,7 +1035,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const [open, setOpen] = useState(true);
   const [managementMenuAnchor, setManagementMenuAnchor] = useState(null);
-  const [workAlertOpen, setWorkAlertOpen] = useState(false);
   const dailyReportRef = useRef(null);
   const [buildingConfigSnapshot, setBuildingConfigSnapshot] = useState(null);
   const buildingLoadFailed = buildingConfigSnapshot?.projectName === activeProjectName && buildingConfigSnapshot.failed;
@@ -1130,50 +1130,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     String(koreaNow.month).padStart(2, '0'),
     String(koreaNow.day).padStart(2, '0'),
   ].join('-');
-
-  const workAlertHiddenStorageKey =
-    `constructionManagementMainWorkAlertHidden:${user?.id || user?.email || 'anonymous'}:${workAlertTodayKey}`;
-
-  /*
-    담당자가 Main 화면에 들어올 때마다 확인합니다.
-    - 오늘 하루 보지 않기 미선택: Main을 다시 열면 알림이 다시 표시됩니다.
-    - 오늘 하루 보지 않기 선택: 한국시간 기준 해당 날짜 동안 표시하지 않습니다.
-    - 자정이 지나면 storage key가 달라져 다음 날 다시 표시됩니다.
-  */
-  useEffect(() => {
-    if (userRole !== '담당자' || currentView !== 'main') {
-      setWorkAlertOpen(false);
-      return;
-    }
-
-    try {
-      const hiddenToday =
-        window.localStorage.getItem(workAlertHiddenStorageKey) === '1';
-      setWorkAlertOpen(!hiddenToday);
-    } catch (error) {
-      console.warn('Main 업무알림 숨김 상태 확인 실패:', error);
-      setWorkAlertOpen(true);
-    }
-  }, [
-    currentView,
-    userRole,
-    workAlertHiddenStorageKey,
-  ]);
-
-  const handleCloseWorkAlert = (hideToday = false) => {
-    if (hideToday) {
-      try {
-        window.localStorage.setItem(
-          workAlertHiddenStorageKey,
-          '1',
-        );
-      } catch (error) {
-        console.warn('Main 업무알림 오늘 숨김 저장 실패:', error);
-      }
-    }
-
-    setWorkAlertOpen(false);
-  };
 
   const [savedData, setSavedData] = useState({});
   const [savedDataProject, setSavedDataProject] = useState('');
@@ -2987,6 +2943,16 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         overflow: 'hidden',
       }}
     >
+      <StaffAlertsProvider
+        enabled={userRole === '담당자' && runtimeAccessReady}
+        userId={user?.id || activeUserProfile?.auth_user_id}
+        projectName={activeProjectName}
+        today={workAlertTodayKey}
+        view={workspaceView}
+        canDaily={canAccessView('daily', activeProjectName)}
+        canProgress={canAccessView('progress-input', activeProjectName)}
+        canContract={canAccessView('labor-contract', activeProjectName)}
+      >
       <DashboardToast
         message={dashboardToast?.text}
         severity={dashboardToast?.severity}
@@ -3452,11 +3418,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               handlePrevMonth={handlePrevMonth}
               handleNextMonth={handleNextMonth}
               onNavigate={handleSidebarViewChange}
-              workAlertOpen={
-                userRole === '담당자' &&
-                workAlertOpen
-              }
-              onCloseWorkAlert={handleCloseWorkAlert}
             />
           )}
 
@@ -3792,6 +3753,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
         </Box>
       </Box>
+      </StaffAlertsProvider>
     </Box>
     </ProcessLabelsContext.Provider>
     </DraftNavigation.Provider>

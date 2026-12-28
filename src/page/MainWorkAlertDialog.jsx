@@ -1,554 +1,205 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { StaffAlertsContext } from '../components/StaffAlertsContext.js';
+import { Badge, Dialog, IconButton, Tooltip } from '@mui/material';
+import Bell from '@mui/icons-material/NotificationsNoneOutlined';
+import Close from '@mui/icons-material/CloseRounded';
+import Refresh from '@mui/icons-material/RefreshRounded';
+import Arrow from '@mui/icons-material/ArrowForwardRounded';
+import Next from '@mui/icons-material/ChevronRightRounded';
+import Check from '@mui/icons-material/CheckCircleOutlineRounded';
+import Report from '@mui/icons-material/AssignmentOutlined';
+import Progress from '@mui/icons-material/QueryStatsOutlined';
+import Contract from '@mui/icons-material/DescriptionOutlined';
+import { supabase } from '../supabaseClient';
 import { dashboardRead } from '../utils/dashboardReads.js';
 import { monthContracts, monthReports } from '../utils/dashboardMonth.js';
-import { normalizeWorkforceDate } from '../utils/workforceSummary.js';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControlLabel,
-  IconButton,
-  Paper,
-  Stack,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
-import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
-import AssignmentLateRoundedIcon from '@mui/icons-material/AssignmentLateRounded';
-import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
-import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
-import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
-import { supabase } from '../supabaseClient';
+import { ALERT_SESSION_KEY, hiddenKey, readPreference, workAlertRows } from '../utils/staffWorkAlerts.js';
+import './MainWorkAlertDialog.css';
 
-import { countMissingContracts } from '../utils/contractWorkSummary.js';
+const icons = { daily: Report, 'progress-input': Progress, 'labor-contract': Contract };
 
-const pad2 = (value) => String(value).padStart(2, '0');
+// Keep the login decision and query results across per-page toolbar remounts.
+export function StaffAlertsProvider({ enabled, userId, projectName, today, view,
+  canDaily, canProgress, canContract, children }) {
+  const [host, setHost] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
+  const active = enabled && userId && projectName && (canDaily || canProgress || canContract);
+  const scope = JSON.stringify([userId, projectName, today, canDaily, canProgress, canContract]);
+  const key = hiddenKey(userId, today);
+  const onDashboard = view === 'main';
 
-const getKoreaDateKeys = (date = new Date()) => {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
+  const [preference, setPreference] = useState(() => readPreference(userId, today));
+  if (preference.key !== key) setPreference(readPreference(userId, today));
+  const { login, hidden, storageError } = preference;
+  useEffect(() => {
+    if (!active) return;
+    try { sessionStorage.setItem(ALERT_SESSION_KEY, userId); }
+    catch { /* The provider still remembers dismissal until the next reload. */ }
+  }, [active, userId]);
 
-  const values = {};
-
-  formatter.formatToParts(date).forEach((part) => {
-    if (part.type !== 'literal') {
-      values[part.type] = Number(part.value);
-    }
-  });
-
-  const yyyy = String(values.year);
-  const mm = pad2(values.month);
-  const dd = pad2(values.day);
-
-  return {
-    monthKey: `${yyyy}-${mm}`,
-    progressDateKey: `${yyyy}-${mm}-${dd}`,
-    displayDate: `${yyyy}.${mm}.${dd}`,
+  const toggleHidden = (checked) => {
+    try {
+      if (checked) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
+      setPreference(prev => ({ ...prev, hidden: checked, storageError: false }));
+    } catch { setPreference(prev => ({ ...prev, storageError: true })); }
   };
-};
-
-const hasMeaningfulDailyReport = (report) => {
-  if (!report) return false;
-
-  const workers = Array.isArray(report.workers)
-    ? report.workers
-    : [];
-  const tasks = Array.isArray(report.tasks)
-    ? report.tasks
-    : [];
-
-  const hasWorker = workers.some((worker) => {
-    const day = Number(worker?.day) || 0;
-    const night = Number(worker?.night) || 0;
-
-    return Boolean(
-      String(worker?.name || '').trim() ||
-        String(worker?.job || '').trim() ||
-        String(worker?.process || '').trim() ||
-        String(worker?.location || '').trim() ||
-        String(
-          worker?.workContent ||
-            worker?.work_content ||
-            '',
-        ).trim() ||
-        day > 0 ||
-        night > 0,
-    );
-  });
-
-  const hasTask = tasks.some((task) =>
-    Boolean(
-      String(
-        task?.taskName ?? task?.task_name ?? '',
-      ).trim() ||
-        String(task?.amount ?? '').trim(),
-    ),
-  );
-
-  return Boolean(
-    hasWorker ||
-      hasTask ||
-      String(
-        report.today_task ?? report.todayTask ?? '',
-      ).trim() ||
-      String(
-        report.tomorrow_task ?? report.tomorrowTask ?? '',
-      ).trim(),
-  );
-};
-
-const initialSummary = {
-  laborMissingCount: null,
-  dailyReportWritten: null,
-  progressWritten: null,
-};
-
-function WorkAlertRow({
-  icon,
-  title,
-  statusLabel,
-  complete,
-  loading,
-  onMove,
-}) {
-  return (
-    <Paper
-      variant="outlined"
-      sx={{
-        p: { xs: 1.4, sm: 1.7 },
-        borderColor: complete ? '#bbf7d0' : '#fed7aa',
-        bgcolor: complete ? '#f0fdf4' : '#fff7ed',
-        boxShadow: 'none',
-      }}
-    >
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1.2,
-        }}
-      >
-        <Box
-          sx={{
-            width: 38,
-            height: 38,
-            flexShrink: 0,
-            borderRadius: 1.5,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: complete ? '#15803d' : '#c2410c',
-            bgcolor: complete ? '#dcfce7' : '#ffedd5',
-          }}
-        >
-          {icon}
-        </Box>
-
-        <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-          <Typography
-            sx={{
-              color: '#0f172a',
-              fontSize: { xs: '0.87rem', sm: '0.93rem' },
-              fontWeight: 900,
-              letterSpacing: '-0.02em',
-            }}
-          >
-            {title}
-          </Typography>
-
-          {loading ? (
-            <Box
-              sx={{
-                mt: 0.5,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.7,
-                color: '#64748b',
-              }}
-            >
-              <CircularProgress size={13} thickness={5} />
-              <Typography sx={{ fontSize: '0.74rem' }}>
-                확인 중...
-              </Typography>
-            </Box>
-          ) : (
-            <Chip
-              size="small"
-              label={statusLabel}
-              sx={{
-                mt: 0.55,
-                height: 23,
-                color: complete ? '#166534' : '#9a3412',
-                bgcolor: complete ? '#dcfce7' : '#ffedd5',
-                fontSize: '0.7rem',
-                fontWeight: 900,
-              }}
-            />
-          )}
-        </Box>
-
-        <Button
-          variant={complete ? 'outlined' : 'contained'}
-          size="small"
-          endIcon={<ArrowForwardRoundedIcon />}
-          onClick={onMove}
-          sx={{
-            minWidth: 82,
-            flexShrink: 0,
-            whiteSpace: 'nowrap',
-            fontWeight: 900,
-            boxShadow: 'none',
-          }}
-        >
-          이동
-        </Button>
-      </Box>
-    </Paper>
-  );
-}
-
-export default function MainWorkAlertDialog({
-  open,
-  projectName,
-  userId,
-  onClose,
-  onNavigate,
-}) {
-  const dateKeys = useMemo(() => getKoreaDateKeys(), []);
-  const [summary, setSummary] = useState(initialSummary);
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [hideToday, setHideToday] = useState(false);
-
-  const loadSummary = useCallback(async () => {
-    if (!projectName) {
-      setSummary(initialSummary);
-      return;
-    }
-
-    setLoading(true);
-    setErrorMessage('');
-
-    const [reportResult, progressResult, contractResult] =
-      await Promise.all([
-        monthReports(userId, projectName, dateKeys.monthKey),
-        dashboardRead(() => supabase
-          .from('unit_progress')
-          .select('building', {
-            count: 'exact',
-            head: true,
-          })
-          .eq('project_name', projectName)
-          .eq('completion_date', dateKeys.progressDateKey)
-          .neq('status', '작업전')),
-        monthContracts(userId, projectName, dateKeys.monthKey),
-      ]);
-
-    const errorMessages = [];
-
-    if (reportResult.error) {
-      console.error(
-        'Main 알림 출력일보 조회 오류:',
-        reportResult.error,
-      );
-      errorMessages.push('출력일보');
-    }
-
-    if (progressResult.error) {
-      console.error(
-        'Main 알림 공정입력 조회 오류:',
-        progressResult.error,
-      );
-      errorMessages.push('공종별 현황');
-    }
-
-    if (contractResult.error) {
-      console.error(
-        'Main 알림 근로계약 조회 오류:',
-        contractResult.error,
-      );
-      errorMessages.push('근로계약서');
-    }
-
-    const reportRows = reportResult.error
-      ? []
-      : reportResult.data || [];
-    const todayReport = reportRows.find(
-      (row) => normalizeWorkforceDate(row?.date) === dateKeys.progressDateKey,
-    );
-
-    let laborMissingCount = null;
-
-    if (!contractResult.error && !reportResult.error) {
-      laborMissingCount = countMissingContracts(contractResult.data || [], reportRows);
-    }
-
-    setSummary({
-      laborMissingCount,
-      dailyReportWritten: reportResult.error
-        ? null
-        : hasMeaningfulDailyReport(todayReport),
-      progressWritten: progressResult.error
-        ? null
-        : Number(progressResult.count || 0) > 0,
-    });
-
-    if (errorMessages.length > 0) {
-      setErrorMessage(
-        `${errorMessages.join('·')} 상태를 불러오지 못했습니다. 각 업무 화면에서 직접 확인해주세요.`,
-      );
-    }
-
-    setLoading(false);
-  }, [dateKeys, projectName, userId]);
 
   useEffect(() => {
-    if (open) {
-      setHideToday(false);
-      loadSummary();
-    }
-  }, [loadSummary, open]);
+    if (!active) return;
+    let valid = true;
+    const request = { scope, revision, onDashboard };
+    const month = today.slice(0, 7);
+    Promise.all([
+      (canDaily || canContract) && monthReports(userId, projectName, month),
+      canProgress && dashboardRead(() => supabase.from('unit_progress')
+        .select('building', { count: 'exact', head: true })
+        .eq('project_name', projectName).eq('completion_date', today).neq('status', '작업전')),
+      canContract && monthContracts(userId, projectName, month),
+    ]).then(([reports, progress, contracts]) => {
+      if (valid) setSnapshot({ ...request, rows: workAlertRows({
+        today, reports, progress, contracts, canDaily, canProgress, canContract,
+      }) });
+    }).catch(() => {
+      if (valid) setSnapshot({ ...request, rows: workAlertRows({ today, canDaily, canProgress, canContract }) });
+    });
+    return () => { valid = false; };
+  }, [active, scope, userId, projectName, today, canDaily, canProgress, canContract, revision, onDashboard]);
 
-  const handleClose = () => {
-    if (typeof onClose === 'function') {
-      onClose(hideToday);
+  const loading = snapshot?.scope !== scope || snapshot.revision !== revision || snapshot.onDashboard !== onDashboard;
+  const value = active ? {
+    host, login, closeLogin: () => setPreference(prev => ({ ...prev, login: false })), hidden, toggleHidden, storageError,
+    today, projectName, rows: snapshot?.scope === scope ? snapshot.rows : null, loading, refresh,
+  } : null;
+  return <StaffAlertsContext.Provider value={value}>
+    {children}
+    {active && !onDashboard && <div className="wa-slot" ref={setHost} />}
+  </StaffAlertsContext.Provider>;
+}
+
+export default function StaffWorkAlerts({ dashboardPanel, alerts, onNavigate, approvals, unreadCount, refreshApprovals }) {
+  const { rows, projectName, today, loading, refresh, login, closeLogin, host: pageHost,
+    hidden, toggleHidden, storageError } = alerts;
+  const [pageOpen, setPageOpen] = useState(false);
+  const panel = dashboardPanel ? dashboardPanel.active === 'work-alerts' : pageOpen;
+  const host = dashboardPanel?.host || pageHost;
+  const [tab, setTab] = useState('pending');
+  const bell = useRef(null);
+  const closeDashboard = dashboardPanel?.close;
+  const dismiss = useCallback(() => {
+    if (closeDashboard) closeDashboard();
+    else {
+      setPageOpen(false);
+      bell.current?.focus({ preventScroll: true });
     }
+  }, [closeDashboard]);
+  useEffect(() => {
+    if (!panel) return;
+    const escape = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[aria-modal="true"]')) {
+        dismiss();
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [panel, dismiss]);
+
+  const date = today.replaceAll('-', '.') + ' (' + '일월화수목금토'[new Date(today).getUTCDay()] + ')';
+  const pending = (rows || []).filter(row => row.pending);
+  const unknown = rows?.some(row => row.pending == null);
+  const total = pending.length + unreadCount;
+  const move = target => {
+    closeLogin();
+    if (panel) dismiss();
+    onNavigate(target);
   };
-
-  const handleMove = (view) => {
-    if (typeof onClose === 'function') {
-      onClose(hideToday);
-    }
-
-    if (typeof onNavigate === 'function') {
-      onNavigate(view);
-    }
+  const toggle = () => {
+    if (panel) return dismiss();
+    setTab(pending.length || !rows ? 'pending' : unknown || !approvals || !unreadCount ? 'all' : 'approval');
+    if (dashboardPanel) dashboardPanel.show('work-alerts');
+    else setPageOpen(true);
+    refresh();
+    refreshApprovals();
   };
-
-  const rows = [
-    {
-      key: 'labor',
-      icon: <DescriptionOutlinedIcon fontSize="small" />,
-      title: '근로계약서작성',
-      statusLabel:
-        summary.laborMissingCount === null
-          ? '확인 필요'
-          : `${summary.laborMissingCount.toLocaleString()}건 미작성`,
-      complete: summary.laborMissingCount === 0,
-      view: 'labor-contract',
-    },
-    {
-      key: 'daily',
-      icon: <AssignmentLateRoundedIcon fontSize="small" />,
-      title: '출력일보작성',
-      statusLabel:
-        summary.dailyReportWritten === null
-          ? '확인 필요'
-          : summary.dailyReportWritten
-            ? '작성완료'
-            : '미작성',
-      complete: summary.dailyReportWritten === true,
-      view: 'daily',
-    },
-    {
-      key: 'progress',
-      icon: <EngineeringOutlinedIcon fontSize="small" />,
-      title: '공종별 현황 입력',
-      statusLabel:
-        summary.progressWritten === null
-          ? '확인 필요'
-          : summary.progressWritten
-            ? '입력완료'
-            : '미작성',
-      complete: summary.progressWritten === true,
-      view: 'progress-input',
-    },
-  ];
-
-  return (
-    <Dialog
-      open={Boolean(open)}
-      onClose={handleClose}
-      fullWidth
-      maxWidth="sm"
-      aria-labelledby="main-work-alert-title"
-      PaperProps={{
-        sx: {
-          borderRadius: 2.5,
-          overflow: 'hidden',
-        },
-      }}
-    >
-      <DialogTitle
-        id="main-work-alert-title"
-        sx={{
-          px: { xs: 2, sm: 2.5 },
-          py: 1.8,
-          bgcolor: '#0f172a',
-          color: '#ffffff',
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1.1,
-          }}
-        >
-          <Box
-            sx={{
-              width: 38,
-              height: 38,
-              borderRadius: 1.4,
-              bgcolor: 'rgba(255,255,255,0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <FactCheckOutlinedIcon />
-          </Box>
-
-          <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            <Typography
-              component="div"
-              sx={{ fontSize: '1.05rem', fontWeight: 900 }}
-            >
-              미작성 업무 알림
-            </Typography>
-            <Typography
-              component="div"
-              noWrap
-              sx={{
-                mt: 0.15,
-                color: '#cbd5e1',
-                fontSize: '0.72rem',
-              }}
-            >
-              {projectName} · {dateKeys.displayDate} 기준
-            </Typography>
-          </Box>
-
-          <Tooltip title="닫기">
-            <IconButton
-              size="small"
-              onClick={handleClose}
-              sx={{ color: '#ffffff' }}
-            >
-              <CloseRoundedIcon />
-            </IconButton>
-          </Tooltip>
-        </Box>
-      </DialogTitle>
-
-      <DialogContent
-        sx={{ px: { xs: 1.6, sm: 2.5 }, py: 2.2 }}
-      >
-        {errorMessage && (
-          <Alert severity="warning" sx={{ mb: 1.3 }}>
-            {errorMessage}
-          </Alert>
-        )}
-
-        <Stack spacing={1}>
-          {rows.map((row) => (
-            <WorkAlertRow
-              key={row.key}
-              icon={row.icon}
-              title={row.title}
-              statusLabel={row.statusLabel}
-              complete={row.complete}
-              loading={loading}
-              onMove={() => handleMove(row.view)}
-            />
-          ))}
-        </Stack>
-      </DialogContent>
-
-      <Divider />
-
-      <DialogActions
-        sx={{
-          px: { xs: 1.6, sm: 2.5 },
-          py: 1.25,
-          gap: 1,
-          justifyContent: 'space-between',
-          flexWrap: { xs: 'wrap', sm: 'nowrap' },
-        }}
-      >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.5,
-            flexWrap: 'wrap',
-          }}
-        >
-          <FormControlLabel
-            control={
-              <Checkbox
-                size="small"
-                checked={hideToday}
-                onChange={(event) =>
-                  setHideToday(event.target.checked)
-                }
-              />
-            }
-            label="오늘 하루 보지 않기"
-            sx={{
-              mr: 0.5,
-              '& .MuiFormControlLabel-label': {
-                color: '#475569',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-              },
-            }}
-          />
-
-          <Button
-            size="small"
-            startIcon={
-              loading ? (
-                <CircularProgress size={14} />
-              ) : (
-                <RefreshRoundedIcon />
-              )
-            }
-            onClick={loadSummary}
-            disabled={loading}
-            sx={{ fontWeight: 800 }}
-          >
-            새로고침
-          </Button>
-        </Box>
-
-        <Button
-          variant="contained"
-          onClick={handleClose}
-          sx={{ minWidth: 94, fontWeight: 900, boxShadow: 'none' }}
-        >
-          확인
-        </Button>
-      </DialogActions>
+  const status = row => row.pending == null ? '확인 필요'
+    : row.pending ? row.detail || '미작성' : row.complete;
+  const reload = <button type="button" className="wa-control" aria-label="새로고침" title="새로고침"
+    disabled={loading} onClick={() => { refresh(); if (panel) refreshApprovals(); }}>
+    <Refresh />{!panel && '새로고침'}
+  </button>;
+  const footer = <>
+    {storageError && <p className="wa-note" role="alert">오늘 하루 보지 않기 설정을 저장할 수 없습니다.</p>}
+    <footer>
+      <label><input type="checkbox" checked={hidden}
+        onChange={event => toggleHidden(event.target.checked)} />오늘 하루 보지 않기</label>
+      {!panel && reload}
+      <button type="button" className="wa-control wa-primary" onClick={panel ? dismiss : closeLogin}>확인</button>
+    </footer>
+  </>;
+  const notice = !rows ? <p className="wa-note" role="status">업무를 확인하고 있습니다.</p>
+    : unknown && <p className="wa-note" role="status">일부 업무를 조회하지 못했습니다. 새로고침해 주세요.</p>;
+  const site = <span className="wa-site" title={projectName}>{projectName}</span>;
+  const time = <time dateTime={today}>{date}</time>;
+  const line = (row) => {
+    const Icon = icons[row.view];
+    return <button type="button" className="wa-line" key={row.view} onClick={() => move(row.view)}>
+      {panel ? <Icon /> : row.pending === false ? <Check className="wa-done" /> : <Icon />}
+      <strong>{!panel && row.view === 'labor-contract' ? '근로계약서' : row.title}</strong>
+      <span className={row.pending === false ? 'wa-done' : 'wa-todo'}>{status(row)}</span>
+      <b>{!panel && '조회'}<Next /></b>
+    </button>;
+  };
+  return <>
+    <Tooltip title={`업무 알림 · 미작성 ${pending.length}건 · 안 읽은 결재 ${unreadCount}건`}>
+      <IconButton aria-label="업무 알림" aria-expanded={panel} aria-controls={panel ? 'wa-panel' : undefined}
+        ref={bell} onClick={toggle}>
+        <Badge badgeContent={total || (unknown ? '!' : 0)} color="error" max={99}><Bell /></Badge>
+      </IconButton>
+    </Tooltip>
+    <Dialog open={login} onClose={closeLogin} maxWidth={false} aria-labelledby="wa-title"
+      slotProps={{ paper: { className: 'wa wa-login' } }}>
+      <header>
+        <div>{site}<h2 id="wa-title">오늘 작성할 업무 {rows && <span>{unknown && !pending.length ? '확인 필요' : pending.length + '건'}</span>}</h2></div>
+        {time}
+        <button className="wa-control" type="button" aria-label="닫기" onClick={closeLogin}><Close /></button>
+      </header>
+      <div className="wa-body" aria-busy={loading}>
+        {notice}
+        {!!pending.length && <div className="wa-cards">
+          {pending.map(row => {
+            const Icon = icons[row.view];
+            return <button type="button" key={row.view} onClick={() => move(row.view)}>
+              <Icon /><strong>{row.title}</strong>
+              <span>{row.detail || row.action}<Arrow /></span>
+            </button>;
+          })}
+        </div>}
+        {rows?.filter(row => !row.pending).map(line)}
+      </div>
+      {footer}
     </Dialog>
-  );
+    {panel && host && createPortal(<aside className="wa wa-panel" id="wa-panel" aria-label="업무 알림">
+      <header><Bell /><h2>업무 알림</h2>{reload}
+        <button className="wa-control" type="button" aria-label="알림 닫기" onClick={dismiss}><Close /></button>
+      </header>
+      <div className="wa-meta">{site}{time}</div>
+      <div className="wa-tabs">
+        <button aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>미작성 {pending.length}</button>
+        <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>전체 {rows?.length}</button>
+        {approvals && <button aria-pressed={tab === 'approval'} onClick={() => setTab('approval')}>결재 {unreadCount}</button>}
+      </div>
+      <div className="wa-body" aria-busy={loading}>
+        {tab === 'approval' && approvals ? approvals : <>
+          {notice}
+          {rows && (tab === 'all' ? rows : pending).map(line)}
+          {tab === 'pending' && rows && !pending.length && !unknown &&
+            <p className="wa-note">미작성 업무가 없습니다.</p>}
+        </>}
+      </div>
+      {footer}
+    </aside>, host)}
+  </>;
 }

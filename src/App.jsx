@@ -16,6 +16,7 @@ import {
   supabase,
   SUPABASE_AUTH_STORAGE_KEY,
 } from './supabaseClient';
+import { ALERT_SESSION_KEY } from './utils/staffWorkAlerts.js';
 import Dashboard from './Dashboard';
 import AttendanceQrDisplay from './page/AttendanceQrDisplay.jsx';
 import AttendanceWorkerPortal from './page/AttendanceWorkerPortal.jsx';
@@ -210,6 +211,7 @@ export default function App() {
   const resetLocalSessionState = useCallback(() => {
     window.localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
     window.sessionStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
+    window.sessionStorage.removeItem(ALERT_SESSION_KEY);
     window.sessionStorage.removeItem(ACCESS_SESSION_KEY_STORAGE_KEY);
     window.sessionStorage.removeItem(ACCESS_SESSION_ID_STORAGE_KEY);
     window.sessionStorage.removeItem(SUPABASE_AUTH_STORAGE_KEY);
@@ -308,6 +310,7 @@ export default function App() {
       if (authEvent === 'SIGNED_IN' && nextSession && !currentSession) {
         window.localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(Date.now()));
         window.sessionStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
+        window.sessionStorage.removeItem(ALERT_SESSION_KEY);
         setLoginNotice('');
       }
 

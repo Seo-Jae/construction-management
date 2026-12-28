@@ -1,0 +1,125 @@
+.wa, .wa.wa-login {
+  --wa-line: #c2d5e6;
+  --wa-action: #1f6499;
+  color: var(--erp-ink);
+  font: 13px/1.45 var(--erp-font);
+  background: white;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.wa button, .wa label, .wa header, .wa footer, .wa-meta, .wa-tabs, .wa-filters {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.wa button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.wa :focus-visible { outline: 2px solid #368ed0; outline-offset: -2px; }
+.wa .MuiSvgIcon-root { font-size: 17px; flex: none; }
+.wa header, .wa footer, .wa-tabs, .wa-meta { flex: none; }
+.wa h2 { font: 700 15px/1.4 var(--erp-font); margin: 0 auto 0 0; }
+.wa-site { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa time { font-size: 12px; white-space: nowrap; margin-left: auto; }
+.wa .wa-control {
+  height: 31px;
+  min-width: 30px;
+  padding: 0 10px;
+  justify-content: center;
+  border: 1px solid #b6ccdf;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--wa-action);
+  font-weight: 600;
+  gap: 4px;
+}
+.wa header .wa-control { height: 29px; min-width: 29px; padding: 0; }
+.wa .wa-control:hover, .wa-line:hover { background: #ecf5fe; }
+.wa .wa-control:disabled { opacity: .6; cursor: wait; }
+.wa footer {
+  border-top: 1px solid #d3e1ee;
+  background: #f5f8fb;
+  padding: 12px 19px;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.wa label { cursor: pointer; margin-right: auto; }
+.wa input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(--wa-action); }
+.wa .wa-primary { background: var(--wa-action); color: white; border-color: var(--wa-action); min-width: 76px; }
+.wa .wa-primary:hover { background: var(--erp-navy); }
+.wa-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.wa-note { text-align: center; margin: 12px; color: var(--erp-muted); }
+.wa-note[role=alert], .wa .wa-todo { color: #99460c; }
+.wa .wa-done { color: #007863; }
+
+.wa.wa-login { width: min(552px, calc(100% - 24px)); margin: 12px; border: 1px solid var(--wa-line); border-radius: 5px; }
+.wa-login header { padding: 15px 19px; background: #163550; color: white; align-items: flex-start; gap: 14px; }
+.wa-login header div { min-width: 0; margin-top: 3px; }
+.wa-login header time { margin-top: 6px; }
+.wa-login h2 { font-size: 19px; margin-top: 5px; }
+.wa-login h2 span { color: #a8d8ff; margin-left: 4px; }
+.wa-login header .wa-control { background: #214360; border-color: #53718a; color: white; }
+.wa-login header .wa-control:hover { background: #315879; }
+.wa-login .wa-body { padding: 17px 19px 9px; }
+.wa-cards { display: grid; gap: 12px; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 10px; }
+.wa-cards button {
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+  text-align: left;
+  padding: 16px;
+  min-height: 124px;
+  border: 1px solid #b6cfe7;
+  border-radius: 5px;
+  background: #f5f9fd;
+  color: var(--wa-action);
+}
+.wa-cards button:hover { border-color: var(--wa-action); background: #e8f3ff; }
+.wa-cards button > .MuiSvgIcon-root { font-size: 26px; }
+.wa-cards strong { color: var(--erp-ink); font-size: 15px; }
+.wa-cards span { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: auto; font-weight: 600; }
+.wa .wa-line { width: 100%; text-align: left; min-height: 40px; gap: 9px; }
+.wa-line b { display: flex; gap: 3px; align-items: center; margin-left: auto; color: var(--wa-action); }
+.wa-line span { font-size: 12px; }
+.wa-login .wa-line span { border-left: 1px solid var(--wa-line); padding-left: 10px; color: var(--erp-muted); }
+
+.wa-slot:empty { display: none; }
+.field-layout[data-panel=work-alerts] { --rail-size: 340px; }
+.wa-slot {
+  position: absolute;
+  inset: var(--erp-header-height) 0 0 auto;
+  width: min(340px, 100%);
+  z-index: 1199;
+  box-shadow: -3px 0 12px #1739551a;
+}
+.wa-panel { border-left: 1px solid #b7cee2; height: 100%; }
+.wa-panel header { background: #eaf2f9; border-bottom: 1px solid var(--wa-line); padding: 9px 14px; }
+.wa-panel header > svg, .wa-panel .wa-line > svg { color: var(--wa-action); font-size: 19px; }
+.wa-meta { padding: 17px 16px 10px; font-weight: 700; }
+.wa-meta time { color: var(--erp-muted); font-weight: 400; }
+.wa-tabs { margin: 0 16px; border-bottom: 1px solid #d3e1ee; gap: 0; }
+.wa-tabs button { padding: 8px 11px; border-bottom: 2px solid transparent; color: var(--erp-muted); }
+.wa-tabs button[aria-pressed=true] { font-weight: 700; color: var(--wa-action); border-color: var(--wa-action); }
+.wa-panel .wa-body { padding: 0 16px; flex: 1; }
+.wa-panel .wa-line { padding: 0 4px; min-height: 53px; border-bottom: 1px solid #d3e1ee; }
+.wa-panel footer { padding-inline: 16px; }
+.wa-panel .wa-primary { min-width: 61px; }
+.wa-filters { padding: 9px 0 0; }
+.wa-panel .MuiTypography-root { font-family: var(--erp-font); }
+@media (max-width: 560px) {
+  .wa-cards { grid-auto-flow: row; gap: 6px; }
+  .wa-cards button { flex-direction: row; min-height: 56px; align-items: center; padding: 9px; }
+  .wa-cards span { width: auto; margin: 0 0 0 auto; }
+  .wa-login header { flex-wrap: wrap; gap: 5px; }
+  .wa-login header time { order: 3; width: 100%; }
+  .wa-login header div { flex: 1; }
+  .wa-login footer { padding: 10px; gap: 6px; }
+  .wa-login footer label { flex-basis: 100%; }
+}

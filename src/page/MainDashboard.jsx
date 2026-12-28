@@ -57,7 +57,6 @@ import { monthReports } from '../utils/dashboardMonth.js';
 import { hasMeaningfulDailyReport } from '../utils/dashboardReportTasks.js';
 import { normalizeWorkforceDate } from '../utils/workforceSummary.js';
 import { getProjectCellKeys } from '../utils/buildingUnits.js';
-import MainWorkAlertDialog from './MainWorkAlertDialog.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 import SystemNoticeDetailDialog from '../components/SystemNoticeDialog.jsx';
 import FieldPanel from '../components/FieldPanel.jsx';
@@ -976,8 +975,6 @@ export default function MainDashboard({
   handlePrevMonth,
   handleNextMonth,
   onNavigate,
-  workAlertOpen = false,
-  onCloseWorkAlert,
 }) {
   const [progressSummaryRows, setProgressSummaryRows] = useState(null);
   const [reportDates, setReportDates] = useState(new Set());
@@ -1786,14 +1783,6 @@ export default function MainDashboard({
   return (
     <div className="field-layout" data-panel={activePanel || undefined}>
       <div className="main-workspace erp-overview" inert={calendarIssueSaving}>
-      <MainWorkAlertDialog
-        userId={userId}
-        open={workAlertOpen}
-        projectName={projectName}
-        onClose={onCloseWorkAlert}
-        onNavigate={onNavigate}
-      />
-
       {activePanel === 'notice' && <SystemNoticeDetailDialog
         open panel={panel} notices={notices}
         selectedId={selectedNoticeId} onSelect={setSelectedNoticeId} onClose={closePanel}
@@ -1851,7 +1840,7 @@ export default function MainDashboard({
       {headerContainer && createPortal(<>
         <HeaderMenuTitle title={dashboardTitle} view="main" userId={userId} />
         <MainToolbar key={`${userId}:${projectName}:${canViewApprovals}`} userId={userId} projectName={projectName}
-          canApprove={canViewApprovals}
+          canApprove={canViewApprovals} dashboardPanel={panel}
           onNotice={handleOpenNoticeViewer} onNavigate={onNavigate} onReloadNotices={loadNotices} />
       </>, headerContainer)}
 
