@@ -507,7 +507,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
       cell.alignment = { vertical: 'middle', ...(col <= 4 && { horizontal: 'center' }), shrinkToFit: true };
       cell.border = borderStyle;
       if (col >= 8) cell.numFmt = col === 31 ? '0.00%' : '#,##0;(#,##0);"-"';
-      if ((col >= 21 && col <= 25) || (isNewContractTemplate && col >= 2 && col <= 11)) cell.fill = worksheet.getCell('B3').fill;
+      if (isNewContractTemplate && col >= 2 && col <= 11) cell.fill = worksheet.getCell('B3').fill;
     }
     row.getCell(2).dataValidation = codeList(LOCATION_STANDARDS, '공사위치');
     row.getCell(3).dataValidation = codeList(PROCESS_STANDARDS, '공종');
@@ -610,6 +610,24 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
     1;
 
   if (lastRow >= STANDARD_CLAIM_DATA_START_ROW) {
+    // The standard upload sheet breaks current costs out across U:Y.
+    const edge = { style: 'medium', color: { argb: 'FFE02121' } };
+    const currentFill = worksheet.getCell('B3').fill;
+    for (let r = 5; r <= lastRow; r++) {
+      for (let col = 21; col <= 25; col++) {
+        const cell = worksheet.getRow(r).getCell(col);
+        if (r >= STANDARD_CLAIM_DATA_START_ROW) cell.fill = currentFill;
+        if (r > 5 && r < lastRow && col !== 21 && col !== 25) continue;
+        // Merged heading cells share a style in ExcelJS. Give each edge its own copy.
+        cell.style = { ...cell.style, border: {
+          ...cell.border,
+          ...(r === 5 && { top: edge }),
+          ...(r === lastRow && { bottom: edge }),
+          ...(col === 21 && { left: edge }),
+          ...(col === 25 && { right: edge }),
+        } };
+      }
+    }
     worksheet.autoFilter = {
       from: { row: 6, column: 1 },
       to: { row: lastRow, column: STANDARD_CLAIM_ITEM_KEY_COLUMN },

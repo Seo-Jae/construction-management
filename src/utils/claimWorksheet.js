@@ -3,7 +3,7 @@ import { completeFormula, evaluateExpression, formulaReferences, mapWorksheetRef
 import { CLAIM_FIRST_ROW, excelColumn } from './laborWorkbookLayout.js';
 
 const accounting = { numberFormat: 'accounting', decimals: 0, symbol: '', zeroText: '-' };
-const currentFill = '#fff4cc';
+export const claimCurrentFill = '#fff4cc';
 const column = (key, label, width, numeric = false, format = {}) => ({
   key, label, width, numeric, readonly: true,
   defaultFormat: { shrink: true, ...(numeric && !format.numberFormat && accounting), ...format },
@@ -21,12 +21,14 @@ export const claimColumns = [
   money('contractUnitPrice', '합계 단가', { bold: true }),
   money('contract', '합계 금액', { bold: true }),
   quantity('previous_quantity', '전회 누계 수량'), money('previous', '전회 누계 금액'),
-  { ...quantity('current_quantity', '금회 수량', { fill: currentFill, color: '#124c88', bold: true }),
+  { ...quantity('current_quantity', '금회 수량', { fill: claimCurrentFill, color: '#124c88', bold: true }),
+    bodyClass: 'lw-current-current',
     readonly: false, convertInput(value, link) {
       if (link) throw Error('금회 수량은 값이나 계산식으로 붙여넣어 주세요.');
       return typeof value === 'string' && value.trim().startsWith('=') ? completeFormula(value.trim()) : value;
     } },
-  money('current', '금회 금액', { fill: currentFill }), quantity('cumulative_quantity', '누계 수량'),
+  { ...money('current', '금회 금액', { fill: claimCurrentFill }), bodyClass: 'lw-current-currentAmount' },
+  quantity('cumulative_quantity', '누계 수량'),
   money('cumulative', '누계 금액'), quantity('remainingQuantity', '잔여 수량'),
   money('remaining', '잔여 금액'), column('cumulative_rate', '진행률', 86, true, { numberFormat: 'percent', decimals: 2 }),
   column('processLabel', '공정 연결', 154, false, { color: '#145997', underline: true }),

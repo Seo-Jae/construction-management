@@ -33,6 +33,16 @@ function checkGuide(sheet, row) {
 }
 
 function checkCurrentFill(sheet, row) {
+  const red = 'FFE02121';
+  assert.equal(sheet.getCell('U5').border.top.color.argb, red);
+  for (const r of [6, 7, row]) {
+    assert.equal(sheet.getCell('U' + r).border.left.color.argb, red);
+    assert.equal(sheet.getCell('Y' + r).border.right.color.argb, red);
+  }
+  for (const col of 'UVWXY') {
+    assert.equal(sheet.getCell(col + sheet.rowCount).border.bottom.color.argb, red);
+    assert.equal(sheet.getCell(col + '7').fill.fgColor.argb, 'FFFFF2CC');
+  }
   assert.equal(sheet.getRow(row).height, 19.5);
   assert.equal(sheet.getCell('F' + row).alignment.shrinkToFit, true);
   for (let col = 8; col <= 30; col++) {

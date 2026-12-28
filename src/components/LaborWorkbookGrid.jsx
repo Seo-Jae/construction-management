@@ -281,6 +281,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const extras=useWorksheetExtras({viewport:container,popup,geometry:worksheetExtraGeometry(layout,rows),formulaReferences,memory:memory?.extras,
     worksheet,searchSheet:teamManager?undefined:id,getSearchAddress:()=>address,getSearchAreas,onUndo,readColumnWidth,onPasteWidths:pasteWidths,
     visibleColumns:templateColumns,visibleRows:visibleSheetRows,pageColumnOffsets,pageRowOffsets,sectionRows,
+    columnClass:index=>layout.allPhysicalColumns[index]?.columns[0]?.bodyClass,
     baseWidth:totalWidth,rowHeight:layout.rowHeight,scale,printing:paginated,printArea,printRowBreaks:pageBreaks,printColumnBreaks:columnBreaks,growColumns:Boolean(sidePanel),compact:teamManager,
     headings:teamManager?headingRows.flat():[titleCell,...headingRows.flat()],firstSheetRow:teamManager?firstHeaderRow:1,lastBaseRow,
     revealBaseRow:row=>{
@@ -1237,7 +1238,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       data-payroll-job={jobFill?true:undefined} data-payroll-job-start={jobStart?true:undefined}
       data-formula-alert={formulaAlert&&!isEditing?true:undefined} data-attendance-warning={attendanceWarning||undefined}
       data-cost-current-end={currentCostMonth&&ri===filtered.length-1||undefined} data-negative-amount={redNegative||undefined}
-      data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[extras.rangeClass(noteAddress,lastSheetRow),c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')}
+      data-active={isActive||undefined} data-selection-anchor={anchor?.id===row.id&&anchor?.key===c.key||undefined} data-fill-row={layout.pair?physicalRow:ri} data-fill-last-row={layout.pair?physicalEnd:ri} data-fill-column={pi} data-cell={address&&isActive?address:undefined} data-note-address={noteAddress} data-note-text={style.note||undefined} data-note-visible={noteVisible||undefined} rowSpan={layout.pair&&physical[pi].keys.length===1?2:1} className={[c.bodyClass,extras.rangeClass(noteAddress,lastSheetRow),c.numeric?'number':'',!canEdit(row,c)?'computed':'',isSelected?'selected':'',isActive?'active':'',style.note?'has-note':'',style.inserted?'lw-has-insert':'',id==='ledger'&&['current','currentAmount'].includes(c.key)?'lw-current-'+c.key:'',id==='cost'&&['합계','소계','차액','누계'].includes(row.group)?'lw-total-row':''].join(' ')}
       style={{...cellStyle(style,row[c.key]),...(teamColorCell&&{backgroundColor:row.color||'#fff'}),
         ...(jobFill&&{'--lw-payroll-job-fill':jobFill}),
         ...(currentLedgerRow&&{backgroundColor:LEDGER_CURRENT_FILL}),
@@ -1640,7 +1641,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
               </button>}
           </td>{extras.extrasFor(layout.firstRow+sourceIndex)}</tr>;return <Fragment key={row.id}><tr className={row._footer?'lw-form-total':row._subtotal?'lw-subtotal-row':''} data-page-break={pageBreaks.has(printRowKey(row))||undefined}>{rowHeading(row,layout.firstRow+sourceIndex*(layout.pair?2:1))}{physical.map((p,pi)=>renderCell(row,p.columns[0],ri,pi,0))}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount)}</tr>{layout.pair&&<tr>{rowHeading(row,layout.firstRow+sourceIndex*2+1)}{physical.map((p,pi)=>p.columns[1]?renderCell(row,p.columns[1],ri,pi,1):null)}{extras.extrasFor(layout.firstRow+sourceIndex*lineCount+1)}</tr>}</Fragment>;})}
           {end<filtered.length&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+(teamManager?0:1)} style={{height:offsets.at(-1)-offsets[end]}}/></tr>}
-          {!paginated&&!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
+          {!paginated&&!extras.rows&&!onAppendRow&&!filtered.length&&Array.from({length:8},(_,i)=><tr className="lw-blank-row" key={i}><th className="lw-row-number">{layout.firstRow+i}</th>{physical.map((p,j)=><td key={j} className={p.columns[0].bodyClass} onDoubleClick={()=>onAdd?.(1)}><div style={{height:rowHeight-7}}/></td>)}</tr>)}
         </tbody>{extras.rows}
       </table>{preview&&<WorkbookPagePreview settings={page.settings} columns={previewColumns} rows={previewRows} breakPositions={guides.breakPositions}
         onAreaChange={guides.onAreaChange} onBreakChange={guides.onBreakChange}/>}</div></div>

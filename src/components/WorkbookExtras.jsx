@@ -38,7 +38,7 @@ function printExtraOffsets(area,prefix,used){
 }
 
 export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visibleRows,pageColumnOffsets,pageRowOffsets,sectionRows,baseRowSpan,baseWidth,rowHeight,scale,printing,printArea,printRowBreaks,printColumnBreaks,editable,fillWidth=true,growColumns=false,compact=false,expandBaseBounds,
-  headings,firstSheetRow=1,lastBaseRow=geometry.lastRow,revealBaseRow,
+  headings,firstSheetRow=1,lastBaseRow=geometry.lastRow,revealBaseRow,columnClass,
   worksheet,searchSheet,getSearchAddress,getSearchAreas,onUndo,readColumnWidth,onPasteWidths,
   cells=EMPTY_EXTRAS,formulaReferences,onUpdate,onClearRange,onClearRanges,onFormatRange,onFormatRanges,onWriteRange,onWriteRanges,onPasteError,readBaseInput,displayBaseInput,displayBaseValue,canEditBase,onEditBase,readBase,readBaseFormat,openBase,repeated,onSave,nextRowChoice,memory}){
   const [active,setActive]=useState(()=>memory?.active??null),[draft,setDraft]=useState(null);
@@ -1155,7 +1155,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     const address=extraAddress(point),detail=formulaProblem?workbookWarningText(text):undefined;
     const display=formulaProblem?text:typeof text==='number'&&record?.value?.endsWith('%')&&!record.value.startsWith('=')&&!meta.numberFormat
       ?formatCell(text,{numberFormat:'percent'}):formatCell(text,meta);
-    return <td key={column} className={'lw-extra-cell'+(multi&&inRange?' '+rangeClass(extraAddress({row,column})): '')} colSpan={owner?visibleColumns.filter(c=>c>=column&&c<column+owner.width).length:1} aria-selected={inRange} data-extra-address={extraAddress({row,column})}
+    return <td key={column} className={['lw-extra-cell',columnClass?.(column),multi&&inRange&&rangeClass(address)].filter(Boolean).join(' ')} colSpan={owner?visibleColumns.filter(c=>c>=column&&c<column+owner.width).length:1} aria-selected={inRange} data-extra-address={address}
       data-extra-row={row} data-extra-column={column} data-extra-selected={isActive||undefined} style={cellStyle(meta,text)}
       data-formula-alert={formulaProblem&&!isEditing||undefined}
       title={detail??(typeof display==='string'?display:undefined)}
@@ -1237,7 +1237,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   const padding=(count,key)=>count>0&&<tr key={key} className="lw-extra-row-gap" aria-hidden="true"
     style={{height:rowHeight*count,'--lw-extra-row-height':rowHeight+'px'}}>
     {!compact&&<th className="lw-extra-index"/>}
-    {visibleColumns.map(column=><td key={column}/>)}
+    {visibleColumns.map(column=><td key={column} className={columnClass?.(column)}/>)}
     {colCount>0&&<td className="lw-extra-column-gap" colSpan={colCount} style={{'--lw-extra-column-width':WIDTH+'px'}}/>}
   </tr>;
   const rows=rowCount>0&&<tbody ref={body} className="lw-extra-body">

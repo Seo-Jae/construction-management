@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
 import { WorkbookViewProvider } from './WorkbookViewState';
-import { applyClaimSheetChanges, claimColumns, claimSheetRows } from '../utils/claimWorksheet';
+import { applyClaimSheetChanges, claimColumns, claimCurrentFill, claimSheetRows } from '../utils/claimWorksheet';
 import sheetCss from './laborSheetEditor.css?inline';
 import workbookCss from './laborWorkbook.css?inline';
 
@@ -14,6 +14,19 @@ const blankRows = Array.from({ length: 50 }, (_, index) => ({
 }));
 const css = sheetCss + workbookCss + `
   body { margin:0 }
+  .lw-template-claim { --claim-outline: 3px solid #e02121; }
+  .lw-template-claim .lw-current-heading {
+    border-top: var(--claim-outline) !important;
+    border-inline: var(--claim-outline) !important;
+  }
+  .lw-template-claim .lw-current-current { border-left: var(--claim-outline) !important; }
+  .lw-template-claim .lw-current-currentAmount { border-right: var(--claim-outline) !important; }
+  .lw-template-claim tbody tr > :is(.lw-current-current,.lw-current-currentAmount) {
+    background-color: ${claimCurrentFill};
+  }
+  .lw-template-claim tbody:last-of-type > tr:last-child > :is(.lw-current-current,.lw-current-currentAmount) {
+    border-bottom: var(--claim-outline) !important;
+  }
   /* Fit merge and sort controls above the group captions in the claim ribbon. */
   .lw-ribbon .lw-align-text:has(> button:nth-child(3)) { grid-template-rows: repeat(3, 20px); }
   .lw-ribbon .lw-align-group .lw-align-text:has(> button:nth-child(3)) button {

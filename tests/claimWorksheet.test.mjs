@@ -56,6 +56,18 @@ test('기본 E~J 그룹을 접어도 원본 주소와 병합 머리글을 유지
   assert.equal(headings[2].find(c => c.tone.includes('lw-current-current')).column, 14);
 });
 
+test('금회기성 외곽선은 E~J 그룹을 접고 펼쳐도 O·P 두 열에만 적용된다', () => {
+  for (const collapsed of [true, false]) {
+    const layout = workbookLayout('claim', claimColumns, '2026-11', collapsed);
+    const highlighted = layout.physicalColumns.filter(p => p.columns[0].bodyClass);
+    assert.deepEqual(highlighted.map(p => [excelColumn(p.index), p.columns[0].bodyClass]), [
+      ['O', 'lw-current-current'], ['P', 'lw-current-currentAmount'],
+    ]);
+    assert.ok(highlighted.every(p => p.columns[0].defaultFormat.fill === '#fff4cc'));
+    assert.equal(layout.headers[0].filter(h => h.tone?.includes('lw-current-heading')).length, 1);
+  }
+});
+
 test('비용 열을 접거나 펼쳐도 기성 단가와 금액, 수량은 각각 같은 기본 너비를 사용한다', () => {
   const sheet = workbookLayout('claim', claimColumns, '2026-11', false);
   assert.equal(sheet.rowHeight, 26);
