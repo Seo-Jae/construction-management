@@ -2,12 +2,47 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { once } = require('node:events');
-const { session, dialog } = require('electron');
+const { session, dialog, shell } = require('electron');
 
 module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView, tray, notifications, printPreviews, webUpdater, updater }) => {
   const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, 60000);
   const output = path.join(app.getPath('userData'), 'results');
   await fs.mkdir(output, { recursive: true });
+  const waitFor = async check => {
+    for (let i = 0; i < 100; i++) {
+      const result = await check();
+      if (result) return result;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.fail('Download panel timed out: ' + check.toString());
+  };
+  const panelFor = async (owner, filename, count = 1) => {
+    const view = await waitFor(() => owner.contentView.children.find(v => v.webContents?.getURL().endsWith('/downloads/index.html')));
+    const wc = view.webContents;
+    await waitFor(() => wc.executeJavaScript('document.querySelectorAll("article").length === ' + count));
+    assert.equal(await wc.executeJavaScript('document.querySelector("b").textContent'), filename);
+    assert.equal(await wc.executeJavaScript('document.querySelector("small").title'), output);
+    assert.ok(view.getBounds().x + view.getBounds().width <= owner.getContentSize()[0]);
+    assert.equal(await wc.executeJavaScript('document.body.scrollWidth <= innerWidth'), true);
+    return wc;
+  };
+  const saveBlob = async (source, filename) => {
+    const file = path.join(output, filename);
+    const downloaded = new Promise((resolve, reject) => {
+      session.defaultSession.once('will-download', (_, item) => {
+        item.setSavePath(file);
+        item.once('done', (_, state) => state === 'completed' ? resolve() : reject(new Error(state)));
+      });
+    });
+    await source.executeJavaScript(`(() => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['wooklim-download-test'], { type: 'text/plain' }));
+      a.download = 'download.txt'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    })()`);
+    await downloaded;
+    assert.equal(await fs.readFile(file, 'utf8'), 'wooklim-download-test');
+  };
   assert.equal(mainWindow.isMenuBarVisible(), false);
   assert.equal(pageView.getBounds().y, 54);
   assert.equal(await chromeView.webContents.executeJavaScript('document.querySelectorAll("button[data-action]").length'), 5);
@@ -66,6 +101,10 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
           bar.className = 'erp-bar'; bar.dataset.windowBar = '';
           const button = document.createElement('button');
           button.dataset.windowCommand = 'update';
+          const recent = document.createElement('button');
+          recent.dataset.windowCommand = 'recentDownloads';
+          recent.style.cssText = 'position:fixed;top:0;right:190px;width:38px;height:38px;z-index:99999';
+          bar.append(recent);
           bar.append(button); document.body.append(bar);
           window.dispatchEvent(new Event('wooklim-frame-change'));
           button.click();
@@ -90,7 +129,27 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   };
   for (const scale of [0.9, 1, 0.9]) {
     await verifyFrame(true, scale);
+    const filename = '욱림건설 다운로드 확인 ' + scale + '.txt';
+    await saveBlob(contents, filename);
+    const panel = await panelFor(mainWindow, filename);
+    assert.equal(await panel.executeJavaScript('document.querySelector("strong").innerText'), '다운로드 완료');
+    if (scale === 1) await fs.writeFile(path.join(output, 'download.png'), (await panel.capturePage()).toPNG());
+    const command = scale === 1 ? 'showItemInFolder' : 'openPath';
+    const native = shell[command];
+    let opened;
+    try {
+      shell[command] = file => { opened = file; return ''; };
+      await panel.executeJavaScript('document.querySelector(".' + (scale === 1 ? 'folder' : 'open') + '").click()');
+      await waitFor(() => panel.isDestroyed());
+      assert.equal(opened, path.join(output, filename));
+    } finally { shell[command] = native; }
+    const x = await contents.executeJavaScript('Math.floor(document.querySelector("[data-window-command=recentDownloads]").getBoundingClientRect().left + 12)');
+    contents.focus();
+    for (const type of ['mouseDown', 'mouseUp']) contents.sendInputEvent({ type, x, y: 14, button: 'left', clickCount: 1 });
+    const history = await panelFor(mainWindow, filename);
+    assert.equal(await history.executeJavaScript('document.querySelector("strong").innerText'), '최근 다운로드');
     await verifyFrame(false, scale);
+    await waitFor(() => history.isDestroyed());
   }
   webUpdater.activate = webActivate;
   updater.activate = programActivate;
@@ -128,6 +187,8 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   const workbookCreated = once(contents, 'did-create-window');
   await contents.executeJavaScript('Boolean(window.open("", "laborStatementSheet", "width=900,height=650"))');
   const [workbook] = await workbookCreated;
+  await saveBlob(workbook.webContents, '별도 창.txt');
+  await panelFor(workbook, '별도 창.txt');
   await workbook.webContents.executeJavaScript(`
     window.workbookCloseRequests = 0;
     window.workbookBeforeUnload = event => { event.preventDefault(); event.returnValue = ''; };
@@ -240,10 +301,14 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   const saveDialog = dialog.showSaveDialog;
   const savedPreview = path.join(output, 'saved-preview.pdf');
   try {
+    dialog.showSaveDialog = async () => ({ canceled: true });
+    await printPreviews.action(preview, 'save');
+    assert.equal(preview.window.contentView.children.length, 1);
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: savedPreview });
     await printPreviews.action(preview, 'save');
   } finally { dialog.showSaveDialog = saveDialog; }
   assert.deepEqual(await fs.readFile(savedPreview), preview.pdf, 'PDF save preserves exactly the previewed document');
+  await panelFor(preview.window, 'saved-preview.pdf');
   preview.window.close();
   await child.loadURL(home);
   child.hide();
@@ -266,21 +331,17 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   assert.ok(toolbarPreview?.pdf?.length > 0, 'Top toolbar opens preview for the work page');
   toolbarPreview.window.close();
 
-  const downloadPath = path.join(output, 'download.txt');
-  const downloaded = new Promise((resolve, reject) => {
-    session.defaultSession.once('will-download', (_, item) => {
-      item.setSavePath(downloadPath);
-      item.once('done', (_, state) => state === 'completed' ? resolve() : reject(new Error(state)));
-    });
-  });
-  await contents.executeJavaScript(`(() => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['wooklim-download-test'], { type: 'text/plain' }));
-    a.download = 'download.txt'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  })()`);
-  await downloaded;
-  assert.equal(await fs.readFile(downloadPath, 'utf8'), 'wooklim-download-test');
+  await saveBlob(contents, 'download.txt');
+  const recent = await panelFor(mainWindow, 'download.txt');
+  await recent.executeJavaScript('document.getElementById("history").click()');
+  await panelFor(mainWindow, 'download.txt', 3);
+  await recent.executeJavaScript('document.getElementById("close").click()');
+  await waitFor(() => recent.isDestroyed());
+  contents.sendInputEvent({ type: 'keyDown', keyCode: 'J', modifiers: ['control'] });
+  const reopened = await panelFor(mainWindow, 'download.txt', 3);
+  assert.equal(await reopened.executeJavaScript('document.querySelector("strong").innerText'), '최근 다운로드');
+  contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  await waitFor(() => reopened.isDestroyed());
   assert.equal(await contents.executeJavaScript('window.open("file:///C:/Windows/win.ini") === null'), true);
   const shellUrl = chromeView.webContents.getURL();
   const reloaded = once(contents, 'did-finish-load');

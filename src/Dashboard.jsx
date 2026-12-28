@@ -1,4 +1,5 @@
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import {SignupInbox} from './components/SignupReview.jsx';
 import BuildingStartup from './components/BuildingStartup.jsx';
 import { buildingStartup } from './utils/buildingStartup.js';
@@ -3195,6 +3196,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             </Tooltip>
           </Box>
           <div className="erp-window-tools">
+            <Tooltip disableInteractive title="최근 다운로드 (Ctrl+J)">
+              <IconButton aria-label="최근 다운로드" data-window-command="recentDownloads">
+                <FileDownloadOutlinedIcon />
+              </IconButton>
+            </Tooltip>
             <Tooltip disableInteractive title="더보기 · 새로고침, 인쇄, PDF 저장, 업데이트">
               <IconButton aria-label="프로그램 더보기" aria-haspopup="menu" data-window-command="menu">
                 <MoreHorizIcon />

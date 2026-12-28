@@ -15,12 +15,13 @@ window.addEventListener('wooklim-frame-change', () => {
   const root = document.documentElement;
   const active = Boolean(document.querySelector('.erp-bar[data-window-bar]'));
   root.toggleAttribute('data-desktop-frame', active);
+  root.toggleAttribute('data-desktop-downloads', active);
   ipcRenderer.send('desktop-frame-mounted', active);
 });
 window.addEventListener('click', event => {
   if (!event.isTrusted || !document.hasFocus()) return;
   const action = event.target?.closest?.('.erp-bar[data-window-bar] button[data-window-command]')?.dataset.windowCommand;
-  if (action === 'menu' || action === 'update') ipcRenderer.send('desktop-frame-click', action);
+  if (['menu', 'update', 'recentDownloads'].includes(action)) ipcRenderer.send('desktop-frame-click', action);
 }, true);
 
 contextBridge.exposeInMainWorld('desktopPrint', { preview: () => ipcRenderer.send('desktop-print-preview') });

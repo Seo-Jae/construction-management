@@ -1,6 +1,6 @@
 {
   "name": "wooklim-desktop",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "욱림건설 통합관리시스템 Windows 프로그램",
   "author": "욱림건설",
@@ -24,6 +24,7 @@
     },
     "files": [
       "main.cjs",
+      "downloads/*",
       "security.cjs",
       "workbook-close.cjs",
       "workbook-clipboard.cjs",

@@ -5,7 +5,7 @@ const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { paperFromPage, printOptions } = require('./print-options.cjs');
 
-module.exports = function createPrintPreview({ preferences, setTaskbarIdentity, smoke }) {
+module.exports = function createPrintPreview({ preferences, setTaskbarIdentity, smoke, downloads }) {
   const records = new Map();
   const previewUrl = pathToFileURL(path.join(__dirname, 'preview/index.html')).href;
   const owns = contents => [...records.values()].some(record => record.window.webContents === contents || record.view.webContents === contents);
@@ -19,8 +19,12 @@ module.exports = function createPrintPreview({ preferences, setTaskbarIdentity, 
     let message = '';
     try {
       if (command === 'save') {
+        const completed = downloads.start(record.window);
         const answer = await dialog.showSaveDialog(record.window, { title: 'PDF 저장', defaultPath: `${record.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100) || '욱림건설'}.pdf`, filters: [{ name: 'PDF 문서', extensions: ['pdf'] }] });
-        if (!answer.canceled && answer.filePath) await fs.writeFile(answer.filePath, record.pdf);
+        if (!answer.canceled && answer.filePath) {
+          await fs.writeFile(answer.filePath, record.pdf);
+          completed(answer.filePath);
+        }
       } else if (command === 'print') {
         const printers = await record.view.webContents.getPrintersAsync();
         const options = printOptions(settings, printers, record.pageCount, record.paper);

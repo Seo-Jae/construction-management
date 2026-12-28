@@ -5,6 +5,7 @@ const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { appUrl, isAppUrl, isInternalPopup, externalUrl } = require('./security.cjs');
 const createPrintPreview = require('./print-preview.cjs');
+const createDownloads = require('./downloads/panel.cjs');
 const attachWorkbookClose = require('./workbook-close.cjs');
 const { readWorkbookClipboard } = require('./workbook-clipboard.cjs');
 const createUpdater = require('./updater.cjs');
@@ -40,6 +41,7 @@ const trustedMainPage = event => event.sender === pageView?.webContents &&
 const PROGRAM_RELEASES = 'https://github.com/Seo-Jae/construction-management/releases/latest';
 const ownerWindow = contents => contents === pageView?.webContents || contents === chromeView?.webContents ? mainWindow : BrowserWindow.fromWebContents(contents);
 const pageContents = window => window === mainWindow ? pageView?.webContents : window?.webContents;
+const downloads = createDownloads({ preferences, main: () => mainWindow, focusTarget: pageContents });
 let externalPrompt = false;
 
 function publishUpdateState() {
@@ -152,10 +154,16 @@ function secureContents(contents) {
     else { quitting = false; pendingUpdateInstall = false; }
   });
   contents.on('before-input-event', (event, input) => {
-    if (printPreviews?.owns(contents)) return;
-    if (input.type !== 'keyDown') return;
+    if (input.type !== 'keyDown' || downloads.owns(contents)) return;
     const key = input.key.toLowerCase();
     const control = input.control || input.meta;
+    if (key === 'escape' && downloads.dismiss(ownerWindow(contents))) return event.preventDefault();
+    if (control && key === 'j' && !input.alt && !input.shift) {
+      event.preventDefault();
+      downloads.toggle(ownerWindow(contents));
+      return;
+    }
+    if (printPreviews?.owns(contents)) return;
     let action;
     if (key === 'f5' || (control && key === 'r')) action = control && key === 'f5' || input.shift ? 'forceReload' : 'reload';
     else if (control && key === 'p') action = 'print';
@@ -245,10 +253,11 @@ function configureSession() {
     callback(response === 0);
   });
   session.defaultSession.on('will-download', (_, item, contents) => {
-    if (smoke) return;
-    item.setSaveDialogOptions({ title: '파일 저장', defaultPath: path.join(app.getPath('downloads'), path.basename(item.getFilename())), properties: ['showOverwriteConfirmation'] });
-    const parent = ownerWindow(contents);
+    if (!smoke) item.setSaveDialogOptions({ title: '파일 저장', defaultPath: path.join(app.getPath('downloads'), path.basename(item.getFilename())), properties: ['showOverwriteConfirmation'] });
+    const parent = (contents && ownerWindow(contents)) || mainWindow;
+    const completed = downloads.start(parent);
     item.once('done', (_, state) => {
+      if (state === 'completed') return completed(item.getSavePath());
       if (state !== 'interrupted' || !parent || parent.isDestroyed()) return;
       void dialog.showMessageBox(parent, { type: 'error', message: '파일 다운로드를 완료하지 못했습니다.', detail: '연결을 확인한 후 다시 다운로드해주세요.' });
     });
@@ -269,6 +278,7 @@ async function runAction(action, window = BaseWindow.getFocusedWindow() || mainW
     case 'forceReload': contents.reloadIgnoringCache(); break;
     case 'print': case 'pdf': await printPreviews.open(contents); break;
     case 'downloads': await shell.openPath(app.getPath('downloads')); break;
+    case 'recentDownloads': downloads.toggle(window); break;
     case 'browser': await shell.openExternal(home); break;
     case 'zoomIn': contents.setZoomLevel(Math.min(5, contents.getZoomLevel() + 0.5)); break;
     case 'zoomOut': contents.setZoomLevel(Math.max(-5, contents.getZoomLevel() - 0.5)); break;
@@ -290,7 +300,8 @@ function installMenu() {
     item('처음 화면', 'home'), item('새로고침', 'reload', 'F5'),
     { ...item('화면 업데이트 확인', 'update'), id: 'screen-update' },
     { type: 'separator' },
-    item('인쇄', 'print', 'Ctrl+P'), item('PDF로 저장', 'pdf', 'Ctrl+Shift+S'), item('다운로드 폴더 열기', 'downloads'),
+    item('인쇄', 'print', 'Ctrl+P'), item('PDF로 저장', 'pdf', 'Ctrl+Shift+S'),
+    item('최근 다운로드', 'recentDownloads', 'Ctrl+J'), item('다운로드 폴더 열기', 'downloads'),
     { type: 'separator' },
     { label: '보기', submenu: [item('확대', 'zoomIn', 'Ctrl+='), item('축소', 'zoomOut', 'Ctrl+-'), item('원래 크기', 'resetZoom', 'Ctrl+0'), item('전체 화면', 'fullscreen', 'F11'), item('강력 새로고침', 'forceReload', 'Ctrl+F5')] },
     { label: '편집', submenu: [item('실행 취소', 'undo', 'Ctrl+Z'), item('다시 실행', 'redo', 'Ctrl+Y'), item('잘라내기', 'cut', 'Ctrl+X'), item('복사', 'copy', 'Ctrl+C'), item('붙여넣기', 'paste', 'Ctrl+V'), item('전체 선택', 'selectAll', 'Ctrl+A')] },
@@ -342,6 +353,7 @@ async function createMainWindow() {
   const setIntegrated = value => {
     if (mainWindow.isDestroyed() || pageView.webContents.isDestroyed() || integrated === value) return;
     integrated = value;
+    downloads.reset();
     // A covered local title bar can still claim native drag hits. Detach it
     // synchronously before placing the ERP controls at the top of the window.
     if (integrated) mainWindow.contentView.removeChildView(chromeView);
@@ -356,7 +368,7 @@ async function createMainWindow() {
     if (trustedMainPage(event) && typeof enabled === 'boolean') setIntegrated(enabled);
   });
   ipcMain.on('desktop-frame-click', (event, command) => {
-    if (integrated && trustedMainPage(event) && (command === 'menu' || command === 'update')) {
+    if (integrated && trustedMainPage(event) && ['menu', 'update', 'recentDownloads'].includes(command)) {
       void runAction(command, mainWindow);
     }
   });
@@ -428,7 +440,7 @@ else {
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(async () => {
     configureSession();
-    printPreviews = createPrintPreview({ preferences, setTaskbarIdentity, smoke });
+    printPreviews = createPrintPreview({ preferences, setTaskbarIdentity, smoke, downloads });
     installNotifications();
     ipcMain.handle('desktop-workbook-paste', (event, includeText) => {
       const frame = event.senderFrame;

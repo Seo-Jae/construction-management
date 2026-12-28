@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'">
+  <title>다운로드</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+    <strong role="status"></strong>
+    <button id="history">최근 목록</button>
+    <button id="close" aria-label="닫기" title="닫기 (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  </header>
+  <main></main>
+  <template>
+    <article>
+      <svg viewBox="0 0 24 24" class="done"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+      <div><b></b><small></small></div>
+      <button class="open">열기</button>
+      <button class="folder" title="폴더에서 보기" aria-label="폴더에서 보기">
+        <svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 2h8v3M3 19l3-9h16l-3 9Z"/></svg>
+      </button>
+    </article>
+  </template>
+</body>
+</html>

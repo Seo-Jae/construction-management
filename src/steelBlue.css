@@ -23,6 +23,7 @@
 .erp-bar .MuiToolbar-root { min-height: var(--erp-header-height); height: var(--erp-header-height); }
 .erp-current-site { max-width: 26vw; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: 14px; color: #e1edf7; }
 .erp-window-tools { display: none; }
+html:not([data-desktop-downloads]) .erp-window-tools button[data-window-command=recentDownloads] { display: none; }
 /* Keep the caption controls clear even when the two zoom settings differ. */
 html[data-desktop-frame] {
   --erp-dip: calc(1px / var(--wooklim-dashboard-scale, 1) / var(--desktop-zoom, 1));
