@@ -1,6 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import createCache from '@emotion/cache';
 
+function copyClaimStyle(doc, source) {
+  // A deployment can retire a hashed CSS URL while the dashboard is still open.
+  // Reuse the rules already loaded by this dashboard so the two windows match.
+  if (source.href && source.sheet && new URL(source.href).origin === window.location.origin) {
+    try {
+      const style = doc.createElement('style');
+      style.media = source.media;
+      style.textContent = Array.from(source.sheet.cssRules, rule => rule.cssText).join('\n');
+      return style;
+    } catch (error) {
+      if (error.name !== 'SecurityError') throw error;
+    }
+  }
+  const copy = doc.importNode(source, true);
+  if (source.href) copy.href = source.href;
+  return copy;
+}
+
 export function useClaimWindow(projectName, onError, onDetach, dashboardScale = 1) {
   const current = useRef(null);
   const [sheet, setSheet] = useState(null);
@@ -28,9 +46,7 @@ export function useClaimWindow(projectName, onError, onDetach, dashboardScale = 
     doc.documentElement.lang = 'ko';
     // Static app styles and dynamic MUI rules must both live in the child document.
     for (const style of document.head.querySelectorAll('style:not([data-emotion]),link[rel="stylesheet"]')) {
-      const copy = doc.importNode(style, true);
-      if (style.href) copy.href = style.href;
-      doc.head.append(copy);
+      doc.head.append(copyClaimStyle(doc, style));
     }
     const root = doc.createElement('main');
     root.className = 'wooklim-admin-ui erp-interior pcr-window';
