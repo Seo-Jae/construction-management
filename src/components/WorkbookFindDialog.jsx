@@ -96,8 +96,8 @@ export function WorkbookFindDialog({popup,request,find,jump,activeSheet,activeCe
     return options.term?find({...options,scope,areas:scope==='selection'?range.areas:undefined,
       source:replacing?'input':options.source}):[];
   }
-  function openCell(cell){
-    if(!jump(cell,focusInput)){
+  async function openCell(cell){
+    if(!await jump(cell,focusInput)){
       setMessage('현재 표시 범위에서 셀을 선택할 수 없습니다.');
       return false;
     }
@@ -112,8 +112,8 @@ export function WorkbookFindDialog({popup,request,find,jump,activeSheet,activeCe
     if(cell)showMatch(cell);
     else setMessage('일치하는 셀이 없습니다.');
   }
-  function showMatch(cell){
-    if(openCell(cell))setMessage((cell.sheetLabel?cell.sheetLabel+' · ':'')+extraAddress(cell));
+  async function showMatch(cell){
+    if(await openCell(cell))setMessage((cell.sheetLabel?cell.sheetLabel+' · ':'')+extraAddress(cell));
   }
   function findAll(){
     const cells=matches();

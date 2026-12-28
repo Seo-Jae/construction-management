@@ -1,5 +1,6 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Checkbox, CircularProgress, IconButton, Snackbar } from '@mui/material';
+import { Alert, Box, Button, Checkbox, CircularProgress, IconButton } from '@mui/material';
 import Close from '@mui/icons-material/Close';
 import Refresh from '@mui/icons-material/Refresh';
 import SaveOutlined from '@mui/icons-material/SaveOutlined';
@@ -385,9 +386,6 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
           <span>저장 시 일치하는 주요 자재에 본수를 반영합니다. 직접 입력한 수량과 제외 자재는 유지합니다.</span>
         </div>
       </>}
-    <Snackbar open={!!toast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      autoHideDuration={4500} onClose={() => setToast(null)}>
-      <Alert severity={toast?.tone ?? 'info'} variant="filled" onClose={() => setToast(null)}>{toast?.message}</Alert>
-    </Snackbar>
+    <DashboardToast message={toast?.message} severity={toast?.tone} onClose={() => setToast(null)} />
   </Box>;
 }

@@ -1,3 +1,4 @@
+import { confirmIn } from '../utils/erpFeedback.js';
 import {createPortal,flushSync} from 'react-dom';
 import {useWorksheetPageSettings} from './WorkbookPageLayout';
 import {constructionGroups, constructionPaymentProcess, constructionAssignmentKey, constructionProcessGroups, withRequiredConstructionProcesses} from '../utils/laborConstructionLayout';
@@ -281,15 +282,15 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
   const paymentProcess=constructionPaymentProcess(actual,links);
   const processGroups=useMemo(()=>constructionProcessGroups(ordered,links),[ordered,links]);
   useEffect(()=>{onProcessChange?.(paymentProcess);},[onProcessChange,paymentProcess]);
-  function resetProcessSelection(){
-    if(pendingPayment.current&&!popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?'))return false;
+  async function resetProcessSelection(){
+    if(pendingPayment.current&&!await confirmIn(popup, '아직 반영하지 않은 노무지급 입력을 버리시겠습니까?'))return false;
     resetBatch();
     setPaymentRequest(null);
     setPaymentReset(value=>value+1);
     return true;
   }
-  function toggleProcess(name){
-    if(name===lastVisibleProcess||name===actual&&!resetProcessSelection())return;
+  async function toggleProcess(name){
+    if(name===lastVisibleProcess||name===actual&&!await resetProcessSelection())return;
     setPreferences(current=>{
       const previous=withVisibleProcess(ordered,current.hidden,current.activeProcess);
       const hidden=previous.includes(name)?previous.filter(item=>item!==name):[...previous,name];
@@ -304,8 +305,8 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     [order[index],order[next]]=[order[next],order[index]];
     setPreferences(current=>({...current,order}));
   }
-  function showProcess(name){
-    if(name!==actual&&!resetProcessSelection())return false;
+  async function showProcess(name){
+    if(name!==actual&&!await resetProcessSelection())return false;
     setMonthlyFilter(null);
     setPreferences(current=>({...current,activeProcess:name,
       hidden:withVisibleProcess(ordered,current.hidden,current.activeProcess).filter(item=>item!==name)}));
@@ -357,7 +358,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
     setPicked(new Set(selectedCells.map(({unit})=>unit.id)));
     setQuantityRange(null);
   }
-  function inspectPayment(line){
+  async function inspectPayment(line){
     if(line)setMonthlyFilter(null);
     if(!line){
       if(activePayment)preserveMapSelection();
@@ -371,7 +372,7 @@ export default function LaborConstructionSheet({projectName,buildingConfigs,mont
       setPaymentFocus(null);
       return;
     }
-    if(process!==actual)showProcess(process);
+    if(process!==actual){if(!await showProcess(process))return;}
     else preserveMapSelection();
     setPaymentFocus({month,process,keys});
   }

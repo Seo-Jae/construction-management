@@ -13,8 +13,8 @@
   --erp-font: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", "Segoe UI", sans-serif;
 }
 
-:is(.erp-bar, .erp-nav, .erp-overview, .erp-dialog, .erp-toast, .erp-menu),
-:is(.erp-bar, .erp-nav, .erp-overview, .erp-dialog, .erp-toast, .erp-menu)
+:is(.erp-bar, .erp-nav, .erp-overview, .erp-dialog, .erp-menu),
+:is(.erp-bar, .erp-nav, .erp-overview, .erp-dialog, .erp-menu)
   :is(.MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiAlert-root, button, input, select, textarea, .MuiAutocomplete-option) {
   font-family: var(--erp-font);
   letter-spacing: normal;
@@ -200,22 +200,7 @@ html[data-desktop-frame] #dashboard-scale-menu .MuiPopover-paper {
 }
 .erp-dialog .MuiDialogTitle-root > .MuiTypography-root { font-size: inherit; font-weight: inherit; }
 .erp-dialog :is(.MuiInputBase-root, .MuiFormLabel-root, .MuiAlert-root, .MuiListItemButton-root) { font-size: 13px; }
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root).MuiSnackbar-root {
-  top: 68px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); z-index: 1501;
-  max-width: calc(100vw - 24px); width: max-content;
-}
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-root {
-  max-width: min(560px, calc(100vw - 24px)); min-width: min(288px, calc(100vw - 24px)); align-items: center;
-  font-size: 13px !important; color: var(--erp-ink); background: white; border: 1px solid var(--erp-line);
-  border-inline-start: 3px solid var(--status, var(--erp-blue)); border-radius: 3px !important;
-  box-shadow: 0 5px 18px #132f4924; padding: 4px 14px; line-height: 1.55;
-}
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-colorError { --status: #b9372a; }
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-colorSuccess { --status: #167354; }
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-colorWarning { --status: #a96509; }
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-root .MuiAlert-icon { color: var(--status, var(--erp-blue)); margin-right: 8px; font-size: 19px; }
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-action { padding-top: 0; }
-:is(.erp-toast,body:has(.erp-interior) .MuiSnackbar-root) .MuiAlert-message { overflow-wrap: anywhere; white-space: pre-line; }
+
 
 @media (max-width: 960px) {
   .erp-bar #management-area-button { margin-inline: 4px; }

@@ -1,3 +1,4 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.11 세대별 물량 엑셀 운영전환·현장관리 타입 자동연결
 // v52.48.5.44.10 복합공정 계약품목 노무비 단가 배분
 // v52.48.5.44.9.5 계약품목 선택 노무비 단가열·열폭 조정
@@ -26,13 +27,11 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  Fade,
   IconButton,
   InputBase,
   Menu,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Tab,
   Table,
@@ -5481,41 +5480,8 @@ export default function LaborCostManagement({
         </Tabs>
       </Paper>
 
-      <Snackbar
-        open={Boolean(errorMessage || message)}
-        autoHideDuration={3000}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        TransitionComponent={Fade}
-        transitionDuration={{ enter: 220, exit: 500 }}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') return;
-          setErrorMessage('');
-          setMessage(null);
-        }}
-        sx={{
-          top: '72px !important',
-          zIndex: (theme) => theme.zIndex.snackbar + 10,
-          '& .MuiAlert-root': {
-            minWidth: { xs: 280, sm: 420 },
-            maxWidth: 'min(680px, calc(100vw - 32px))',
-            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
-          },
-        }}
-      >
-        <Alert
-          severity={
-            errorMessage ? 'error' : message?.severity || 'info'
-          }
-          variant="filled"
-          onClose={() => {
-            setErrorMessage('');
-            setMessage(null);
-          }}
-          sx={{ width: '100%' }}
-        >
-          {errorMessage || message?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={errorMessage || message?.text} severity={errorMessage ? 'error' : message?.severity}
+        onClose={() => { setErrorMessage(''); setMessage(null); }} />
 
       {overviewLoading && settings.length === 0 ? (
         <Paper

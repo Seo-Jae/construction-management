@@ -1,3 +1,4 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.112 업무자료 목록 분류박스 동일폭
 // v52.48.5.44.111 업무자료 목록 분류표시
 // v52.48.5.44.110 업무자료 순서변경 토스트팝업
@@ -38,7 +39,6 @@ import {
   LinearProgress,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   TextField,
   Tooltip,
@@ -988,7 +988,9 @@ export default function BusinessLibrary({
         text:`선택한 자료 중 ${completed}건을 처리했고 ${failed}건은 다운로드하지 못했습니다.`,
       });
     } else {
-      setMessage({ severity:'success', text:`선택한 자료 ${completed}건을 다운로드했습니다.` });
+      if (!window.desktopPrint || checkedRows.some(row => row.storage_provider === 'external')) {
+        setMessage({ severity:'success', text:`선택한 자료 ${completed}건을 처리했습니다.` });
+      }
       setCheckedIds([]);
     }
     setBulkDownloading(false);
@@ -1032,36 +1034,11 @@ export default function BusinessLibrary({
 
   return (
     <Box sx={{ display:'flex', flexDirection:'column', gap:1, minHeight:0, height:{ xs:'auto', lg:'calc(100dvh + 18px)' } }}>
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={2200}
-        anchorOrigin={{ vertical:'top', horizontal:'center' }}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') return;
-          setToast(null);
-        }}
-        sx={{
-          top:'68px !important',
-          zIndex:(theme) => theme.zIndex.snackbar + 10,
-        }}
-      >
-        <Alert
-          severity={toast?.severity || 'success'}
-          variant="filled"
-          onClose={() => setToast(null)}
-          sx={{
-            minWidth:280,
-            width:'max-content',
-            maxWidth:'min(640px, calc(100vw - 32px))',
-            py:0.15,
-            boxShadow:'0 10px 28px rgba(15,23,42,0.22)',
-          }}
-        >
-          {toast?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
 
-      {message && <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ py:0 }}>{message.text}</Alert>}
+      {message?.severity === 'success' ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
+      ) : message && <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ py:0 }}>{message.text}</Alert>}
 
       {isSuperAdmin && (
         <Paper variant="outlined" sx={{ p:1.2, borderColor:'#d8e0ea' }}>

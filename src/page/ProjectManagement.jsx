@@ -1,3 +1,4 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.8 현장 시작일·종료일 관리 + Dashboard/Main 연동
 // v52.48.5.44.2 현장삭제 비밀번호확인 + 층별 타입예외
 // v52.48.5.44.1 현장관리 동별 호별 타입
@@ -941,7 +942,9 @@ export default function ProjectManagement() {
         </Button>
       </Paper>
 
-      {message && (
+      {message?.severity === 'success' ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(EMPTY_MESSAGE)} />
+      ) : message && (
         <Alert severity={message.severity} onClose={() => setMessage(EMPTY_MESSAGE)}>
           {message.text}
         </Alert>

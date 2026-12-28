@@ -1,3 +1,4 @@
+import DashboardToast from './DashboardToast.jsx';
 import {useCallback,useEffect,useState} from 'react';
 import {supabase} from '../supabaseClient';
 import {projectKey} from '../utils/signupRequest.js';
@@ -92,7 +93,7 @@ export function SignupInbox({projects}){
   },[load]);
   return <div className="wj wj-inbox">
     {error&&<div className="wj-msg" role="alert">{error}</div>}
-    {notice&&<div className="wj-msg" role="status">{notice}</div>}
+    {notice&&<DashboardToast message={notice} severity="success" onClose={() => setNotice('')} />}
     <div><header className="wj-line">가입 승인 대기 {rows.length}명<button disabled={busy} onClick={()=>load()}>새로고침</button></header>
     {rows.map(r=><button key={r.id} className="wj-person" aria-pressed={current.id===r.id} onClick={()=>select(r.id)}>
       {r.name} · {r.position}<small>{r.site?'신규 개설 · ':''}{r.project}</small></button>)}

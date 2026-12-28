@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, {
   useCallback,
@@ -3387,10 +3389,8 @@ export default function WeeklyOverview({
     markDirty();
   };
 
-  const handleRestoreAll = () => {
-    const confirmed = window.confirm(
-      '현재 주차 각 현장의 주간업무 주요보고 원본으로 다시 불러오시겠습니까?',
-    );
+  const handleRestoreAll = async () => {
+    const confirmed = (await confirmAction('현재 주차 각 현장의 주간업무 주요보고 원본으로 다시 불러오시겠습니까?'));
 
     if (!confirmed) {
       return;
@@ -3412,12 +3412,10 @@ export default function WeeklyOverview({
     markDirty();
   };
 
-  const handleManualReload = () => {
+  const handleManualReload = async () => {
     if (
       isDirtyRef.current &&
-      !window.confirm(
-        '저장하지 않은 작성 내용이 있습니다. 원본과 저장본을 다시 불러오시겠습니까?',
-      )
+      !(await confirmAction('저장하지 않은 작성 내용이 있습니다. 원본과 저장본을 다시 불러오시겠습니까?'))
     ) {
       return;
     }
@@ -4248,16 +4246,7 @@ export default function WeeklyOverview({
             </Alert>
           )}
 
-          {successMessage && (
-            <Alert
-              severity="success"
-              sx={{
-                fontSize: 12,
-              }}
-            >
-              {successMessage}
-            </Alert>
-          )}
+          <DashboardToast severity="success" message={successMessage} onClose={() => setSuccessMessage('')} />
         </Box>
 
         <Box

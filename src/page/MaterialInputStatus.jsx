@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import React, {
   useCallback,
   useEffect,
@@ -3408,6 +3410,7 @@ export default function MaterialInputStatus({
       );
 
       setMessage({
+        transient: true,
         severity: 'success',
         text:
           `${selectedReviewRows.length.toLocaleString()}개 행에 일괄 처리값을 적용했습니다.`,
@@ -3547,9 +3550,7 @@ export default function MaterialInputStatus({
       }
 
       const confirmed =
-        window.confirm(
-          '현재 활성 자재투입현황을 이 파일의 내용으로 교체하시겠습니까?\n\n이전 업로드 자료는 이력으로 보관되고, 화면 집계는 새 파일을 기준으로 변경됩니다.',
-        );
+        (await confirmAction('현재 활성 자재투입현황을 이 파일의 내용으로 교체하시겠습니까?\n\n이전 업로드 자료는 이력으로 보관되고, 화면 집계는 새 파일을 기준으로 변경됩니다.'));
 
       if (!confirmed) {
         return;
@@ -3832,6 +3833,7 @@ export default function MaterialInputStatus({
         }
 
         setMessage({
+          transient: true,
           severity:
             'success',
           text:
@@ -4100,6 +4102,7 @@ export default function MaterialInputStatus({
         setEditingRecord(null);
 
         setMessage({
+          transient: true,
           severity: 'success',
           text:
             '일자 상태와 금액 포함여부를 수정했습니다.',
@@ -4623,7 +4626,9 @@ export default function MaterialInputStatus({
         <LinearProgress />
       )}
 
-      {message && (
+      {message?.transient ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
+      ) : message && (
         <Alert
           severity={
             message.severity

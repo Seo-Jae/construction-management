@@ -1,22 +1,19 @@
-import { createPortal } from 'react-dom';
-import { Alert, Fade, Snackbar } from '@mui/material';
+import { useLayoutEffect, useRef } from 'react';
+import { showNotice } from '../utils/erpFeedback.js';
 
-export default function DashboardToast({ message, severity = 'info', onClose }) {
-  return createPortal(
-    <Snackbar
-      className="erp-toast"
-      key={message || 'closed'}
-      open={Boolean(message)}
-      autoHideDuration={severity === 'error' ? 5500 : 3200}
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      slots={{ transition: Fade }}
-      transitionDuration={{ enter: 160, exit: 200 }}
-      onClose={(_, reason) => { if (reason !== 'clickaway') onClose(); }}
-    >
-      <Alert closeText="닫기" severity={severity} onClose={onClose} variant="standard">
-        {message}
-      </Alert>
-    </Snackbar>,
-    document.body,
-  );
+export default function DashboardToast({ message, severity = 'info', onClose, mobile = false }) {
+  const anchor = useRef(null);
+  const close = useRef(onClose);
+  useLayoutEffect(() => { close.current = onClose; });
+  useLayoutEffect(() => {
+    if (!message) return;
+    return showNotice(message, severity, {
+      doc: anchor.current.ownerDocument,
+      onClose: () => close.current?.(),
+      mobile,
+    });
+  }, [message, severity, mobile]);
+
+  // Unlike a wrapper div, a template has no layout box in a flex/grid container.
+  return <template ref={anchor} />;
 }

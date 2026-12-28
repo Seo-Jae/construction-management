@@ -1,3 +1,4 @@
+import { confirmIn } from '../utils/erpFeedback.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ExcelJS from 'exceljs';
 import { claimAmount } from '../utils/progressClaimReview.js';
@@ -146,7 +147,7 @@ export default function ContractorClaimDialog({site,initialShared,initial,claims
   };
   const register = async () => {
     if (pending || !mayRegister || !checked) return;
-    if (profile && !dialog.current.ownerDocument.defaultView.confirm(site+'의 모든 담당자가 사용하는 양식을 교체할까요? 기존 기성 자료는 유지됩니다.')) return;
+    if (profile && !await confirmIn(dialog.current.ownerDocument.defaultView, site+'의 모든 담당자가 사용하는 양식을 교체할까요? 기존 기성 자료는 유지됩니다.')) return;
     setPending(true);
     try {
       const result = await saveProjectFormat(supabase,site,shared,registration);
@@ -162,7 +163,7 @@ export default function ContractorClaimDialog({site,initialShared,initial,claims
     setPending(true);
     try {
       await checkProjectFormat(supabase,site,shared.revision);
-      if (dialog.current?.open) onApply(claim,audit,file.name);
+      if (dialog.current?.open) await onApply(claim,audit,file.name);
     } catch (e) { setMessage(errorMessage(e)); }
     finally { setPending(false); }
   };

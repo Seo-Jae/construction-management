@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/erpFeedback.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, {
   useMemo,
@@ -862,15 +863,9 @@ export default function HistoricalDailyReportUpload({
     setErrorMessage,
   ] = useState('');
 
-  const [
-    successMessage,
-    setSuccessMessage,
-  ] = useState('');
-
   const handleOpen = () => {
     setDialogOpen(true);
     setErrorMessage('');
-    setSuccessMessage('');
   };
 
   const handleClose = () => {
@@ -893,7 +888,6 @@ export default function HistoricalDailyReportUpload({
     setIncludeEmpty(false);
     setDuplicateMode('skip');
     setErrorMessage('');
-    setSuccessMessage('');
 
     if (
       fileInputRef.current
@@ -947,7 +941,6 @@ export default function HistoricalDailyReportUpload({
 
     setAnalyzing(true);
     setErrorMessage('');
-    setSuccessMessage('');
     setResults([]);
     setSelectedDates(
       new Set(),
@@ -1459,9 +1452,7 @@ export default function HistoricalDailyReportUpload({
     }
 
     const confirmed =
-      window.confirm(
-        `${projectName}\n\n선택한 ${selectedResults.length}개 일보를 업로드하시겠습니까?`,
-      );
+      (await confirmAction(`${projectName}\n\n선택한 ${selectedResults.length}개 일보를 업로드하시겠습니까?`));
 
     if (!confirmed) {
       return;
@@ -1469,7 +1460,6 @@ export default function HistoricalDailyReportUpload({
 
     setUploading(true);
     setErrorMessage('');
-    setSuccessMessage('');
 
     try {
       const {
@@ -1558,9 +1548,6 @@ export default function HistoricalDailyReportUpload({
         ),
       );
 
-      setSuccessMessage(
-        `${payload.length}개 출력일보를 업로드했습니다.`,
-      );
 
       setResults((previous) =>
         previous.map((result) =>
@@ -1785,18 +1772,6 @@ export default function HistoricalDailyReportUpload({
               }}
             >
               {errorMessage}
-            </Alert>
-          )}
-
-          {successMessage && (
-            <Alert
-              severity="success"
-              sx={{
-                py: 0.2,
-                fontSize: '0.7rem',
-              }}
-            >
-              {successMessage}
             </Alert>
           )}
 

@@ -1,3 +1,4 @@
+import { bindEditorFeedback } from './erpFeedback.js';
 import {trackSessionPopup} from './sessionInactivity.js';
 const ANNOTATION_COLORS = [
   '#dc2626',
@@ -796,7 +797,7 @@ const editorHtml = ({ imageUrl, title, annotations, sessionId }) => {
       document.getElementById('saveButton').addEventListener('click', function () {
         reindex();
         if (!window.opener || window.opener.closed) {
-          window.alert('원래 일위대가 화면을 찾을 수 없습니다. 일위대가 화면을 닫지 않은 상태에서 저장해주세요.');
+          window.showWarning('원래 일위대가 화면을 찾을 수 없습니다. 일위대가 화면을 닫지 않은 상태에서 저장해주세요.');
           return;
         }
         window.opener.postMessage({
@@ -806,8 +807,9 @@ const editorHtml = ({ imageUrl, title, annotations, sessionId }) => {
         }, window.location.origin);
         dirty = false; document.getElementById('dirtyText').textContent = '저장 요청됨';
       });
-      document.getElementById('closeButton').addEventListener('click', function () {
-        if (dirty && !window.confirm('저장하지 않은 변경사항이 있습니다. 편집 창을 닫을까요?')) return;
+      document.getElementById('closeButton').addEventListener('click', async function () {
+        if (dirty && !await window.confirmAction('저장하지 않은 변경사항이 있습니다. 편집 창을 닫을까요?')) return;
+        dirty = false;
         window.close();
       });
       window.addEventListener('beforeunload', function (event) {
@@ -843,6 +845,7 @@ export const openTechnicalImageEditorWindow = ({
     sessionId,
   }));
   popup.document.close();
+  bindEditorFeedback(popup);
   trackSessionPopup(popup);
   popup.focus();
 

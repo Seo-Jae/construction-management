@@ -1,3 +1,4 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.87 제보 목록 접수일 한 줄 및 제목 열 폭 조정
 // v52.48.5.44.86 제보 상태·답변 관리 및 처리완료 종결
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -274,7 +275,9 @@ export default function FeedbackCenter({
 
   return (
     <Box sx={{ p: 1.5 }}>
-      {message && (
+      {message?.severity === 'success' ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
+      ) : message && (
         <Alert
           severity={message.severity}
           onClose={() => setMessage(null)}

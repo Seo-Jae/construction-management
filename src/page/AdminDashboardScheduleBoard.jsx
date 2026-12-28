@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/erpFeedback.js';
 import {
   useCallback,
   useEffect,
@@ -925,7 +926,7 @@ export default function AdminDashboardScheduleBoard({ canEdit = false }) {
         setErrorMessage('새로 작성하거나 수정한 내용은 먼저 저장한 뒤 삭제해주세요. 저장된 내용은 과거 이력에 남습니다.');
         return;
       }
-      if (!window.confirm(`${target.siteName || target.constructionCompany || '선택한 일정'}을 삭제할까요? 삭제 즉시 저장되며 과거 이력에서 다시 볼 수 있습니다.`)) return;
+      if (!(await confirmAction(`${target.siteName || target.constructionCompany || '선택한 일정'}을 삭제할까요? 삭제 즉시 저장되며 과거 이력에서 다시 볼 수 있습니다.`))) return;
       await handleSave(siteSchedules.filter((row) => row.id !== target.id), target);
       return;
     }

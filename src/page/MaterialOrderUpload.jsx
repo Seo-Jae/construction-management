@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 // v52.48.5.44.172 품명 자재마스터 고정·규격2 현장이력 분리
 // v52.48.5.44.171 발주서 공정·품목 폴더 일치 보호
 // v52.48.5.44.170-repair 우측 발주서 Paper sx JSX 문법 수정
@@ -72,7 +74,6 @@ import {
   InputAdornment,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -1118,13 +1119,11 @@ export default function MaterialOrderUpload({
         );
       }
 
-      const confirmed = window.confirm(
-        `자재마스터 ${parsed.rows.length.toLocaleString()}건을 반영할까요?\n\n`
+      const confirmed = (await confirmAction(`자재마스터 ${parsed.rows.length.toLocaleString()}건을 반영할까요?\n\n`
         + `기존 자료 수정: ${parsed.updateCount.toLocaleString()}건\n`
         + `신규 자료 등록: ${parsed.insertCount.toLocaleString()}건\n`
         + `사용중지 설정: ${parsed.inactiveCount.toLocaleString()}건\n\n`
-        + 'Excel에 없는 기존 자재는 삭제되지 않습니다.',
-      );
+        + 'Excel에 없는 기존 자재는 삭제되지 않습니다.'));
       if (!confirmed) return;
 
       const importRows = parsed.rows.map((row) => ({
@@ -1290,10 +1289,8 @@ export default function MaterialOrderUpload({
     }
 
     const selectedCount = selectedMasterIds.size;
-    const confirmed = window.confirm(
-      `선택한 자재 ${selectedCount.toLocaleString()}건을 삭제할까요?\n\n`
-      + '발주서나 현장 기본설정에 사용된 자재는 과거 기록을 보호하기 위해 사용중지 처리되며, 자재마스터 목록과 새 발주 선택지에서는 제외됩니다.',
-    );
+    const confirmed = (await confirmAction(`선택한 자재 ${selectedCount.toLocaleString()}건을 삭제할까요?\n\n`
+      + '발주서나 현장 기본설정에 사용된 자재는 과거 기록을 보호하기 위해 사용중지 처리되며, 자재마스터 목록과 새 발주 선택지에서는 제외됩니다.'));
     if (!confirmed) return;
 
     setMasterActionBusy(true);
@@ -2555,7 +2552,7 @@ export default function MaterialOrderUpload({
     }
     if (
       status === 'ordered' &&
-      !window.confirm('발주확정하면 금회발주량이 누계에 반영되고 발주서는 수정할 수 없습니다. 확정할까요?')
+      !(await confirmAction('발주확정하면 금회발주량이 누계에 반영되고 발주서는 수정할 수 없습니다. 확정할까요?'))
     ) {
       return;
     }
@@ -2731,7 +2728,7 @@ export default function MaterialOrderUpload({
       notify('warning', '확정 문서나 확정 취소·발주일 변경 이력이 있는 문서는 삭제할 수 없습니다.');
       return;
     }
-    if (!window.confirm(`${order.orderNo || '현재 발주서'}를 삭제할까요?`)) return;
+    if (!(await confirmAction(`${order.orderNo || '현재 발주서'}를 삭제할까요?`))) return;
     const { data: deletedOrder, error } = await supabase
       .from('material_supply_orders')
       .delete()
@@ -3230,7 +3227,7 @@ export default function MaterialOrderUpload({
         : '기존 발주 데이터는 삭제되지 않습니다.',
       ...(selectedFolderWillClose ? ['현재 작성 화면은 선택한 상위 분류의 빈 발주서로 초기화됩니다.'] : []),
     ];
-    if (!window.confirm(warningLines.join('\n'))) return;
+    if (!(await confirmAction(warningLines.join('\n')))) return;
 
     setFolderDeletingId(folder.id);
     try {
@@ -5915,9 +5912,7 @@ export default function MaterialOrderUpload({
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={Boolean(toast)} autoHideDuration={3200} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        {toast ? <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>{toast.text}</Alert> : undefined}
-      </Snackbar>
+      <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
     </Box>
   );
 }

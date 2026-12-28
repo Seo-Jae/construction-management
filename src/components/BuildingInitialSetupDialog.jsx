@@ -1,7 +1,9 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Button, ButtonBase, Dialog, DialogContent, DialogTitle, IconButton,
-  Checkbox, FormControlLabel, Snackbar, Table, TableBody, TableCell, TableHead, TableRow, TextField,
+  Checkbox, FormControlLabel, Table, TableBody, TableCell, TableHead, TableRow, TextField,
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -190,15 +192,15 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
         <ApartmentOutlinedIcon fontSize="small" />
         {mandatory || !buildings.some(b => b.originalConfig) ? '골구도 최초 설정' : '골구도 설정'}
         <span>{projectName}</span>
-        {mandatory ? <Button disabled={saving} onClick={() => {
-          if (loadFailed || loading || window.confirm('입력 중인 내용은 저장되지 않습니다. 최초 설정 안내로 돌아가시겠습니까?')) onClose();
+        {mandatory ? <Button disabled={saving} onClick={async () => {
+          if (loadFailed || loading || (await confirmAction('입력 중인 내용은 저장되지 않습니다. 최초 설정 안내로 돌아가시겠습니까?'))) onClose();
         }}>안내로 돌아가기</Button> : <IconButton aria-label="골구도 저장 후 닫기" disabled={saving} onClick={handleClose}>
           <CloseRoundedIcon />
         </IconButton>}
       </DialogTitle>
       {loading && <Alert severity="info">골구도를 불러오는 중입니다.</Alert>}
-      {error && <Alert severity="error" action={mandatory ? undefined : <Button color="inherit" size="small" disabled={saving} onClick={() => {
-        if (loadFailed || window.confirm('저장하지 못한 내용이 사라집니다. 저장하지 않고 닫으시겠습니까?')) onClose();
+      {error && <Alert severity="error" action={mandatory ? undefined : <Button color="inherit" size="small" disabled={saving} onClick={async () => {
+        if (loadFailed || (await confirmAction('저장하지 못한 내용이 사라집니다. 저장하지 않고 닫으시겠습니까?'))) onClose();
       }}>저장하지 않고 닫기</Button>}>{error}</Alert>}
       {draft.unsupported && <Alert severity="warning">이 동은 별도 골구도 형식으로 기존 현장관리에서 수정할 수 있습니다.</Alert>}
       <DialogContent>
@@ -300,17 +302,9 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
           {saving ? '저장 중…' : mandatory ? '저장 후 시작' : draft.originalConfig ? '수정' : '저장'}
         </Button>
       </footer>
-      <Snackbar
-        key={saveNotice.key}
-        open={open && saveNotice.open}
-        autoHideDuration={2500}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        onClose={(_, reason) => {
-          if (reason !== 'clickaway') setSaveNotice((previous) => ({ ...previous, open: false }));
-        }}
-      >
-        <Alert severity="success" variant="filled">저장되었습니다.</Alert>
-      </Snackbar>
+      <DashboardToast key={saveNotice.key} severity="success"
+        message={open && saveNotice.open && '저장되었습니다.'}
+        onClose={() => setSaveNotice(previous => ({ ...previous, open: false }))} />
     </Dialog>
   );
 }

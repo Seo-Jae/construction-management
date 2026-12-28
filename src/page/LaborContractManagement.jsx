@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import {
   useCallback,
   useEffect,
@@ -16,10 +18,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Fade,
   FormControlLabel,
   IconButton,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -1520,7 +1520,7 @@ export default function LaborContractManagement({ projectName = '' }) {
         return;
       }
 
-      if (!window.confirm(`기존 현장 인적사항 대장 마지막에 ${formatMonthLabel(selectedMonth)} 신규 대상 ${appendRows.length.toLocaleString()}명을 추가할까요? 기존 인원과 개인정보는 그대로 유지됩니다.`)) {
+      if (!(await confirmAction(`기존 현장 인적사항 대장 마지막에 ${formatMonthLabel(selectedMonth)} 신규 대상 ${appendRows.length.toLocaleString()}명을 추가할까요? 기존 인원과 개인정보는 그대로 유지됩니다.`))) {
         return;
       }
 
@@ -3028,64 +3028,8 @@ export default function LaborContractManagement({ projectName = '' }) {
         </Alert>
       )}
 
-      <Snackbar
-        open={Boolean(errorMessage || successMessage)}
-        autoHideDuration={3000}
-        anchorOrigin={{
-          vertical: 'top',
-          horizontal: 'center',
-        }}
-        TransitionComponent={Fade}
-        transitionDuration={{
-          enter: 220,
-          exit: 500,
-        }}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') {
-            return;
-          }
-
-          setErrorMessage('');
-          setSuccessMessage('');
-        }}
-        sx={{
-          top: '72px !important',
-          zIndex:
-            (theme) =>
-              theme.zIndex.snackbar +
-              10,
-          '& .MuiAlert-root': {
-            width: 'max-content',
-            minWidth: {
-              xs: 280,
-              sm: 420,
-            },
-            maxWidth:
-              'min(920px, calc(100vw - 32px))',
-            boxShadow:
-              '0 12px 30px rgba(15, 23, 42, 0.22)',
-          },
-          '& .MuiAlert-message': {
-            whiteSpace: 'normal',
-          },
-        }}
-      >
-        <Alert
-          severity={
-            errorMessage
-              ? 'error'
-              : 'success'
-          }
-          variant="filled"
-          onClose={() => {
-            setErrorMessage('');
-            setSuccessMessage('');
-          }}
-        >
-          {errorMessage ||
-            successMessage}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={errorMessage || successMessage} severity={errorMessage ? 'error' : 'success'}
+        onClose={() => { setErrorMessage(''); setSuccessMessage(''); }} />
 
       {accessInfo && accessChecked && (
         <div className="wf-split">

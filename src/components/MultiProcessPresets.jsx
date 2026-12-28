@@ -1,3 +1,4 @@
+import DashboardToast from './DashboardToast.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Close, SaveOutlined, Tune } from '@mui/icons-material';
 import DeleteOutline from '@mui/icons-material/DeleteOutlineRounded';
@@ -71,9 +72,8 @@ export default function MultiProcessPresets({
     onSelect(available);
     onColors(preset.colors || {});
     setActiveId(preset.id);
-    setNotice(missing.length
-      ? '사용할 수 없어 제외된 공종은 ' + missing.map(label).join(', ') + '입니다.'
-      : '‘' + preset.name + '’ 묶음을 적용했습니다.');
+    if (missing.length) setError('사용할 수 없어 제외된 공종은 ' + missing.map(label).join(', ') + '입니다.');
+    else setNotice('‘' + preset.name + '’ 묶음을 적용했습니다.');
   }
 
   async function save(event) {
@@ -150,7 +150,7 @@ export default function MultiProcessPresets({
             <SaveOutlined />묶음 저장
           </button>
         </form>
-        {notice && <div className="pc-preset-message" role="status">{notice}</div>}
+        <DashboardToast message={notice} severity="success" onClose={() => setNotice('')} />
         {error && <div className="pc-preset-message" role="alert">{error}</div>}
         <div className="pc-subtitle"><strong>저장한 묶음 <b>{presets.length}개</b></strong></div>
         <div className="pc-preset-list">

@@ -1,3 +1,5 @@
+import DashboardToast from './DashboardToast.jsx';
+import { confirmIn } from '../utils/erpFeedback.js';
 import {useWorkbookPaste} from './WorkbookPaste';
 import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv,pastedColumnWidths} from './workbookClipboard';
 import {completeFormula} from '../utils/workbookExpression';
@@ -20,7 +22,6 @@ import {EMPTY_EXTRAS,hasWorksheetCellContent,moveExtraFormRows} from '../utils/w
 import WorkbookSelectionSummary from './WorkbookSelectionSummary';
 import WorkbookSaveProgress from './WorkbookSaveProgress';
 import WorkbookWarning,{WorkbookFormulaAlert} from './WorkbookWarning';
-import WorkbookToast from './WorkbookToast';
 import {isWorkbookFormulaError,workbookWarningText} from '../utils/workbookWarning';
 import {selectionCellValue,summarizeSelection} from '../utils/workbookSelectionSummary';
 
@@ -115,7 +116,6 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
   const [showHistory,setShowHistory]=useState(false);
   const [historyView,setHistoryView]=useState(null);
   const [toast,setToast]=useState('');
-  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),3000);return ()=>clearTimeout(timer);},[toast]);
   const [closing,setClosing]=useState(false);
   const [paint,setPaint]=useState(null);
   const fileInput=useRef(null);
@@ -438,7 +438,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       if(popup.closed)return;
       if(parsed.errors.length)throw Error(parsed.errors.slice(0,20).join('\n'));
       report(85,'불러온 품목을 시트에 반영하고 있습니다.');
-      if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!popup.confirm('현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
+      if((dirty||rows.some(row=>COLUMNS.some(([key])=>row[key]!==''&&row[key]!=null)))&&!await confirmIn(popup, '현재 팝업 내용을 업로드한 내역으로 바꿀까요? 기존 편집 내용과 메모가 교체됩니다.'))return;
       const classified=classifyStatementRows(parsed.rows,initialRows);
       commitRows(classified,EMPTY_EXTRAS);
       skipBlur.current=true;setEditing(null);notes.close();setPickerSearch('');extras.clearFocus();
@@ -1183,7 +1183,7 @@ export default function LaborSheetEditor({ popup, projectName, initialRows, onSa
       onToggleComposite={range.r0===range.r1?selectCompositeProcess:null}
       query={pickerSearch} onQuery={setPickerSearch} />}
     </div>
-    {toast&&active&&<WorkbookToast tone="success" onDismiss={()=>setToast('')}>{toast}</WorkbookToast>}
+    {toast&&active&&<DashboardToast message={toast} severity="success" onClose={()=>setToast('')}/>}
     {uploadProgress&&<WorkbookSaveProgress mode="upload" progress={uploadProgress} onDismiss={()=>setUploadProgress(null)}/>}
     {showHistory&&createPortal(<div className="sheet-dialog-backdrop"><section className="sheet-history" role="dialog" aria-modal="true" aria-label="적용 이력"><header><strong>{historyView?historyView.version.revision+'차 내역 · 읽기 전용':'적용 이력'}</strong><div>{historyView&&<button disabled={busy} onClick={()=>setHistoryView(null)}>이력 목록</button>}<button disabled={busy} onClick={()=>{setShowHistory(false);setHistoryView(null);}}>닫기</button></div></header>
       <div className="sheet-history-body">{historyView?<table><thead><tr><th>번호</th>{COLUMNS.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{historyView.items.map((row,i)=><tr key={i}><td>{i+1}</td>{COLUMNS.map(([key],c)=><td key={key}>{formatCell(row[key],{},c>=9&&c<=18)}</td>)}</tr>)}</tbody></table>:<table><thead><tr><th>버전</th><th>적용일시</th><th>품목</th><th>계약금액</th><th>실행금액</th><th>확인</th></tr></thead><tbody>{versions.map((v,i)=><tr key={v.id}><td>{v.revision}차 {i===0?'(현재 적용)':''}</td><td>{new Date(v.created_at).toLocaleString('ko-KR')}</td><td>{v.item_count}</td><td>{Number(v.contract_total).toLocaleString('ko-KR')}원</td><td>{Number(v.execution_total).toLocaleString('ko-KR')}원</td><td><button disabled={busy} onClick={()=>inspectVersion(v)}>내역 보기</button> <button disabled={busy} onClick={()=>inspectVersion(v,true)}>다운로드</button></td></tr>)}</tbody></table>}{!versions.length&&<p>적용 이력이 없습니다.</p>}</div>

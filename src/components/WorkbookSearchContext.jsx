@@ -56,14 +56,19 @@ export function WorkbookSearchProvider({popup,activeSheet,tabs,findInSheet,activ
         .map(cell=>({...cell,sheet:id,sheetLabel:label,sheetOrder}));
     });
   }
-  function jump(cell,done){
+  async function jump(cell,done){
     if(cell.sheet===activeSheet){
       if(controller()?.jump(cell)!==true)return false;
       popup.requestAnimationFrame(done);
       return true;
     }
-    if(!activateSheet(cell.sheet))return false;
-    pending.current={cell,done};
+    // The sheet can commit before the async confirmation returns.
+    const target={cell,done};
+    pending.current=target;
+    if(!await activateSheet(cell.sheet)){
+      if(pending.current===target)pending.current=null;
+      return false;
+    }
     return true;
   }
   function close(){

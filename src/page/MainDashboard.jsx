@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/erpFeedback.js';
 import NoticeImage from '../components/NoticeImage.jsx';
 import { NOTICE_TARGETS, noticeTargetsFor } from '../utils/noticeDisplay.js';
 import HeaderMenuTitle from '../components/HeaderMenuTitle.jsx';
@@ -1581,9 +1582,7 @@ export default function MainDashboard({
   };
 
   const handleDeleteCalendarIssue = async (issue) => {
-    const confirmed = window.confirm(
-      `${String(issue.issue_date || '').slice(0, 10)} 주요일정을 삭제할까요?`,
-    );
+    const confirmed = (await confirmAction(`${String(issue.issue_date || '').slice(0, 10)} 주요일정을 삭제할까요?`));
 
     if (!confirmed) return;
 

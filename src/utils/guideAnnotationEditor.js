@@ -1,3 +1,4 @@
+import { bindEditorFeedback } from './erpFeedback.js';
 import {trackSessionPopup} from './sessionInactivity.js';
 // v52.48.5.44.65 시스템 가이드 이미지 표시 편집기 - 자동 번호 표시/숨김 선택
 import { normalizeGuideAnnotations } from '../config/guideCatalog.js';
@@ -77,7 +78,7 @@ window.addEventListener('mouseup',function(){if(panState){panState=null;viewport
 viewport.addEventListener('wheel',function(ev){ev.preventDefault();var factor=Math.exp(-ev.deltaY*.0015);setZoomAt(zoom*factor,ev.clientX,ev.clientY)},{passive:false});
 window.addEventListener('keydown',function(ev){if(ev.code==='Space'&&!ev.target.matches('input,textarea,select')){spaceDown=true;ev.preventDefault()}});window.addEventListener('keyup',function(ev){if(ev.code==='Space')spaceDown=false});
 document.getElementById('zoomOutBtn').onclick=function(){var r=viewport.getBoundingClientRect();setZoomAt(zoom-.1,r.left+r.width/2,r.top+r.height/2)};document.getElementById('zoomInBtn').onclick=function(){var r=viewport.getBoundingClientRect();setZoomAt(zoom+.1,r.left+r.width/2,r.top+r.height/2)};document.getElementById('fitBtn').onclick=fitView;
-document.getElementById('selectBtn').onclick=function(){setMode('select')};document.querySelectorAll('[data-mode]').forEach(function(b){b.onclick=function(){setMode(b.getAttribute('data-mode'))}});document.getElementById('deleteBtn').onclick=function(){if(!selectedId)return;var deleted=selectedId;items=items.filter(function(x){return x.id!==deleted&&x.fromId!==deleted&&x.toId!==deleted});selectedId=items[0]?items[0].id:'';items.forEach(function(x,i){x.sortOrder=i});markDirty();render()};document.getElementById('renumberBtn').onclick=function(){numbered().forEach(function(x,i){x.number=i+1});items.forEach(function(x,i){x.sortOrder=i});markDirty();render()};document.getElementById('saveBtn').onclick=function(){window.opener.postMessage({type:'system-guide-annotations-save',sessionId:sessionId,annotations:items},window.location.origin);dirty=false;document.getElementById('dirty').textContent='저장 완료';window.setTimeout(function(){window.close()},120)};document.getElementById('closeBtn').onclick=function(){if(dirty&&!window.confirm('저장하지 않은 변경사항이 있습니다. 닫을까요?'))return;window.close()};window.addEventListener('beforeunload',function(ev){if(!dirty)return;ev.preventDefault();ev.returnValue=''});
+document.getElementById('selectBtn').onclick=function(){setMode('select')};document.querySelectorAll('[data-mode]').forEach(function(b){b.onclick=function(){setMode(b.getAttribute('data-mode'))}});document.getElementById('deleteBtn').onclick=function(){if(!selectedId)return;var deleted=selectedId;items=items.filter(function(x){return x.id!==deleted&&x.fromId!==deleted&&x.toId!==deleted});selectedId=items[0]?items[0].id:'';items.forEach(function(x,i){x.sortOrder=i});markDirty();render()};document.getElementById('renumberBtn').onclick=function(){numbered().forEach(function(x,i){x.number=i+1});items.forEach(function(x,i){x.sortOrder=i});markDirty();render()};document.getElementById('saveBtn').onclick=function(){window.opener.postMessage({type:'system-guide-annotations-save',sessionId:sessionId,annotations:items},window.location.origin);dirty=false;document.getElementById('dirty').textContent='저장 완료';window.setTimeout(function(){window.close()},120)};document.getElementById('closeBtn').onclick=async function(){if(dirty&&!await window.confirmAction('저장하지 않은 변경사항이 있습니다. 닫을까요?'))return;dirty=false;window.close()};window.addEventListener('beforeunload',function(ev){if(!dirty)return;ev.preventDefault();ev.returnValue=''});
 if(guideImg.complete&&guideImg.naturalWidth)initImage();else guideImg.onload=initImage;window.addEventListener('resize',function(){if(!imageReady)return;syncGuideDisplayScale();if(Math.abs(zoom-1)<.01)fitView()});render();setMode('select');
 }());</script></body></html>`;
 
@@ -94,6 +95,7 @@ export const openGuideAnnotationEditorWindow = ({ imageUrl, title = '가이드 �
   popup.document.open();
   popup.document.write(editorHtml({ imageUrl: normalizedUrl, title, annotations, sessionId }));
   popup.document.close();
+  bindEditorFeedback(popup);
   trackSessionPopup(popup);
   popup.focus();
   return new Promise((resolve) => {

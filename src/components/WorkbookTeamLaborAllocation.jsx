@@ -1,3 +1,4 @@
+import { confirmIn } from '../utils/erpFeedback.js';
 import {useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {DirectLaborDialog,useLaborLinkWindow} from './WorkbookDirectLabor';
@@ -70,9 +71,10 @@ export default function WorkbookTeamLaborAllocation({
     setDraft({links:nextLinks,matches:nextMatches,expected:draft?.expected??payment});
     setError('');
   }
-  function choosePayment(event){
-    if(draft&&!owner.confirm('아직 반영하지 않은 연결 내용을 버리시겠습니까?'))return;
-    setPaymentId(event.target.value);
+  async function choosePayment(event){
+    const nextId=event.target.value;
+    if(draft&&!await confirmIn(owner, '아직 반영하지 않은 연결 내용을 버리시겠습니까?'))return;
+    setPaymentId(nextId);
     setDraft(null);
     setError('');
     close();

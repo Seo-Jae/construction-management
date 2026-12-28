@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/erpFeedback.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -108,9 +109,7 @@ export default function MessengerBroadcastDialog({
     }
 
     if (
-      !window.confirm(
-        `선택한 ${selectedIds.length}명에게 동일한 메시지를 전송할까요?`,
-      )
+      !(await confirmAction(`선택한 ${selectedIds.length}명에게 동일한 메시지를 전송할까요?`))
     ) {
       return;
     }

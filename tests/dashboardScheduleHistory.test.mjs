@@ -37,7 +37,7 @@ function deletionHarness({ failSave = false, history = true, canEdit = true } = 
     canEdit, saving: false, historyReady: true, siteSchedules: [target, { id: 'two', siteName: '부산' }],
     savedSiteSchedules: [target], selectedSiteScheduleId: 'one', meetings: [{ id: 'meeting' }], RECORD_ID: 'main-dashboard',
     canArchiveSavedSchedule, hasSiteScheduleContent: (row) => Boolean(row.siteName),
-    window: { confirm: () => true }, console: { error: () => {} }, calls: [],
+    confirmAction: async () => true, console: { error: () => {} }, calls: [],
   };
   ctx.setSaving = (v) => { ctx.saving = v; };
   ctx.setErrorMessage = (v) => { ctx.error = v; };
@@ -86,4 +86,16 @@ test('이력 누락 시 성공으로 표시하지 않으며 조회 전용 사용
   await readonly.remove();
   assert.equal(readonly.ctx.calls.length, 0);
   assert.equal(readonly.ctx.siteSchedules.length, 2);
+});
+
+test('삭제 확인 대기와 취소 시 저장을 실행하지 않는다', async () => {
+  const { ctx, remove } = deletionHarness();
+  let decide;
+  ctx.confirmAction = () => new Promise(resolve => { decide = resolve; });
+  const pending = remove();
+  assert.equal(ctx.calls.length, 0);
+  decide(false);
+  await pending;
+  assert.equal(ctx.calls.length, 0);
+  assert.equal(ctx.siteSchedules.length, 2);
 });

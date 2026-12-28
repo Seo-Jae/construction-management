@@ -1,3 +1,4 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.65 최고관리자 전용 가이드 설정 - 목차 제목 줄바꿈 지원
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -108,7 +109,7 @@ export default function Guide() {
       updateSection(id,'imagePath',path);
       const previewUrl=await createPreviewUrl(path); setImagePreviewUrls((prev)=>({...prev,[id]:previewUrl}));
       setMessage({
-        severity:'success',
+        severity:'info',
         text:isReplacing
           ? `화면 이미지만 교체했습니다. 기존 표시 ${preservedCount}개는 그대로 유지됩니다. 필요하면 ‘표시 편집’에서 위치만 미세 조정해주세요.`
           : '실제 화면 이미지를 등록했습니다. 이제 ‘표시 편집’에서 번호·동그라미·박스·화살표·화면 내 설명박스를 배치해주세요.'
@@ -122,7 +123,7 @@ export default function Guide() {
     if(!imageUrl){setMessage({severity:'warning',text:'먼저 실제 화면 이미지를 등록해주세요.'});return;}
     const result=await openGuideAnnotationEditorWindow({imageUrl,title:`${selectedItem.label} · ${section.title||'가이드 화면'}`,annotations:section.annotations});
     if(!result?.opened){setMessage({severity:'warning',text:'표시 편집 팝업이 차단되었습니다. 브라우저 팝업을 허용해주세요.'});return;}
-    if(result.saved){updateSection(section.id,'annotations',result.annotations);setMessage({severity:'success',text:`표시 ${result.annotations.length}개를 편집했습니다. 가이드 설정의 ‘저장’을 눌러 초안에 반영해주세요.`});}
+    if(result.saved){updateSection(section.id,'annotations',result.annotations);setMessage({severity:'info',text:`표시 ${result.annotations.length}개를 편집했습니다. 가이드 설정의 ‘저장’을 눌러 초안에 반영해주세요.`});}
   };
 
   const buildPayload=async()=>{
@@ -163,7 +164,7 @@ export default function Guide() {
     if(editor.status!=='published')return; setSaving(true);
     try{
       const {data,error}=await supabase.from('system_guides').update({status:'draft',updated_at:new Date().toISOString()}).eq('menu_key',selectedItem.id).select('*').single(); if(error)throw error;
-      setEditor((prev)=>({...prev,...data})); await loadGuideIndex(); setMessage({severity:'info',text:'공개를 중지했습니다. 일반 사용자에게는 준비중으로 표시됩니다.'});
+      setEditor((prev)=>({...prev,...data})); await loadGuideIndex(); setMessage({severity:'success',text:'공개를 중지했습니다. 일반 사용자에게는 준비중으로 표시됩니다.'});
     }catch(error){setMessage({severity:'error',text:error?.message||'공개를 중지하지 못했습니다.'});}finally{setSaving(false);}
   };
 
@@ -184,7 +185,9 @@ export default function Guide() {
 
   return <Box sx={{height:'100%',minHeight:0,display:'flex',flexDirection:'column',gap:1}}>
     <Paper variant="outlined" sx={{px:1.25,py:1,border: 'none'}}><Stack direction={{xs:'column',md:'row'}} spacing={1} alignItems={{xs:'flex-start',md:'center'}} justifyContent="space-between"><Box sx={{ flex: 1 }} /><Stack direction="row" spacing={.6}><Chip label={`공개 ${Object.values(guideRows).filter((r)=>r.status==='published').length}`} size="small" sx={{color:'#166534',bgcolor:'#dcfce7',fontWeight:900}}/><Chip label={`전체 ${GUIDE_ITEMS.length}`} size="small" sx={{color:'#334155',bgcolor:'#f1f5f9',fontWeight:900}}/></Stack></Stack></Paper>
-    {message&&<Alert severity={message.severity} onClose={()=>setMessage(null)} sx={{py:.2}}>{message.text}</Alert>}
+    {message?.severity === 'success' ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
+      ) : message&&<Alert severity={message.severity} onClose={()=>setMessage(null)} sx={{py:.2}}>{message.text}</Alert>}
     {(loading||saving)&&<LinearProgress/>}
     <Box sx={{flex:1,minHeight:0,display:'grid',gridTemplateColumns:{xs:'1fr',lg:'345px minmax(0,1fr)'},gap:1}}>
       <Paper variant="outlined" sx={{minHeight:0,overflow:'auto',borderColor:'#dbe3ed'}}><Box sx={{px:1.25,py:1}}><Typography sx={{fontSize:'.78rem',fontWeight:900}}>메뉴별 가이드</Typography><Typography sx={{mt:.2,color:'#94a3b8',fontSize:12}}>준비중 → 작성중 → 공개 순으로 관리합니다.</Typography></Box><Divider/><List dense disablePadding sx={{p:.75}}>{GUIDE_GROUPS.map((group)=>group.direct?renderItem(group.items[0]):<Box key={group.id} sx={{mb:.2}}><ListItemButton onClick={()=>toggleGroup(group.id)} sx={{minHeight:36,px:1.2,py:.25,borderRadius:1}}><ListItemText primary={group.label} primaryTypographyProps={{fontSize:'.77rem',fontWeight:900}}/>{expandedGroups.has(group.id)?<ExpandLessRoundedIcon sx={{fontSize:18}}/>:<ExpandMoreRoundedIcon sx={{fontSize:18}}/>}</ListItemButton><Collapse in={expandedGroups.has(group.id)} timeout="auto" unmountOnExit={false}>{group.items.map((item)=>renderItem(item,true))}</Collapse></Box>)}</List></Paper>

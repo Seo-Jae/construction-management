@@ -1,3 +1,4 @@
+import { showNotice } from '../utils/erpFeedback.js';
 import {useWorkbookPaste} from './WorkbookPaste';
 import WorkbookCellFormat,{PasteOptions} from './WorkbookCellMenu';
 import {writeWorkbookCopy,rememberCopy,pasteGrid,clipboardTsv,pastedColumnWidths} from './workbookClipboard';
@@ -1260,7 +1261,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     copy({preventDefault(){},clipboardData:data});
     if(!data.types.includes('text/plain'))return false;
     try{await popup.navigator.clipboard.writeText(data.getData('text/plain'));return true;}
-    catch{popup.alert('Ctrl+C로 복사해 주세요.');return false;}
+    catch{showNotice('Ctrl+C로 복사해 주세요.', 'warning', {doc:popup.document});return false;}
     finally{restoreFocus();}
   }
   async function cutSelection(){

@@ -1,3 +1,4 @@
+import { bindEditorFeedback } from './erpFeedback.js';
 import {trackSessionPopup} from './sessionInactivity.js';
 import { normalizeTechnicalAnnotations } from './technicalImageAnnotations';
 
@@ -1907,9 +1908,9 @@ ${getSharedPopupScript()}
 
           var deleteButton = card.querySelector('[data-action="delete"]');
           if (deleteButton) {
-            deleteButton.addEventListener('click', function () {
+            deleteButton.addEventListener('click', async function () {
               if (!accessory || accessoryRequestBusy) return;
-              if (!window.confirm('"' + accessory.name + '" 공통 부속자재를 삭제하시겠습니까?\\n다른 명칭에서 연결한 내용도 함께 제거됩니다.')) return;
+              if (!await window.confirmAction('"' + accessory.name + '" 공통 부속자재를 삭제하시겠습니까?\\n다른 명칭에서 연결한 내용도 함께 제거됩니다.')) return;
               sendAccessoryRequest('delete', { accessory: accessory });
             });
           }
@@ -1918,7 +1919,7 @@ ${getSharedPopupScript()}
 
       function sendAccessoryRequest(action, payload) {
         if (!window.opener || window.opener.closed) {
-          window.alert('원래 일위대가 화면을 찾을 수 없습니다.');
+          window.showWarning('원래 일위대가 화면을 찾을 수 없습니다.');
           return;
         }
 
@@ -1941,7 +1942,7 @@ ${getSharedPopupScript()}
         accessoryRequestBusy = false;
 
         if (!event.data.ok) {
-          window.alert(event.data.message || '부속자재 작업을 완료하지 못했습니다.');
+          window.showWarning(event.data.message || '부속자재 작업을 완료하지 못했습니다.');
           renderAccessoryEditor();
           return;
         }
@@ -2107,7 +2108,7 @@ ${getSharedPopupScript()}
         if (!selectedId || accessoryRequestBusy) return;
         var name = String(newAccessoryNameInput.value || '').trim();
         if (!name) {
-          window.alert('새 공통 부속자재명을 입력해주세요.');
+          window.showWarning('새 공통 부속자재명을 입력해주세요.');
           newAccessoryNameInput.focus();
           return;
         }
@@ -2182,7 +2183,7 @@ ${getSharedPopupScript()}
       document.getElementById('saveButton').addEventListener('click', function () {
         reindex();
         if (!window.opener || window.opener.closed) {
-          window.alert('원래 일위대가 화면을 찾을 수 없습니다. 일위대가 화면을 닫지 않은 상태에서 저장해주세요.');
+          window.showWarning('원래 일위대가 화면을 찾을 수 없습니다. 일위대가 화면을 닫지 않은 상태에서 저장해주세요.');
           return;
         }
 
@@ -2205,8 +2206,9 @@ ${getSharedPopupScript()}
         document.getElementById('dirtyText').textContent = '저장 요청됨';
       });
 
-      document.getElementById('closeButton').addEventListener('click', function () {
-        if (dirty && !window.confirm('저장하지 않은 변경사항이 있습니다. 편집 창을 닫을까요?')) return;
+      document.getElementById('closeButton').addEventListener('click', async function () {
+        if (dirty && !await window.confirmAction('저장하지 않은 변경사항이 있습니다. 편집 창을 닫을까요?')) return;
+        dirty = false;
         window.close();
       });
 
@@ -2265,6 +2267,7 @@ export const openTechnicalSheetEditorWindow = ({
     sessionId,
   }));
   popup.document.close();
+  bindEditorFeedback(popup);
   trackSessionPopup(popup);
   popup.focus();
 

@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/erpFeedback.js';
 import { getPackedTypeExceptionRowCount } from '../utils/buildingTypeFooter.js';
 import { fetchProjectUnitTypes, resolveUnitType } from '../utils/projectUnitTypes.js';
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
@@ -2281,9 +2282,7 @@ export default function ProgressInput({
       }
 
       const confirmed =
-        window.confirm(
-          `${targetDraft.target_name} 설정과 적용 공정 전체를 삭제할까요?`,
-        );
+        (await confirmAction(`${targetDraft.target_name} 설정과 적용 공정 전체를 삭제할까요?`));
 
       if (!confirmed) {
         return;

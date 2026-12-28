@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import { useDraftGuard, useDraftState } from '../hooks/useDraftNavigation.jsx';
 import {
   useCallback,
@@ -23,7 +25,6 @@ import {
   Paper,
   Popover,
   Select,
-  Snackbar,
   Stack,
   Tab,
   Table,
@@ -1069,7 +1070,7 @@ export default function UnitPriceAnalysis({
 
     const imageKey = String(selectedSpec?.image_key || '').trim();
     if (!imageKey) return;
-    if (!window.confirm('현재 기술자료 이미지를 삭제하시겠습니까?')) return;
+    if (!(await confirmAction('현재 기술자료 이미지를 삭제하시겠습니까?'))) return;
 
     setTechnicalImageBusy(true);
     try {
@@ -2067,7 +2068,7 @@ export default function UnitPriceAnalysis({
   };
 
   const deleteDocument = async (document) => {
-    if (!window.confirm(`“${document.document_name}” 문서를 삭제하시겠습니까?`)) return;
+    if (!(await confirmAction(`“${document.document_name}” 문서를 삭제하시겠습니까?`))) return;
     const { error } = await supabase.from('unit_price_documents').delete().eq('id', document.id);
     if (error) {
       showToast(error.message || '문서를 삭제하지 못했습니다.', 'error');
@@ -4124,9 +4125,8 @@ export default function UnitPriceAnalysis({
         <DialogActions><Button onClick={() => setMaterialPicker((previous) => ({ ...previous, open: false }))}>닫기</Button></DialogActions>
       </Dialog>
 
-      <Snackbar open={toast.open} autoHideDuration={4200} onClose={() => setToast((previous) => ({ ...previous, open: false }))} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity={toast.severity} variant="filled" onClose={() => setToast((previous) => ({ ...previous, open: false }))}>{toast.message}</Alert>
-      </Snackbar>
+      <DashboardToast message={toast.open && toast.message} severity={toast.severity}
+        onClose={() => setToast(previous => ({ ...previous, open: false }))} />
     </Box>
   );
 }

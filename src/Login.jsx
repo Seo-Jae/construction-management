@@ -1,3 +1,4 @@
+import DashboardToast from './components/DashboardToast.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert } from '@mui/material';
 import {
@@ -200,7 +201,7 @@ export default function Login({ loginNotice = '' }) {
             setEmail(address);
             setPassword('');
             setPendingSignup(previous => previous?.email === address ? null : previous);
-            setMessage({ severity: 'success', text: '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' });
+            setMessage({ transient: true, severity: 'success', text: '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' });
           }} />
       )}
       {signupOpen && (
@@ -233,7 +234,9 @@ export default function Login({ loginNotice = '' }) {
               <small>WOOKLIM CONSTRUCTION</small>
             </div>
           </header>
-          {message && (
+          {message?.transient ? (
+            <DashboardToast severity={message.severity} message={message.text} onClose={() => setMessage(null)} />
+          ) : message && (
             <Alert severity={message.severity} sx={{ mb: 2, fontSize: 13 }}>
               {message.text}
             </Alert>

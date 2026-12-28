@@ -1,3 +1,5 @@
+import { confirmIn } from '../utils/erpFeedback.js';
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.7.6.3 기성삭제 후 계약마스터 강제동기화 보완
 // v52.48.5.44.7.6 기성삭제-계약품목 공정연결 완전초기화
 // v52.48.5.44.7.5 기성양식-계약품목 공정연결 즉시 동기화
@@ -22,7 +24,6 @@ import ContractorClaimDialog from './ContractorClaimDialog.jsx';
 import { getProjectFormat } from '../utils/projectClaimFormat.js';
 import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
 import {
-  Alert,
   Autocomplete,
   Box,
   Button,
@@ -33,12 +34,10 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Fade,
   FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -1649,9 +1648,9 @@ export default function ProgressClaimManagement({
     Number(claimNo) === claim.round && baseMonth === claim.month &&
     !claims.some(saved => Number(saved.claim_no) === claim.round);
 
-  const importReviewedClaim = (claim, audit, name) => {
+  const importReviewedClaim = async (claim, audit, name) => {
     if (!canImportClaim(claim) || audit.blocked) return;
-    if (items.length && !editorWindow.confirm('작성 화면의 내용을 검산한 품목으로 교체할까요? 저장된 회차는 변경되지 않습니다.')) return;
+    if (items.length && !await confirmIn(editorWindow, '작성 화면의 내용을 검산한 품목으로 교체할까요? 저장된 회차는 변경되지 않습니다.')) return;
     const reviewed = audit.rows.map(({ item, ref, saved }) => ({
       ...item,
       source_key: saved?.source_key || ref.source,
@@ -1958,7 +1957,7 @@ export default function ProgressClaimManagement({
     }
   };
 
-  const handleProcessChange = useCallback((targetItem, nextProcess) => {
+  const handleProcessChange = useCallback(async (targetItem, nextProcess) => {
     const targetGroupKey = getSameItemGroupKey(targetItem);
     const sameItemCount = applySameItem
       ? items.filter((item) => getSameItemGroupKey(item) === targetGroupKey).length
@@ -1968,7 +1967,7 @@ export default function ProgressClaimManagement({
     if (
       applySameItem &&
       sameItemCount > 1 &&
-      !editorWindow.confirm(
+      !await confirmIn(editorWindow,
         `${getItemTypeLabel(targetItem)} 구분의 동일 품명 ${sameItemCount.toLocaleString()}개 행에 "${nextLabel}"을 적용하시겠습니까?`,
       )
     ) {
@@ -2049,12 +2048,12 @@ export default function ProgressClaimManagement({
     );
   };
 
-  const handleApplyProcessPicker = () => {
+  const handleApplyProcessPicker = async () => {
     if (isClaimLocked) return;
     const encoded = encodeProcessTypes(processPickerValues);
 
     if (processPickerMode === 'row' && processPickerTarget) {
-      const applied = handleProcessChange(processPickerTarget, encoded);
+      const applied = await handleProcessChange(processPickerTarget, encoded);
       if (!applied) return;
       setMessage({
         severity: 'success',
@@ -2329,7 +2328,7 @@ export default function ProgressClaimManagement({
       return;
     }
 
-    const confirmed = editorWindow.confirm(
+    const confirmed = await confirmIn(editorWindow,
       `${projectName} ${claimNo}회차 직접비 ${validItems.length.toLocaleString()}개 품목을 저장하시겠습니까?` +
         (errorRowCount > 0 ? `\n오류 ${errorRowCount}개 행은 저장에서 제외됩니다.` : '') +
         (unmappedCount > 0 ? `\n공정 미연결 ${unmappedCount}개 품목은 미연결 상태로 저장됩니다.` : ''),
@@ -2402,7 +2401,7 @@ export default function ProgressClaimManagement({
     }
 
     if (
-      !editorWindow.confirm(
+      !await confirmIn(editorWindow,
         `${projectName} ${targetClaimNo}회차 등록자료를 삭제하시겠습니까?\n\n- 해당 회차의 기성 품목/연결자료가 삭제됩니다.\n- 이 계약버전을 사용하는 등록 회차가 더 없으면, 표준양식에서 생성된 계약품목 원본도 함께 초기화됩니다.\n- 기존 외부 계약원본은 자동 삭제하지 않습니다.\n- 삭제 후에는 되돌릴 수 없습니다.`,
       )
     ) {
@@ -2610,11 +2609,11 @@ export default function ProgressClaimManagement({
     }
   };
 
-  const allowSwitch = () => !hasUnsavedChanges || draftIsCurrent ||
-    editorWindow.confirm('저장하지 않은 변경 내용이 있습니다. 변경 내용을 버리고 회차를 이동하시겠습니까?');
+  const allowSwitch = async () => !hasUnsavedChanges || draftIsCurrent ||
+    await confirmIn(editorWindow, '저장하지 않은 변경 내용이 있습니다. 변경 내용을 버리고 회차를 이동하시겠습니까?');
 
   const handleLoadClaim = async (claimId) => {
-    if (busy || !claimId || claimId === activeClaimId || !allowSwitch()) return;
+    if (busy || !claimId || claimId === activeClaimId || !await allowSwitch()) return;
     setLoading(true);
     setMessage(null);
     setErrorMessage('');
@@ -2634,7 +2633,7 @@ export default function ProgressClaimManagement({
         });
         if (draft && Date.parse(draft.updated_at) > Date.parse(claim.updated_at) &&
             draft.contract_version_label === claim.contract_version_label &&
-            editorWindow.confirm(claim.claim_no + '회차에 더 최근에 임시저장한 자료가 있습니다. 불러오시겠습니까?')) {
+            await confirmIn(editorWindow, claim.claim_no + '회차에 더 최근에 임시저장한 자료가 있습니다. 불러오시겠습니까?')) {
           applyWorkDraft(draft, claimId);
           return;
         }
@@ -2685,7 +2684,7 @@ export default function ProgressClaimManagement({
       return;
     }
 
-    if (!editorWindow.confirm(
+    if (!await confirmIn(editorWindow,
       `${claimNo}회차를 작성완료 처리하시겠습니까?\n필요한 경우 현장담당자·관리자·최고관리자 모두 작성수정으로 다시 열 수 있습니다.`,
     )) {
       return;
@@ -2725,7 +2724,7 @@ export default function ProgressClaimManagement({
   const handleReopenClaim = async () => {
     if (!activeClaimId) return;
 
-    if (!editorWindow.confirm(
+    if (!await confirmIn(editorWindow,
       `${claimNo}회차의 작성완료 상태를 해제하고 수정 가능 상태로 변경하시겠습니까?`,
     )) {
       return;
@@ -2760,7 +2759,7 @@ export default function ProgressClaimManagement({
   };
 
   const handleNewClaim = async () => {
-    if (busy || !allowSwitch()) return;
+    if (busy || !await allowSwitch()) return;
     const nextDefaults = getNextClaimDefaults(claims);
 
     setLoading(true);
@@ -3138,40 +3137,8 @@ export default function ProgressClaimManagement({
         claims={claims} canApply={canImportClaim} onApply={importReviewedClaim}
         onClose={() => setContractorReview(null)}
       />}
-      <Snackbar
-        open={Boolean(errorMessage || message)}
-        autoHideDuration={3000}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        TransitionComponent={Fade}
-        transitionDuration={{ enter: 220, exit: 500 }}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') return;
-          setErrorMessage('');
-          setMessage(null);
-        }}
-        sx={{
-          top: '72px !important',
-          zIndex: (theme) => theme.zIndex.snackbar + 10,
-          '& .MuiAlert-root': {
-            width: 'max-content',
-            minWidth: { xs: 280, sm: 420 },
-            maxWidth: 'min(920px, calc(100vw - 32px))',
-            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
-          },
-          '& .MuiAlert-message': { whiteSpace: 'normal' },
-        }}
-      >
-        <Alert
-          severity={errorMessage ? 'error' : message?.severity || 'info'}
-          variant="filled"
-          onClose={() => {
-            setErrorMessage('');
-            setMessage(null);
-          }}
-        >
-          {errorMessage || message?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={errorMessage || message?.text} severity={errorMessage ? 'error' : message?.severity}
+        onClose={() => { setErrorMessage(''); setMessage(null); }} />
 
       <section className={excel ? 'pcr pcr-compact' : 'pcr'} aria-label="기성 내역서 작성" onKeyDown={event => {
         if (event.key === 'Escape' && !event.defaultPrevented && !unmappedDialogOpen && !processPickerOpen) {

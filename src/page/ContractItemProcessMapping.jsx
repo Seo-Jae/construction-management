@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 // v52.48.5.44.8.3 서로 다른 source_key의 완전중복 정리·동기화 교체방식 보강
 // v52.48.5.44.8.2 계약품목 중복방지·표시정리
 // v52.48.5.44.7.6 계약버전 중복표시 제거 + 삭제동기화
@@ -882,10 +884,10 @@ function ContractItemProcessMapping({
     });
   }, [applyProcessToIds, processDialogTargetIds]);
 
-  const handleVersionChange = (nextVersionId) => {
+  const handleVersionChange = async (nextVersionId) => {
     if (
       changedItems.length > 0 &&
-      !window.confirm('저장하지 않은 공정 연결 변경사항이 있습니다. 계약 버전을 변경하시겠습니까?')
+      !(await confirmAction('저장하지 않은 공정 연결 변경사항이 있습니다. 계약 버전을 변경하시겠습니까?'))
     ) {
       return;
     }
@@ -893,10 +895,10 @@ function ContractItemProcessMapping({
     setSelectedVersionId(nextVersionId);
   };
 
-  const handleReload = () => {
+  const handleReload = async () => {
     if (
       changedItems.length > 0 &&
-      !window.confirm('저장하지 않은 공정 연결 변경사항을 버리고 다시 불러오시겠습니까?')
+      !(await confirmAction('저장하지 않은 공정 연결 변경사항을 버리고 다시 불러오시겠습니까?'))
     ) {
       return;
     }
@@ -936,7 +938,7 @@ function ContractItemProcessMapping({
       setOriginalMappings(nextOriginalMappings);
       setSelectedIds(new Set());
       setMessage({
-        severity: 'success',
+        severity: 'success', transient: true,
         text: `계약 품목 공정 연결 ${Number(data || changedItems.length).toLocaleString()}건을 저장했습니다.`,
       });
 
@@ -974,9 +976,7 @@ function ContractItemProcessMapping({
     if (!previousVersion) return;
 
     if (
-      !window.confirm(
-        `${previousVersion.version_label}의 공정 연결을 현재 미연결 품목에 승계하시겠습니까?\n현재 연결된 품목은 변경하지 않습니다.`,
-      )
+      !(await confirmAction(`${previousVersion.version_label}의 공정 연결을 현재 미연결 품목에 승계하시겠습니까?\n현재 연결된 품목은 변경하지 않습니다.`))
     ) {
       return;
     }
@@ -1106,7 +1106,9 @@ function ContractItemProcessMapping({
         </Alert>
       )}
 
-      {message && (
+      {message?.transient ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
+      ) : message && (
         <Alert severity={message.severity || 'info'} onClose={() => setMessage(null)} sx={{ flexShrink: 0 }}>
           {message.text}
         </Alert>

@@ -60,7 +60,7 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
   useEffect(()=>{onVisibleTabs?.(tabs.filter(tab=>!tab.hidden));},[onVisibleTabs,tabs]);
   useEffect(()=>{
     if(!ready)return;
-    function pageKey(event){
+    async function pageKey(event){
       if((!event.ctrlKey&&!event.metaKey)||event.shiftKey||event.altKey||event.isComposing||
         (event.key!=='PageUp'&&event.key!=='PageDown'))return;
       const workspace=popup.document.querySelector('.lw-workspace');
@@ -69,7 +69,7 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
       if(index<0)return;
       event.preventDefault();event.stopPropagation();
       const next=visible[index+(event.key==='PageUp'?-1:1)];
-      if(next&&onChange(next.id,{keyboard:true}))setGroup([]);
+      if(next&&await onChange(next.id,{keyboard:true}))setGroup([]);
     }
     popup.addEventListener('keydown',pageKey,true);
     return ()=>popup.removeEventListener('keydown',pageKey,true);
@@ -85,12 +85,12 @@ export default function WorkbookSheetTabs({definitions,popup,projectName,active,
   function updateTabs(ids,patch){
     setTabs(current=>current.map(tab=>ids.includes(tab.id)?{...tab,...patch}:tab));
   }
-  function hideTabs(ids){
+  async function hideTabs(ids){
     const hideable=visible.filter(tab=>ids.includes(tab.id)&&!tab.alwaysVisible).map(tab=>tab.id);
     const remaining=visible.filter(tab=>!hideable.includes(tab.id));
     if(!hideable.length||!remaining.length)return;
+    if(hideable.includes(active)&&!await onChange(remaining[0].id))return;
     updateTabs(hideable,{hidden:true});setGroup([]);
-    if(hideable.includes(active))onChange(remaining[0].id);
   }
   function showColor(menu,ids){
     const rect=menu.target.getBoundingClientRect();

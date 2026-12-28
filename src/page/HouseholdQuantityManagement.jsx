@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 // v52.48.5.44.45 골구도 출력 여백 자동확대·화면 줌 선명도 개선
 // v52.48.5.44.44 골구도 출력 DOM 복제방식 수정·A4 가로 1페이지 실크기 맞춤
 // v52.48.5.44.43 골구도 계산데이터 방어·PDF/프린트 출력 안정화
@@ -15,7 +17,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert, Box, Button, ButtonBase, Checkbox, Chip, CircularProgress, IconButton,
   Dialog, DialogActions, DialogContent, DialogTitle, Divider, Paper,
-  Snackbar, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer,
+  Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
@@ -353,10 +355,8 @@ export default function HouseholdQuantityManagement({
     loadDocuments();
   }, [loadDocuments, refreshKey]);
 
-  const handleRefresh = () => {
-    if (hasPendingChanges && !window.confirm(
-      '저장하지 않은 세대물량 자료가 있습니다. 새로고침하면 사라집니다. 계속할까요?',
-    )) return;
+  const handleRefresh = async () => {
+    if (hasPendingChanges && !(await confirmAction('저장하지 않은 세대물량 자료가 있습니다. 새로고침하면 사라집니다. 계속할까요?'))) return;
     setRefreshKey((current) => current + 1);
   };
 
@@ -1689,18 +1689,7 @@ export default function HouseholdQuantityManagement({
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={4200}
-        onClose={() => setToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>
-            {toast.text}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
     </Box>
   );
 }

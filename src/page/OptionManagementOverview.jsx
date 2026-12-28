@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import {
   useCallback,
   useEffect,
@@ -14,7 +16,6 @@ import {
   CircularProgress,
   Collapse,
   Paper,
-  Snackbar,
   Stack,
   Typography,
 } from '@mui/material';
@@ -349,10 +350,10 @@ export default function OptionManagementOverview({
     setRefreshKey(previous => previous + 1);
   };
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     if (
       hasPendingChanges &&
-      !window.confirm('저장하지 않은 업로드 결과가 있습니다. 새로고침하면 사라집니다. 계속할까요?')
+      !(await confirmAction('저장하지 않은 업로드 결과가 있습니다. 새로고침하면 사라집니다. 계속할까요?'))
     ) {
       return;
     }
@@ -995,23 +996,7 @@ export default function OptionManagementOverview({
           </Box>
       </Box>
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={3800}
-        onClose={(_, reason) => {
-          if (reason !== 'clickaway') setToast(null);
-        }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          severity={toast?.severity || 'info'}
-          variant="filled"
-          onClose={() => setToast(null)}
-          sx={{ minWidth: 320, fontWeight: 700 }}
-        >
-          {toast?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
     </Box>
   );
 }

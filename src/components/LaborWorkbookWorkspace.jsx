@@ -1,3 +1,5 @@
+import DashboardToast from './DashboardToast.jsx';
+import { confirmIn } from '../utils/erpFeedback.js';
 import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {createPortal,flushSync} from 'react-dom';
 import {WorkbookViewProvider} from './WorkbookViewState';
@@ -301,7 +303,6 @@ function LaborWorkbookView(props) {
   const focusAfterSheetChange=useRef(false),focusAfterLaborDialog=useRef(false);
   useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
   useEffect(()=>{const warn=e=>{if((isOnlyView()&&dirtyRef.current||pendingPayment.current)&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup,getViews]);
-  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3500);return()=>clearTimeout(t);},[toast]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
   const feedbackFor=sheet=>!history&&cellFeedback?.sheet===sheet&&cellFeedback.draft===state?cellFeedback:undefined;
   const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
@@ -632,9 +633,9 @@ function LaborWorkbookView(props) {
   }
   function finish(){approved.current=true;closeView();}
   function confirmDiscardPayment(){
-    return !pendingPayment.current||popup.confirm('아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
+    return !pendingPayment.current||confirmIn(popup, '아직 반영하지 않은 노무지급 입력을 버리시겠습니까?');
   }
-  function requestClose(){
+  async function requestClose(){
     if(operation.current||savingDocument.current||editor.current?.busy||editor.current?.closing)return;
     const focused=popup.document.activeElement;
     if(focused?.matches('input, select, textarea')){
@@ -643,7 +644,7 @@ function LaborWorkbookView(props) {
       if(popup.document.activeElement===popup.document.body)grid?.focus({preventScroll:true});
     }
     if(!isOnlyView()){
-      if(confirmDiscardPayment())finish();
+      if(await confirmDiscardPayment())finish();
       return;
     }
     editor.current?.close({pendingPayment:pendingPayment.current});
@@ -865,8 +866,8 @@ function LaborWorkbookView(props) {
       openSubSheet('payments');
     });
   }
-  function go(next,{keyboard=false}={}){
-    if(busy||!confirmDiscardPayment())return false;
+  async function go(next,{keyboard=false}={}){
+    if(busy||pendingPayment.current&&!await confirmDiscardPayment())return false;
     if(next===tab&&!sub&&!teamManager){
       if(!keyboard)focusCurrentSheet();
       return false;
@@ -1029,8 +1030,8 @@ function LaborWorkbookView(props) {
       executionOnly:ledger.filter(row=>row.currentAmount&&!amounts.outsideEntries.has(row.id)&&!n(row.contract_quantity)&&!n(row.contract_amount)),
     };
   },[closePreview,state]);
-  function openCloseReviewCell(sheet,rowId,key){
-    if(viewId!==sheet&&!go(sheet))return;
+  async function openCloseReviewCell(sheet,rowId,key){
+    if(viewId!==sheet&&!await go(sheet))return;
     setClosePreview(false);
     setCloseReviewCell({sheet,rowId,key});
   }
@@ -1245,7 +1246,7 @@ function LaborWorkbookView(props) {
     {workerTarget&&state&&editable&&<LaborWorkerPicker workers={state.workers} payroll={state.payroll} targetId={workerTarget} onClose={()=>setWorkerTarget(null)} onApply={ids=>{const next=insertPayrollWorkers(clone(stateRef.current),ids,workerTarget);edit(()=>next);}} onCreate={draft=>{const next=clone(stateRef.current);const digits=String(draft.residentId||'').replace(/\D/g,'');if(digits&&next.workers.some(w=>String(w.residentId||'').replace(/\D/g,'')===digits))throw Error('같은 식별번호의 근로자가 이미 등록되어 있습니다. 목록에서 선택하세요.');const worker={...draft,name:draft.name.trim(),id:uid()};next.workers.push(worker);insertPayrollWorkers(next,[worker.id],workerTarget);edit(()=>next);}}/>}
     {!closePreview&&!saveProgress?.error&&(error||loadError||viewError)&&<WorkbookWarning key={error?'workbook-action':loadError?'workbook-load':viewId}
       error={error||loadError||viewError} onDismiss={error?()=>setError(''):undefined}/>}
-    {toast&&<WorkbookToast tone="success" onDismiss={()=>setToast('')}>{toast}</WorkbookToast>}
+    {toast&&<DashboardToast message={toast} severity="success" onClose={()=>setToast('')}/>}
     {paymentReview&&paymentReview.month===displayed?.month&&<WorkbookMonthlyPayments popup={popup} month={displayed.month}
       groups={monthlyPayments} reportRows={viewId==='process'?view?.rows:undefined} process={paymentReview.process} gap={paymentReview.gap} onClose={()=>setPaymentReview(null)}/>}
     {displayed&&directLaborDialog?.sheet==='deductions'&&<WorkbookPayrollDeductions key={'deductions:'+displayed.month}

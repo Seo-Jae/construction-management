@@ -1,0 +1,48 @@
+.erp-feedback-stack {
+  position: fixed; z-index: 2147483600; pointer-events: none;
+  inset: var(--feedback-top, 68px) auto auto var(--feedback-left, 50%);
+  transform: translateX(-50%); width: min(560px, calc(100vw - 24px));
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.erp-feedback-stack > .erp-notice, dialog.erp-question {
+  font: 13px/1.55 "Malgun Gothic", "맑은 고딕", sans-serif;
+  color: #16344e; background: white; border: 1px solid #bfd1e2;
+  border-radius: 4px; box-sizing: border-box; text-align: left;
+  box-shadow: 0 6px 22px #122f4929; word-break: keep-all; overflow-wrap: anywhere;
+}
+.erp-feedback-stack > .erp-notice {
+  pointer-events: auto; display: flex; gap: 9px; align-items: center;
+  width: max-content; max-width: 100%; min-width: min(288px, 100%);
+  padding: 7px 9px 7px 13px; border-left: 3px solid var(--tone,#206599);
+}
+.erp-notice[data-severity=success] { --tone: #167354 }
+.erp-notice[data-severity=warning] { --tone: #a96509 }
+.erp-notice[data-severity=error] { --tone: #b9372a }
+.erp-notice > span { flex: 1; white-space: pre-line; max-height: 32vh; overflow: auto }
+.erp-notice > b {
+  font: bold 13px/17px sans-serif; text-align: center; color: var(--tone,#206599);
+  border: 1.5px solid; border-radius: 50%; width: 17px; height: 17px; box-sizing: content-box;
+}
+.erp-feedback-stack .erp-notice button, dialog.erp-question button {
+  cursor: pointer; background: white; color: #174468; border: 1px solid #afc7df;
+  font: inherit; border-radius: 3px; padding: 5px 14px; min-height: 30px;
+}
+.erp-feedback-stack .erp-notice button {
+  min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0;
+  font: 18px/22px sans-serif; border-color: transparent;
+}
+.erp-feedback-stack .erp-notice button:hover, dialog.erp-question button:hover { background: #edf5fc }
+dialog.erp-question {
+  margin: auto; inset: 0; position: fixed; max-height: calc(100dvh - 28px);
+  padding: 0; width: min(430px, calc(100vw - 28px)); overflow: auto;
+}
+dialog.erp-question::backdrop { background: #102a434f }
+dialog.erp-question > strong { display:block; font-size:15px; padding:12px 18px; background:#eef4f9; border-bottom:1px solid #cbdbea }
+dialog.erp-question > p { color: inherit; font: inherit; padding: 18px; margin: 0; white-space: pre-line }
+dialog.erp-question input { display:block; font: inherit; width: calc(100% - 36px); box-sizing:border-box; margin: 0 18px 16px; padding: 7px; border: 1px solid #adc5db; border-radius:3px }
+dialog.erp-question > div { padding:10px 14px; display:flex; justify-content:flex-end; gap:7px; background:#f7fafc; border-top:1px solid #d4e0eb }
+dialog.erp-question button:last-child { background: #205f91; color: white; border-color: #205f91; font-weight: 700 }
+dialog.erp-question button:last-child:hover { background:#164970 }
+dialog.erp-question button:disabled { opacity: .48; cursor: default }
+dialog.erp-question :focus-visible, .erp-notice button:focus-visible { outline:2px solid #3075ab; outline-offset:1px }
+@media print { .erp-feedback-stack, dialog.erp-question { display:none !important } }

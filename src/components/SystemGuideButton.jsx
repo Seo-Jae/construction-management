@@ -1,3 +1,4 @@
+import { showNotice } from '../utils/erpFeedback.js';
 // v52.48.5.44.47 현재 메뉴 가이드 팝업 버튼
 import React, { useCallback } from 'react';
 import { Button, Tooltip } from '@mui/material';
@@ -17,7 +18,7 @@ export default function SystemGuideButton({ currentView }) {
   const handleOpen = useCallback(async () => {
     if (!meta) return;
     const popup = openSystemGuidePopup({ menuKey: meta.id, label: meta.label, breadcrumb: meta.breadcrumb });
-    if (!popup) { window.alert('가이드 팝업이 차단되었습니다. 브라우저에서 팝업을 허용해주세요.'); return; }
+    if (!popup) { showNotice('가이드 팝업이 차단되었습니다. 브라우저에서 팝업을 허용해주세요.', 'warning'); return; }
     try {
       const { data, error } = await supabase.rpc('get_system_guide', { p_menu_key: meta.id });
       if (error) throw error;

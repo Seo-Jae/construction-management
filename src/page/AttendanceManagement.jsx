@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction, requestReason } from '../utils/erpFeedback.js';
 // v52.48.5.44.83 근태관리 상단 탭 선택 밑줄 화면배율 위치 보정
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -12,12 +14,10 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  Fade,
   FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Tab,
   Table,
@@ -628,17 +628,15 @@ export default function AttendanceManagement({ projectName, canManage = false, o
   const handleDeleteWorker = async (worker) => {
     if (!canManage || !worker?.id) return;
 
-    const confirmed = window.confirm(
-      `${worker.name_ko}님의 가입내역을 삭제할까요?\n\n` +
+    const confirmed = (await confirmAction(`${worker.name_ko}님의 가입내역을 삭제할까요?\n\n` +
       '삭제 즉시 현재 로그인은 해제되고, 같은 휴대폰번호와 같은 기기로 다시 가입할 수 있습니다.\n' +
-      '과거 근태 기록과 변경 이력은 보존됩니다.',
-    );
+      '과거 근태 기록과 변경 이력은 보존됩니다.'));
     if (!confirmed) return;
 
     const defaultReason = worker.is_test_account
       ? '테스트계정 정리'
       : '근로자 가입계정 정리';
-    const reason = window.prompt('삭제 사유를 입력해주세요.', defaultReason)?.trim();
+    const reason = (await requestReason('삭제 사유를 입력해주세요.', defaultReason))?.trim();
     if (!reason) return;
 
     const { data, error } = await supabase.rpc('attendance_manager_delete_worker_v52_16', {
@@ -911,7 +909,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
     if (!canManage) return;
     const reason = approved
       ? '현장담당자 대면 확인 후 승인'
-      : window.prompt('반려 사유를 입력해주세요.')?.trim();
+      : (await requestReason('반려 사유를 입력해주세요.'))?.trim();
     if (!approved && !reason) return;
 
     const { error } = await supabase.rpc('attendance_manager_decide_worker_v52_14', {
@@ -931,7 +929,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
     if (!canManage) return;
     const reason = approved
       ? '본인 확인 후 기기 변경 승인'
-      : window.prompt('반려 사유를 입력해주세요.')?.trim();
+      : (await requestReason('반려 사유를 입력해주세요.'))?.trim();
     if (!approved && !reason) return;
 
     const { error } = await supabase.rpc('attendance_manager_decide_device_v52_14', {
@@ -956,14 +954,12 @@ export default function AttendanceManagement({ projectName, canManage = false, o
     let reason = '담당자 골구도 확인 후 승인';
 
     if (approved) {
-      const confirmed = window.confirm(
-        `${workerCount > 1 ? `${workerCount}명의 공동작업` : `${submission.worker_name}님의 작업`}으로 제출된 고유 ${unitCount.toLocaleString()}세대를 승인할까요?\n\n` +
+      const confirmed = (await confirmAction(`${workerCount > 1 ? `${workerCount}명의 공동작업` : `${submission.worker_name}님의 작업`}으로 제출된 고유 ${unitCount.toLocaleString()}세대를 승인할까요?\n\n` +
         `${duplicateCount > 0 ? `작업자 간 중복 ${duplicateCount.toLocaleString()}건은 한 번만 반영됩니다.\n` : ''}` +
-        '동일 공정의 기존 완료세대는 자동 제외되고 신규 세대만 작업일 기준으로 반영됩니다.',
-      );
+        '동일 공정의 기존 완료세대는 자동 제외되고 신규 세대만 작업일 기준으로 반영됩니다.'));
       if (!confirmed) return;
     } else {
-      reason = window.prompt('반려 사유를 2자 이상 입력해주세요.')?.trim() || '';
+      reason = (await requestReason('반려 사유를 2자 이상 입력해주세요.', '', 2))?.trim() || '';
       if (reason.length < 2) return;
     }
 
@@ -1020,17 +1016,12 @@ export default function AttendanceManagement({ projectName, canManage = false, o
       attendanceResettingKey
     ) return;
 
-    const confirmed = window.confirm(
-      `${record.name_ko} 테스트계정의 ${workDate} 근태기록을 초기화할까요?\n\n` +
+    const confirmed = (await confirmAction(`${record.name_ko} 테스트계정의 ${workDate} 근태기록을 초기화할까요?\n\n` +
       '출근·퇴근 기록, 작업위치, 퇴근 진척 제출이 삭제되어 같은 계정으로 바로 다시 테스트할 수 있습니다.\n' +
-      '이번 버전 이후 승인된 테스트 진척은 승인 전 상태로 원복됩니다.',
-    );
+      '이번 버전 이후 승인된 테스트 진척은 승인 전 상태로 원복됩니다.'));
     if (!confirmed) return;
 
-    const reason = window.prompt(
-      '초기화 사유를 입력해주세요.',
-      '출퇴근 기능 재테스트',
-    )?.trim() || '';
+    const reason = (await requestReason('초기화 사유를 입력해주세요.', '출퇴근 기능 재테스트', 2))?.trim() || '';
     if (reason.length < 2) return;
 
     const resetKey = `${record.worker_id}-${workDate}`;
@@ -1132,33 +1123,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
 
   return (
     <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Snackbar
-        key={message?.text || 'attendance-toast'}
-        open={Boolean(message)}
-        autoHideDuration={3000}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        TransitionComponent={Fade}
-        transitionDuration={{ enter: 220, exit: 500 }}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') return;
-          setMessage(null);
-        }}
-        sx={{
-          top: '72px !important',
-          zIndex: (theme) => theme.zIndex.snackbar + 10,
-          '& .MuiAlert-root': {
-            width: 'max-content',
-            minWidth: { xs: 280, sm: 420 },
-            maxWidth: 'min(920px, calc(100vw - 32px))',
-            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
-          },
-          '& .MuiAlert-message': { whiteSpace: 'normal' },
-        }}
-      >
-        <Alert severity={message?.severity || 'info'} variant="filled" onClose={() => setMessage(null)}>
-          {message?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={message?.text} severity={message?.severity} onClose={() => setMessage(null)} />
       <Paper variant="outlined" sx={{ px: 1.5, borderColor: '#cbd5e1' }}>
         <Tabs
           value={tab}

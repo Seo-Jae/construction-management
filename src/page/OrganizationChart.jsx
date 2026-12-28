@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import {
   useCallback,
   useEffect,
@@ -669,9 +671,8 @@ function NodeMenu({
           }}
           onClick={(event) => {
             event.stopPropagation();
-            setAnchor((previous) =>
-              previous ? null : event.currentTarget,
-            );
+            const target = event.currentTarget;
+            setAnchor(previous => previous ? null : target);
           }}
           sx={{
             position: 'absolute',
@@ -1435,6 +1436,7 @@ export default function OrganizationChart({
       position_title: defaults.position_title || '',
       sort_order: getNextSortOrder(parentId),
     });
+    setMessage(null);
     setDialogOpen(true);
   };
 
@@ -1452,6 +1454,7 @@ export default function OrganizationChart({
       contact: node.contact || '',
       sort_order: Number(node.sort_order || 0),
     });
+    setMessage(null);
     setDialogOpen(true);
   };
 
@@ -1460,12 +1463,14 @@ export default function OrganizationChart({
       return;
     }
 
+    setMessage(null);
     setColorTarget(node);
     setColorValue(normalizeHexColor(node.card_color));
   };
 
   const closeColorDialog = () => {
     if (savingColor) return;
+    setMessage(null);
     setColorTarget(null);
     setColorValue(DEFAULT_DEPARTMENT_COLOR);
   };
@@ -1504,6 +1509,7 @@ export default function OrganizationChart({
 
     await loadNodes();
     setSavingColor(false);
+    setMessage(null);
     setColorTarget(null);
     setColorValue(DEFAULT_DEPARTMENT_COLOR);
     setMessage({
@@ -1514,6 +1520,7 @@ export default function OrganizationChart({
 
   const closeDialog = () => {
     if (saving) return;
+    setMessage(null);
     setDialogOpen(false);
     setForm(emptyForm);
   };
@@ -1599,6 +1606,7 @@ export default function OrganizationChart({
     }
 
     await loadNodes();
+    setMessage(null);
     setDialogOpen(false);
     setForm(emptyForm);
     setSaving(false);
@@ -2077,9 +2085,7 @@ export default function OrganizationChart({
   const handleAutoArrange = async () => {
     if (!isSuperAdmin || savingLayout || structuralNodes.length === 0) return;
 
-    const confirmed = window.confirm(
-      '현재 자유배치 위치를 자동정렬로 다시 맞추시겠습니까?',
-    );
+    const confirmed = (await confirmAction('현재 자유배치 위치를 자동정렬로 다시 맞추시겠습니까?'));
     if (!confirmed) return;
 
     setSavingLayout(true);
@@ -2140,7 +2146,7 @@ export default function OrganizationChart({
       node.node_type === NODE_TYPES.DEPARTMENT
         ? node.department
         : `${node.position_title} ${node.person_name}`;
-    if (!window.confirm(`[${label}] 항목을 조직도에서 삭제하시겠습니까?`)) {
+    if (!(await confirmAction(`[${label}] 항목을 조직도에서 삭제하시겠습니까?`))) {
       return;
     }
 
@@ -2441,7 +2447,9 @@ export default function OrganizationChart({
           {listMode ? '전체 조직도 보기' : '분할형 보기'}
         </Button>
       </div>
-      {message && (
+      {['success', 'info'].includes(message?.severity) ? (
+        <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
+      ) : !dialogOpen && !colorTarget && message && (
         <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ mx: 2, mt: 1.2, py: 0.15 }}>
           {message.text}
         </Alert>
@@ -2688,6 +2696,9 @@ export default function OrganizationChart({
           </IconButton>
         </DialogTitle>
         <DialogContent dividers>
+          {message && ['warning', 'error'].includes(message.severity) && (
+            <Alert severity={message.severity} sx={{ mb: 1 }}>{message.text}</Alert>
+          )}
           <Stack spacing={1.6}>
             <Typography sx={{ color: '#475569', fontSize: '0.74rem', fontWeight: 800 }}>
               {colorTarget?.department || '선택한 부서'}
@@ -2792,6 +2803,9 @@ export default function OrganizationChart({
         </DialogTitle>
 
         <DialogContent dividers>
+          {message && ['warning', 'error'].includes(message.severity) && (
+            <Alert severity={message.severity} sx={{ mb: 1 }}>{message.text}</Alert>
+          )}
           <Stack spacing={1.5} sx={{ pt: 0.5 }}>
             <TextField
               fullWidth

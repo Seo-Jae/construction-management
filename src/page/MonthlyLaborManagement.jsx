@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import React, {
   useEffect,
   useMemo,
@@ -18,7 +20,6 @@ import {
   IconButton,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -1335,7 +1336,7 @@ export default function MonthlyLaborManagement({
       setPayrollEditor(null);
     };
 
-  const handleMonthChange = (
+  const handleMonthChange = async (
     nextMonth,
   ) => {
     if (
@@ -1347,9 +1348,7 @@ export default function MonthlyLaborManagement({
 
     if (
       dirty &&
-      !window.confirm(
-        '저장하지 않은 변경사항이 있습니다. 작성월을 변경하시겠습니까?',
-      )
+      !(await confirmAction('저장하지 않은 변경사항이 있습니다. 작성월을 변경하시겠습니까?'))
     ) {
       return;
     }
@@ -1821,24 +1820,7 @@ export default function MonthlyLaborManagement({
         </Stack>
       </Paper>
 
-      <Snackbar
-        open={guideOpen}
-        autoHideDuration={5200}
-        onClose={(_event, reason) => {
-          if (reason !== 'clickaway') setGuideOpen(false);
-        }}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        sx={{ top: '72px !important' }}
-      >
-        <Alert
-          severity="info"
-          variant="filled"
-          onClose={() => setGuideOpen(false)}
-          sx={{ maxWidth: 760, fontSize: '0.72rem', lineHeight: 1.55 }}
-        >
-          현장과 작성월별로 필요한 근로자를 조회·선별하고 개인정보를 모아 Excel 다운로드 준비를 합니다. 실제 출역일자·일급·노임금액 입력과 노임 계산은 다운로드한 Excel에서 진행합니다.
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={guideOpen ? "현장과 작성월별로 필요한 근로자를 조회·선별하고 개인정보를 모아 Excel 다운로드 준비를 합니다. 실제 출역일자·일급·노임금액 입력과 노임 계산은 다운로드한 Excel에서 진행합니다." : ""} onClose={() => setGuideOpen(false)} />
 
       <Paper
         variant="outlined"
@@ -3377,31 +3359,7 @@ export default function MonthlyLaborManagement({
         }
       />
 
-      <Snackbar
-        open={Boolean(message)}
-        autoHideDuration={3500}
-        onClose={() =>
-          setMessage(null)
-        }
-        anchorOrigin={{
-          vertical: 'top',
-          horizontal:
-            'center',
-        }}
-      >
-        <Alert
-          severity={
-            message?.severity ||
-            'info'
-          }
-          variant="filled"
-          onClose={() =>
-            setMessage(null)
-          }
-        >
-          {message?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={message?.text} severity={message?.severity} onClose={() => setMessage(null)} />
     </Box>
   );
 }

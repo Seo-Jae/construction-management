@@ -1,3 +1,4 @@
+import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.4 현장마스터 회원가입·근태회원가입 연동
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -14,7 +15,6 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  Fade,
   FormControl,
   FormControlLabel,
   IconButton,
@@ -22,7 +22,6 @@ import {
   MenuItem,
   Paper,
   Select,
-  Snackbar,
   Stack,
   TextField,
   Toolbar,
@@ -117,33 +116,7 @@ const APP_BRAND_GREEN = '#03c75a';
 
 function AttendanceToast({ message, onClose, appMode = false }) {
   return (
-    <Snackbar
-      key={message?.text || 'attendance-worker-toast'}
-      open={Boolean(message)}
-      autoHideDuration={3000}
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      TransitionComponent={Fade}
-      transitionDuration={{ enter: 220, exit: 500 }}
-      onClose={(_event, reason) => {
-        if (reason === 'clickaway') return;
-        onClose();
-      }}
-      sx={{
-        top: appMode ? 'calc(84px + env(safe-area-inset-top)) !important' : '72px !important',
-        zIndex: (theme) => theme.zIndex.snackbar + 10,
-        '& .MuiAlert-root': {
-          width: 'max-content',
-          minWidth: { xs: 280, sm: 420 },
-          maxWidth: 'min(680px, calc(100vw - 32px))',
-          boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
-        },
-        '& .MuiAlert-message': { whiteSpace: 'normal' },
-      }}
-    >
-      <Alert severity={message?.severity || 'info'} variant="filled" onClose={onClose}>
-        {message?.text || ''}
-      </Alert>
-    </Snackbar>
+    <DashboardToast message={message?.text} severity={message?.severity} onClose={onClose} mobile={appMode} />
   );
 }
 

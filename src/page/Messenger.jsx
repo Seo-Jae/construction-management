@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import React, {
   useCallback,
   useEffect,
@@ -26,7 +28,6 @@ import {
   ListItemButton,
   ListItemText,
   Paper,
-  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -1521,7 +1522,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
       return;
     }
 
-    if (!window.confirm('이 메시지를 삭제할까요?')) return;
+    if (!(await confirmAction('이 메시지를 삭제할까요?'))) return;
 
     try {
       const { data, error } = await supabase.rpc('messenger_delete_message', {
@@ -1722,7 +1723,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
   const handleRemoveMember = async (member) => {
     if (!selectedRoom?.is_owner || member?.is_owner || !member?.user_id) return;
 
-    if (!window.confirm(`${member.manager_name}님을 그룹에서 제외할까요?`)) return;
+    if (!(await confirmAction(`${member.manager_name}님을 그룹에서 제외할까요?`))) return;
 
     try {
       const { data, error } = await supabase.rpc('messenger_remove_group_member', {
@@ -1799,9 +1800,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
     }
 
     if (
-      !window.confirm(
-        `${member.manager_name}님에게 방장 권한을 넘길까요?\n권한을 넘긴 뒤에도 대화방에는 계속 참여합니다.`,
-      )
+      !(await confirmAction(`${member.manager_name}님에게 방장 권한을 넘길까요?\n권한을 넘긴 뒤에도 대화방에는 계속 참여합니다.`))
     ) {
       return;
     }
@@ -1884,7 +1883,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
     }
   };
 
-  const handleLeaveRoom = () => {
+  const handleLeaveRoom = async () => {
     if (!selectedRoomId || !selectedRoom || leavingRoom) return;
 
     if (
@@ -1898,9 +1897,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
     }
 
     if (
-      !window.confirm(
-        `“${selectedRoom.display_name || '대화방'}”에서 나갈까요?`,
-      )
+      !(await confirmAction(`“${selectedRoom.display_name || '대화방'}”에서 나갈까요?`))
     ) {
       return;
     }
@@ -1908,7 +1905,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
     performLeaveRoom(null);
   };
 
-  const handleConfirmLeaveTransfer = () => {
+  const handleConfirmLeaveTransfer = async () => {
     const target = members.find(
       (member) => member.user_id === leaveTransferUserId,
     );
@@ -1919,9 +1916,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
     }
 
     if (
-      !window.confirm(
-        `${target.manager_name}님에게 방장 권한을 넘기고 대화방에서 나갈까요?`,
-      )
+      !(await confirmAction(`${target.manager_name}님에게 방장 권한을 넘기고 대화방에서 나갈까요?`))
     ) {
       return;
     }
@@ -3647,21 +3642,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={3200}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        onClose={() => setToast(null)}
-      >
-        <Alert
-          severity={toast?.severity || 'info'}
-          variant="filled"
-          onClose={() => setToast(null)}
-          sx={{ minWidth: 260 }}
-        >
-          {toast?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
     </Box>
   );
 }

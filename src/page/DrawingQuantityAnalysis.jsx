@@ -1,3 +1,5 @@
+import DashboardToast from '../components/DashboardToast.jsx';
+import { confirmAction } from '../utils/erpFeedback.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,7 +17,6 @@ import {
   FormControlLabel,
   MenuItem,
   Paper,
-  Snackbar,
   Table,
   TableBody,
   TableCell,
@@ -6573,7 +6574,7 @@ export default function DrawingQuantityAnalysis({ projectName, userProfile }) {
       (row) => String(row.drawing_type || '').trim().toLowerCase() === effectiveTypeName.toLowerCase(),
     );
 
-    if (existing && !window.confirm(`${effectiveTypeName} 저장 도면을 새 파일로 교체할까요?`)) {
+    if (existing && !(await confirmAction(`${effectiveTypeName} 저장 도면을 새 파일로 교체할까요?`))) {
       return null;
     }
 
@@ -7057,8 +7058,8 @@ export default function DrawingQuantityAnalysis({ projectName, userProfile }) {
     });
   };
 
-  const deleteOpening = (opening) => {
-    if (!window.confirm(`${opening.openingName}을(를) 삭제할까요? 저장 버튼을 눌러야 DB에 반영됩니다.`)) return;
+  const deleteOpening = async (opening) => {
+    if (!(await confirmAction(`${opening.openingName}을(를) 삭제할까요? 저장 버튼을 눌러야 DB에 반영됩니다.`))) return;
     setOpenings((previous) => previous.filter((item) => item.openingKey !== opening.openingKey));
   };
 
@@ -7427,19 +7428,7 @@ export default function DrawingQuantityAnalysis({ projectName, userProfile }) {
         onResetLightweightWallZones={handleResetLightweightWallZones}
       />
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={6000}
-        onClose={(_event, reason) => {
-          if (reason === 'clickaway') return;
-          setToast(null);
-        }}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      >
-        <Alert severity={toast?.severity || 'info'} variant="filled" onClose={() => setToast(null)}>
-          {toast?.text || ''}
-        </Alert>
-      </Snackbar>
+      <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
     </Box>
   );
 }
