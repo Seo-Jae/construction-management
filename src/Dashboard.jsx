@@ -59,7 +59,7 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
-import { dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, MATERIAL_MENU_STATUS } from './utils/dashboardNavigation.js';
+import { dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, managementAreas, resolveManagementArea } from './utils/dashboardNavigation.js';
 import { StaffAlertsProvider } from './page/MainWorkAlertDialog.jsx';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
@@ -1142,7 +1142,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     navigationAccessInitializedRef.current = false;
   }, [user?.id]);
 
-  const [managementArea, setManagementArea] = useState(() => {
+  const [selectedArea, setManagementArea] = useState(() => {
     const requestedView = new URLSearchParams(
       window.location.search,
     ).get('view');
@@ -1151,11 +1151,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return MANAGEMENT_AREA_CONSTRUCTION;
     }
 
-    const storedArea = readDashboardSessionValue('managementArea');
-    return [MANAGEMENT_AREA_SAFETY, MANAGEMENT_AREA_MATERIAL].includes(storedArea)
-      ? storedArea
-      : MANAGEMENT_AREA_CONSTRUCTION;
+    return readDashboardSessionValue('managementArea');
   });
+  const managementArea = resolveManagementArea(selectedArea);
 
   const workAlertTodayKey = [
     koreaNow.year,
@@ -1915,6 +1913,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const handleSelectManagementArea = (area) => {
     handleCloseManagementMenu();
+    if (resolveManagementArea(area) !== area) return;
     if (area !== managementArea) afterEdits(() => switchManagementArea(area));
   };
 
@@ -2949,12 +2948,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       : ((completedUnits / totalUnits) * 100).toFixed(2);
 
 
-  const managementAreaLabel =
-    managementArea === MANAGEMENT_AREA_SAFETY
-      ? '안전 관리'
-      : managementArea === MANAGEMENT_AREA_MATERIAL
-        ? '자재 관리'
-        : '공사 관리';
+  const managementAreaLabel = managementAreas.find(area => area.value === managementArea).label;
 
   const workspaceView = managementArea === MANAGEMENT_AREA_SAFETY
     ? 'safety'
@@ -3050,8 +3044,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             endIcon={<KeyboardArrowDownRoundedIcon />}
           >
             {managementAreaLabel}
-            {managementArea === MANAGEMENT_AREA_MATERIAL && MATERIAL_MENU_STATUS &&
-              <span className="erp-menu-status">{MATERIAL_MENU_STATUS}</span>}
           </Button>
           <Menu
             id="management-area-menu"
@@ -3063,38 +3055,19 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             slotProps={{ list: { 'aria-labelledby': 'management-area-button', dense: true } }}
           >
-            <MenuItem
-              selected={
-                managementArea === MANAGEMENT_AREA_CONSTRUCTION
-              }
-              onClick={() =>
-                handleSelectManagementArea(
-                  MANAGEMENT_AREA_CONSTRUCTION,
-                )
-              }
-              sx={{ fontSize: '0.82rem', fontWeight: 700 }}
-            >
-              공사 관리
-            </MenuItem>
-            <MenuItem
-              selected={managementArea === MANAGEMENT_AREA_SAFETY}
-              onClick={() =>
-                handleSelectManagementArea(MANAGEMENT_AREA_SAFETY)
-              }
-              sx={{ fontSize: '0.82rem', fontWeight: 700 }}
-            >
-              안전 관리
-            </MenuItem>
-            <MenuItem
-              selected={managementArea === MANAGEMENT_AREA_MATERIAL}
-              onClick={() =>
-                handleSelectManagementArea(MANAGEMENT_AREA_MATERIAL)
-              }
-              sx={{ fontSize: '0.82rem', fontWeight: 700 }}
-            >
-              자재 관리
-              {MATERIAL_MENU_STATUS && <span className="erp-menu-status">{MATERIAL_MENU_STATUS}</span>}
-            </MenuItem>
+            {managementAreas.map(({ value, label, statusLabel }) => (
+              <MenuItem
+                key={value}
+                selected={managementArea === value}
+                disabled={Boolean(statusLabel)}
+                onClick={() => handleSelectManagementArea(value)}
+                sx={{ fontSize: '0.82rem', fontWeight: 700, justifyContent: 'space-between',
+                  '&.Mui-disabled': { opacity: 1, color: 'var(--erp-muted)' } }}
+              >
+                {label}
+                {statusLabel && <span className="erp-menu-status">{statusLabel}</span>}
+              </MenuItem>
+            ))}
           </Menu>
 
           {managementArea === MANAGEMENT_AREA_CONSTRUCTION &&

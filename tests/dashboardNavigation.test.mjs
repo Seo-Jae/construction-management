@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contractMappingMenu, dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, materialMenus } from '../src/utils/dashboardNavigation.js';
+import { contractMappingMenu, dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, managementAreas, materialMenus, resolveManagementArea } from '../src/utils/dashboardNavigation.js';
+
+test('상단 공사 관리만 열리고 안전·자재 관리는 준비중으로 표시해 저장된 영역과 직접 진입도 차단한다', () => {
+  assert.deepEqual(managementAreas.map(area => [area.label, area.statusLabel]), [
+    ['공사 관리', undefined], ['안전 관리', '준비중'], ['자재 관리', '준비중'],
+  ]);
+  for (const area of ['construction', 'safety', 'material', null, 'unknown']) {
+    assert.equal(resolveManagementArea(area), 'construction');
+  }
+  for (const view of ['safety', 'material', 'material-master']) {
+    assert.equal(isDashboardViewPaused(view), true);
+  }
+  assert.equal(isDashboardViewPaused('construction'), false);
+});
 
 test('계약 품목 공정 연결만 준비중이고 기성 내역서는 계속 열 수 있다', () => {
   assert.equal(contractMappingMenu.statusLabel, '준비중');
@@ -21,7 +34,7 @@ test('자재 관리 소메뉴는 준비중으로 표시하고 바로가기와 �
       assert.equal(isDashboardViewHidden(role, item.value), false);
     }
   }
-  for (const view of ['material-master', 'main', 'labor-statement-settings', 'daily']) {
+  for (const view of ['main', 'labor-statement-settings', 'daily']) {
     assert.equal(isDashboardViewPaused(view), false);
   }
 });

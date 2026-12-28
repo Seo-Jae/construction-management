@@ -1,5 +1,16 @@
 // Clear the temporary status to re-enable the four site tools together.
 export const MATERIAL_MENU_STATUS = '준비중';
+export const managementAreas = [
+  { value: 'construction', label: '공사 관리' },
+  { value: 'safety', label: '안전 관리', statusLabel: '준비중' },
+  { value: 'material', label: '자재 관리', view: 'material-master', statusLabel: MATERIAL_MENU_STATUS },
+];
+
+// A stored area can predate the pause, even if the current view itself is allowed.
+export function resolveManagementArea(value) {
+  return managementAreas.find(area => area.value === value && !area.statusLabel)?.value ?? 'construction';
+}
+
 export const materialMenus = [
   { value: 'material-unit-price', label: '일위대가 작성' },
   { value: 'material-takeoff', label: '자재 실행물량 산출' },
@@ -13,7 +24,8 @@ export const contractMappingMenu = {
 };
 
 export function isDashboardViewPaused(view) {
-  return (view === contractMappingMenu.value && contractMappingMenu.disabled)
+  return managementAreas.some(area => area.statusLabel && (area.value === view || (area.view && area.view === view)))
+    || (view === contractMappingMenu.value && contractMappingMenu.disabled)
     || materialMenus.some(item => item.value === view && item.disabled);
 }
 
