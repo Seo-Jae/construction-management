@@ -6,16 +6,12 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
-  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   FormControlLabel,
   MenuItem,
-  Paper,
   Switch,
   Table,
   TableBody,
@@ -24,16 +20,22 @@ import {
   TableHead,
   TableRow,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
+import DashboardToast from '../components/DashboardToast.jsx';
+import Close from '@mui/icons-material/Close';
+import Refresh from '@mui/icons-material/Refresh';
+import PeopleOutlined from '@mui/icons-material/PeopleOutlined';
+import PersonOutlined from '@mui/icons-material/PersonOutlined';
+import CompareArrows from '@mui/icons-material/CompareArrows';
+import History from '@mui/icons-material/History';
+import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
+import { groupPermissions, resolvePermission, updateOverrides } from '../utils/memberPermissions.js';
+import MemberPermissionTree, { ScopeSelect, MenuEditor } from './MemberPermissionTree.jsx';
+import './UserManagement.css';
 import { supabase } from '../supabaseClient';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 
-import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
 const ROLE_OPTIONS = ['담당자', '안전관리자', '관리자', '최고관리자'];
 const ALL_PROJECTS_OPTION = '전체현장';
 const ACCESS_SCOPE_OPTIONS = [
@@ -50,44 +52,31 @@ const STATUS_INFO = {
 };
 
 const PERMISSION_SCOPE_COMMON = '*';
-const OVERRIDE_STATE_OPTIONS = [
-  { value: 'inherit', label: '상속', color: '#64748b' },
-  { value: 'allow', label: '추가', color: '#0369a1' },
-  { value: 'deny', label: '차단', color: '#b91c1c' },
-];
-const DASHBOARD_PERMISSION_KEYS = {
-  view: 'construction.dashboard.view',
-  edit: 'construction.dashboard.manage',
-};
-const DASHBOARD_ACCESS_OPTIONS = [
-  { value: 'view', label: '조회' },
-  { value: 'edit', label: '수정' },
-  { value: 'deny', label: '차단' },
-];
-
 const normalizeSearchText = (value) =>
   String(value || '')
     .toLowerCase()
     .replace(/\s+/g, '');
 
 const normalizeProjectNames = (values) => {
-  const normalized = [...new Set(
-    (Array.isArray(values) ? values : [])
-      .map((value) => String(value || '').trim())
-      .filter((value) => value && value !== '본사'),
-  )];
+  const normalized = [
+    ...new Set(
+      (Array.isArray(values) ? values : [])
+        .map((value) => String(value || '').trim())
+        .filter((value) => value && value !== '본사'),
+    ),
+  ];
 
-  return normalized.includes(ALL_PROJECTS_OPTION)
-    ? [ALL_PROJECTS_OPTION]
-    : normalized;
+  return normalized.includes(ALL_PROJECTS_OPTION) ? [ALL_PROJECTS_OPTION] : normalized;
 };
 
 const normalizeProjectSelection = (nextValues, previousValues) => {
-  const next = [...new Set(
-    (Array.isArray(nextValues) ? nextValues : [])
-      .map((value) => String(value || '').trim())
-      .filter((value) => value && value !== '본사'),
-  )];
+  const next = [
+    ...new Set(
+      (Array.isArray(nextValues) ? nextValues : [])
+        .map((value) => String(value || '').trim())
+        .filter((value) => value && value !== '본사'),
+    ),
+  ];
   const previous = normalizeProjectNames(previousValues);
   const nextHasAll = next.includes(ALL_PROJECTS_OPTION);
   const previousHadAll = previous.includes(ALL_PROJECTS_OPTION);
@@ -117,18 +106,14 @@ const normalizeProjectAccess = (projectNames, projectAccess) => {
       const saved = accessByProject.get(projectName) || {};
       return {
         projectName,
-        accessStartDate: String(
-          saved.access_start_date || saved.accessStartDate || '',
-        ).slice(0, 10),
-        accessEndDate: String(
-          saved.access_end_date || saved.accessEndDate || '',
-        ).slice(0, 10),
+        accessStartDate: String(saved.access_start_date || saved.accessStartDate || '').slice(0, 10),
+        accessEndDate: String(saved.access_end_date || saved.accessEndDate || '').slice(0, 10),
         isActive: saved.is_active !== false && saved.isActive !== false,
       };
     });
 };
 
-const normalizePermissionOverrides = (values) => (
+const normalizePermissionOverrides = (values) =>
   (Array.isArray(values) ? values : [])
     .map((item) => ({
       scopeKey: String(item?.scope_key || item?.scopeKey || PERMISSION_SCOPE_COMMON).trim(),
@@ -136,20 +121,18 @@ const normalizePermissionOverrides = (values) => (
       effect: item?.effect === 'deny' ? 'deny' : 'allow',
     }))
     .filter((item) => item.permissionKey && item.scopeKey)
-    .sort((first, second) => (
-      `${first.scopeKey}:${first.permissionKey}`.localeCompare(
-        `${second.scopeKey}:${second.permissionKey}`,
-      )
-    ))
-);
+    .sort((first, second) =>
+      `${first.scopeKey}:${first.permissionKey}`.localeCompare(`${second.scopeKey}:${second.permissionKey}`),
+    );
 
-const normalizeSpecialPermissions = (values) => (
-  [...new Set(
-    (Array.isArray(values) ? values : [])
-      .map((item) => String(item?.permission_key || item || '').trim())
-      .filter(Boolean),
-  )].sort()
-);
+const normalizeSpecialPermissions = (values) =>
+  [
+    ...new Set(
+      (Array.isArray(values) ? values : [])
+        .map((item) => String(item?.permission_key || item || '').trim())
+        .filter(Boolean),
+    ),
+  ].sort();
 
 const getCommonEffectivePermissionSet = (draft, templatePermissions) => {
   const grantedSet = new Set(
@@ -182,9 +165,9 @@ const buildCommonOverridesForPermissionCopy = ({
       .filter(Boolean),
   );
 
-  const projectSpecificOverrides = normalizePermissionOverrides(
-    targetDraft?.permissionOverrides,
-  ).filter((item) => item.scopeKey !== PERMISSION_SCOPE_COMMON);
+  const projectSpecificOverrides = normalizePermissionOverrides(targetDraft?.permissionOverrides).filter(
+    (item) => item.scopeKey !== PERMISSION_SCOPE_COMMON,
+  );
 
   const commonOverrides = (Array.isArray(permissions) ? permissions : [])
     .filter((permission) => !permission.is_sensitive)
@@ -196,17 +179,16 @@ const buildCommonOverridesForPermissionCopy = ({
       const templateGranted = targetTemplateSet.has(permissionKey);
       if (desiredGranted === templateGranted) return [];
 
-      return [{
-        scopeKey: PERMISSION_SCOPE_COMMON,
-        permissionKey,
-        effect: desiredGranted ? 'allow' : 'deny',
-      }];
+      return [
+        {
+          scopeKey: PERMISSION_SCOPE_COMMON,
+          permissionKey,
+          effect: desiredGranted ? 'allow' : 'deny',
+        },
+      ];
     });
 
-  return normalizePermissionOverrides([
-    ...projectSpecificOverrides,
-    ...commonOverrides,
-  ]);
+  return normalizePermissionOverrides([...projectSpecificOverrides, ...commonOverrides]);
 };
 
 const inferDepartmentCode = (organizationType, role = '') => {
@@ -229,21 +211,14 @@ const inferTemplateCode = (account, organizationType) => {
 
 const createDraft = (account, accessSetting = null) => {
   const organizationType =
-    accessSetting?.organization_type ||
-    (account?.organization_type === '본사' ? '본사' : '현장');
+    accessSetting?.organization_type || (account?.organization_type === '본사' ? '본사' : '현장');
   const role = account?.role || '담당자';
   const isManagementRole = ['안전관리자', '관리자', '최고관리자'].includes(role);
-  const accessProjects = Array.isArray(accessSetting?.project_access)
-    ? accessSetting.project_access
-    : [];
+  const accessProjects = Array.isArray(accessSetting?.project_access) ? accessSetting.project_access : [];
   const savedProjectNames = normalizeProjectNames(
-    accessProjects.length > 0
-      ? accessProjects.map((item) => item?.project_name)
-      : account?.project_names,
+    accessProjects.length > 0 ? accessProjects.map((item) => item?.project_name) : account?.project_names,
   );
-  const fallbackProjectName = String(
-    account?.project_name || account?.requested_project_name || '',
-  ).trim();
+  const fallbackProjectName = String(account?.project_name || account?.requested_project_name || '').trim();
   const inferredProjectNames =
     savedProjectNames.length > 0
       ? savedProjectNames
@@ -268,20 +243,14 @@ const createDraft = (account, accessSetting = null) => {
     role,
     positionTitle: String(account?.position_title || '').trim(),
     organizationType,
-    departmentCode:
-      accessSetting?.department_code || inferDepartmentCode(organizationType, role),
+    departmentCode: accessSetting?.department_code || inferDepartmentCode(organizationType, role),
     permissionTemplateCode:
-      accessSetting?.permission_template_code ||
-      inferTemplateCode(account, organizationType),
+      accessSetting?.permission_template_code || inferTemplateCode(account, organizationType),
     accessScope,
     projectNames,
     projectAccess: normalizeProjectAccess(projectNames, accessProjects),
-    permissionOverrides: normalizePermissionOverrides(
-      accessSetting?.permission_overrides,
-    ),
-    specialPermissions: normalizeSpecialPermissions(
-      accessSetting?.special_permissions,
-    ),
+    permissionOverrides: normalizePermissionOverrides(accessSetting?.permission_overrides),
+    specialPermissions: normalizeSpecialPermissions(accessSetting?.special_permissions),
   };
 };
 
@@ -304,12 +273,8 @@ const formatDateTime = (value) => {
 const areDraftsEqual = (first, second) => {
   if (!first || !second) return false;
 
-  const firstProjects = normalizeProjectNames(first.projectNames)
-    .slice()
-    .sort();
-  const secondProjects = normalizeProjectNames(second.projectNames)
-    .slice()
-    .sort();
+  const firstProjects = normalizeProjectNames(first.projectNames).slice().sort();
+  const secondProjects = normalizeProjectNames(second.projectNames).slice().sort();
 
   return (
     first.role === second.role &&
@@ -319,8 +284,7 @@ const areDraftsEqual = (first, second) => {
     first.permissionTemplateCode === second.permissionTemplateCode &&
     first.accessScope === second.accessScope &&
     JSON.stringify(firstProjects) === JSON.stringify(secondProjects) &&
-    JSON.stringify(first.projectAccess || []) ===
-      JSON.stringify(second.projectAccess || []) &&
+    JSON.stringify(first.projectAccess || []) === JSON.stringify(second.projectAccess || []) &&
     JSON.stringify(normalizePermissionOverrides(first.permissionOverrides)) ===
       JSON.stringify(normalizePermissionOverrides(second.permissionOverrides)) &&
     JSON.stringify(normalizeSpecialPermissions(first.specialPermissions)) ===
@@ -337,440 +301,15 @@ const getProjectSummary = (projectNames) => {
   return `${normalized[0]} 외 ${normalized.length - 1}개`;
 };
 
-function SectionTitle({ number, title, description, ready = true }) {
-  return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-        gap: 1,
-      }}
-    >
-      <Box sx={{ display: 'flex', gap: 1, minWidth: 0 }}>
-        <Box
-          sx={{
-            width: 24,
-            height: 24,
-            borderRadius: '7px',
-            flex: '0 0 auto',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            bgcolor: ready ? '#0f172a' : '#e2e8f0',
-            color: ready ? '#ffffff' : '#64748b',
-            fontSize: '0.7rem',
-            fontWeight: 900,
-          }}
-        >
-          {number}
-        </Box>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ color: '#0f172a', fontSize: '0.82rem', fontWeight: 900 }}>
-            {title}
-          </Typography>
-          {description && (
-            <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: 12, lineHeight: 1.45 }}>
-              {description}
-            </Typography>
-          )}
-        </Box>
-      </Box>
-      {!ready && (
-        <Chip
-          size="small"
-          variant="outlined"
-          label="DB 연결 예정"
-          sx={{ flex: '0 0 auto', height: 22, color: '#64748b', fontSize: '0.62rem' }}
-        />
-      )}
-    </Box>
-  );
-}
-
-function DetailedPermissionEditor({
-  catalog,
-  draft,
-  scopeKey,
-  onScopeChange,
-  onOverrideChange,
-  disabled,
-}) {
-  const regularPermissions = useMemo(
-    () => (catalog.permissions || []).filter((permission) => !permission.is_sensitive),
-    [catalog.permissions],
-  );
-  const templatePermissionSet = useMemo(
-    () => new Set(
-      (catalog.templatePermissions || [])
-        .filter((item) => item.template_code === draft.permissionTemplateCode)
-        .map((item) => item.permission_key),
-    ),
-    [catalog.templatePermissions, draft.permissionTemplateCode],
-  );
-  const overrideMap = useMemo(
-    () => new Map(
-      normalizePermissionOverrides(draft.permissionOverrides).map((item) => [
-        `${item.scopeKey}:${item.permissionKey}`,
-        item.effect,
-      ]),
-    ),
-    [draft.permissionOverrides],
-  );
-  const [expandedAreas, setExpandedAreas] = useState({});
-
-  const groupedAreas = useMemo(() => {
-    const areas = new Map();
-
-    regularPermissions.forEach((permission) => {
-      if (!areas.has(permission.area_code)) {
-        areas.set(permission.area_code, {
-          areaCode: permission.area_code,
-          areaLabel: permission.area_label,
-          menus: new Map(),
-        });
-      }
-      const area = areas.get(permission.area_code);
-      if (!area.menus.has(permission.menu_code)) {
-        area.menus.set(permission.menu_code, {
-          menuCode: permission.menu_code,
-          menuLabel: permission.menu_label,
-          isPreparing: permission.is_preparing,
-          permissions: [],
-        });
-      }
-      area.menus.get(permission.menu_code).permissions.push(permission);
-    });
-
-    return [...areas.values()].map((area) => ({
-      ...area,
-      menus: [...area.menus.values()],
-    }));
-  }, [regularPermissions]);
-
-  const getDirectState = (permissionKey) => (
-    overrideMap.get(`${scopeKey}:${permissionKey}`) || 'inherit'
-  );
-
-  const isEffectivelyGranted = (permissionKey) => {
-    let granted = templatePermissionSet.has(permissionKey);
-    const commonEffect = overrideMap.get(
-      `${PERMISSION_SCOPE_COMMON}:${permissionKey}`,
-    );
-    if (commonEffect) granted = commonEffect === 'allow';
-
-    if (scopeKey !== PERMISSION_SCOPE_COMMON) {
-      const projectEffect = overrideMap.get(`${scopeKey}:${permissionKey}`);
-      if (projectEffect) granted = projectEffect === 'allow';
-    }
-
-    return granted;
-  };
-
-  return (
-    <>
-      <Box
-        sx={{
-          mb: 1.1,
-          display: 'flex',
-          alignItems: { xs: 'stretch', md: 'center' },
-          flexDirection: { xs: 'column', md: 'row' },
-          gap: 0.8,
-        }}
-      >
-        <TextField
-          select
-          size="small"
-          label="권한 적용 범위"
-          value={scopeKey}
-          onChange={(event) => onScopeChange(event.target.value)}
-          disabled={disabled}
-          sx={{ minWidth: { xs: '100%', md: 310 } }}
-        >
-          <MenuItem value={PERMISSION_SCOPE_COMMON}>모든 접근현장 공통</MenuItem>
-          {(draft.projectNames || [])
-            .filter((projectName) => projectName !== ALL_PROJECTS_OPTION)
-            .map((projectName) => (
-              <MenuItem key={projectName} value={projectName}>{projectName}</MenuItem>
-            ))}
-        </TextField>
-        <Typography sx={{ color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>
-          Dashboard는 조회·수정·차단 중 하나를 지정합니다. 다른 메뉴는 상속·추가·차단으로 세부 동작을 설정합니다.
-        </Typography>
-      </Box>
-
-      <Box sx={{ display: 'grid', gap: 0.8 }}>
-        {groupedAreas.map((area) => {
-          const expanded = Boolean(expandedAreas[area.areaCode]);
-          const directOverrides = area.menus
-            .flatMap((menu) => menu.permissions)
-            .filter((permission) => getDirectState(permission.permission_key) !== 'inherit')
-            .length;
-
-          return (
-            <Paper
-              key={area.areaCode}
-              variant="outlined"
-              sx={{
-                overflow: 'hidden',
-                boxShadow: 'none',
-                borderColor: '#e2e8f0',
-              }}
-            >
-              <Box
-                role="button"
-                tabIndex={0}
-                onClick={() => setExpandedAreas((previous) => ({
-                  ...previous,
-                  [area.areaCode]: !expanded,
-                }))}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    setExpandedAreas((previous) => ({
-                      ...previous,
-                      [area.areaCode]: !expanded,
-                    }));
-                  }
-                }}
-                sx={{
-                  minHeight: 43,
-                  px: 1.2,
-                  py: 0.65,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.8,
-                  cursor: 'pointer',
-                  bgcolor: expanded ? '#f1f5f9' : '#f8fafc',
-                  '&:hover': { bgcolor: '#f1f5f9' },
-                }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ color: '#334155', fontSize: '0.72rem', fontWeight: 900 }}>
-                    {area.areaLabel}
-                  </Typography>
-                  <Typography sx={{ mt: 0.1, color: '#94a3b8', fontSize: '0.58rem' }}>
-                    메뉴 {area.menus.length}개
-                    {directOverrides > 0 ? ` · 현재 범위 개별설정 ${directOverrides}건` : ' · 템플릿 상속'}
-                  </Typography>
-                </Box>
-
-                <Button
-                  size="small"
-                  variant="text"
-                  endIcon={expanded ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setExpandedAreas((previous) => ({
-                      ...previous,
-                      [area.areaCode]: !expanded,
-                    }));
-                  }}
-                  sx={{
-                    minWidth: 80,
-                    color: '#475569',
-                    fontSize: '0.64rem',
-                    fontWeight: 800,
-                  }}
-                >
-                  {expanded ? '접기' : '펼치기'}
-                </Button>
-              </Box>
-
-              <Collapse in={expanded} timeout="auto" unmountOnExit>
-                <Divider />
-                <TableContainer>
-                  <Table size="small" sx={{ tableLayout: 'fixed' }}>
-                    <TableHead>
-                      <TableRow sx={{ bgcolor: '#ffffff' }}>
-                        <TableCell sx={{ width: 170, py: 0.7, fontSize: '0.66rem', fontWeight: 900 }}>
-                          메뉴
-                        </TableCell>
-                        <TableCell sx={{ py: 0.7, fontSize: '0.66rem', fontWeight: 800 }}>
-                          세부 동작 권한
-                        </TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {area.menus.map((menu) => (
-                        <TableRow key={menu.menuCode} hover>
-                          <TableCell sx={{ py: 0.75, verticalAlign: 'top' }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                              <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 900 }}>
-                                {menu.menuLabel}
-                              </Typography>
-                              {menu.isPreparing && (
-                                <Chip size="small" label="준비중" variant="outlined" sx={{ height: 19, fontSize: '0.55rem' }} />
-                              )}
-                            </Box>
-                          </TableCell>
-                          <TableCell sx={{ py: 0.55 }}>
-                            {menu.menuCode === 'dashboard' ? (() => {
-                              const canView = isEffectivelyGranted(
-                                DASHBOARD_PERMISSION_KEYS.view,
-                              );
-                              const canEdit = isEffectivelyGranted(
-                                DASHBOARD_PERMISSION_KEYS.edit,
-                              );
-                              const accessMode = canView && canEdit
-                                ? 'edit'
-                                : canView
-                                  ? 'view'
-                                  : 'deny';
-
-                              const handleDashboardModeChange = (nextMode) => {
-                                const viewEffect = nextMode === 'deny'
-                                  ? 'deny'
-                                  : 'allow';
-                                const editEffect = nextMode === 'edit'
-                                  ? 'allow'
-                                  : 'deny';
-
-                                onOverrideChange(
-                                  scopeKey,
-                                  DASHBOARD_PERMISSION_KEYS.view,
-                                  viewEffect,
-                                );
-                                onOverrideChange(
-                                  scopeKey,
-                                  DASHBOARD_PERMISSION_KEYS.edit,
-                                  editEffect,
-                                );
-                              };
-
-                              return (
-                                <Box
-                                  sx={{
-                                    maxWidth: 360,
-                                    p: 0.65,
-                                    border: '1px solid #e2e8f0',
-                                    borderRadius: '7px',
-                                    bgcolor: accessMode === 'deny' ? '#ffffff' : '#f0f9ff',
-                                  }}
-                                >
-                                  <Box sx={{ mb: 0.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
-                                    <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 800 }}>
-                                      Dashboard 사용 권한
-                                    </Typography>
-                                    <Chip
-                                      size="small"
-                                      label={
-                                        accessMode === 'edit'
-                                          ? '최종 수정 가능'
-                                          : accessMode === 'view'
-                                            ? '최종 조회 전용'
-                                            : '최종 차단'
-                                      }
-                                      color={accessMode === 'deny' ? 'default' : 'info'}
-                                      variant={accessMode === 'deny' ? 'outlined' : 'filled'}
-                                      sx={{ height: 18, fontSize: '0.53rem' }}
-                                    />
-                                  </Box>
-                                  <ToggleButtonGroup
-                                    exclusive
-                                    size="small"
-                                    fullWidth
-                                    value={accessMode}
-                                    onChange={(_event, value) => value && handleDashboardModeChange(value)}
-                                    disabled={disabled}
-                                    sx={{
-                                      height: 25,
-                                      '& .MuiToggleButton-root': { px: 0.55, py: 0, fontSize: '0.55rem', fontWeight: 800 },
-                                      '& .MuiToggleButton-root.Mui-selected:nth-of-type(1)': { color: '#0369a1', bgcolor: '#e0f2fe' },
-                                      '& .MuiToggleButton-root.Mui-selected:nth-of-type(2)': { color: '#166534', bgcolor: '#dcfce7' },
-                                      '& .MuiToggleButton-root.Mui-selected:nth-of-type(3)': { color: '#b91c1c', bgcolor: '#fee2e2' },
-                                    }}
-                                  >
-                                    {DASHBOARD_ACCESS_OPTIONS.map((option) => (
-                                      <ToggleButton key={option.value} value={option.value}>
-                                        {option.label}
-                                      </ToggleButton>
-                                    ))}
-                                  </ToggleButtonGroup>
-                                </Box>
-                              );
-                            })() : (
-                            <Box sx={{ display: 'flex', gap: 0.7, flexWrap: 'wrap' }}>
-                              {menu.permissions.map((permission) => {
-                                const state = getDirectState(permission.permission_key);
-                                const granted = isEffectivelyGranted(permission.permission_key);
-
-                                return (
-                                  <Box
-                                    key={permission.permission_key}
-                                    sx={{
-                                      minWidth: 215,
-                                      p: 0.65,
-                                      border: '1px solid #e2e8f0',
-                                      borderRadius: '7px',
-                                      bgcolor: granted ? '#f0f9ff' : '#ffffff',
-                                    }}
-                                  >
-                                    <Box sx={{ mb: 0.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
-                                      <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 800 }}>
-                                        {permission.action_label}
-                                      </Typography>
-                                      <Chip
-                                        size="small"
-                                        label={granted ? '최종 허용' : '최종 차단'}
-                                        color={granted ? 'info' : 'default'}
-                                        variant={granted ? 'filled' : 'outlined'}
-                                        sx={{ height: 18, fontSize: '0.53rem' }}
-                                      />
-                                    </Box>
-                                    <ToggleButtonGroup
-                                      exclusive
-                                      size="small"
-                                      fullWidth
-                                      value={state}
-                                      onChange={(_event, value) => value && onOverrideChange(
-                                        scopeKey,
-                                        permission.permission_key,
-                                        value,
-                                      )}
-                                      disabled={disabled}
-                                      sx={{
-                                        height: 25,
-                                        '& .MuiToggleButton-root': { px: 0.55, py: 0, fontSize: '0.55rem', fontWeight: 800 },
-                                        '& .MuiToggleButton-root.Mui-selected:nth-of-type(2)': { color: '#0369a1', bgcolor: '#e0f2fe' },
-                                        '& .MuiToggleButton-root.Mui-selected:nth-of-type(3)': { color: '#b91c1c', bgcolor: '#fee2e2' },
-                                      }}
-                                    >
-                                      {OVERRIDE_STATE_OPTIONS.map((option) => (
-                                        <ToggleButton key={option.value} value={option.value}>
-                                          {option.label}
-                                        </ToggleButton>
-                                      ))}
-                                    </ToggleButtonGroup>
-                                  </Box>
-                                );
-                              })}
-                            </Box>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </Collapse>
-            </Paper>
-          );
-        })}
-      </Box>
-    </>
-  );
-}
-
 function SpecialPermissionEditor({ catalog, draft, onChange, disabled }) {
-  const permissions = (catalog.permissions || []).filter(
-    (permission) => permission.is_sensitive,
-  );
+  const permissions = (catalog.permissions || []).filter((permission) => permission.is_sensitive);
   const grantedSet = new Set(normalizeSpecialPermissions(draft.specialPermissions));
   const isSuperAdmin = draft.permissionTemplateCode === 'super_admin';
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 0.7 }}>
+    <Box
+      sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 0.7 }}
+    >
       {permissions.map((permission) => (
         <Box
           key={permission.permission_key}
@@ -784,24 +323,25 @@ function SpecialPermissionEditor({ catalog, draft, onChange, disabled }) {
           }}
         >
           <FormControlLabel
-            control={(
+            control={
               <Switch
                 size="small"
                 checked={isSuperAdmin || grantedSet.has(permission.permission_key)}
                 onChange={(event) => onChange(permission.permission_key, event.target.checked)}
                 disabled={disabled || isSuperAdmin}
               />
-            )}
-            label={(
+            }
+            label={
               <Box>
                 <Typography sx={{ color: '#334155', fontSize: 12, fontWeight: 900 }}>
                   {permission.action_label}
                 </Typography>
                 <Typography sx={{ color: '#64748b', fontSize: '0.57rem' }}>
-                  {permission.menu_label}{permission.is_preparing ? ' · 준비중' : ''}
+                  {permission.menu_label}
+                  {permission.is_preparing ? ' · 준비중' : ''}
                 </Typography>
               </Box>
-            )}
+            }
             sx={{ m: 0, width: '100%' }}
           />
         </Box>
@@ -835,7 +375,9 @@ function AuditHistory({ logs }) {
           {items.map((item) => (
             <TableRow key={item.id} hover>
               <TableCell sx={{ fontSize: '0.61rem' }}>{formatDateTime(item.changed_at)}</TableCell>
-              <TableCell sx={{ fontSize: '0.61rem' }}>{item.changed_by_name || item.changed_by_email || '시스템 자동변환'}</TableCell>
+              <TableCell sx={{ fontSize: '0.61rem' }}>
+                {item.changed_by_name || item.changed_by_email || '시스템 자동변환'}
+              </TableCell>
               <TableCell sx={{ fontSize: '0.61rem' }}>
                 {item.change_summary || '회원 권한 설정 변경'}
                 {Array.isArray(item.changed_fields) && item.changed_fields.length > 0
@@ -850,7 +392,7 @@ function AuditHistory({ logs }) {
   );
 }
 
-export default function UserManagement({ currentUserId = '' }) {
+export default function UserManagement({ accessHistory, currentUserId = '' }) {
   const [accounts, setAccounts] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [accessSettings, setAccessSettings] = useState({});
@@ -868,7 +410,7 @@ export default function UserManagement({ currentUserId = '' }) {
   const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
   const [projectOptions, setProjectOptions] = useState([]);
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [statusFilter, setStatusFilter] = useState('pending');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState('');
@@ -876,17 +418,22 @@ export default function UserManagement({ currentUserId = '' }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
+  const [mode, setMode] = useState('members');
+  const [closed, setClosed] = useState(false);
+  const [page, setPage] = useState('');
+  const [subPage, setSubPage] = useState('세부권한');
+  const [groupName, setGroupName] = useState('공무 관리');
+  const [menuId, setMenuId] = useState('labor.cost');
+  const [accountMenu, setAccountMenu] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const ask = (title, body, label, run) => setConfirmation({ title, body, label, run });
+  const groups = useMemo(() => groupPermissions(accessCatalog.permissions), [accessCatalog.permissions]);
   const loadAccounts = useCallback(async () => {
     setLoading(true);
     setErrorMessage('');
 
     try {
-      const [
-        accountResult,
-        projectResult,
-        catalogResult,
-        accessResult,
-      ] = await Promise.all([
+      const [accountResult, projectResult, catalogResult, accessResult] = await Promise.all([
         supabase.rpc('admin_list_user_accounts'),
         supabase.rpc('list_registration_projects'),
         supabase.rpc('admin_get_access_catalog_v2'),
@@ -898,30 +445,27 @@ export default function UserManagement({ currentUserId = '' }) {
       if (catalogResult.error) throw catalogResult.error;
       if (accessResult.error) throw accessResult.error;
 
-      const nextAccounts = Array.isArray(accountResult.data)
-        ? accountResult.data
-        : [];
+      const nextAccounts = Array.isArray(accountResult.data) ? accountResult.data : [];
       const nextAccessSettings = Object.fromEntries(
-        (Array.isArray(accessResult.data) ? accessResult.data : []).map(
-          (setting) => [setting.auth_user_id, setting],
-        ),
+        (Array.isArray(accessResult.data) ? accessResult.data : []).map((setting) => [
+          setting.auth_user_id,
+          setting,
+        ]),
       );
       const nextCatalog = {
-        departments: Array.isArray(catalogResult.data?.departments)
-          ? catalogResult.data.departments
-          : [],
-        templates: Array.isArray(catalogResult.data?.templates)
-          ? catalogResult.data.templates
-          : [],
-        permissions: Array.isArray(catalogResult.data?.permissions)
-          ? catalogResult.data.permissions
-          : [],
+        departments: Array.isArray(catalogResult.data?.departments) ? catalogResult.data.departments : [],
+        templates: Array.isArray(catalogResult.data?.templates) ? catalogResult.data.templates : [],
+        permissions: Array.isArray(catalogResult.data?.permissions) ? catalogResult.data.permissions : [],
         templatePermissions: Array.isArray(catalogResult.data?.template_permissions)
           ? catalogResult.data.template_permissions
           : [],
       };
 
       setAccounts(nextAccounts);
+      setPage('');
+      setSubPage('세부권한');
+      setPermissionCopySourceId('');
+      setPermissionCompareOpen(false);
       setAccessSettings(nextAccessSettings);
       setAccessCatalog(nextCatalog);
       setDrafts(
@@ -932,37 +476,38 @@ export default function UserManagement({ currentUserId = '' }) {
           ]),
         ),
       );
-      setPermissionScopeByUser((previous) => Object.fromEntries(
-        nextAccounts.map((account) => [
-          account.auth_user_id,
-          previous[account.auth_user_id] || PERMISSION_SCOPE_COMMON,
-        ]),
-      ));
-      setSelectedUserId((previous) => (
+      setPermissionScopeByUser((previous) =>
+        Object.fromEntries(
+          nextAccounts.map((account) => [
+            account.auth_user_id,
+            previous[account.auth_user_id] || PERMISSION_SCOPE_COMMON,
+          ]),
+        ),
+      );
+      setSelectedUserId((previous) =>
         nextAccounts.some((account) => account.auth_user_id === previous)
           ? previous
-          : nextAccounts[0]?.auth_user_id || ''
-      ));
+          : nextAccounts.find((a) => a.account_status === 'active' && a.role !== '최고관리자')
+              ?.auth_user_id ||
+            nextAccounts[0]?.auth_user_id ||
+            '',
+      );
       setProjectOptions(
-        [...new Set(
-          (Array.isArray(projectResult.data) ? projectResult.data : [])
-            .map((row) => String(row?.project_name || row || '').trim())
-            .filter(
-              (projectName) =>
-                projectName &&
-                projectName !== '본사' &&
-                projectName !== ALL_PROJECTS_OPTION,
-            ),
-        )].sort((first, second) =>
-          first.localeCompare(second, 'ko', { numeric: true }),
-        ),
+        [
+          ...new Set(
+            (Array.isArray(projectResult.data) ? projectResult.data : [])
+              .map((row) => String(row?.project_name || row || '').trim())
+              .filter(
+                (projectName) => projectName && projectName !== '본사' && projectName !== ALL_PROJECTS_OPTION,
+              ),
+          ),
+        ].sort((first, second) => first.localeCompare(second, 'ko', { numeric: true })),
       );
     } catch (error) {
       console.error('회원관리 조회 오류:', error);
       const message = String(error?.message || '');
       setErrorMessage(
-        message.includes('admin_get_access_catalog_v2') ||
-        message.includes('admin_list_user_access_v2')
+        message.includes('admin_get_access_catalog_v2') || message.includes('admin_list_user_access_v2')
           ? '회원권한 2~5단계 통합 SQL이 아직 적용되지 않았습니다. 제공된 Supabase SQL을 먼저 실행해주세요.'
           : message || '회원목록을 불러오지 못했습니다.',
       );
@@ -1017,9 +562,7 @@ export default function UserManagement({ currentUserId = '' }) {
     });
   }, [accounts, searchText, statusFilter]);
 
-  const effectiveSelectedUserId = visibleAccounts.some(
-    (account) => account.auth_user_id === selectedUserId,
-  )
+  const effectiveSelectedUserId = visibleAccounts.some((account) => account.auth_user_id === selectedUserId)
     ? selectedUserId
     : visibleAccounts[0]?.auth_user_id || '';
 
@@ -1029,49 +572,39 @@ export default function UserManagement({ currentUserId = '' }) {
   );
   const selectedDraft = selectedAccount
     ? drafts[selectedAccount.auth_user_id] ||
-      createDraft(
-        selectedAccount,
-        accessSettings[selectedAccount.auth_user_id],
-      )
+      createDraft(selectedAccount, accessSettings[selectedAccount.auth_user_id])
     : null;
   const selectedStatus = selectedAccount?.account_status || 'pending';
-  const selectedStatusInfo = STATUS_INFO[selectedStatus] || STATUS_INFO.pending;
+
   const selectedIsCurrentUser = Boolean(
     selectedAccount && String(selectedAccount.auth_user_id) === String(currentUserId),
   );
   const selectedIsSuperAdmin = selectedAccount?.role === '최고관리자';
-  const selectedIsProcessing = Boolean(
-    selectedAccount && processingId === selectedAccount.auth_user_id,
-  );
+  const selectedIsProcessing = Boolean(selectedAccount && processingId === selectedAccount.auth_user_id);
   const selectedIsDirty = Boolean(
     selectedAccount &&
-    !areDraftsEqual(
-      selectedDraft,
-      createDraft(
-        selectedAccount,
-        accessSettings[selectedAccount.auth_user_id],
+      !areDraftsEqual(
+        selectedDraft,
+        createDraft(selectedAccount, accessSettings[selectedAccount.auth_user_id]),
       ),
-    ),
   );
 
   const selectedDepartment = useMemo(
-    () => accessCatalog.departments.find(
-      (department) => department.code === selectedDraft?.departmentCode,
-    ) || null,
+    () =>
+      accessCatalog.departments.find((department) => department.code === selectedDraft?.departmentCode) ||
+      null,
     [accessCatalog.departments, selectedDraft?.departmentCode],
   );
 
   const compatibleTemplates = useMemo(
-    () => accessCatalog.templates.filter((template) => (
-      template.organization_type === '공통' ||
-      template.organization_type === selectedDraft?.organizationType
-    ) && (
-      !template.department_code ||
-      template.department_code === selectedDraft?.departmentCode
-    ) && (
-      template.code !== 'super_admin' ||
-      selectedDraft?.role === '최고관리자'
-    )),
+    () =>
+      accessCatalog.templates.filter(
+        (template) =>
+          (template.organization_type === '공통' ||
+            template.organization_type === selectedDraft?.organizationType) &&
+          (!template.department_code || template.department_code === selectedDraft?.departmentCode) &&
+          (template.code !== 'super_admin' || selectedDraft?.role === '최고관리자'),
+      ),
     [
       accessCatalog.templates,
       selectedDraft?.departmentCode,
@@ -1081,54 +614,52 @@ export default function UserManagement({ currentUserId = '' }) {
   );
 
   const selectedTemplate = useMemo(
-    () => accessCatalog.templates.find(
-      (template) => template.code === selectedDraft?.permissionTemplateCode,
-    ) || null,
+    () =>
+      accessCatalog.templates.find((template) => template.code === selectedDraft?.permissionTemplateCode) ||
+      null,
     [accessCatalog.templates, selectedDraft?.permissionTemplateCode],
   );
-  const selectedPermissionScope = selectedAccount && selectedDraft
-    ? (
-        permissionScopeByUser[selectedAccount.auth_user_id] === PERMISSION_SCOPE_COMMON ||
-        (selectedDraft.projectNames || []).includes(
-          permissionScopeByUser[selectedAccount.auth_user_id],
-        )
-      )
-      ? permissionScopeByUser[selectedAccount.auth_user_id]
-      : PERMISSION_SCOPE_COMMON
-    : PERMISSION_SCOPE_COMMON;
+  const selectedPermissionScope =
+    selectedAccount && selectedDraft
+      ? permissionScopeByUser[selectedAccount.auth_user_id] === PERMISSION_SCOPE_COMMON ||
+        (selectedDraft.projectNames || []).includes(permissionScopeByUser[selectedAccount.auth_user_id])
+        ? permissionScopeByUser[selectedAccount.auth_user_id]
+        : PERMISSION_SCOPE_COMMON
+      : PERMISSION_SCOPE_COMMON;
 
   const permissionCopyCandidates = useMemo(
-    () => accounts
-      .filter((account) => (
-        String(account.auth_user_id) !== String(selectedAccount?.auth_user_id || '') &&
-        account.role !== '최고관리자' &&
-        !['pending', 'rejected'].includes(account.account_status || 'pending')
-      ))
-      .slice()
-      .sort((first, second) => String(
-        first.manager_name || first.email || '',
-      ).localeCompare(
-        String(second.manager_name || second.email || ''),
-        'ko',
-        { numeric:true },
-      )),
+    () =>
+      accounts
+        .filter(
+          (account) =>
+            String(account.auth_user_id) !== String(selectedAccount?.auth_user_id || '') &&
+            account.role !== '최고관리자' &&
+            !['pending', 'rejected'].includes(account.account_status || 'pending'),
+        )
+        .slice()
+        .sort((first, second) =>
+          String(first.manager_name || first.email || '').localeCompare(
+            String(second.manager_name || second.email || ''),
+            'ko',
+            { numeric: true },
+          ),
+        ),
     [accounts, selectedAccount?.auth_user_id],
   );
 
   const permissionCopySourceAccount = useMemo(
-    () => permissionCopyCandidates.find(
-      (account) => String(account.auth_user_id) === String(permissionCopySourceId),
-    ) || null,
+    () =>
+      permissionCopyCandidates.find(
+        (account) => String(account.auth_user_id) === String(permissionCopySourceId),
+      ) || null,
     [permissionCopyCandidates, permissionCopySourceId],
   );
 
   const permissionCopySourceDraft = useMemo(
-    () => permissionCopySourceAccount
-      ? createDraft(
-          permissionCopySourceAccount,
-          accessSettings[permissionCopySourceAccount.auth_user_id],
-        )
-      : null,
+    () =>
+      permissionCopySourceAccount
+        ? createDraft(permissionCopySourceAccount, accessSettings[permissionCopySourceAccount.auth_user_id])
+        : null,
     [accessSettings, permissionCopySourceAccount],
   );
 
@@ -1151,36 +682,34 @@ export default function UserManagement({ currentUserId = '' }) {
         return sourceGrantedSet.has(permissionKey) !== targetGrantedSet.has(permissionKey);
       })
       .map((permission) => ({
-        key:`regular:${permission.permission_key}`,
-        type:'일반',
-        areaLabel:permission.area_label || '',
-        menuLabel:permission.menu_label || '',
-        actionLabel:permission.action_label || permission.permission_key,
-        sourceGranted:sourceGrantedSet.has(permission.permission_key),
-        targetGranted:targetGrantedSet.has(permission.permission_key),
+        key: `regular:${permission.permission_key}`,
+        type: '일반',
+        areaLabel: permission.area_label || '',
+        menuLabel: permission.menu_label || '',
+        actionLabel: permission.action_label || permission.permission_key,
+        sourceGranted: sourceGrantedSet.has(permission.permission_key),
+        targetGranted: targetGrantedSet.has(permission.permission_key),
       }));
 
     const sourceSpecialSet = new Set(
       normalizeSpecialPermissions(permissionCopySourceDraft.specialPermissions),
     );
-    const targetSpecialSet = new Set(
-      normalizeSpecialPermissions(selectedDraft.specialPermissions),
-    );
+    const targetSpecialSet = new Set(normalizeSpecialPermissions(selectedDraft.specialPermissions));
 
     const specialDifferences = (accessCatalog.permissions || [])
       .filter((permission) => permission.is_sensitive)
-      .filter((permission) => (
-        sourceSpecialSet.has(permission.permission_key) !==
-        targetSpecialSet.has(permission.permission_key)
-      ))
+      .filter(
+        (permission) =>
+          sourceSpecialSet.has(permission.permission_key) !== targetSpecialSet.has(permission.permission_key),
+      )
       .map((permission) => ({
-        key:`special:${permission.permission_key}`,
-        type:'특수',
-        areaLabel:permission.area_label || '',
-        menuLabel:permission.menu_label || '',
-        actionLabel:permission.action_label || permission.permission_key,
-        sourceGranted:sourceSpecialSet.has(permission.permission_key),
-        targetGranted:targetSpecialSet.has(permission.permission_key),
+        key: `special:${permission.permission_key}`,
+        type: '특수',
+        areaLabel: permission.area_label || '',
+        menuLabel: permission.menu_label || '',
+        actionLabel: permission.action_label || permission.permission_key,
+        sourceGranted: sourceSpecialSet.has(permission.permission_key),
+        targetGranted: targetSpecialSet.has(permission.permission_key),
       }));
 
     return [...regularDifferences, ...specialDifferences];
@@ -1190,18 +719,6 @@ export default function UserManagement({ currentUserId = '' }) {
     permissionCopySourceDraft,
     selectedDraft,
   ]);
-
-  useEffect(() => {
-    if (
-      permissionCopySourceId &&
-      !permissionCopyCandidates.some(
-        (account) => String(account.auth_user_id) === String(permissionCopySourceId),
-      )
-    ) {
-      setPermissionCopySourceId('');
-      setPermissionCompareOpen(false);
-    }
-  }, [permissionCopyCandidates, permissionCopySourceId]);
 
   const applyCopiedPermissions = () => {
     if (!selectedAccount || !selectedDraft || !permissionCopySourceAccount || !permissionCopySourceDraft) {
@@ -1225,44 +742,42 @@ export default function UserManagement({ currentUserId = '' }) {
         [selectedAccount.auth_user_id]: {
           ...current,
           permissionOverrides: buildCommonOverridesForPermissionCopy({
-            targetDraft:current,
-            desiredGrantedSet:sourceGrantedSet,
-            permissions:accessCatalog.permissions,
-            templatePermissions:accessCatalog.templatePermissions,
+            targetDraft: current,
+            desiredGrantedSet: sourceGrantedSet,
+            permissions: accessCatalog.permissions,
+            templatePermissions: accessCatalog.templatePermissions,
           }),
-          specialPermissions: normalizeSpecialPermissions(
-            permissionCopySourceDraft.specialPermissions,
-          ),
+          specialPermissions: normalizeSpecialPermissions(permissionCopySourceDraft.specialPermissions),
         },
       };
     });
 
     setPermissionScopeByUser((previous) => ({
       ...previous,
-      [selectedAccount.auth_user_id]:PERMISSION_SCOPE_COMMON,
+      [selectedAccount.auth_user_id]: PERMISSION_SCOPE_COMMON,
     }));
     setPermissionCompareOpen(false);
     setErrorMessage('');
     setSuccessMessage(
-      `${permissionCopySourceAccount.manager_name || permissionCopySourceAccount.email}의 공통 권한을 ${selectedAccount.manager_name || selectedAccount.email} 계정에 적용했습니다. 아직 저장되지 않았으므로 하단의 '권한 저장'을 눌러주세요.`,
+      `${permissionCopySourceAccount.manager_name || permissionCopySourceAccount.email}의 공통 권한을 ${selectedAccount.manager_name || selectedAccount.email} 계정에 적용했습니다. 아직 저장되지 않았으므로 하단의 '변경 저장'을 눌러주세요.`,
     );
   };
 
   const changeDraft = (userId, field, value) => {
     setDrafts((previous) => {
       const current = previous[userId] || {};
-      const nextOrganizationType =
-        field === 'organizationType' ? value : current.organizationType;
+      const nextOrganizationType = field === 'organizationType' ? value : current.organizationType;
       const nextDepartmentCode =
         field === 'organizationType'
           ? inferDepartmentCode(value, current.role)
           : field === 'departmentCode'
             ? value
             : current.departmentCode;
-      const matchingTemplate = accessCatalog.templates.find((template) => (
-        template.organization_type === nextOrganizationType &&
-        template.department_code === nextDepartmentCode
-      ));
+      const matchingTemplate = accessCatalog.templates.find(
+        (template) =>
+          template.organization_type === nextOrganizationType &&
+          template.department_code === nextDepartmentCode,
+      );
       const nextDraft = {
         ...previous,
         [userId]: {
@@ -1274,8 +789,7 @@ export default function UserManagement({ currentUserId = '' }) {
                 permissionTemplateCode:
                   value === '본사' && current.role === '최고관리자'
                     ? 'super_admin'
-                    : matchingTemplate?.code ||
-                      inferTemplateCode({ role: current.role }, value),
+                    : matchingTemplate?.code || inferTemplateCode({ role: current.role }, value),
                 accessScope: value === '현장' ? 'home_project' : 'selected',
                 projectNames: [],
                 projectAccess: [],
@@ -1283,37 +797,24 @@ export default function UserManagement({ currentUserId = '' }) {
             : {}),
           ...(field === 'departmentCode'
             ? {
-                permissionTemplateCode:
-                  matchingTemplate?.code || current.permissionTemplateCode,
+                permissionTemplateCode: matchingTemplate?.code || current.permissionTemplateCode,
               }
             : {}),
         },
       };
 
-      if (
-        field === 'role' &&
-        value === '담당자' &&
-        current.accessScope === 'all'
-      ) {
+      if (field === 'role' && value === '담당자' && current.accessScope === 'all') {
         nextDraft[userId].accessScope = 'selected';
         nextDraft[userId].projectNames = [];
         nextDraft[userId].projectAccess = [];
       }
 
-      if (
-        field === 'role' &&
-        value !== '최고관리자' &&
-        current.permissionTemplateCode === 'super_admin'
-      ) {
+      if (field === 'role' && value !== '최고관리자' && current.permissionTemplateCode === 'super_admin') {
         nextDraft[userId].permissionTemplateCode =
-          matchingTemplate?.code ||
-          inferTemplateCode({ role: value }, current.organizationType);
+          matchingTemplate?.code || inferTemplateCode({ role: value }, current.organizationType);
       }
 
-      if (
-        field === 'role' &&
-        value === '최고관리자'
-      ) {
+      if (field === 'role' && value === '최고관리자') {
         nextDraft[userId].organizationType = '본사';
         nextDraft[userId].departmentCode = 'construction';
         nextDraft[userId].permissionTemplateCode = 'super_admin';
@@ -1322,10 +823,7 @@ export default function UserManagement({ currentUserId = '' }) {
         nextDraft[userId].projectAccess = [];
       }
 
-      if (
-        field === 'role' &&
-        value === '안전관리자'
-      ) {
+      if (field === 'role' && value === '안전관리자') {
         nextDraft[userId].organizationType = '본사';
         nextDraft[userId].departmentCode = 'safety';
         nextDraft[userId].permissionTemplateCode = 'hq_safety';
@@ -1334,6 +832,12 @@ export default function UserManagement({ currentUserId = '' }) {
         }
       }
 
+      if (nextDraft[userId].projectNames !== current.projectNames) {
+        nextDraft[userId].permissionOverrides = current.permissionOverrides.filter(
+          (o) =>
+            o.scopeKey === PERMISSION_SCOPE_COMMON || nextDraft[userId].projectNames.includes(o.scopeKey),
+        );
+      }
       return nextDraft;
     });
   };
@@ -1348,16 +852,10 @@ export default function UserManagement({ currentUserId = '' }) {
         [userId]: {
           ...current,
           projectNames,
-          projectAccess: normalizeProjectAccess(
-            projectNames,
-            current.projectAccess,
+          projectAccess: normalizeProjectAccess(projectNames, current.projectAccess),
+          permissionOverrides: normalizePermissionOverrides(current.permissionOverrides).filter(
+            (item) => item.scopeKey === PERMISSION_SCOPE_COMMON || projectNames.includes(item.scopeKey),
           ),
-          permissionOverrides: normalizePermissionOverrides(
-            current.permissionOverrides,
-          ).filter((item) => (
-            item.scopeKey === PERMISSION_SCOPE_COMMON ||
-            projectNames.includes(item.scopeKey)
-          )),
         },
       };
     });
@@ -1369,10 +867,8 @@ export default function UserManagement({ currentUserId = '' }) {
       const projectNames =
         accessScope === 'all'
           ? [ALL_PROJECTS_OPTION]
-          : normalizeProjectNames(current.projectNames)
-            .filter((name) => name !== ALL_PROJECTS_OPTION);
-      const limitedProjectNames =
-        accessScope === 'home_project' ? projectNames.slice(0, 1) : projectNames;
+          : normalizeProjectNames(current.projectNames).filter((name) => name !== ALL_PROJECTS_OPTION);
+      const limitedProjectNames = accessScope === 'home_project' ? projectNames.slice(0, 1) : projectNames;
 
       return {
         ...previous,
@@ -1381,15 +877,11 @@ export default function UserManagement({ currentUserId = '' }) {
           accessScope,
           projectNames: limitedProjectNames,
           projectAccess:
-            accessScope === 'all'
-              ? []
-              : normalizeProjectAccess(limitedProjectNames, current.projectAccess),
-          permissionOverrides: normalizePermissionOverrides(
-            current.permissionOverrides,
-          ).filter((item) => (
-            item.scopeKey === PERMISSION_SCOPE_COMMON ||
-            limitedProjectNames.includes(item.scopeKey)
-          )),
+            accessScope === 'all' ? [] : normalizeProjectAccess(limitedProjectNames, current.projectAccess),
+          permissionOverrides: normalizePermissionOverrides(current.permissionOverrides).filter(
+            (item) =>
+              item.scopeKey === PERMISSION_SCOPE_COMMON || limitedProjectNames.includes(item.scopeKey),
+          ),
         },
       };
     });
@@ -1401,9 +893,7 @@ export default function UserManagement({ currentUserId = '' }) {
       [userId]: {
         ...(previous[userId] || {}),
         permissionTemplateCode: templateCode,
-        ...(resetPersonalSettings
-          ? { permissionOverrides: [], specialPermissions: [] }
-          : {}),
+        ...(resetPersonalSettings ? { permissionOverrides: [], specialPermissions: [] } : {}),
       },
     }));
     setTemplateChangeRequest(null);
@@ -1425,37 +915,23 @@ export default function UserManagement({ currentUserId = '' }) {
     setTemplateChangeRequest({ userId, templateCode });
   };
 
-  const changePermissionOverride = (userId, scopeKey, permissionKey, state) => {
-    setDrafts((previous) => {
-      const current = previous[userId] || {};
-      const remaining = normalizePermissionOverrides(
-        current.permissionOverrides,
-      ).filter((item) => !(
-        item.scopeKey === scopeKey && item.permissionKey === permissionKey
-      ));
-      const nextOverrides = state === 'inherit'
-        ? remaining
-        : [
-            ...remaining,
-            { scopeKey, permissionKey, effect: state },
-          ];
-
+  const editPermissions = (changes) => {
+    if (!selectedDraft || selectedDraft.role === '최고관리자') return;
+    setDrafts((prev) => {
+      const current = prev[effectiveSelectedUserId];
       return {
-        ...previous,
-        [userId]: {
+        ...prev,
+        [effectiveSelectedUserId]: {
           ...current,
-          permissionOverrides: normalizePermissionOverrides(nextOverrides),
+          permissionOverrides: updateOverrides(current.permissionOverrides, selectedPermissionScope, changes),
         },
       };
     });
   };
-
   const changeSpecialPermission = (userId, permissionKey, granted) => {
     setDrafts((previous) => {
       const current = previous[userId] || {};
-      const currentPermissions = new Set(
-        normalizeSpecialPermissions(current.specialPermissions),
-      );
+      const currentPermissions = new Set(normalizeSpecialPermissions(current.specialPermissions));
       if (granted) currentPermissions.add(permissionKey);
       else currentPermissions.delete(permissionKey);
 
@@ -1477,9 +953,7 @@ export default function UserManagement({ currentUserId = '' }) {
         [userId]: {
           ...current,
           projectAccess: (current.projectAccess || []).map((item) =>
-            item.projectName === projectName
-              ? { ...item, [field]: value }
-              : item,
+            item.projectName === projectName ? { ...item, [field]: value } : item,
           ),
         },
       };
@@ -1490,39 +964,49 @@ export default function UserManagement({ currentUserId = '' }) {
     if (!account) return;
     setDrafts((previous) => ({
       ...previous,
-      [account.auth_user_id]: createDraft(
-        account,
-        accessSettings[account.auth_user_id],
-      ),
+      [account.auth_user_id]: createDraft(account, accessSettings[account.auth_user_id]),
     }));
     setErrorMessage('');
     setSuccessMessage('');
   };
 
-  const selectAccount = (account) => {
-    if (!account) return;
-
-    if (selectedIsDirty && selectedAccount && selectedAccount.auth_user_id !== account.auth_user_id) {
-      const shouldMove = window.confirm(
-        `${selectedAccount.manager_name || selectedAccount.email}의 저장하지 않은 변경사항이 있습니다.\n변경을 취소하고 다른 회원을 선택할까요?`,
-      );
-      if (!shouldMove) return;
-      resetDraft(selectedAccount);
-    }
-
-    setSelectedUserId(account.auth_user_id);
-    setErrorMessage('');
-    setSuccessMessage('');
+  const guard = (action) => {
+    if (processingId || loading || bulkProcessing) return;
+    if (!selectedIsDirty) return action();
+    ask(
+      '저장하지 않은 변경사항',
+      (selectedAccount.manager_name || selectedAccount.email) + ' 회원의 변경사항을 취소할까요?',
+      '변경 취소 후 이동',
+      () => {
+        resetDraft(selectedAccount);
+        action();
+      },
+    );
   };
-
+  const selectAccount = (account, menu) => {
+    const same = selectedAccount === account;
+    const move = () => {
+      setSelectedUserId(account.auth_user_id);
+      setClosed(!menu && same && !closed);
+      if (!same) {
+        setPage(account.account_status === 'pending' ? '기본정보' : '권한 설정');
+        setSubPage('세부권한');
+        setPermissionCopySourceId('');
+      }
+      if (menu) {
+        setMenuId(menu.id);
+        setPermissionScopeByUser((prev) => ({ ...prev, [account.auth_user_id]: PERMISSION_SCOPE_COMMON }));
+      }
+    };
+    if (same && (menu || !selectedIsDirty)) move();
+    else guard(move);
+  };
   const updateAccount = async (account, nextStatus) => {
     const userId = account.auth_user_id;
-    const draft = drafts[userId] || createDraft(
-      account,
-      accessSettings[userId],
+    const draft = drafts[userId] || createDraft(account, accessSettings[userId]);
+    const projectNames = normalizeProjectNames(draft.projectNames).filter(
+      (projectName) => projectName !== ALL_PROJECTS_OPTION,
     );
-    const projectNames = normalizeProjectNames(draft.projectNames)
-      .filter((projectName) => projectName !== ALL_PROJECTS_OPTION);
 
     if (draft.accessScope !== 'all' && projectNames.length === 0) {
       setErrorMessage(`${account.manager_name || account.email}의 접근 현장을 하나 이상 선택해주세요.`);
@@ -1531,10 +1015,7 @@ export default function UserManagement({ currentUserId = '' }) {
 
     if (
       draft.accessScope === 'all' &&
-      (
-        draft.organizationType !== '본사' ||
-        !['안전관리자', '관리자', '최고관리자'].includes(draft.role)
-      )
+      (draft.organizationType !== '본사' || !['안전관리자', '관리자', '최고관리자'].includes(draft.role))
     ) {
       setErrorMessage('전체현장은 본사 안전관리자·관리자·최고관리자에게만 지정할 수 있습니다.');
       return;
@@ -1556,10 +1037,7 @@ export default function UserManagement({ currentUserId = '' }) {
     }
 
     const invalidAccessDate = (draft.projectAccess || []).find(
-      (item) =>
-        item.accessStartDate &&
-        item.accessEndDate &&
-        item.accessStartDate > item.accessEndDate,
+      (item) => item.accessStartDate && item.accessEndDate && item.accessStartDate > item.accessEndDate,
     );
 
     if (invalidAccessDate) {
@@ -1584,23 +1062,6 @@ export default function UserManagement({ currentUserId = '' }) {
           : nextStatus === 'rejected'
             ? '승인거절'
             : '저장';
-
-    if (
-      nextStatus === 'disabled' &&
-      !window.confirm(
-        `${account.manager_name || account.email} 계정을 사용중지할까요?\n기존 작성이력은 삭제되지 않습니다.`,
-      )
-    ) {
-      return;
-    }
-
-    if (
-      nextStatus === 'rejected' &&
-      !window.confirm(`${account.manager_name || account.email}의 가입 요청을 거절할까요?`)
-    ) {
-      return;
-    }
-
     setProcessingId(userId);
     setErrorMessage('');
     setSuccessMessage('');
@@ -1625,25 +1086,19 @@ export default function UserManagement({ currentUserId = '' }) {
             access_end_date: item.accessEndDate || null,
             is_active: item.isActive !== false,
           })),
-          p_permission_overrides: normalizePermissionOverrides(
-            draft.permissionOverrides,
-          ).map((item) => ({
+          p_permission_overrides: normalizePermissionOverrides(draft.permissionOverrides).map((item) => ({
             scope_key: item.scopeKey,
             permission_key: item.permissionKey,
             effect: item.effect,
           })),
-          p_special_permissions: normalizeSpecialPermissions(
-            draft.specialPermissions,
-          ),
+          p_special_permissions: normalizeSpecialPermissions(draft.specialPermissions),
           p_account_status: nextStatus,
         },
       );
 
       if (error) throw error;
 
-      setSuccessMessage(
-        `${account.manager_name || account.email} 계정이 ${actionLabel} 처리되었습니다.`,
-      );
+      setSuccessMessage(`${account.manager_name || account.email} 계정이 ${actionLabel} 처리되었습니다.`);
       await loadAccounts();
       window.dispatchEvent(new CustomEvent('user-account-changed'));
     } catch (error) {
@@ -1655,14 +1110,6 @@ export default function UserManagement({ currentUserId = '' }) {
   };
 
   const disableLegacyAccounts = async () => {
-    if (
-      !window.confirm(
-        '시스템 전환 전에 사용하던 기존 계정을 모두 사용중지할까요?\n현재 로그인 계정은 제외되고 기존 작성이력은 보존됩니다.',
-      )
-    ) {
-      return;
-    }
-
     setBulkProcessing(true);
     setErrorMessage('');
     setSuccessMessage('');
@@ -1674,9 +1121,7 @@ export default function UserManagement({ currentUserId = '' }) {
 
       const disabledCount = Number(data?.[0]?.disabled_count ?? data ?? 0);
 
-      setSuccessMessage(
-        `기존 계정 ${disabledCount.toLocaleString()}개를 사용중지했습니다.`,
-      );
+      setSuccessMessage(`기존 계정 ${disabledCount.toLocaleString()}개를 사용중지했습니다.`);
       await loadAccounts();
     } catch (error) {
       console.error('기존 계정 일괄 사용중지 오류:', error);
@@ -1716,8 +1161,9 @@ export default function UserManagement({ currentUserId = '' }) {
 
     const targetEmail = String(deleteRequest.email || '').trim();
     if (
-      String(deleteConfirmationText || '').trim().toLowerCase() !==
-      targetEmail.toLowerCase()
+      String(deleteConfirmationText || '')
+        .trim()
+        .toLowerCase() !== targetEmail.toLowerCase()
     ) {
       setErrorMessage('삭제 대상의 이메일 주소를 정확히 입력해주세요.');
       return;
@@ -1745,825 +1191,896 @@ export default function UserManagement({ currentUserId = '' }) {
       window.dispatchEvent(new CustomEvent('user-account-changed'));
     } catch (error) {
       console.error('회원 계정 삭제 오류:', error);
-      setErrorMessage(
-        error?.message || '회원 계정을 삭제하지 못했습니다.',
-      );
+      setErrorMessage(error?.message || '회원 계정을 삭제하지 못했습니다.');
     } finally {
       setProcessingId('');
     }
   };
 
-  return (
-    <Paper
-      variant="outlined"
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        border: 'none',
-        overflow: 'hidden',
-      }}
-    >
-      <Box
-        sx={{
-          px: 2,
-          py: 1.35,
-          borderBottom: 'none',
-          bgcolor: '#ffffff',
-          display: 'flex',
-          alignItems: { xs: 'stretch', md: 'center' },
-          flexDirection: { xs: 'column', md: 'row' },
-          justifyContent: 'space-between',
-          gap: 1.2,
-        }}
+  const pending = selectedStatus === 'pending';
+  const matrix = mode === 'matrix';
+  const group = groups.find((g) => g.name === groupName) || groups[0];
+  const menu = group?.menus.find((m) => m.id === menuId) || group?.menus[0];
+  const tabs = ['기본정보', '접근현장', '권한 설정', pending ? '최종 확인' : '변경이력'];
+  const currentPage =
+    tabs.includes(page) || (pending && page === '변경이력') ? page : pending ? tabs[0] : '권한 설정';
+  const showPanel = selectedAccount && (!closed || selectedIsDirty);
+  const permProps = {
+    catalog: accessCatalog,
+    draft: selectedDraft,
+    scope: selectedPermissionScope,
+    change: editPermissions,
+    setScope: (scope) => setPermissionScopeByUser((old) => ({ ...old, [effectiveSelectedUserId]: scope })),
+  };
+  const statusBadge = (status) => (
+    <span className={'um-tag ' + status}>{STATUS_INFO[status]?.label || '승인대기'}</span>
+  );
+  const original = selectedAccount && createDraft(selectedAccount, accessSettings[effectiveSelectedUserId]);
+  const summary =
+    selectedDraft &&
+    (() => {
+      const saved = original.permissionOverrides;
+      const now = selectedDraft.permissionOverrides;
+      const changed = [...saved, ...now]
+        .filter(
+          (o, i, list) =>
+            list.findIndex((a) => a.scopeKey === o.scopeKey && a.permissionKey === o.permissionKey) === i,
+        )
+        .map((o) => {
+          const find = (items) =>
+            items.find((a) => a.scopeKey === o.scopeKey && a.permissionKey === o.permissionKey)?.effect ||
+            'inherit';
+          return { ...o, before: find(saved), after: find(now) };
+        })
+        .filter((o) => o.before !== o.after);
+      const effects = { allow: '허용', deny: '차단', inherit: '기본 상속' };
+      return (
+        <div className="um-review">
+          <b>
+            {selectedAccount.manager_name} · {selectedAccount.email}
+          </b>
+          <p>
+            {selectedDraft.organizationType} · {selectedDepartment?.name} ·{' '}
+            {selectedDraft.positionTitle || '직급 미등록'} · {selectedDraft.role}
+          </p>
+          <p>접근현장 {selectedDraft.projectNames.join(', ') || '미설정'}</p>
+          {selectedDraft.projectAccess
+            .filter((a) => a.accessStartDate || a.accessEndDate)
+            .map((a) => (
+              <small key={a.projectName}>
+                {a.projectName} {a.accessStartDate || '제한 없음'} ~ {a.accessEndDate || '제한 없음'}
+              </small>
+            ))}
+          <p>권한 템플릿 {selectedTemplate?.name || selectedDraft.permissionTemplateCode}</p>
+          <p>
+            개인 설정 {now.length}건 · 특수권한{' '}
+            {selectedDraft.role === '최고관리자' ? '전체' : selectedDraft.specialPermissions.length + '건'}
+          </p>
+          {changed.map((o) => {
+            const p = accessCatalog.permissions.find((a) => a.permission_key === o.permissionKey);
+            return (
+              <p key={o.scopeKey + o.permissionKey}>
+                {o.scopeKey === '*' ? '공통' : o.scopeKey} ·{' '}
+                {p ? p.menu_label + ' ' + p.action_label : o.permissionKey}{' '}
+                <b>
+                  {effects[o.before]} → {effects[o.after]}
+                </b>
+              </p>
+            );
+          })}
+          {accessCatalog.permissions
+            .filter(
+              (p) =>
+                p.is_sensitive &&
+                original.specialPermissions.includes(p.permission_key) !==
+                  selectedDraft.specialPermissions.includes(p.permission_key),
+            )
+            .map((p) => (
+              <p key={p.permission_key}>
+                {p.menu_label} · {p.action_label}{' '}
+                <b>{selectedDraft.specialPermissions.includes(p.permission_key) ? '추가' : '해제'}</b>
+              </p>
+            ))}
+        </div>
+      );
+    })();
+  const requestSave = (status, label) =>
+    ask(
+      label,
+      <>
+        {summary}
+        {status === 'disabled' && <p>기존 작성 이력은 보존됩니다.</p>}
+        {status === 'rejected' && <p>이 회원의 가입 요청을 거절하시겠습니까?</p>}
+      </>,
+      label,
+      () => updateAccount(selectedAccount, status),
+    );
+  const setFilter = (status, search, approvalQueue = false) =>
+    guard(() => {
+      if (approvalQueue) setMode('members');
+      setSearchText(search);
+      setStatusFilter(status);
+      setClosed(false);
+      setPage('');
+      setSubPage('세부권한');
+      setPermissionCopySourceId('');
+    });
+  const switchMode = (next) => {
+    setMode(next);
+    setClosed(false);
+    if (next === 'members' && matrix) {
+      setPage(pending ? '기본정보' : '권한 설정');
+      setSubPage('세부권한');
+    }
+  };
+  const filters = (
+    <div className="um-line um-filters">
+      <input
+        type="search"
+        placeholder="이름·이메일·직급·현장 검색"
+        aria-label="회원 검색"
+        value={searchText}
+        onChange={(event) => setFilter(statusFilter, event.target.value)}
+      />
+      <select
+        aria-label="회원 상태"
+        value={statusFilter}
+        onChange={(event) => setFilter(event.target.value, searchText)}
       >
-        <Box sx={{ flex: 1 }} />
-
-        <Box sx={{ display: 'flex', gap: 0.8, flexWrap: 'wrap' }}>
-          <SystemRefreshButton
-            onClick={loadAccounts}
-            loading={loading}
-            disabled={bulkProcessing}
-            label="회원관리 새로고침"
-          />
-          <Button
-            color="error"
-            variant="outlined"
-            size="small"
-            onClick={disableLegacyAccounts}
-            disabled={loading || bulkProcessing}
-          >
-            {bulkProcessing ? '처리 중...' : '기존 계정 전체 사용중지'}
-          </Button>
-        </Box>
-      </Box>
-
-      <Box sx={{ px: 2, py: 1, borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc' }}>
-        <Box
-          sx={{
-            display: 'flex',
-            gap: 1,
-            alignItems: { xs: 'stretch', md: 'center' },
-            flexDirection: { xs: 'column', md: 'row' },
-          }}
+        {['all', 'pending', 'active', 'disabled', 'rejected'].map((k) => (
+          <option key={k} value={k}>
+            {STATUS_INFO[k]?.label || '전체'} {counts[k]}
+          </option>
+        ))}
+      </select>
+      {matrix && (
+        <select
+          aria-label="비교할 대분류"
+          value={group?.name || ''}
+          onChange={(e) => setGroupName(e.target.value)}
         >
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={statusFilter}
-            onChange={(_event, value) => value && setStatusFilter(value)}
-            sx={{ flexWrap: 'wrap' }}
-          >
-            <ToggleButton value="pending">승인대기 {counts.pending}</ToggleButton>
-            <ToggleButton value="active">사용중 {counts.active}</ToggleButton>
-            <ToggleButton value="disabled">사용중지 {counts.disabled}</ToggleButton>
-            <ToggleButton value="all">전체 {counts.all}</ToggleButton>
-          </ToggleButtonGroup>
+          {groups.map((g) => (
+            <option key={g.name}>{g.name}</option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+  const roster = (
+    <section className="um-card um-roster">
+      {!matrix && (
+        <header>
+          <PeopleOutlined />
+          {statusFilter === 'pending' ? '처리 대상' : '회원 목록'}
+          <span className="um-push">{visibleAccounts.length}명</span>
+        </header>
+      )}
+      {filters}
+      <div className="um-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>{matrix ? '성명 · 역할' : '성명'}</th>
+              {matrix ? (
+                group?.menus.map((m) => (
+                  <th key={m.id}>
+                    {m.name}
+                    {m.entry.is_preparing && ' (준비 중)'}
+                  </th>
+                ))
+              ) : (
+                <>
+                  <th className="um-hide">역할</th>
+                  <th className="um-hide">접근현장</th>
+                  <th>상태</th>
+                </>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleAccounts.map((account) => {
+              const id = account.auth_user_id;
+              const draft = drafts[id];
+              const focused = selectedAccount === account && showPanel;
+              const title = account.manager_name || account.email;
+              return (
+                <tr
+                  key={id}
+                  className={focused ? 'chosen' : ''}
+                  onClick={() => {
+                    if (!loading && !bulkProcessing && !processingId)
+                      selectAccount(account, matrix ? menu : null);
+                  }}
+                >
+                  <td>
+                    <button className="um-text" title={account.email}>
+                      {title}
+                      {selectedAccount === account && selectedIsDirty ? ' *' : ''}
+                      <small>
+                        {matrix
+                          ? draft.role
+                          : pending && showPanel
+                            ? getProjectSummary(draft.projectNames)
+                            : accessCatalog.departments.find((d) => d.code === draft.departmentCode)?.name ||
+                              draft.organizationType}
+                      </small>
+                    </button>
+                  </td>
+                  {matrix ? (
+                    group?.menus.map((m) => {
+                      const state = resolvePermission(accessCatalog, draft, m.entry.permission_key);
 
-          <TextField
-            size="small"
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            placeholder="이름·이메일·직책·현장 검색"
-            sx={{ ml: { md: 'auto' }, width: { xs: '100%', md: 300 }, bgcolor: '#ffffff' }}
-          />
-        </Box>
-
-        {errorMessage && (
-          <Alert
-            severity="error"
-            sx={{ mt: 1, fontSize: '0.74rem' }}
-            onClose={() => setErrorMessage('')}
-          >
-            {errorMessage}
-          </Alert>
+                      return (
+                        <td key={m.id}>
+                          <button
+                            className={
+                              'um-cell ' +
+                              (state.granted ? 'active' : state.label === '차단' ? 'rejected' : '')
+                            }
+                            aria-pressed={focused && m === menu}
+                            aria-label={title + ' ' + m.name}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectAccount(account, m);
+                            }}
+                          >
+                            {state.label}
+                          </button>
+                        </td>
+                      );
+                    })
+                  ) : (
+                    <>
+                      <td className="um-hide">{draft.role}</td>
+                      <td className="um-hide" title={draft.projectNames.join(', ')}>
+                        {getProjectSummary(draft.projectNames)}
+                      </td>
+                      <td>{statusBadge(account.account_status || 'pending')}</td>
+                    </>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!visibleAccounts.length && (
+          <p className="um-empty">
+            {loading ? '회원 조회 중…' : errorMessage || '해당하는 회원이 없습니다.'}
+          </p>
         )}
-        {successMessage && (
-          <Alert
-            severity="success"
-            sx={{ mt: 1, fontSize: '0.74rem' }}
-            onClose={() => setSuccessMessage('')}
-          >
-            {successMessage}
-          </Alert>
-        )}
-      </Box>
-
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: '330px minmax(0, 1fr)' },
-          gridTemplateRows: { xs: 'minmax(210px, 36%) minmax(0, 1fr)', md: 'minmax(0, 1fr)' },
-        }}
-      >
-        <Box
-          sx={{
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            borderRight: { md: '1px solid #e2e8f0' },
-            borderBottom: { xs: '1px solid #e2e8f0', md: 'none' },
-            bgcolor: '#f8fafc',
-          }}
-        >
+      </div>
+      <footer>
+        전체 {counts.all}명 {matrix && ' · 전체 현장 공통 기준 · 역할별 제한과 현장 예외는 별도 적용'}
+        <button className="um-push" onClick={() => setFilter('pending', '', true)}>
+          승인대기 {counts.pending}명
+        </button>
+      </footer>
+    </section>
+  );
+  const detail = selectedDraft && (
+    <>
+      {currentPage === '기본정보' && (
+        <>
+          <div className="um-callout">
+            가입 신청 현장{' '}
+            <b>{selectedAccount.requested_project_name || selectedAccount.project_name || '미지정'}</b>
+          </div>
           <Box
             sx={{
-              px: 1.4,
-              py: 0.9,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderBottom: '1px solid #e2e8f0',
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
+              gap: 1.1,
             }}
           >
-            <Typography sx={{ color: '#334155', fontSize: '0.74rem', fontWeight: 900 }}>
-              회원목록
-            </Typography>
-            <Typography sx={{ color: '#64748b', fontSize: 12 }}>
-              {visibleAccounts.length}명
-            </Typography>
+            <TextField
+              select
+              size="small"
+              fullWidth
+              label="사용자 구분"
+              value={selectedDraft.organizationType}
+              onChange={(event) =>
+                changeDraft(selectedAccount.auth_user_id, 'organizationType', event.target.value)
+              }
+              disabled={selectedIsProcessing}
+            >
+              <MenuItem value="본사">본사</MenuItem>
+              <MenuItem value="현장">현장</MenuItem>
+              <MenuItem value="외부업체">외부업체</MenuItem>
+            </TextField>
+            <TextField
+              select
+              size="small"
+              fullWidth
+              label="시스템 역할"
+              value={selectedDraft.role}
+              onChange={(event) => changeDraft(selectedAccount.auth_user_id, 'role', event.target.value)}
+              disabled={selectedIsProcessing}
+            >
+              {ROLE_OPTIONS.map((role) => (
+                <MenuItem key={role} value={role}>
+                  {role}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              size="small"
+              fullWidth
+              label="직급"
+              value={selectedDraft.positionTitle || ''}
+              onChange={(event) =>
+                changeDraft(selectedAccount.auth_user_id, 'positionTitle', event.target.value)
+              }
+              disabled={selectedIsProcessing}
+              helperText="직급은 최고관리자만 수정할 수 있습니다."
+            />
+            <TextField
+              select
+              size="small"
+              fullWidth
+              label="부서"
+              value={selectedDraft.departmentCode || ''}
+              onChange={(event) =>
+                changeDraft(selectedAccount.auth_user_id, 'departmentCode', event.target.value)
+              }
+              disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
+              helperText={
+                selectedDepartment ? `${selectedDepartment.name} 부서 권한 기준` : '부서를 선택해주세요.'
+              }
+            >
+              {accessCatalog.departments
+                .filter(
+                  (department) =>
+                    department.organization_type === '공통' ||
+                    department.organization_type === selectedDraft.organizationType,
+                )
+                .map((department) => (
+                  <MenuItem key={department.code} value={department.code}>
+                    {department.name}
+                  </MenuItem>
+                ))}
+            </TextField>
           </Box>
 
-          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 0.8 }}>
-            {loading ? (
-              <Box sx={{ py: 8, display: 'flex', justifyContent: 'center' }}>
-                <CircularProgress size={28} />
-              </Box>
-            ) : visibleAccounts.length === 0 ? (
-              <Box sx={{ py: 8, textAlign: 'center' }}>
-                <Typography sx={{ color: 'var(--erp-muted)', fontSize: 13 }}>
-                  {statusFilter === 'pending' && !counts.pending ? '대기 중인 회원이 없습니다.' : '조건에 맞는 회원이 없습니다.'}
-                </Typography>
-                {counts.all > 0 && (statusFilter !== 'all' || searchText) && (
-                  <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => {
-                    setSearchText('');
-                    setStatusFilter('all');
-                  }}>전체 {counts.all.toLocaleString()}명 보기</Button>
-                )}
-              </Box>
-            ) : (
-              visibleAccounts.map((account) => {
-                const userId = account.auth_user_id;
-                const status = account.account_status || 'pending';
-                const statusInfo = STATUS_INFO[status] || STATUS_INFO.pending;
-                const savedAccess = accessSettings[userId];
-                const draft = drafts[userId] || createDraft(account, savedAccess);
-                const isSelected = userId === effectiveSelectedUserId;
-                const isDirty = !areDraftsEqual(
-                  draft,
-                  createDraft(account, savedAccess),
-                );
-
-                return (
-                  <Box
-                    key={userId || account.email}
-                    component="button"
-                    type="button"
-                    onClick={() => selectAccount(account)}
-                    sx={{
-                      width: '100%',
-                      mb: 0.7,
-                      p: 1.1,
-                      display: 'block',
-                      border: '1px solid',
-                      borderColor: isSelected ? '#0284c7' : '#e2e8f0',
-                      borderRadius: 1,
-                      bgcolor: isSelected ? '#f0f9ff' : '#ffffff',
-                      color: 'inherit',
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      boxShadow: isSelected ? '0 0 0 1px #0284c7' : 'none',
-                      transition: 'border-color 120ms ease, background-color 120ms ease',
-                      '&:hover': { borderColor: '#38bdf8', bgcolor: '#f8fcff' },
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.8 }}>
-                      <Chip
-                        size="small"
-                        label={statusInfo.label}
-                        color={statusInfo.color}
-                        variant={status === 'active' ? 'filled' : 'outlined'}
-                        sx={{ height: 21, fontSize: '0.61rem' }}
-                      />
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4 }}>
-                        {account.is_legacy_account && (
-                          <Chip size="small" label="기존" variant="outlined" sx={{ height: 20, fontSize: '0.58rem' }} />
-                        )}
-                        {isDirty && (
-                          <Chip size="small" color="warning" label="저장 안 됨" sx={{ height: 20, fontSize: '0.58rem' }} />
-                        )}
-                      </Box>
-                    </Box>
-                    <Typography sx={{ mt: 0.8, color: '#0f172a', fontSize: '0.78rem', fontWeight: 900 }}>
-                      {account.manager_name || '-'}
-                      {String(userId) === String(currentUserId) ? ' (현재 계정)' : ''}
-                    </Typography>
-                    <Typography noWrap sx={{ mt: 0.1, color: '#64748b', fontSize: '0.65rem' }}>
-                      {account.email}
-                    </Typography>
-                    <Box sx={{ mt: 0.75, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={`${draft.organizationType} · ${draft.role}`}
-                        sx={{ height: 21, fontSize: '0.6rem', bgcolor: '#ffffff' }}
-                      />
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={
-                          accessCatalog.templates.find(
-                            (template) => template.code === draft.permissionTemplateCode,
-                          )?.name || '권한 템플릿 미설정'
-                        }
-                        sx={{ height: 21, fontSize: '0.6rem', bgcolor: '#ffffff' }}
-                      />
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={getProjectSummary(draft.projectNames)}
-                        sx={{ height: 21, maxWidth: '100%', fontSize: '0.6rem', bgcolor: '#ffffff' }}
-                      />
-                    </Box>
-                  </Box>
-                );
-              })
-            )}
-          </Box>
-        </Box>
-
-        <Box sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: '#ffffff' }}>
-          {!selectedAccount || !selectedDraft ? (
-            <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3 }}>
-              <Typography sx={{ color: '#94a3b8', fontSize: '0.8rem' }}>
-                왼쪽 회원목록에서 설정할 회원을 선택해주세요.
+          <p>
+            {selectedAccount.email} · 가입일 {formatDateTime(selectedAccount.created_at)}
+          </p>
+        </>
+      )}
+      {currentPage === '접근현장' && (
+        <>
+          {' '}
+          <TextField
+            select
+            size="small"
+            fullWidth
+            label="현장 접근 범위"
+            value={selectedDraft.accessScope}
+            onChange={(event) => changeAccessScope(selectedAccount.auth_user_id, event.target.value)}
+            disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
+            sx={{ mb: 1.1 }}
+          >
+            {ACCESS_SCOPE_OPTIONS.map((option) => (
+              <MenuItem
+                key={option.value}
+                value={option.value}
+                disabled={
+                  option.value === 'all' &&
+                  (selectedDraft.organizationType !== '본사' ||
+                    !['안전관리자', '관리자', '최고관리자'].includes(selectedDraft.role))
+                }
+              >
+                {option.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          {selectedDraft.accessScope === 'all' ? (
+            <Alert severity="info" sx={{ py: 0.2, fontSize: '0.72rem' }}>
+              현재 등록 현장과 앞으로 추가될 현장까지 모두 접근합니다.
+            </Alert>
+          ) : selectedDraft.accessScope === 'home_project' ? (
+            <Autocomplete
+              size="small"
+              options={projectOptions}
+              value={selectedDraft.projectNames?.[0] || null}
+              onChange={(_event, value) =>
+                changeProjectSelection(selectedAccount.auth_user_id, value ? [value] : [])
+              }
+              disabled={selectedIsProcessing}
+              noOptionsText="검색되는 현장이 없습니다."
+              renderInput={(params) => <TextField {...params} label="소속현장" placeholder="현장 검색" />}
+            />
+          ) : (
+            <Autocomplete
+              multiple
+              disableCloseOnSelect
+              limitTags={3}
+              size="small"
+              options={projectOptions}
+              value={selectedDraft.projectNames || []}
+              onChange={(_event, value) => changeProjectSelection(selectedAccount.auth_user_id, value)}
+              disabled={selectedIsProcessing}
+              noOptionsText="검색되는 현장이 없습니다."
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="선택현장"
+                  placeholder={(selectedDraft.projectNames || []).length === 0 ? '현장 검색·복수 선택' : ''}
+                />
+              )}
+            />
+          )}
+          {selectedDraft.accessScope !== 'all' && (selectedDraft.projectAccess || []).length > 0 && (
+            <Box sx={{ mt: 1.1, display: 'grid', gap: 0.7 }}>
+              {(selectedDraft.projectAccess || []).map((item) => (
+                <Box
+                  key={item.projectName}
+                  sx={{
+                    p: 0.9,
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 138px 138px' },
+                    gap: 0.8,
+                    alignItems: 'center',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    bgcolor: '#f8fafc',
+                  }}
+                >
+                  <Typography sx={{ color: '#334155', fontSize: '0.72rem', fontWeight: 800 }}>
+                    {item.projectName}
+                  </Typography>
+                  <KoreanDatePicker
+                    size="small"
+                    label="접근 시작일"
+                    value={item.accessStartDate || ''}
+                    onChange={(value) =>
+                      changeProjectAccessDate(
+                        selectedAccount.auth_user_id,
+                        item.projectName,
+                        'accessStartDate',
+                        value,
+                      )
+                    }
+                    allowClear
+                    disabled={selectedIsProcessing}
+                  />
+                  <KoreanDatePicker
+                    size="small"
+                    label="접근 종료일"
+                    value={item.accessEndDate || ''}
+                    onChange={(value) =>
+                      changeProjectAccessDate(
+                        selectedAccount.auth_user_id,
+                        item.projectName,
+                        'accessEndDate',
+                        value,
+                      )
+                    }
+                    allowClear
+                    disabled={selectedIsProcessing}
+                  />
+                </Box>
+              ))}
+              <Typography sx={{ color: '#64748b', fontSize: 12 }}>
+                날짜를 비워두면 기간 제한 없이 접근합니다.
               </Typography>
             </Box>
-          ) : (
+          )}
+          {selectedAccount.requested_project_name &&
+            selectedAccount.requested_project_name !== '본사' &&
+            !(selectedDraft.projectNames || []).includes(selectedAccount.requested_project_name) && (
+              <Alert severity="warning" sx={{ mt: 1, py: 0, fontSize: '0.7rem' }}>
+                가입 시 신청한 현장은 {selectedAccount.requested_project_name}입니다.
+              </Alert>
+            )}
+        </>
+      )}
+      {currentPage === '권한 설정' && (
+        <>
+          <TextField
+            select
+            size="small"
+            fullWidth
+            label="권한 템플릿"
+            value={selectedDraft.permissionTemplateCode || ''}
+            onChange={(event) => requestTemplateChange(selectedAccount.auth_user_id, event.target.value)}
+            disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
+            helperText={selectedTemplate?.description || (!selectedTemplate && '권한 템플릿을 선택해주세요.')}
+          >
+            {compatibleTemplates.map((template) => (
+              <MenuItem key={template.code} value={template.code}>
+                {template.name}
+              </MenuItem>
+            ))}
+          </TextField>
+
+          <nav>
+            {['세부권한', '특수권한', '권한 복사'].map((label) => (
+              <button key={label} aria-pressed={subPage === label} onClick={() => setSubPage(label)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          {subPage === '세부권한' && (
+            <MemberPermissionTree key={effectiveSelectedUserId} groups={groups} ask={ask} {...permProps} />
+          )}
+          {subPage === '특수권한' && (
             <>
+              {' '}
+              <Alert severity="warning" sx={{ mb: 1, py: 0, fontSize: '0.68rem' }}>
+                특수권한은 필요한 사용자에게만 개별 부여되며 모든 접근현장에 공통 적용됩니다.
+              </Alert>
+              <SpecialPermissionEditor
+                catalog={accessCatalog}
+                draft={selectedDraft}
+                onChange={(permissionKey, granted) =>
+                  changeSpecialPermission(selectedAccount.auth_user_id, permissionKey, granted)
+                }
+                disabled={selectedIsProcessing}
+              />
+            </>
+          )}
+          {subPage === '권한 복사' && (
+            <>
+              {' '}
               <Box
                 sx={{
-                  px: { xs: 1.5, md: 2 },
-                  py: 1.2,
-                  display: 'flex',
-                  alignItems: { xs: 'flex-start', sm: 'center' },
-                  justifyContent: 'space-between',
-                  flexDirection: { xs: 'column', sm: 'row' },
+                  mb: 1.2,
+                  p: 1.1,
+                  display: 'grid',
                   gap: 0.8,
-                  borderBottom: '1px solid #e2e8f0',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '9px',
+                  bgcolor: '#f8fbff',
                 }}
               >
-                <Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
-                    <Typography sx={{ color: '#0f172a', fontSize: '0.92rem', fontWeight: 900 }}>
-                      {selectedAccount.manager_name || '-'}
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: { xs: 'flex-start', md: 'center' },
+                    justifyContent: 'space-between',
+                    flexDirection: { xs: 'column', md: 'row' },
+                    gap: 0.8,
+                  }}
+                >
+                  <Box>
+                    <Typography sx={{ color: '#0f172a', fontSize: '0.72rem', fontWeight: 900 }}>
+                      기준 계정 권한 복사
                     </Typography>
+                    <Typography sx={{ mt: 0.15, color: '#64748b', fontSize: '0.62rem', lineHeight: 1.5 }}>
+                      기준 계정을 선택하면 현재 계정과 권한 차이를 확인하고 동일하게 맞출 수 있습니다.
+                    </Typography>
+                  </Box>
+                  {permissionCopySourceAccount && (
                     <Chip
                       size="small"
-                      label={selectedStatusInfo.label}
-                      color={selectedStatusInfo.color}
-                      variant={selectedStatus === 'active' ? 'filled' : 'outlined'}
-                      sx={{ height: 22, fontSize: '0.62rem' }}
+                      color={permissionCopyDifferences.length > 0 ? 'warning' : 'success'}
+                      variant="outlined"
+                      label={
+                        permissionCopyDifferences.length > 0
+                          ? `권한 차이 ${permissionCopyDifferences.length}개`
+                          : '현재 동일'
+                      }
+                      sx={{ height: 22, fontSize: '0.62rem', bgcolor: '#ffffff' }}
                     />
-                    {selectedIsDirty && (
-                      <Chip size="small" color="warning" label="변경사항 있음" sx={{ height: 22, fontSize: '0.62rem' }} />
-                    )}
-                  </Box>
-                  <Typography sx={{ mt: 0.2, color: '#64748b', fontSize: 12 }}>
-                    {selectedAccount.email} · 가입일 {formatDateTime(selectedAccount.created_at)}
-                  </Typography>
+                  )}
                 </Box>
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={selectedDraft.positionTitle || '직급 미입력'}
-                  sx={{ bgcolor: '#f8fafc', fontSize: '0.64rem' }}
-                />
-              </Box>
 
-              <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: { xs: 1.2, md: 1.6 }, bgcolor: '#f8fafc' }}>
-                <Paper variant="outlined" sx={{ p: 1.4, borderColor: '#e2e8f0', boxShadow: 'none' }}>
-                  <SectionTitle
-                    number="1"
-                    title="기본정보"
-                    description="사용자 구분과 현재 시스템 역할을 설정합니다."
-                  />
-                  <Divider sx={{ my: 1.2 }} />
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 1.1 }}>
-                    <TextField
-                      select
-                      size="small"
-                      fullWidth
-                      label="사용자 구분"
-                      value={selectedDraft.organizationType}
-                      onChange={(event) => changeDraft(selectedAccount.auth_user_id, 'organizationType', event.target.value)}
-                      disabled={selectedIsProcessing}
-                    >
-                      <MenuItem value="본사">본사</MenuItem>
-                      <MenuItem value="현장">현장</MenuItem>
-                      <MenuItem value="외부업체">외부업체</MenuItem>
-                    </TextField>
-                    <TextField
-                      select
-                      size="small"
-                      fullWidth
-                      label="시스템 역할"
-                      value={selectedDraft.role}
-                      onChange={(event) => changeDraft(selectedAccount.auth_user_id, 'role', event.target.value)}
-                      disabled={selectedIsProcessing}
-                    >
-                      {ROLE_OPTIONS.map((role) => (
-                        <MenuItem key={role} value={role}>{role}</MenuItem>
-                      ))}
-                    </TextField>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      label="직급"
-                      value={selectedDraft.positionTitle || ''}
-                      onChange={(event) => changeDraft(
-                        selectedAccount.auth_user_id,
-                        'positionTitle',
-                        event.target.value,
-                      )}
-                      disabled={selectedIsProcessing}
-                      helperText="직급은 최고관리자만 수정할 수 있습니다."
-                    />
-                    <TextField
-                      select
-                      size="small"
-                      fullWidth
-                      label="부서"
-                      value={selectedDraft.departmentCode || ''}
-                      onChange={(event) => changeDraft(
-                        selectedAccount.auth_user_id,
-                        'departmentCode',
-                        event.target.value,
-                      )}
-                      disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
-                      helperText={selectedDepartment ? `${selectedDepartment.name} 부서 권한 기준` : '부서를 선택해주세요.'}
-                    >
-                      {accessCatalog.departments
-                        .filter((department) =>
-                          department.organization_type === '공통' ||
-                          department.organization_type === selectedDraft.organizationType,
-                        )
-                        .map((department) => (
-                          <MenuItem key={department.code} value={department.code}>
-                            {department.name}
-                          </MenuItem>
-                        ))}
-                    </TextField>
-                  </Box>
-                </Paper>
-
-                <Paper variant="outlined" sx={{ mt: 1.2, p: 1.4, borderColor: '#e2e8f0', boxShadow: 'none' }}>
-                  <SectionTitle
-                    number="2"
-                    title="접근현장"
-                    description="소속현장·선택현장·전체현장 범위와 현장별 접근기간을 설정합니다."
-                  />
-                  <Divider sx={{ my: 1.2 }} />
-                  <TextField
-                    select
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) auto auto' },
+                    gap: 0.7,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Autocomplete
                     size="small"
-                    fullWidth
-                    label="현장 접근 범위"
-                    value={selectedDraft.accessScope}
-                    onChange={(event) => changeAccessScope(
-                      selectedAccount.auth_user_id,
-                      event.target.value,
-                    )}
-                    disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
-                    sx={{ mb: 1.1 }}
-                  >
-                    {ACCESS_SCOPE_OPTIONS.map((option) => (
-                      <MenuItem
-                        key={option.value}
-                        value={option.value}
-                        disabled={
-                          option.value === 'all' &&
-                          (
-                            selectedDraft.organizationType !== '본사' ||
-                            !['안전관리자', '관리자', '최고관리자'].includes(selectedDraft.role)
-                          )
-                        }
-                      >
-                        {option.label}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-
-                  {selectedDraft.accessScope === 'all' ? (
-                    <Alert severity="info" sx={{ py: 0.2, fontSize: '0.72rem' }}>
-                      현재 등록 현장과 앞으로 추가될 현장까지 모두 접근합니다.
-                    </Alert>
-                  ) : selectedDraft.accessScope === 'home_project' ? (
-                    <Autocomplete
-                      size="small"
-                      options={projectOptions}
-                      value={selectedDraft.projectNames?.[0] || null}
-                      onChange={(_event, value) => changeProjectSelection(
-                        selectedAccount.auth_user_id,
-                        value ? [value] : [],
-                      )}
-                      disabled={selectedIsProcessing}
-                      noOptionsText="검색되는 현장이 없습니다."
-                      renderInput={(params) => (
-                        <TextField {...params} label="소속현장" placeholder="현장 검색" />
-                      )}
-                    />
-                  ) : (
-                    <Autocomplete
-                      multiple
-                      disableCloseOnSelect
-                      limitTags={3}
-                      size="small"
-                      options={projectOptions}
-                      value={selectedDraft.projectNames || []}
-                      onChange={(_event, value) => changeProjectSelection(
-                        selectedAccount.auth_user_id,
-                        value,
-                      )}
-                      disabled={selectedIsProcessing}
-                      noOptionsText="검색되는 현장이 없습니다."
-                      renderInput={(params) => (
-                        <TextField
-                          {...params}
-                          label="선택현장"
-                          placeholder={(selectedDraft.projectNames || []).length === 0 ? '현장 검색·복수 선택' : ''}
-                        />
-                      )}
-                    />
-                  )}
-
-                  {selectedDraft.accessScope !== 'all' &&
-                    (selectedDraft.projectAccess || []).length > 0 && (
-                    <Box sx={{ mt: 1.1, display: 'grid', gap: 0.7 }}>
-                      {(selectedDraft.projectAccess || []).map((item) => (
-                        <Box
-                          key={item.projectName}
-                          sx={{
-                            p: 0.9,
-                            display: 'grid',
-                            gridTemplateColumns: { xs: '1fr', lg: 'minmax(180px, 1fr) 145px 145px' },
-                            gap: 0.8,
-                            alignItems: 'center',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '8px',
-                            bgcolor: '#f8fafc',
-                          }}
-                        >
-                          <Typography sx={{ color: '#334155', fontSize: '0.72rem', fontWeight: 800 }}>
-                            {item.projectName}
-                          </Typography>
-                          <KoreanDatePicker
-                            size="small"
-                            label="접근 시작일"
-                            value={item.accessStartDate || ''}
-                            onChange={(value) => changeProjectAccessDate(
-                              selectedAccount.auth_user_id,
-                              item.projectName,
-                              'accessStartDate',
-                              value,
-                            )}
-                            allowClear
-                            disabled={selectedIsProcessing}
-                          />
-                          <KoreanDatePicker
-                            size="small"
-                            label="접근 종료일"
-                            value={item.accessEndDate || ''}
-                            onChange={(value) => changeProjectAccessDate(
-                              selectedAccount.auth_user_id,
-                              item.projectName,
-                              'accessEndDate',
-                              value,
-                            )}
-                            allowClear
-                            disabled={selectedIsProcessing}
-                          />
-                        </Box>
-                      ))}
-                      <Typography sx={{ color: '#64748b', fontSize: 12 }}>
-                        날짜를 비워두면 기간 제한 없이 접근합니다.
-                      </Typography>
-                    </Box>
-                  )}
-                  {selectedAccount.requested_project_name &&
-                    selectedAccount.requested_project_name !== '본사' &&
-                    !(selectedDraft.projectNames || []).includes(selectedAccount.requested_project_name) && (
-                    <Alert severity="warning" sx={{ mt: 1, py: 0, fontSize: '0.7rem' }}>
-                      가입 시 신청한 현장은 {selectedAccount.requested_project_name}입니다.
-                    </Alert>
-                  )}
-                </Paper>
-
-                <Paper variant="outlined" sx={{ mt: 1.2, p: 1.4, borderColor: '#e2e8f0', boxShadow: 'none', bgcolor: '#ffffff' }}>
-                  <SectionTitle
-                    number="3"
-                    title="권한 템플릿"
-                    description="부서와 사용자 구분에 맞는 기본 권한 묶음을 지정합니다."
-                  />
-                  <Divider sx={{ my: 1.2 }} />
-                  <TextField
-                    select
-                    size="small"
-                    fullWidth
-                    label="권한 템플릿"
-                    value={selectedDraft.permissionTemplateCode || ''}
-                    onChange={(event) => requestTemplateChange(
-                      selectedAccount.auth_user_id,
-                      event.target.value,
-                    )}
-                    disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
-                    helperText={selectedTemplate?.description || '권한 템플릿을 선택해주세요.'}
-                  >
-                    {compatibleTemplates.map((template) => (
-                      <MenuItem key={template.code} value={template.code}>
-                        {template.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <Alert severity="info" sx={{ mt: 1, py: 0, fontSize: '0.7rem' }}>
-                    템플릿의 기본값 위에 개인별 권한이 적용됩니다. Dashboard는 조회·수정·차단으로 구분되며, 조회는 화면만 열 수 있고 수정부터 일정 저장이 가능합니다.
-                  </Alert>
-                </Paper>
-
-                <Paper variant="outlined" sx={{ mt: 1.2, p: 1.4, borderColor: '#e2e8f0', boxShadow: 'none' }}>
-                  <SectionTitle
-                    number="4"
-                    title="세부권한"
-                    description="Dashboard는 조회·수정·차단으로 지정하고, 다른 메뉴는 필요한 동작을 공통 또는 현장별로 추가·차단합니다."
-                  />
-                  <Divider sx={{ my: 1.2 }} />
-                  <Box
-                    sx={{
-                      mb:1.2,
-                      p:1.1,
-                      display:'grid',
-                      gap:0.8,
-                      border:'1px solid #bfdbfe',
-                      borderRadius:'9px',
-                      bgcolor:'#f8fbff',
+                    options={permissionCopyCandidates}
+                    value={permissionCopySourceAccount}
+                    onChange={(_event, value) => {
+                      setPermissionCopySourceId(value?.auth_user_id || '');
+                      setPermissionCompareOpen(false);
                     }}
-                  >
-                    <Box
-                      sx={{
-                        display:'flex',
-                        alignItems:{ xs:'flex-start', md:'center' },
-                        justifyContent:'space-between',
-                        flexDirection:{ xs:'column', md:'row' },
-                        gap:0.8,
-                      }}
-                    >
-                      <Box>
-                        <Typography sx={{ color:'#0f172a', fontSize:'0.72rem', fontWeight:900 }}>
-                          기준 계정 권한 복사
-                        </Typography>
-                        <Typography sx={{ mt:0.15, color:'#64748b', fontSize:'0.62rem', lineHeight:1.5 }}>
-                          TEST1 같은 기준 계정을 선택하면 현재 계정과 권한 차이를 확인하고 동일하게 맞출 수 있습니다.
-                        </Typography>
-                      </Box>
-                      {permissionCopySourceAccount && (
-                        <Chip
-                          size="small"
-                          color={permissionCopyDifferences.length > 0 ? 'warning' : 'success'}
-                          variant="outlined"
-                          label={permissionCopyDifferences.length > 0
-                            ? `권한 차이 ${permissionCopyDifferences.length}개`
-                            : '현재 동일'}
-                          sx={{ height:22, fontSize:'0.62rem', bgcolor:'#ffffff' }}
-                        />
-                      )}
-                    </Box>
-
-                    <Box
-                      sx={{
-                        display:'grid',
-                        gridTemplateColumns:{ xs:'1fr', lg:'minmax(280px, 1fr) auto auto' },
-                        gap:0.7,
-                        alignItems:'center',
-                      }}
-                    >
-                      <Autocomplete
-                        size="small"
-                        options={permissionCopyCandidates}
-                        value={permissionCopySourceAccount}
-                        onChange={(_event, value) => {
-                          setPermissionCopySourceId(value?.auth_user_id || '');
-                          setPermissionCompareOpen(false);
-                        }}
-                        isOptionEqualToValue={(option, value) => (
-                          String(option.auth_user_id) === String(value.auth_user_id)
-                        )}
-                        getOptionLabel={(option) => {
-                          const name = String(option.manager_name || option.email || '').trim();
-                          const extra = String(option.position_title || option.role || '').trim();
-                          return extra ? `${name} · ${extra}` : name;
-                        }}
-                        noOptionsText="선택 가능한 기준 계정이 없습니다."
-                        disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
-                        renderInput={(params) => (
-                          <TextField
-                            {...params}
-                            label="기준 계정"
-                            placeholder="TEST1 등 계정 검색"
-                          />
-                        )}
-                      />
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => setPermissionCompareOpen(true)}
-                        disabled={!permissionCopySourceAccount || permissionCopyDifferences.length === 0}
-                        sx={{ whiteSpace:'nowrap' }}
-                      >
-                        권한 비교
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={applyCopiedPermissions}
-                        disabled={
-                          !permissionCopySourceAccount ||
-                          permissionCopyDifferences.length === 0 ||
-                          selectedIsProcessing ||
-                          selectedDraft.role === '최고관리자'
-                        }
-                        sx={{ whiteSpace:'nowrap', bgcolor:'#0284c7', boxShadow:'none', fontWeight:900 }}
-                      >
-                        동일 권한 적용
-                      </Button>
-                    </Box>
-
-                    <Typography sx={{ color:'#64748b', fontSize:'0.6rem', lineHeight:1.55 }}>
-                      사용자 구분·직급·접근현장·권한 템플릿은 변경하지 않습니다. 기준 계정의
-                      '모든 접근현장 공통' 실제 권한과 특수권한만 맞추며, 대상 계정에 이미 설정된
-                      현장별 예외권한은 유지합니다.
-                    </Typography>
-                  </Box>
-                  <DetailedPermissionEditor
-                    catalog={accessCatalog}
-                    draft={selectedDraft}
-                    scopeKey={selectedPermissionScope}
-                    onScopeChange={(scopeKey) => setPermissionScopeByUser((previous) => ({
-                      ...previous,
-                      [selectedAccount.auth_user_id]: scopeKey,
-                    }))}
-                    onOverrideChange={(scopeKey, permissionKey, state) => changePermissionOverride(
-                      selectedAccount.auth_user_id,
-                      scopeKey,
-                      permissionKey,
-                      state,
-                    )}
-                    disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
-                  />
-                </Paper>
-
-                <Paper variant="outlined" sx={{ mt: 1.2, p: 1.4, borderColor: '#e2e8f0', boxShadow: 'none' }}>
-                  <SectionTitle
-                    number="5"
-                    title="특수권한"
-                    description="개인정보·마감취소·강제삭제처럼 일반 관리권한과 분리해야 하는 민감 기능입니다."
-                  />
-                  <Divider sx={{ my: 1.2 }} />
-                  <Alert severity="warning" sx={{ mb: 1, py: 0, fontSize: '0.68rem' }}>
-                    특수권한은 필요한 사용자에게만 개별 부여되며 모든 접근현장에 공통 적용됩니다.
-                  </Alert>
-                  <SpecialPermissionEditor
-                    catalog={accessCatalog}
-                    draft={selectedDraft}
-                    onChange={(permissionKey, granted) => changeSpecialPermission(
-                      selectedAccount.auth_user_id,
-                      permissionKey,
-                      granted,
-                    )}
-                    disabled={selectedIsProcessing}
-                  />
-                </Paper>
-
-                <Paper variant="outlined" sx={{ mt: 1.2, p: 1.4, borderColor: '#e2e8f0', boxShadow: 'none' }}>
-                  <SectionTitle
-                    number="6"
-                    title="권한 변경이력"
-                    description="자동 변환과 관리자 저장 내역을 최근 순서로 표시합니다."
-                  />
-                  <Divider sx={{ my: 1.2 }} />
-                  <AuditHistory logs={accessSettings[selectedAccount.auth_user_id]?.audit_logs} />
-                </Paper>
-              </Box>
-
-              <Box
-                sx={{
-                  px: { xs: 1.2, md: 1.6 },
-                  py: 1.1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1,
-                  flexWrap: 'wrap',
-                  borderTop: '1px solid #e2e8f0',
-                  bgcolor: '#ffffff',
-                }}
-              >
-                <Box sx={{ display: 'flex', gap: 0.7, flexWrap: 'wrap' }}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={() => resetDraft(selectedAccount)}
-                    disabled={!selectedIsDirty || selectedIsProcessing}
-                  >
-                    변경 취소
-                  </Button>
-                  {selectedStatus === 'active' && (
-                    <Button
-                      size="small"
-                      color="error"
-                      variant="outlined"
-                      onClick={() => updateAccount(selectedAccount, 'disabled')}
-                      disabled={selectedIsProcessing || selectedIsCurrentUser}
-                    >
-                      사용중지
-                    </Button>
-                  )}
-                  {selectedStatus === 'pending' && (
-                    <Button
-                      size="small"
-                      color="error"
-                      variant="outlined"
-                      onClick={() => updateAccount(selectedAccount, 'rejected')}
-                      disabled={selectedIsProcessing}
-                    >
-                      승인 거절
-                    </Button>
-                  )}
-                  <Button
-                    size="small"
-                    color="error"
-                    variant="outlined"
-                    onClick={() => openDeleteDialog(selectedAccount)}
-                    disabled={
-                      selectedIsProcessing ||
-                      selectedIsCurrentUser ||
-                      selectedIsSuperAdmin
+                    isOptionEqualToValue={(option, value) =>
+                      String(option.auth_user_id) === String(value.auth_user_id)
                     }
+                    getOptionLabel={(option) => {
+                      const name = String(option.manager_name || option.email || '').trim();
+                      const extra = String(option.position_title || option.role || '').trim();
+                      return extra ? `${name} · ${extra}` : name;
+                    }}
+                    noOptionsText="선택 가능한 기준 계정이 없습니다."
+                    disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
+                    renderInput={(params) => (
+                      <TextField {...params} label="기준 계정" placeholder="TEST1 등 계정 검색" />
+                    )}
+                  />
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => setPermissionCompareOpen(true)}
+                    disabled={!permissionCopySourceAccount || permissionCopyDifferences.length === 0}
+                    sx={{ whiteSpace: 'nowrap' }}
                   >
-                    계정 영구삭제
+                    권한 비교
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={applyCopiedPermissions}
+                    disabled={
+                      !permissionCopySourceAccount ||
+                      permissionCopyDifferences.length === 0 ||
+                      selectedIsProcessing ||
+                      selectedDraft.role === '최고관리자'
+                    }
+                    sx={{ whiteSpace: 'nowrap', bgcolor: '#0284c7', boxShadow: 'none', fontWeight: 900 }}
+                  >
+                    동일 권한 적용
                   </Button>
                 </Box>
 
-                {selectedStatus === 'pending' ? (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    onClick={() => updateAccount(selectedAccount, 'active')}
-                    disabled={selectedIsProcessing}
-                    sx={{ bgcolor: '#0284c7', fontWeight: 900, boxShadow: 'none' }}
-                  >
-                    {selectedIsProcessing ? '처리 중...' : '승인 후 사용 시작'}
-                  </Button>
-                ) : selectedStatus === 'active' ? (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    onClick={() => updateAccount(selectedAccount, 'active')}
-                    disabled={selectedIsProcessing}
-                    sx={{ bgcolor: '#0284c7', fontWeight: 900, boxShadow: 'none' }}
-                  >
-                    {selectedIsProcessing ? '저장 중...' : '권한 저장'}
-                  </Button>
-                ) : (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    onClick={() => updateAccount(selectedAccount, 'active')}
-                    disabled={selectedIsProcessing}
-                    sx={{ bgcolor: '#0284c7', fontWeight: 900, boxShadow: 'none' }}
-                  >
-                    {selectedIsProcessing ? '처리 중...' : '다시 사용'}
-                  </Button>
-                )}
+                <Typography sx={{ color: '#64748b', fontSize: '0.6rem', lineHeight: 1.55 }}>
+                  사용자 구분·직급·접근현장·권한 템플릿은 변경하지 않습니다. 기준 계정의 '모든 접근현장 공통'
+                  실제 권한과 특수권한만 맞추며, 대상 계정에 이미 설정된 현장별 예외권한은 유지합니다.
+                </Typography>
               </Box>
             </>
           )}
-        </Box>
-      </Box>
-
+        </>
+      )}
+      {currentPage === '변경이력' && (
+        <AuditHistory logs={accessSettings[effectiveSelectedUserId]?.audit_logs} />
+      )}
+      {currentPage === '최종 확인' && summary}
+    </>
+  );
+  const panel = showPanel && (
+    <section className="um-card um-panel" key={effectiveSelectedUserId}>
+      <header>
+        <AdminPanelSettingsOutlined />
+        {matrix
+          ? selectedAccount.manager_name + ' · ' + menu?.name
+          : pending
+            ? '신규 회원 승인'
+            : '회원 상세'}
+        {selectedIsDirty && <span className="um-tag pending">저장 전</span>}
+        <div className="um-inline um-push">
+          {matrix && <button onClick={() => switchMode('members')}>회원 상세</button>}
+          {pending && !matrix && <button onClick={() => setPage('변경이력')}>이력</button>}
+          <button aria-label="회원 상세 닫기" onClick={() => guard(() => setClosed(true))}>
+            <Close />
+          </button>
+        </div>
+      </header>
+      {matrix ? (
+        <div className="um-scroll um-mini" key={menu?.id}>
+          <div>
+            <b>{selectedTemplate?.name}</b>
+            <p>개인 권한 적용 범위</p>
+            <ScopeSelect {...permProps} />
+          </div>
+          {menu && <MenuEditor menu={menu} {...permProps} />}
+        </div>
+      ) : (
+        <>
+          <div className="um-profile">
+            <PersonOutlined />
+            <div>
+              <b>{selectedAccount.manager_name || selectedAccount.email}</b> {statusBadge(selectedStatus)}
+              <small>
+                {[selectedDepartment?.name, selectedDraft.positionTitle, selectedDraft.role]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </div>
+          </div>
+          <nav>
+            {tabs.map((label, i) => (
+              <button key={label} aria-pressed={currentPage === label} onClick={() => setPage(label)}>
+                {pending && <i>{i + 1}</i>}
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="um-scroll um-content" key={currentPage}>
+            {detail}
+          </div>
+        </>
+      )}
+      <footer>
+        <button disabled={!selectedIsDirty} onClick={() => resetDraft(selectedAccount)}>
+          변경 취소
+        </button>
+        {!matrix && (
+          <>
+            {selectedStatus === 'active' && (
+              <button disabled={selectedIsCurrentUser} onClick={() => requestSave('disabled', '사용중지')}>
+                사용중지
+              </button>
+            )}
+            {pending && <button onClick={() => requestSave('rejected', '승인 거절')}>승인 거절</button>}
+            <button
+              className="um-danger"
+              disabled={selectedIsCurrentUser || selectedIsSuperAdmin}
+              onClick={() => openDeleteDialog(selectedAccount)}
+            >
+              계정 영구삭제
+            </button>
+          </>
+        )}
+        <div className="um-inline um-push">
+          {pending && !matrix && tabs.indexOf(currentPage) > 0 && (
+            <button onClick={() => setPage(tabs[tabs.indexOf(currentPage) - 1])}>이전</button>
+          )}
+          {pending && (matrix || currentPage !== '최종 확인') ? (
+            <button
+              className="um-primary"
+              onClick={() => (matrix ? switchMode('members') : setPage(tabs[tabs.indexOf(currentPage) + 1]))}
+            >
+              {matrix ? '승인 검토' : tabs[tabs.indexOf(currentPage) + 1] + ' ›'}
+            </button>
+          ) : (
+            <button
+              className="um-primary"
+              disabled={selectedIsProcessing}
+              onClick={() =>
+                requestSave(
+                  'active',
+                  pending ? '승인 후 사용 시작' : selectedStatus === 'active' ? '변경 저장' : '다시 사용',
+                )
+              }
+            >
+              {selectedIsProcessing
+                ? '처리 중…'
+                : pending
+                  ? '승인 후 사용 시작'
+                  : selectedStatus === 'active'
+                    ? '변경 저장'
+                    : '다시 사용'}
+            </button>
+          )}
+        </div>
+      </footer>
+    </section>
+  );
+  return (
+    <div className="um-root">
+      <fieldset disabled={loading || !!processingId || bulkProcessing} className="um-frame">
+        <div className="um-line um-toolbar">
+          <h1>회원 관리</h1>
+          <span>
+            {mode === 'history'
+              ? '접속현황 및 기록'
+              : matrix
+                ? '메뉴별 권한 비교'
+                : pending && showPanel
+                  ? '가입 승인 및 회원 설정'
+                  : '회원별 설정'}
+          </span>
+          <div className="um-inline um-push">
+            {mode !== 'members' && (
+              <button onClick={() => switchMode('members')}>
+                <PeopleOutlined />
+                회원 목록
+              </button>
+            )}
+            {!matrix && (
+              <button onClick={() => switchMode('matrix')}>
+                <CompareArrows />
+                권한 비교
+              </button>
+            )}
+            {mode !== 'history' && (
+              <>
+                <button onClick={() => switchMode('history')}>
+                  <History />
+                  접속 기록
+                </button>
+                <button
+                  title="회원관리 새로고침"
+                  aria-label="회원관리 새로고침"
+                  onClick={() => guard(loadAccounts)}
+                >
+                  <Refresh />
+                </button>
+                <button
+                  aria-label="계정 일괄 관리"
+                  title="계정 일괄 관리"
+                  onClick={() => setAccountMenu(true)}
+                >
+                  •••
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        {mode === 'history' ? (
+          <div className="um-history">{accessHistory}</div>
+        ) : (
+          <div
+            className={
+              'um-work ' +
+              (matrix ? 'um-matrix' : pending ? 'um-pending' : '') +
+              (showPanel ? '' : ' um-wide')
+            }
+          >
+            {roster}
+            {panel}
+          </div>
+        )}
+      </fieldset>
+      <DashboardToast
+        message={errorMessage || successMessage}
+        severity={errorMessage ? 'error' : 'success'}
+        onClose={() => {
+          setErrorMessage('');
+          setSuccessMessage('');
+        }}
+      />
       <Dialog
+        className="erp-dialog um-dialog"
+        fullWidth
+        maxWidth="xs"
+        open={accountMenu}
+        onClose={() => setAccountMenu(false)}
+      >
+        <DialogTitle>계정 일괄 관리</DialogTitle>
+        <DialogContent>
+          시스템 전환 전의 기존 계정만 일괄 중지합니다. 현재 로그인 계정은 제외되고 작성 이력은 보존됩니다.
+          {selectedIsDirty && <p>먼저 회원 변경사항을 저장하거나 취소해 주세요.</p>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAccountMenu(false)}>닫기</Button>
+          <Button
+            color="error"
+            disabled={selectedIsDirty}
+            onClick={() => {
+              setAccountMenu(false);
+              ask(
+                '기존 계정 전체 사용중지',
+                '시스템 전환 전에 사용하던 기존 계정을 모두 사용중지할까요?',
+                '전체 사용중지',
+                disableLegacyAccounts,
+              );
+            }}
+          >
+            기존 계정 전체 사용중지
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={!!confirmation}
+        onClose={() => setConfirmation(null)}
+        className="erp-dialog um-dialog"
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>{confirmation?.title}</DialogTitle>
+        <DialogContent>{confirmation?.body}</DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmation(null)}>취소</Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              setConfirmation(null);
+              confirmation.run();
+            }}
+          >
+            {confirmation?.label}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        className="erp-dialog um-dialog"
         open={permissionCompareOpen}
         onClose={() => setPermissionCompareOpen(false)}
         maxWidth="md"
         fullWidth
       >
-        <DialogTitle sx={{ fontSize:'0.95rem', fontWeight:900 }}>
-          기준 계정 권한 비교
-        </DialogTitle>
+        <DialogTitle sx={{ fontSize: '0.95rem', fontWeight: 900 }}>기준 계정 권한 비교</DialogTitle>
         <DialogContent>
-          <Alert severity="info" sx={{ mb:1.2, fontSize:'0.7rem' }}>
+          <Alert severity="info" sx={{ mb: 1.2, fontSize: '0.7rem' }}>
             기준: {permissionCopySourceAccount?.manager_name || permissionCopySourceAccount?.email || '-'}
             {' → '}
             대상: {selectedAccount?.manager_name || selectedAccount?.email || '-'}
@@ -2572,52 +2089,54 @@ export default function UserManagement({ currentUserId = '' }) {
           </Alert>
 
           {permissionCopyDifferences.length === 0 ? (
-            <Alert severity="success" sx={{ fontSize:'0.72rem' }}>
+            <Alert severity="success" sx={{ fontSize: '0.72rem' }}>
               두 계정의 비교 대상 권한이 동일합니다.
             </Alert>
           ) : (
             <TableContainer
               sx={{
-                maxHeight:480,
-                border:'1px solid #e2e8f0',
-                borderRadius:'8px',
+                maxHeight: 480,
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
               }}
             >
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ width:68, fontSize:'0.64rem', fontWeight:900 }}>구분</TableCell>
-                    <TableCell sx={{ width:190, fontSize:'0.64rem', fontWeight:900 }}>메뉴</TableCell>
-                    <TableCell sx={{ fontSize:'0.64rem', fontWeight:900 }}>동작</TableCell>
-                    <TableCell align="center" sx={{ width:92, fontSize:'0.64rem', fontWeight:900 }}>기준</TableCell>
-                    <TableCell align="center" sx={{ width:92, fontSize:'0.64rem', fontWeight:900 }}>현재</TableCell>
+                    <TableCell sx={{ width: 68, fontSize: '0.64rem', fontWeight: 900 }}>구분</TableCell>
+                    <TableCell sx={{ width: 190, fontSize: '0.64rem', fontWeight: 900 }}>메뉴</TableCell>
+                    <TableCell sx={{ fontSize: '0.64rem', fontWeight: 900 }}>동작</TableCell>
+                    <TableCell align="center" sx={{ width: 92, fontSize: '0.64rem', fontWeight: 900 }}>
+                      기준
+                    </TableCell>
+                    <TableCell align="center" sx={{ width: 92, fontSize: '0.64rem', fontWeight: 900 }}>
+                      현재
+                    </TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {permissionCopyDifferences.map((difference) => (
                     <TableRow key={difference.key} hover>
-                      <TableCell sx={{ fontSize:'0.62rem' }}>
+                      <TableCell sx={{ fontSize: '0.62rem' }}>
                         <Chip
                           size="small"
                           label={difference.type}
                           color={difference.type === '특수' ? 'warning' : 'default'}
                           variant="outlined"
-                          sx={{ height:20, fontSize:'0.58rem' }}
+                          sx={{ height: 20, fontSize: '0.58rem' }}
                         />
                       </TableCell>
-                      <TableCell sx={{ fontSize:'0.64rem', fontWeight:800 }}>
+                      <TableCell sx={{ fontSize: '0.64rem', fontWeight: 800 }}>
                         {difference.menuLabel || difference.areaLabel || '-'}
                       </TableCell>
-                      <TableCell sx={{ fontSize:'0.64rem' }}>
-                        {difference.actionLabel}
-                      </TableCell>
+                      <TableCell sx={{ fontSize: '0.64rem' }}>{difference.actionLabel}</TableCell>
                       <TableCell align="center">
                         <Chip
                           size="small"
                           label={difference.sourceGranted ? '허용' : '차단'}
                           color={difference.sourceGranted ? 'success' : 'error'}
                           variant="outlined"
-                          sx={{ height:20, fontSize:'0.58rem' }}
+                          sx={{ height: 20, fontSize: '0.58rem' }}
                         />
                       </TableCell>
                       <TableCell align="center">
@@ -2626,7 +2145,7 @@ export default function UserManagement({ currentUserId = '' }) {
                           label={difference.targetGranted ? '허용' : '차단'}
                           color={difference.targetGranted ? 'success' : 'error'}
                           variant="outlined"
-                          sx={{ height:20, fontSize:'0.58rem' }}
+                          sx={{ height: 20, fontSize: '0.58rem' }}
                         />
                       </TableCell>
                     </TableRow>
@@ -2636,7 +2155,7 @@ export default function UserManagement({ currentUserId = '' }) {
             </TableContainer>
           )}
         </DialogContent>
-        <DialogActions sx={{ px:2.4, pb:2, gap:0.6 }}>
+        <DialogActions sx={{ px: 2.4, pb: 2, gap: 0.6 }}>
           <Button size="small" onClick={() => setPermissionCompareOpen(false)}>
             닫기
           </Button>
@@ -2650,7 +2169,7 @@ export default function UserManagement({ currentUserId = '' }) {
               selectedIsProcessing ||
               selectedDraft?.role === '최고관리자'
             }
-            sx={{ bgcolor:'#0284c7', boxShadow:'none', fontWeight:900 }}
+            sx={{ bgcolor: '#0284c7', boxShadow: 'none', fontWeight: 900 }}
           >
             동일 권한 적용
           </Button>
@@ -2658,6 +2177,7 @@ export default function UserManagement({ currentUserId = '' }) {
       </Dialog>
 
       <Dialog
+        className="erp-dialog um-dialog"
         open={Boolean(deleteRequest)}
         onClose={closeDeleteDialog}
         maxWidth="sm"
@@ -2668,7 +2188,8 @@ export default function UserManagement({ currentUserId = '' }) {
         </DialogTitle>
         <DialogContent>
           <Alert severity="error" sx={{ mb: 1.5, fontSize: '0.74rem' }}>
-            삭제한 계정은 다시 로그인할 수 없으며 복구할 수 없습니다. 기존 작성 문서와 업무 이력은 삭제하지 않습니다.
+            삭제한 계정은 다시 로그인할 수 없으며 복구할 수 없습니다. 기존 작성 문서와 업무 이력은 삭제하지
+            않습니다.
           </Alert>
           <Typography sx={{ color: '#334155', fontSize: '0.76rem', lineHeight: 1.7 }}>
             삭제 대상: <strong>{deleteRequest?.manager_name || '-'}</strong>
@@ -2683,9 +2204,7 @@ export default function UserManagement({ currentUserId = '' }) {
             label="확인을 위해 삭제 대상 이메일 입력"
             value={deleteConfirmationText}
             onChange={(event) => setDeleteConfirmationText(event.target.value)}
-            disabled={Boolean(
-              deleteRequest && processingId === deleteRequest.auth_user_id,
-            )}
+            disabled={Boolean(deleteRequest && processingId === deleteRequest.auth_user_id)}
             sx={{ mt: 1.5 }}
           />
         </DialogContent>
@@ -2693,9 +2212,7 @@ export default function UserManagement({ currentUserId = '' }) {
           <Button
             size="small"
             onClick={closeDeleteDialog}
-            disabled={Boolean(
-              deleteRequest && processingId === deleteRequest.auth_user_id,
-            )}
+            disabled={Boolean(deleteRequest && processingId === deleteRequest.auth_user_id)}
           >
             취소
           </Button>
@@ -2707,29 +2224,31 @@ export default function UserManagement({ currentUserId = '' }) {
             disabled={
               !deleteRequest ||
               Boolean(processingId) ||
-              String(deleteConfirmationText || '').trim().toLowerCase() !==
-                String(deleteRequest?.email || '').trim().toLowerCase()
+              String(deleteConfirmationText || '')
+                .trim()
+                .toLowerCase() !==
+                String(deleteRequest?.email || '')
+                  .trim()
+                  .toLowerCase()
             }
           >
-            {deleteRequest && processingId === deleteRequest.auth_user_id
-              ? '삭제 중...'
-              : '계정 영구삭제'}
+            {deleteRequest && processingId === deleteRequest.auth_user_id ? '삭제 중...' : '계정 영구삭제'}
           </Button>
         </DialogActions>
       </Dialog>
 
       <Dialog
+        className="erp-dialog um-dialog"
         open={Boolean(templateChangeRequest)}
         onClose={() => setTemplateChangeRequest(null)}
         maxWidth="sm"
         fullWidth
       >
-        <DialogTitle sx={{ fontSize: '0.95rem', fontWeight: 900 }}>
-          권한 템플릿 변경
-        </DialogTitle>
+        <DialogTitle sx={{ fontSize: '0.95rem', fontWeight: 900 }}>권한 템플릿 변경</DialogTitle>
         <DialogContent>
           <Typography sx={{ color: '#334155', fontSize: '0.76rem', lineHeight: 1.7 }}>
-            개인별 세부권한 또는 특수권한이 설정되어 있습니다. 새 템플릿으로 바꿀 때 기존 개인별 설정을 어떻게 처리할지 선택해주세요.
+            개인별 세부권한 또는 특수권한이 설정되어 있습니다. 새 템플릿으로 바꿀 때 기존 개인별 설정을 어떻게
+            처리할지 선택해주세요.
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 2.4, pb: 2, gap: 0.6, flexWrap: 'wrap' }}>
@@ -2740,27 +2259,25 @@ export default function UserManagement({ currentUserId = '' }) {
             size="small"
             color="warning"
             variant="outlined"
-            onClick={() => templateChangeRequest && applyTemplateChange(
-              templateChangeRequest.userId,
-              templateChangeRequest.templateCode,
-              true,
-            )}
+            onClick={() =>
+              templateChangeRequest &&
+              applyTemplateChange(templateChangeRequest.userId, templateChangeRequest.templateCode, true)
+            }
           >
             새 템플릿으로 초기화
           </Button>
           <Button
             size="small"
             variant="contained"
-            onClick={() => templateChangeRequest && applyTemplateChange(
-              templateChangeRequest.userId,
-              templateChangeRequest.templateCode,
-              false,
-            )}
+            onClick={() =>
+              templateChangeRequest &&
+              applyTemplateChange(templateChangeRequest.userId, templateChangeRequest.templateCode, false)
+            }
           >
             개인별 설정 유지
           </Button>
         </DialogActions>
       </Dialog>
-    </Paper>
+    </div>
   );
 }
