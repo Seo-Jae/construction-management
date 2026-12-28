@@ -1,0 +1,16 @@
+.bs-wait { min-height: var(--wooklim-dashboard-viewport-height,100dvh); background: #eff4f9; color: #204769; display: flex; align-items: center; justify-content: center; gap: 10px; font: 14px var(--erp-font); }
+.bs-guide.MuiPaper-root { color: #162f47; font: 13px/1.6 var(--erp-font); word-break: keep-all; }
+.bs-guide .MuiDialogTitle-root { font: 700 16px var(--erp-font); display:flex; gap:8px; align-items:center; padding:14px 20px; background:#183a59; color:white; }
+.bs-guide .MuiDialogContent-root { padding: 0 22px 20px; }
+.bs-guide .bs-site { margin: 20px 0 6px; color:#205e8d; font-weight:700; overflow-wrap:anywhere; }
+.bs-guide h2 { margin:0; font-size:17px; }
+.bs-guide p { margin:6px 0 0; color:#51687d; }
+.bs-guide ol { margin:16px 0; padding:0; border:1px solid #d3dfea; border-radius:4px; counter-reset:step; background:#f7fafc; }
+.bs-guide li { list-style:none; display:grid; grid-template-columns: 24px 1fr; column-gap:10px; padding:9px 12px; }
+.bs-guide li + li { border-top:1px solid #d3dfea; }
+.bs-guide li:before { counter-increment:step; content:counter(step); grid-row:span 2; align-self:center; color:#205e8d; background:#e2eef9; font-weight:700; text-align:center; line-height:24px; border-radius:50%; }
+.bs-guide li span { font-size:12px; color:#4b6379; }
+.bs-guide .MuiDialogActions-root { padding:12px 18px; justify-content:space-between; border-top:1px solid #d3dfea; }
+.bs-guide .MuiButton-root { font:600 13px var(--erp-font); min-height:34px; color:#345475; }
+.bs-guide .MuiButton-contained { background:#205e8d; color:white; }
+.bs-guide .MuiButton-contained:hover { background:#184b73; }

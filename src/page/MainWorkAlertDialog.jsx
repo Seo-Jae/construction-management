@@ -20,7 +20,7 @@ import './MainWorkAlertDialog.css';
 const icons = { daily: Report, 'progress-input': Progress, 'labor-contract': Contract };
 
 // Keep the login decision and query results across per-page toolbar remounts.
-export function StaffAlertsProvider({ enabled, userId, projectName, today, view,
+export function StaffAlertsProvider({ enabled, userId, projectName, today, view, skipLogin = false,
   canDaily, canProgress, canContract, children }) {
   const [host, setHost] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -71,7 +71,7 @@ export function StaffAlertsProvider({ enabled, userId, projectName, today, view,
 
   const loading = snapshot?.scope !== scope || snapshot.revision !== revision || snapshot.onDashboard !== onDashboard;
   const value = active ? {
-    host, login, closeLogin: () => setPreference(prev => ({ ...prev, login: false })), hidden, toggleHidden, storageError,
+    host, login: login && !skipLogin, closeLogin: () => setPreference(prev => ({ ...prev, login: false })), hidden, toggleHidden, storageError,
     today, projectName, rows: snapshot?.scope === scope ? snapshot.rows : null, loading, refresh,
   } : null;
   return <StaffAlertsContext.Provider value={value}>

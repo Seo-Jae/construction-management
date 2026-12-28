@@ -8,11 +8,12 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import FittedBuildingPreview from './FittedBuildingPreview.jsx';
 import { buildSetupConfig, newBuildingSetupDraft, newSetupLine } from '../utils/buildingSetupDraft.js';
 import { countUniqueUnits } from '../utils/buildingUnits.js';
+import { validateInitialBuildings } from '../utils/buildingStartup.js';
 import { supabase } from '../supabaseClient';
 import { createSetupSaveChanges, restoreSetupBuilding, stageSetupBuilding } from '../utils/buildingSetupPersistence.js';
 
 
-export default function BuildingInitialSetupDialog({ open, onClose, projectName, onSaved }) {
+export default function BuildingInitialSetupDialog({ open, onClose, projectName, onSaved, mandatory = false }) {
   const [buildings, setBuildings] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(newBuildingSetupDraft);
@@ -95,6 +96,7 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
     setError('');
     try {
       const staged = stageSetupBuilding(buildings, draft, selectedId);
+      if (mandatory) validateInitialBuildings(staged);
       if (!closeAfterSave && !staged.length) throw new Error('동명과 라인 정보를 입력해주세요.');
       const changes = createSetupSaveChanges(staged);
       let saved = staged;
@@ -103,8 +105,12 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
         if (error) throw error;
         if (!Array.isArray(data)) throw new Error('저장 결과를 확인하지 못했습니다. 다시 열어 확인해주세요.');
         saved = data.map(restoreSetupBuilding).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+      }
+      if (mandatory) validateInitialBuildings(saved);
+      if (changes.length || mandatory) {
         onSaved?.(projectName, Object.fromEntries(saved.map(building => [building.name, building.config])));
       }
+      if (mandatory) return;
       setBuildings(saved);
       const current = saved.find(building => building.name === draft.name.trim());
       if (current) { setSelectedId(current.id); setDraft(structuredClone(current)); }
@@ -126,7 +132,7 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
   return (
     <Dialog
       open={open}
-      onClose={handleClose}
+      onClose={mandatory ? undefined : handleClose}
       maxWidth={false}
       aria-labelledby="building-initial-setup-title"
       slotProps={{
@@ -145,14 +151,16 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
         id="building-initial-setup-title"
         sx={{ py: 1.5, pr: 6, borderBottom: '1px solid #e2e8f0', color: '#0f172a', fontSize: '1.05rem', fontWeight: 900 }}
       >
-        {buildings.some(building => building.originalConfig) ? '골구도 설정' : '골구도 초기설정'}
+        {mandatory ? '골구도 최초 설정' : buildings.some(building => building.originalConfig) ? '골구도 설정' : '골구도 초기설정'}
         <Typography component="span" sx={{ ml: 2, color: '#64748b', fontSize: '0.8rem' }}>{projectName}</Typography>
-        <IconButton aria-label="골구도 저장 후 닫기" disabled={saving} onClick={handleClose} sx={{ position: 'absolute', top: 8, right: 8 }}>
+        {mandatory ? <Button disabled={saving} sx={{ ml: 2 }} onClick={() => {
+          if (loadFailed || loading || window.confirm('입력 중인 내용은 저장되지 않습니다. 최초 설정 안내로 돌아가시겠습니까?')) onClose();
+        }}>안내로 돌아가기</Button> : <IconButton aria-label="골구도 저장 후 닫기" disabled={saving} onClick={handleClose} sx={{ position: 'absolute', top: 8, right: 8 }}>
           <CloseRoundedIcon />
-        </IconButton>
+        </IconButton>}
       </DialogTitle>
       {loading && <Alert severity="info">골구도를 불러오는 중입니다.</Alert>}
-      {error && <Alert severity="error" action={<Button color="inherit" size="small" disabled={saving} onClick={() => {
+      {error && <Alert severity="error" action={mandatory ? undefined : <Button color="inherit" size="small" disabled={saving} onClick={() => {
         if (loadFailed || window.confirm('저장하지 못한 내용이 사라집니다. 저장하지 않고 닫으시겠습니까?')) onClose();
       }}>저장하지 않고 닫기</Button>}>{error}</Alert>}
       {draft.unsupported && <Alert severity="warning">이 동은 별도 골구도 형식으로 기존 현장관리에서 수정할 수 있습니다.</Alert>}
@@ -263,8 +271,8 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
               )}
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 2, py: 1.5, flexWrap: 'wrap', flexShrink: 0, borderTop: '1px solid #e2e8f0', bgcolor: '#ffffff' }}>
-                <Typography sx={{ color: '#64748b', fontSize: '0.75rem' }}>창을 닫으면 변경 내용이 현장에 저장됩니다.</Typography>
-                <Button variant="contained" disabled={saving || loading || loadFailed || Boolean(draft.unsupported)} onClick={() => saveBuildings()}>{saving ? '저장 중…' : draft.originalConfig ? '수정' : '저장'}</Button>
+                <Typography sx={{ color: '#64748b', fontSize: '0.75rem' }}>{mandatory ? '여러 동은 동 추가 후 한 번에 저장하세요.' : '창을 닫으면 변경 내용이 현장에 저장됩니다.'}</Typography>
+                <Button variant="contained" disabled={saving || loading || loadFailed || Boolean(draft.unsupported)} onClick={() => saveBuildings()}>{saving ? '저장 중…' : mandatory ? '저장 후 시작' : draft.originalConfig ? '수정' : '저장'}</Button>
               </Box>
             </Box>
         </Box>

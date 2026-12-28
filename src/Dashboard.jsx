@@ -1,5 +1,7 @@
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import {SignupInbox} from './components/SignupReview.jsx';
+import BuildingStartup from './components/BuildingStartup.jsx';
+import { buildingStartup } from './utils/buildingStartup.js';
 import LaborStatementSettings from './page/LaborStatementSettings.jsx';
 import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
@@ -504,12 +506,13 @@ const resolveUserRole = (profile) => {
 };
 
 export default function Dashboard({ user, userProfile, onLogout }) {
+  const [entrance, setEntrance] = useState('pending');
   useEffect(() => {
     // The Windows shell uses its local title bar on sign-in and offline pages.
     const syncFrame = () => window.dispatchEvent(new Event('wooklim-frame-change'));
     syncFrame();
     return syncFrame;
-  }, []);
+  }, [entrance]);
   const [mainHeaderContainer, setMainHeaderContainer] = useState(null);
   const [progressActions, setProgressActions] = useState(null);
   const dashboardScaleStorageKey = `${DASHBOARD_SCALE_STORAGE_KEY}:${
@@ -546,6 +549,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const isManagementRole = ['관리자', '최고관리자'].includes(userRole);
   const [runtimeAccess, setRuntimeAccess] = useState(null);
   const [runtimeAccessReady, setRuntimeAccessReady] = useState(false);
+  const [startupRetry, setStartupRetry] = useState(0);
 
   useEffect(() => {
     const documentElement = document.documentElement;
@@ -791,7 +795,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       window.clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [user?.id]);
+  }, [user?.id, startupRetry]);
 
   const dashboardStorageBase = `constructionManagementDashboard:${
     user?.id || user?.email || 'anonymous'
@@ -2955,6 +2959,40 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const viewTitle = (view) => view === 'feedback' && isSuperAdmin ? '건의·오류 관리' : viewTitles[view];
   const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitle(workspaceView);
 
+  // Resolve once per login. Later site switches and background refreshes must
+  // never unmount a working document, even if a read temporarily fails.
+  if (entrance === 'pending' || entrance === 'required') {
+    const status = entrance === 'required' && activeProjectName === fallbackProjectName
+      && hasPermission('construction.progress.view', activeProjectName) !== false
+      ? 'required' : buildingStartup({
+      role: userRole, organization: userProfile?.organization_type,
+      home: fallbackProjectName, project: activeProjectName,
+      accessReady: runtimeAccessReady,
+      canSetUp: hasPermission('construction.progress.view', activeProjectName),
+      ready: buildingConfigsReady, failed: buildingLoadFailed, units: totalUnits,
+    });
+    if (status !== 'ready') {
+      if (status === 'required' && entrance === 'pending') setEntrance('required');
+      return <BuildingStartup key={activeProjectName} status={status}
+        projectName={activeProjectName} onLogout={onLogout}
+        onRetry={() => {
+          setRuntimeAccessReady(false);
+          setStartupRetry(count => count + 1);
+          setBuildingConfigSnapshot(null);
+          setBuildingSetupVersion(version => version + 1);
+        }}
+        onSaved={(projectName, configs) => {
+          if (projectName !== activeProjectName) return;
+          setBuildingConfigSnapshot({ projectName, configs });
+          setBuildingSetupVersion(version => version + 1);
+          setCurrentView('main');
+          setManagementArea(MANAGEMENT_AREA_CONSTRUCTION);
+          setEntrance('configured');
+        }}/>;
+    }
+    setEntrance('normal');
+  }
+
   return (
     <DashboardToastContext.Provider value={showDashboardToast}>
     <DraftNavigation.Provider value={drafts.context}>
@@ -2968,6 +3006,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       }}
     >
       <StaffAlertsProvider
+        skipLogin={entrance === 'configured'}
         enabled={userRole === '담당자' && runtimeAccessReady}
         userId={user?.id || activeUserProfile?.auth_user_id}
         projectName={activeProjectName}
