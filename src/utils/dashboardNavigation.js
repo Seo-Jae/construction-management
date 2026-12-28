@@ -3,9 +3,11 @@ export function isWeeklyOverviewHidden(role, view) {
   return role === '담당자' && (view === 'weekly-overview' || view === 'weekly-overview-archive');
 }
 
-// Pause the insulation screen without removing its saved data, permissions or favorites.
+// Keep hidden views out of menus, shortcuts and session restore without changing stored grants.
 export function isDashboardViewHidden(role, view) {
-  return view === 'option-insulation-status' || isWeeklyOverviewHidden(role, view);
+  return view === 'option-insulation-status'
+    || (role === '담당자' && view === 'attendance')
+    || isWeeklyOverviewHidden(role, view);
 }
 
 // Use the same destination for the top menu and returning from another business area.

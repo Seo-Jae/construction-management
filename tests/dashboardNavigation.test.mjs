@@ -11,6 +11,16 @@ test('only the insulation option screen is paused for every role, including duri
   }
 });
 
+test('근태관리는 담당자 메뉴와 복원 대상에서만 제외한다', () => {
+  assert.equal(isDashboardViewHidden('담당자', 'attendance'), true);
+  for (const role of ['관리자', '최고관리자', '안전관리자']) {
+    assert.equal(isDashboardViewHidden(role, 'attendance'), false);
+  }
+  for (const view of ['main', 'approval-inbox', 'organization-chart', 'daily', 'labor-contract']) {
+    assert.equal(isDashboardViewHidden('담당자', view), false);
+  }
+});
+
 test('staff keep weekly report submission but not the weekly overview or its archive', () => {
   for (const view of ['weekly-overview', 'weekly-overview-archive']) {
     assert.equal(isWeeklyOverviewHidden('담당자', view), true);
