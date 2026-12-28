@@ -1,0 +1,157 @@
+.erp-signin {
+  --signin-steel: #205e8d;
+  --signin-line: #d2dfeb;
+  --signin-muted: #536c82;
+  --signin-gap: clamp(22px, 3.5vw, 36px);
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 20px clamp(16px, 4.4vw, 48px);
+  color: #162f47;
+  background: #eff4f9;
+  font: 14px/1.5 var(--erp-font, "Malgun Gothic", sans-serif);
+  letter-spacing: -.02em;
+  color-scheme: light;
+}
+
+.erp-signin :is(button, input) {
+  padding: 0;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  letter-spacing: inherit;
+}
+.erp-signin button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.erp-signin button:disabled { opacity: .65; cursor: wait; }
+.erp-signin button:focus-visible { outline: 2px solid var(--signin-steel); outline-offset: 2px; }
+.erp-signin svg { font-size: 18px; }
+
+.signin-sheet {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  width: min(100%, 868px);
+  min-width: 0;
+  background: white;
+  border: 1px solid #ccd9e4;
+  border-top: 4px solid var(--signin-steel);
+  border-radius: 7px;
+  box-shadow: 0 10px 32px #143b6011;
+  overflow: hidden;
+}
+.signin-sheet > section { padding: var(--signin-gap); min-width: 0; }
+.signin-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
+.signin-brand img { width: 48px; height: 43px; object-fit: contain; }
+.signin-brand h1 { margin: 0; font-size: 23px; line-height: 1.4; letter-spacing: -.055em; }
+.signin-brand b { color: var(--signin-steel); font: 700 21px Arial, sans-serif; letter-spacing: -.025em; }
+.signin-brand small { display: block; margin-top: 3px; font: 600 9px/1.3 Arial, sans-serif; letter-spacing: .17em; color: #526e86; }
+
+.signin-account form { display: grid; gap: 15px; }
+.signin-account label { display: block; font-size: 13px; font-weight: 600; }
+.signin-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 0 12px;
+  height: 42px;
+  border: 1px solid #b6c9da;
+  border-radius: 4px;
+  color: #627e96;
+}
+.signin-input:focus-within { border-color: var(--signin-steel); box-shadow: 0 0 0 2px #23649b1a; }
+.signin-input input { flex: 1; height: 94%; color: #152d43; outline: none; }
+.signin-input button { align-self: stretch; width: 40px; margin-right: -10px; }
+.signin-input button:hover, .signin-input button[aria-pressed=true] { color: var(--signin-steel); }
+.signin-account .signin-remember {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  font-weight: 400;
+  color: #445e76;
+  cursor: pointer;
+}
+.signin-remember input { width: 15px; height: 15px; margin: 0; accent-color: var(--signin-steel); cursor: pointer; }
+.signin-account .signin-submit {
+  gap: 10px;
+  height: 42px;
+  background: var(--signin-steel);
+  color: #fff;
+  border-radius: 4px;
+  font-weight: 700;
+}
+.signin-submit:hover:not(:disabled) { background: #164c77; }
+.signin-account footer, .signin-news header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.signin-account footer {
+  margin-top: 21px;
+  padding-top: 15px;
+  color: var(--signin-muted);
+  border-top: 1px solid var(--signin-line);
+  font-size: 12px;
+}
+.erp-signin .signin-link { color: var(--signin-steel); font-weight: 700; font-size: 13px; min-height: 26px; gap: 3px; }
+.signin-link:hover { text-decoration: underline; }
+.signin-link svg { font-size: 16px; }
+
+.signin-sheet .signin-news {
+  display: flex;
+  flex-direction: column;
+  background: #f5f9fc;
+  border-left: 1px solid var(--signin-line);
+  padding-bottom: 0;
+}
+.signin-news header { border-bottom: 2px solid #486886; padding-bottom: 12px; }
+.signin-news h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.signin-news .signin-notice {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 1px;
+  border-bottom: 1px solid var(--signin-line);
+  font-size: 13px;
+}
+.signin-notice:hover { background: #edf5fb; }
+.signin-notice span { border-radius: 3px; font-weight: 700; font-size: 11px; padding: 2px 8px; background: #dfedf9; color: #245e8f; }
+.signin-notice span[data-category="안내"] { color: #22675c; background: #e5f1ef; }
+.signin-notice strong { font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }
+.signin-notice time { font: 12px Arial, sans-serif; color: var(--signin-muted); }
+.signin-news img {
+  width: calc(100% + 2 * var(--signin-gap));
+  margin: auto calc(-1 * var(--signin-gap)) 0;
+  padding-top: 12px;
+  opacity: .72;
+  pointer-events: none;
+}
+
+@media (max-width: 840px) {
+  .erp-signin { --signin-gap: 22px; }
+  .signin-news .signin-notice { grid-template-columns: auto 1fr; gap: 5px 8px; }
+  .signin-notice time { grid-column: 2; }
+}
+@media (max-width: 680px) {
+  .erp-signin { --signin-gap: 18px; padding: 16px 10px; }
+  .signin-sheet { grid-template-columns: 1fr; max-width: 440px; }
+  .signin-sheet .signin-news { border-left: 0; border-top: 1px solid var(--signin-line); padding-bottom: var(--signin-gap); }
+  .signin-news img { display: none; }
+  .signin-brand { margin-bottom: 20px; }
+  .signin-news .signin-notice { padding: 10px 0; }
+}
+@media (pointer: coarse) {
+  .signin-input input { font-size: 16px; }
+  .signin-input, .erp-signin button, .signin-remember { min-height: 44px; }
+}

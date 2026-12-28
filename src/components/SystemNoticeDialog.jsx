@@ -99,9 +99,11 @@ export default function SystemNoticeDetailDialog({
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
                 placeholder="제목·내용 검색"
-                inputProps={{ 'aria-label': '공지사항 검색' }}
-                InputProps={{
-                  startAdornment: <SearchIcon sx={{ mr: 0.7, color: '#94a3b8', fontSize: 18 }} />,
+                slotProps={{
+                  htmlInput: { 'aria-label': '공지사항 검색' },
+                  input: {
+                    startAdornment: <SearchIcon sx={{ mr: 0.7, color: '#94a3b8', fontSize: 18 }} />,
+                  },
                 }}
                 sx={{ bgcolor: '#ffffff' }}
               />

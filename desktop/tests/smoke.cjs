@@ -24,6 +24,12 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   }
   assert.ok(body.includes('로그인'), 'Production login screen rendered');
   assert.ok(contents.getURL().startsWith(home));
+  if (process.argv.includes('--signin-layout')) {
+    await require('./signin-layout.cjs')({ mainWindow, pageView, contents, output });
+    clearTimeout(timeout);
+    app.quit();
+    return;
+  }
   assert.equal(await contents.executeJavaScript('typeof window.require'), 'undefined');
   const prefs = contents.getLastWebPreferences();
   assert.equal(prefs.nodeIntegration, false);

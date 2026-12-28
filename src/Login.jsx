@@ -1,21 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Alert } from '@mui/material';
 import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  Divider,
-  FormControlLabel,
-  Paper,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-} from '@mui/material';
+  ArrowForward, ChevronRight, LockOutlined, MailOutlined, NotificationsNone,
+  VisibilityOffOutlined, VisibilityOutlined,
+} from '@mui/icons-material';
+import './Login.css';
 import SignupWizard from './components/SignupWizard.jsx';
 import { supabase } from './supabaseClient';
 import SystemNoticeDetailDialog from './components/SystemNoticeDialog.jsx';
-import { fetchSystemNotices } from './utils/systemNotices.js';
+import { fetchSystemNotices, formatSystemNoticeDate } from './utils/systemNotices.js';
 
 const DEFAULT_NOTICES = [
   {
@@ -46,32 +39,13 @@ const DEFAULT_NOTICES = [
 
 const REMEMBERED_EMAIL_KEY = 'wooklim-remembered-login-email';
 
-const formatNoticeDate = (value) => {
-  if (!value) return '';
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return String(value).slice(0, 10).replace(/-/g, '.');
-  }
-
-  return new Intl.DateTimeFormat('ko-KR', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
-    .format(date)
-    .replace(/\. /g, '.')
-    .replace(/\.$/, '');
-};
-
 export default function Login({ loginNotice = '' }) {
   const [signupOpen, setSignupOpen] = useState(false);
   const [email, setEmail] = useState(() =>
     window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || '',
   );
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberEmail, setRememberEmail] = useState(() =>
     Boolean(window.localStorage.getItem(REMEMBERED_EMAIL_KEY)),
   );
@@ -175,6 +149,7 @@ export default function Login({ loginNotice = '' }) {
     event.preventDefault();
     if (loading || signupOpen) return;
 
+    setShowPassword(false);
     setLoading(true);
     setMessage(null);
 
@@ -211,22 +186,13 @@ export default function Login({ loginNotice = '' }) {
     }
   };
 
+  const showNotice = (id) => {
+    setSelectedNoticeId(id);
+    setNoticeViewerOpen(true);
+  };
+
   return (
-    <Box
-      sx={{
-        minHeight: '100dvh',
-        bgcolor: '#eef3f8',
-        background:
-          'linear-gradient(135deg, #e9eff6 0%, #f8fafc 48%, #e7edf5 100%)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        px: { xs: 2, md: 4, xl: 7 },
-        py: { xs: 2, md: 1.5 },
-        position: 'relative',
-        overflow: 'hidden',
-      }}
-    >
+    <main className="erp-signin">
       {signupOpen && (
         <SignupWizard
           projects={visibleProjectOptions}
@@ -243,317 +209,129 @@ export default function Login({ loginNotice = '' }) {
         onSelect={setSelectedNoticeId}
         onClose={() => setNoticeViewerOpen(false)}
       />
-      <Box
-        sx={{
-          position: 'absolute',
-          top: -180,
-          left: -160,
-          width: 520,
-          height: 520,
-          borderRadius: '50%',
-          bgcolor: 'rgba(15, 83, 140, 0.07)',
-        }}
-      />
 
-      <Box
-        sx={{
-          position: 'absolute',
-          right: -180,
-          bottom: -240,
-          width: 620,
-          height: 620,
-          borderRadius: '50%',
-          bgcolor: 'rgba(30, 64, 175, 0.06)',
-        }}
-      />
-
-      <Paper
-        elevation={0}
-        sx={{
-          width: '100%',
-          maxWidth: 1220,
-          minHeight: { xs: 'auto', md: 'clamp(680px, calc(100dvh - 24px), 736px)' },
-          borderRadius: { xs: 3, md: 4 },
-          border: '1px solid rgba(148, 163, 184, 0.28)',
-          boxShadow: '0 28px 75px rgba(15, 23, 42, 0.14)',
-          overflow: 'hidden',
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: '1fr',
-            md: 'minmax(0, 0.9fr) minmax(0, 1.1fr)',
-          },
-          position: 'relative',
-          zIndex: 1,
-          bgcolor: '#ffffff',
-        }}
-      >
-        <Box
-          sx={{
-            minHeight: { xs: 820, sm: 680, md: 0 },
-            px: { xs: 3, sm: 5, md: 4, lg: 6 },
-            py: { xs: 3, md: 3.5 },
-            display: 'flex',
-            flexDirection: 'column',
-            bgcolor: '#ffffff',
-            position: 'relative',
-          }}
-        >
-          <Box
-            sx={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 6,
-              background:
-                'linear-gradient(90deg, #0f4c81 0%, #1478bd 55%, #52a9d8 100%)',
-            }}
-          />
-
-          <Box sx={{ mb: 2.3 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.6, mb: 1.5 }}>
-              {!logoError ? (
-                <Box
-                  component="img"
-                  src="/images/wooklim-logo.png"
-                  alt="욱림건설 로고"
-                  onError={() => setLogoError(true)}
-                  sx={{ width: 58, height: 58, objectFit: 'contain' }}
-                />
-              ) : (
-                <Box
-                  sx={{
-                    width: 58,
-                    height: 58,
-                    borderRadius: 2,
-                    bgcolor: '#0f4c81',
-                    color: '#ffffff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '1.35rem',
-                    fontWeight: 900,
-                  }}
-                >
-                  욱림
-                </Box>
-              )}
-
-              <Box sx={{ minWidth: 0 }}>
-                <Typography
-                  sx={{
-                    color: '#64748b',
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    letterSpacing: '0.16em',
-                  }}
-                >
-                  WOOKLIM CONSTRUCTION
-                </Typography>
-                <Typography
-                  component="h1"
-                  sx={{
-                    mt: 0.25,
-                    color: '#0f172a',
-                    fontSize: { xs: '1.22rem', sm: '1.38rem' },
-                    lineHeight: 1.35,
-                    fontWeight: 900,
-                    letterSpacing: '-0.035em',
-                  }}
-                >
-                  (주)욱림건설 공사관리 시스템
-                </Typography>
-              </Box>
-            </Box>
-
-            <ToggleButtonGroup
-              exclusive
-              fullWidth
-              size="small"
-              value="login"
-              onChange={(_event, value) => {
-                if (value === 'signup' && !loading) setSignupOpen(true);
-              }}
-              sx={{
-                mt: 1.3,
-                '& .MuiToggleButton-root': {
-                  py: 0.8,
-                  fontWeight: 900,
-                  borderColor: '#cbd5e1',
-                },
-                '& .Mui-selected': {
-                  color: '#0f6fae !important',
-                  bgcolor: '#eaf5fc !important',
-                },
-              }}
-            >
-              <ToggleButton value="login">로그인</ToggleButton>
-              <ToggleButton value="signup" disabled={loading} aria-haspopup="dialog" aria-expanded={signupOpen}>회원가입</ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
-
+      <div className="signin-sheet">
+        <section aria-label="로그인" className="signin-account">
+          <header className="signin-brand">
+            {!logoError && (
+              <img src="/images/wooklim-logo.png" alt="" onError={() => setLogoError(true)} />
+            )}
+            <div>
+              <h1>욱림건설 <b>ERP</b></h1>
+              <small>WOOKLIM CONSTRUCTION</small>
+            </div>
+          </header>
           {message && (
-            <Alert severity={message.severity} sx={{ mb: 2, fontSize: '0.76rem' }}>
+            <Alert severity={message.severity} sx={{ mb: 2, fontSize: 13 }}>
               {message.text}
             </Alert>
           )}
-
-            <Box component="form" onSubmit={handleLogin} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <TextField
-                label="이메일"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                fullWidth
-                autoComplete="email"
-                disabled={loading}
-              />
-              <TextField
-                label="비밀번호"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                fullWidth
-                autoComplete="current-password"
-                disabled={loading}
-              />
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={rememberEmail}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setRememberEmail(checked);
-
-                      if (!checked) {
-                        window.localStorage.removeItem(
-                          REMEMBERED_EMAIL_KEY,
-                        );
-                      }
-                    }}
-                    disabled={loading}
-                  />
-                }
-                label="아이디 기억하기"
-                sx={{
-                  mt: -0.7,
-                  mb: -0.6,
-                  width: 'fit-content',
-                  '& .MuiFormControlLabel-label': {
-                    color: '#64748b',
-                    fontSize: '0.76rem',
-                  },
-                }}
-              />
-              <Button
-                type="submit"
-                variant="contained"
-                size="large"
-                disabled={loading}
-                sx={{
-                  mt: 0.7,
-                  height: 54,
-                  bgcolor: '#0f6fae',
-                  fontWeight: 900,
-                  boxShadow: 'none',
-                  '&:hover': { bgcolor: '#0b5f98' },
-                }}
-              >
-                {loading ? '로그인 중...' : '로그인'}
-              </Button>
-            </Box>
-
-
-          <Box sx={{ mt: 'auto', pt: 2.5 }}>
-            <Divider />
-            <Typography sx={{ mt: 1.6, color: '#94a3b8', fontSize: '0.7rem', lineHeight: 1.65 }}>
-              회원가입 후 관리자 승인이 완료되어야 이용할 수 있습니다.
-              <br />
-              인증메일이 발송된 경우 메일의 링크를 먼저 눌러주세요. 신규 현장도 회원가입 시 신청할 수 있습니다.
-            </Typography>
-          </Box>
-        </Box>
-
-        <Box
-          sx={{
-            px: { xs: 3, sm: 5, md: 6 },
-            py: { xs: 4, md: 6 },
-            background:
-              'linear-gradient(145deg, #0d3f69 0%, #0f5588 55%, #0b6d9f 100%)',
-            color: '#ffffff',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          <Box sx={{ position: 'absolute', width: 340, height: 340, borderRadius: '50%', right: -150, top: -120, bgcolor: 'rgba(255,255,255,0.06)' }} />
-          <Box sx={{ position: 'absolute', width: 250, height: 250, borderRadius: '50%', left: -120, bottom: -110, bgcolor: 'rgba(255,255,255,0.045)' }} />
-
-          <Box sx={{ position: 'relative', zIndex: 1 }}>
-            <Typography sx={{ color: '#99d8ff', fontSize: '0.72rem', fontWeight: 900, letterSpacing: '0.2em' }}>
-              NOTICE & UPDATE
-            </Typography>
-            <Typography sx={{ mt: 0.7, fontSize: { xs: '1.45rem', md: '1.7rem' }, fontWeight: 900, letterSpacing: '-0.035em' }}>
-              공지사항
-            </Typography>
-            <Typography sx={{ mt: 0.8, color: 'rgba(255,255,255,0.72)', fontSize: '0.82rem', lineHeight: 1.7 }}>
-              공사관리 시스템의 주요 안내와 업데이트 내용을 확인해주세요.
-            </Typography>
-
-            <Box sx={{ mt: 3.2, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-              {notices.slice(0, 3).map((notice, index) => (
-                <Box
-                  key={notice.id}
-                  component="button"
+          <form onSubmit={handleLogin} aria-label="계정 로그인">
+            <div>
+              <label htmlFor="signin-email">이메일</label>
+              <div className="signin-input">
+                <MailOutlined />
+                <input
+                  id="signin-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={loading}
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="signin-password">비밀번호</label>
+              <div className="signin-input">
+                <LockOutlined />
+                <input
+                  id="signin-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={loading}
+                />
+                <button
                   type="button"
-                  onClick={() => {
-                    setSelectedNoticeId(notice.id);
-                    setNoticeViewerOpen(true);
-                  }}
-                  sx={{
-                    width: '100%',
-                    p: 2,
-                    display: 'block',
-                    color: 'inherit',
-                    textAlign: 'left',
-                    font: 'inherit',
-                    cursor: 'pointer',
-                    borderRadius: 2,
-                    border: '1px solid rgba(255,255,255,0.13)',
-                    bgcolor: index === 0 ? 'rgba(255,255,255,0.13)' : 'rgba(255,255,255,0.075)',
-                    backdropFilter: 'blur(8px)',
-                    '&:hover': { bgcolor: 'rgba(255,255,255,0.17)' },
-                  }}
+                  aria-label="비밀번호 표시"
+                  aria-pressed={showPassword}
+                  disabled={loading}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => setShowPassword((shown) => !shown)}
                 >
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.65 }}>
-                    <Box sx={{ px: 0.8, py: 0.25, borderRadius: 999, bgcolor: 'rgba(126, 211, 255, 0.16)', color: '#bceaff', fontSize: '0.65rem', fontWeight: 900 }}>
-                      {notice.category}
-                    </Box>
-                    <Typography sx={{ color: 'rgba(255,255,255,0.55)', fontSize: '0.66rem' }}>
-                      {formatNoticeDate(notice.published_at || notice.updated_at)}
-                    </Typography>
-                  </Box>
-                  <Typography sx={{ color: '#ffffff', fontSize: '0.87rem', fontWeight: 900, lineHeight: 1.5 }}>
-                    {notice.title}
-                  </Typography>
-                  <Typography sx={{ mt: 0.55, color: 'rgba(255,255,255,0.7)', fontSize: '0.72rem', lineHeight: 1.65 }}>
-                    {notice.summary || notice.content}
-                  </Typography>
-                </Box>
-              ))}
-            </Box>
+                  {showPassword ? <VisibilityOffOutlined /> : <VisibilityOutlined />}
+                </button>
+              </div>
+            </div>
+            <label className="signin-remember">
+              <input
+                type="checkbox"
+                checked={rememberEmail}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setRememberEmail(checked);
+                  if (!checked) window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+                }}
+                disabled={loading}
+              />
+              아이디 기억하기
+            </label>
+            <button className="signin-submit" type="submit" disabled={loading}>
+              {loading ? '로그인 중...' : <>로그인 <ArrowForward /></>}
+            </button>
+          </form>
+          <footer>
+            처음 이용하시나요?
+            <button
+              type="button"
+              className="signin-link"
+              disabled={loading}
+              aria-haspopup="dialog"
+              aria-expanded={signupOpen}
+              onClick={() => {
+                setShowPassword(false);
+                setSignupOpen(true);
+              }}
+            >
+              회원가입 <ChevronRight />
+            </button>
+          </footer>
+        </section>
 
-            <Typography sx={{ mt: 3, color: 'rgba(255,255,255,0.47)', fontSize: '0.66rem' }}>
-              © 2026 WOOKLIM CONSTRUCTION. All rights reserved.
-            </Typography>
-          </Box>
-        </Box>
-      </Paper>
-    </Box>
+        <section className="signin-news" aria-label="공지사항">
+          <header>
+            <h2><NotificationsNone /> 공지사항</h2>
+            <button
+              type="button"
+              className="signin-link"
+              aria-haspopup="dialog"
+              onClick={() => showNotice(notices[0]?.id)}
+            >
+              전체 보기 <ChevronRight />
+            </button>
+          </header>
+          {notices.slice(0, 3).map((notice) => (
+            <button
+              type="button"
+              key={notice.id}
+              className="signin-notice"
+              aria-haspopup="dialog"
+              onClick={() => showNotice(notice.id)}
+            >
+              <span data-category={notice.category}>{notice.category}</span>
+              <strong>{notice.title}</strong>
+              <time>{formatSystemNoticeDate(notice.published_at || notice.updated_at)}</time>
+            </button>
+          ))}
+          <img src="/images/signin-site.svg" alt="" />
+        </section>
+      </div>
+    </main>
   );
 }
