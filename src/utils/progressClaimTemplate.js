@@ -472,8 +472,10 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
     cell.border = borderStyle;
   }
 
-  const widths = [12, 18, 16, 10, 28, 36, 9, 13, 14, 14, 14, 15, 15, 15, 16,
-    13, 15, 15, 15, 16, 13, 15, 15, 15, 16, 13, 15, 15, 15, 16, 12];
+  const moneyWidth = 16, quantityWidth = 13;
+  const progressWidths = [quantityWidth, moneyWidth, moneyWidth, moneyWidth, moneyWidth];
+  const widths = [12, 18, 16, 10, 28, 36, 9, quantityWidth, ...Array(7).fill(moneyWidth),
+    ...progressWidths, ...progressWidths, ...progressWidths, 12];
   widths.forEach((width, i) => { worksheet.getColumn(i + 1).width = width; });
   worksheet.getColumn(STANDARD_CLAIM_ITEM_KEY_COLUMN).hidden = true;
   worksheet.getRow(6).height = 24;
@@ -483,6 +485,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
   const orderedContractRows = [...contractRows].sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   function writeRow(r, values, sourceKey) {
     const row = worksheet.getRow(r);
+    row.height = 19.5;
     const prior = isNewContractTemplate ? null : previousBySourceKey.get(sourceKey);
     row.values = [
       ...values,
@@ -501,7 +504,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
     for (let col = 1; col < STANDARD_CLAIM_ITEM_KEY_COLUMN; col++) {
       const cell = row.getCell(col);
       cell.font = { name: '맑은 고딕', size: 9 };
-      cell.alignment = { vertical: 'middle', ...(col <= 4 && { horizontal: 'center' }), wrapText: col === 5 || col === 6 };
+      cell.alignment = { vertical: 'middle', ...(col <= 4 && { horizontal: 'center' }), shrinkToFit: true };
       cell.border = borderStyle;
       if (col >= 8) cell.numFmt = col === 31 ? '0.00%' : '#,##0;(#,##0);"-"';
       if ((col >= 21 && col <= 25) || (isNewContractTemplate && col >= 2 && col <= 11)) cell.fill = worksheet.getCell('B3').fill;

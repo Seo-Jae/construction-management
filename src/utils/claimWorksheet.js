@@ -8,26 +8,27 @@ const column = (key, label, width, numeric = false, format = {}) => ({
   key, label, width, numeric, readonly: true,
   defaultFormat: { shrink: true, ...(numeric && !format.numberFormat && accounting), ...format },
 });
-const amount = (key, label) => column(key, label, 124, true);
+const money = (key, label, format) => column(key, label, 130, true, format);
+const quantity = (key, label, format) => column(key, label, 95, true, format);
 const description = (key, label, width) => column(key, label, width, false, { wrap: false });
 export const claimColumns = [
   description('item_name', '품명', 180),
   description('specification', '규격', 245), column('unit', '단위', 48),
-  column('contract_quantity', '계약 수량', 95, true),
-  column('material_unit_price', '재료비 단가', 90, true), amount('contract_material_amount', '재료비 금액'),
-  column('labor_unit_price', '노무비 단가', 90, true), amount('contract_labor_amount', '노무비 금액'),
-  column('expense_unit_price', '경비 단가', 90, true), amount('contract_expense_amount', '경비 금액'),
-  column('contractUnitPrice', '합계 단가', 95, true, { bold: true }),
-  column('contract', '합계 금액', 130, true, { bold: true }),
-  column('previous_quantity', '전회 누계 수량', 95, true), amount('previous', '전회 누계 금액'),
-  { ...column('current_quantity', '금회 수량', 100, true, { fill: currentFill, color: '#124c88', bold: true }),
+  quantity('contract_quantity', '계약 수량'),
+  money('material_unit_price', '재료비 단가'), money('contract_material_amount', '재료비 금액'),
+  money('labor_unit_price', '노무비 단가'), money('contract_labor_amount', '노무비 금액'),
+  money('expense_unit_price', '경비 단가'), money('contract_expense_amount', '경비 금액'),
+  money('contractUnitPrice', '합계 단가', { bold: true }),
+  money('contract', '합계 금액', { bold: true }),
+  quantity('previous_quantity', '전회 누계 수량'), money('previous', '전회 누계 금액'),
+  { ...quantity('current_quantity', '금회 수량', { fill: currentFill, color: '#124c88', bold: true }),
     readonly: false, convertInput(value, link) {
       if (link) throw Error('금회 수량은 값이나 계산식으로 붙여넣어 주세요.');
       return typeof value === 'string' && value.trim().startsWith('=') ? completeFormula(value.trim()) : value;
     } },
-  column('current', '금회 금액', 124, true, { fill: currentFill }), column('cumulative_quantity', '누계 수량', 95, true),
-  amount('cumulative', '누계 금액'), column('remainingQuantity', '잔여 수량', 95, true),
-  amount('remaining', '잔여 금액'), column('cumulative_rate', '진행률', 86, true, { numberFormat: 'percent', decimals: 2 }),
+  money('current', '금회 금액', { fill: currentFill }), quantity('cumulative_quantity', '누계 수량'),
+  money('cumulative', '누계 금액'), quantity('remainingQuantity', '잔여 수량'),
+  money('remaining', '잔여 금액'), column('cumulative_rate', '진행률', 86, true, { numberFormat: 'percent', decimals: 2 }),
   column('processLabel', '공정 연결', 154, false, { color: '#145997', underline: true }),
 ];
 

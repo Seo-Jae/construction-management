@@ -56,6 +56,14 @@ test('기본 E~J 그룹을 접어도 원본 주소와 병합 머리글을 유지
   assert.equal(headings[2].find(c => c.tone.includes('lw-current-current')).column, 14);
 });
 
+test('비용 열을 접거나 펼쳐도 기성 단가와 금액, 수량은 각각 같은 기본 너비를 사용한다', () => {
+  const sheet = workbookLayout('claim', claimColumns, '2026-11', false);
+  assert.equal(sheet.rowHeight, 26);
+  const widths = letters => [...letters].map(letter => sheet.allPhysicalColumns[letter.charCodeAt(0) - 65].width);
+  assert.deepEqual(new Set(widths('EFGHIJKLNPRT')), new Set([130]));
+  assert.deepEqual(new Set(widths('DMOQS')), new Set([95]));
+});
+
 test('품명과 규격은 한 줄 고정, D~T는 회계 정수, U는 백분율로 표시한다', () => {
   assert.ok(claimColumns.every(c => !c.autoHeight));
   assert.ok(claimColumns.slice(0, 2).every(c => !c.defaultFormat.wrap && c.defaultFormat.shrink));

@@ -33,6 +33,11 @@ function checkGuide(sheet, row) {
 }
 
 function checkCurrentFill(sheet, row) {
+  assert.equal(sheet.getRow(row).height, 19.5);
+  assert.equal(sheet.getCell('F' + row).alignment.shrinkToFit, true);
+  for (let col = 8; col <= 30; col++) {
+    assert.equal(sheet.getColumn(col).width, [8, 16, 21, 26].includes(col) ? 13 : 16);
+  }
   const fill = col => sheet.getCell(col + row).fill?.fgColor?.argb;
   assert.equal(fill('U'), 'FFFFF2CC');
   for (const col of 'VWXY') assert.equal(fill(col), fill('U'));
