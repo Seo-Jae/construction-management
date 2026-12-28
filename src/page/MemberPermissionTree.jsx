@@ -34,7 +34,8 @@ export function MenuEditor({ menu, catalog, draft, scope, change }) {
   if (close && followsLaborEdit(draft.role)) {
     return (
       <div className="um-actions">
-        관리자와 최고관리자는 기존 내역서 작성 권한에 따라 월마감할 수 있습니다.
+        최고관리자와 관리자는 접근 가능한 현장에서 월마감이 기본 허용됩니다.
+        관리자의 노임 조회 또는 내역서 작성이 차단되면 월마감도 제한됩니다.
       </div>
     );
   }
@@ -76,14 +77,14 @@ export function MenuEditor({ menu, catalog, draft, scope, change }) {
         </div>
       )}
       {menu.actions.map((p) => {
-        const { base, common, project, direct, label, granted } = state(p.permission_key);
+        const { base, roleDefault, common, project, direct, label, granted } = state(p.permission_key);
         return (
           <div className="um-action" key={p.permission_key}>
             <div>
               <strong>{p.action_label}</strong>
               {p.is_preparing && ' · 준비 중'}
               <small>
-                {close ? '기본 미부여' : base ? '템플릿 허용' : '템플릿 미부여'} › 개인 {effectLabel[common]}
+                {close ? '기본 미부여' : roleDefault ? '관리자 기본 허용' : base ? '템플릿 허용' : '템플릿 미부여'} › 개인 {effectLabel[common]}
                 {effectiveScope !== '*' && ' › 현장 ' + effectLabel[project]}
               </small>
             </div>

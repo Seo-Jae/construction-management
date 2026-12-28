@@ -127,10 +127,33 @@ test('close has its own menu and cannot be copied or granted by template or batc
   };
   assert.equal(resolvePermission(template, base, LABOR_CLOSE).granted, false);
   assert.equal(resolvePermission(template, { ...base, role: '관리자' }, LABOR_CLOSE).granted, true);
-  assert.equal(resolvePermission(catalog, { ...base, role: '관리자' }, LABOR_CLOSE).granted, false);
+  assert.equal(resolvePermission(catalog, { ...base, role: '관리자' }, LABOR_CLOSE).granted, true);
   const grants = [{ scopeKey: '용인', permissionKey: LABOR_CLOSE, effect: 'allow' }];
   const member = { ...base, permissionOverrides: grants };
   assert.equal(resolvePermission(template, member, LABOR_CLOSE, '용인').granted, true);
   assert.equal(resolvePermission(template, member, LABOR_CLOSE, '서울').granted, false);
   assert.equal(resolvePermission(catalog, member, LABOR_CLOSE, '용인').granted, false);
+});
+
+test('admin workbook defaults do not leak to staff sharing the same template or to other actions', () => {
+  const empty = { templatePermissions: [] };
+  const permissions = (role) => [view, edit, LABOR_CLOSE, 'labor.cost.delete'].map(
+    (key) => resolvePermission(empty, { ...base, role, permissionOverrides: [] }, key, '용인').granted,
+  );
+  assert.deepEqual(permissions('관리자'), [true, true, true, false]);
+  assert.deepEqual(permissions('최고관리자'), [true, true, true, true]);
+  assert.deepEqual(permissions('담당자'), [false, false, false, false]);
+});
+
+test('admin view and write restrictions still apply by project and block closing', () => {
+  for (const key of [view, edit]) {
+    const draft = { ...base, role: '관리자', permissionOverrides: [
+      { scopeKey: '*', permissionKey: key, effect: 'deny' },
+      { scopeKey: '용인', permissionKey: key, effect: 'allow' },
+    ] };
+    for (const action of [edit, LABOR_CLOSE]) {
+      assert.equal(resolvePermission(catalog, draft, action, '용인').granted, true);
+      assert.equal(resolvePermission(catalog, draft, action, '서울').granted, false);
+    }
+  }
 });

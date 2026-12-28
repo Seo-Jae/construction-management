@@ -1,5 +1,8 @@
 export const LABOR_CLOSE = 'labor.statement.close';
 export const followsLaborEdit = (role) => role === '최고관리자' || role === '관리자';
+// Role defaults are not part of any shared template or account copy.
+const adminLaborDefault = (role, key) =>
+  role === '관리자' && (key === 'labor.cost.view' || key === 'labor.statement.manage');
 
 // Closing is never granted by an ordinary template, account copy or read-only batch.
 export function canCloseLaborMonth(role, project, canEdit, overrides = []) {
@@ -141,11 +144,13 @@ export function groupPermissions(permissions) {
 }
 
 export function resolvePermission(catalog, draft, key, scope = '*') {
+  const roleDefault = adminLaborDefault(draft.role, key);
   const base =
-    key !== LABOR_CLOSE &&
-    catalog.templatePermissions.some(
-      (p) => p.template_code === draft.permissionTemplateCode && p.permission_key === key,
-    );
+    roleDefault ||
+    (key !== LABOR_CLOSE &&
+      catalog.templatePermissions.some(
+        (p) => p.template_code === draft.permissionTemplateCode && p.permission_key === key,
+      ));
   const lookup = (s) =>
     draft.permissionOverrides.find((o) => o.permissionKey === key && o.scopeKey === s)?.effect;
   const common = lookup('*');
@@ -154,18 +159,22 @@ export function resolvePermission(catalog, draft, key, scope = '*') {
   const effect = project || common;
   const fixed = draft.role === '최고관리자';
   const close = key === LABOR_CLOSE;
+  const missingView =
+    roleDefault &&
+    key === 'labor.statement.manage' &&
+    !resolvePermission(catalog, draft, 'labor.cost.view', scope).granted;
   const granted = close
     ? canCloseLaborMonth(
         draft.role,
         scope,
         resolvePermission(catalog, draft, 'labor.statement.manage', scope).granted &&
-          (followsLaborEdit(draft.role) ||
-            resolvePermission(catalog, draft, 'labor.cost.view', scope).granted),
+          resolvePermission(catalog, draft, 'labor.cost.view', scope).granted,
         draft.permissionOverrides,
       )
-    : fixed || (effect ? effect === 'allow' : base);
+    : fixed || (!missingView && (effect ? effect === 'allow' : base));
   return {
     base,
+    roleDefault,
     common,
     project,
     direct: direct || 'inherit',
@@ -176,9 +185,11 @@ export function resolvePermission(catalog, draft, key, scope = '*') {
         ? '허용'
         : close && (followsLaborEdit(draft.role) || effect === 'allow')
           ? '작성 불가'
-          : effect === 'deny'
-            ? '차단'
-            : '미부여',
+          : missingView
+            ? '조회 불가'
+            : effect === 'deny'
+              ? '차단'
+              : '미부여',
   };
 }
 
