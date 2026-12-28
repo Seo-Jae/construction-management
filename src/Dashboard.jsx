@@ -1,4 +1,5 @@
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import {SignupInbox} from './components/SignupReview.jsx';
 import LaborStatementSettings from './page/LaborStatementSettings.jsx';
 import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
@@ -524,6 +525,24 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     useState('');
   const userRole = authenticatedUserRole || profileUserRole;
   const isSuperAdmin = userRole === '최고관리자';
+  const [reviewerId, setReviewerId] = useState('');
+  const hasSignupReview = userRole === '관리자' && Boolean(user?.id) && reviewerId === user.id;
+  useEffect(() => {
+    if (userRole !== '관리자' || !user?.id) return;
+    let active = true;
+    const refresh = async () => {
+      const {data,error} = await supabase.rpc('can_review_signup');
+      if (active) setReviewerId(!error && data === true ? user.id : '');
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [user?.id, userRole]);
   const isManagementRole = ['관리자', '최고관리자'].includes(userRole);
   const [runtimeAccess, setRuntimeAccess] = useState(null);
   const [runtimeAccessReady, setRuntimeAccessReady] = useState(false);
@@ -896,8 +915,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     projectName = '',
   ) => {
     if (isDashboardViewHidden(userRole, view)) return false;
+    if (view === 'user-management') return isSuperAdmin || hasSignupReview;
     if (['messenger', 'feedback', 'business-library'].includes(view)) return true;
-    if (['user-management', 'project-management', 'guide'].includes(view)) return isSuperAdmin;
+    if (['project-management', 'guide'].includes(view)) return isSuperAdmin;
 
     // v52.48.5.44.69
     // 지출결의서는 현장 담당자/현장 관리자가 자기 소속현장에서는
@@ -1485,6 +1505,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const handleSidebarViewChange = (nextView) => {
     if (
       ['user-management', 'project-management', 'guide'].includes(nextView) &&
+      !(nextView === 'user-management' && hasSignupReview) &&
       !isSuperAdmin
     ) {
       return;
@@ -3328,6 +3349,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'user-management' && isSuperAdmin && (
             <UserManagementWithAccessHistory currentUserId={user?.id || ''} />
           )}
+          {currentView === 'user-management' && hasSignupReview && (
+            <SignupInbox projects={hasAllProjectAccess ? projectOptions : accessibleProjectNames} />
+          )}
 
           {currentView === 'project-management' && isSuperAdmin && (
             <ProjectManagement />
@@ -3392,6 +3416,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'main' && activeProjectName && (
             <MainDashboard
               key={activeProjectName}
+              onSetupSaved={() => setBuildingSetupVersion(value => value + 1)}
               headerContainer={mainHeaderContainer}
               projectName={activeProjectName}
               userName={activeUserProfile?.manager_name || ''}

@@ -267,6 +267,7 @@ export default function Sidebar({
     typeof canView !== 'function' || canView(view)
   );
   const { primary, secondary } = dashboardNavigation(userRole, canAccessView);
+  const delegatedReview = userRole === '관리자' && canView?.('user-management') === true;
   const renderDashboardLink = (menu, Icon) => menu && (
     <Tooltip title={drawerOpen ? '' : menu.label} placement="right" arrow>
       <ListItemButton
@@ -424,7 +425,7 @@ export default function Sidebar({
   }, [userId, hasApprovalAccess]);
 
   useEffect(() => {
-    if (!isSuperAdmin) {
+    if (!isSuperAdmin && !delegatedReview) {
       setRegistrationPendingCount(0);
       return undefined;
     }
@@ -434,13 +435,13 @@ export default function Sidebar({
     const loadRegistrationCount = async () => {
       try {
         const { data, error } = await supabase.rpc(
-          'admin_get_pending_user_count',
+          delegatedReview ? 'signup_review_list' : 'admin_get_pending_user_count',
         );
 
         if (error) throw error;
 
         if (active) {
-          setRegistrationPendingCount(Number(data || 0));
+          setRegistrationPendingCount(delegatedReview ? data.pending.length : Number(data || 0));
         }
       } catch (error) {
         console.error('회원 승인대기 건수 조회 오류:', error);
@@ -473,7 +474,7 @@ export default function Sidebar({
         loadRegistrationCount,
       );
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin,delegatedReview]);
 
   const handleViewChange = (view) => {
     if (typeof onViewChange === 'function') onViewChange(view);
@@ -532,12 +533,12 @@ export default function Sidebar({
         </Tooltip>
       )}
 
-      {isSuperAdmin && (
+      {(isSuperAdmin || delegatedReview) && (
         <Tooltip
           title={
             drawerOpen
               ? ''
-              : `회원 관리${
+              : `${delegatedReview ? '가입 승인' : '회원 관리'}${
                   registrationPendingCount > 0
                     ? ` (${registrationPendingCount})`
                     : ''
@@ -578,7 +579,7 @@ export default function Sidebar({
             </ListItemIcon>
 
             <ListItemText
-              primary="회원 관리"
+              primary={delegatedReview ? '가입 승인' : '회원 관리'}
               sx={{ opacity: drawerOpen ? 1 : 0 }}
             />
           </ListItemButton>

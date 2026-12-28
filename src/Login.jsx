@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Checkbox,
   Divider,
   FormControlLabel,
-  MenuItem,
   Paper,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
+import SignupWizard from './components/SignupWizard.jsx';
 import { supabase } from './supabaseClient';
 import SystemNoticeDetailDialog from './components/SystemNoticeDialog.jsx';
 import { fetchSystemNotices } from './utils/systemNotices.js';
@@ -33,7 +32,7 @@ const DEFAULT_NOTICES = [
     category: '안내',
     title: '계정 및 권한 관련 안내',
     content:
-      '회원가입 후 최고관리자의 승인이 완료되어야 시스템을 이용할 수 있습니다.',
+      '회원가입 후 관리자의 승인이 완료되어야 시스템을 이용할 수 있습니다.',
   },
   {
     id: 3,
@@ -44,16 +43,6 @@ const DEFAULT_NOTICES = [
       '관리자와 최고관리자는 전체 현장의 금일 출력과 공정 현황을 확인할 수 있습니다.',
   },
 ];
-
-const EMPTY_SIGNUP_FORM = {
-  email: '',
-  password: '',
-  passwordConfirm: '',
-  managerName: '',
-  organizationType: '현장',
-  projectName: '',
-  positionTitle: '',
-};
 
 const REMEMBERED_EMAIL_KEY = 'wooklim-remembered-login-email';
 
@@ -77,11 +66,6 @@ const formatNoticeDate = (value) => {
     .replace(/\.$/, '');
 };
 
-const normalizeSearchText = (value) =>
-  String(value || '')
-    .toLowerCase()
-    .replace(/\s+/g, '');
-
 export default function Login({ loginNotice = '' }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState(() =>
@@ -91,7 +75,6 @@ export default function Login({ loginNotice = '' }) {
   const [rememberEmail, setRememberEmail] = useState(() =>
     Boolean(window.localStorage.getItem(REMEMBERED_EMAIL_KEY)),
   );
-  const [signupForm, setSignupForm] = useState(EMPTY_SIGNUP_FORM);
   const [projectOptions, setProjectOptions] = useState([]);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState('');
@@ -222,106 +205,19 @@ export default function Login({ loginNotice = '' }) {
     }
   };
 
-  const handleSignupChange = (field, value) => {
-    setSignupForm((previous) => ({
-      ...previous,
-      [field]: value,
-      ...(field === 'organizationType'
-        ? { projectName: value === '본사' ? '본사' : '' }
-        : {}),
-    }));
-  };
-
-  const handleSignup = async (event) => {
-    event.preventDefault();
-    if (loading) return;
-
-    const preparedEmail = signupForm.email.trim().toLowerCase();
-    const preparedName = signupForm.managerName.trim();
-    const preparedPosition = signupForm.positionTitle.trim();
-    const preparedProject =
-      signupForm.organizationType === '본사'
-        ? '본사'
-        : signupForm.projectName.trim();
-
-    if (!preparedProject) {
-      setMessage({
-        severity: 'error',
-        text: '근무할 현장을 검색해 선택해주세요.',
-      });
-      return;
-    }
-
-    if (!preparedName || !preparedPosition) {
-      setMessage({
-        severity: 'error',
-        text: '이름과 직책을 모두 입력해주세요.',
-      });
-      return;
-    }
-
-    if (signupForm.password.length < 8) {
-      setMessage({
-        severity: 'error',
-        text: '비밀번호는 8자 이상으로 입력해주세요.',
-      });
-      return;
-    }
-
-    if (signupForm.password !== signupForm.passwordConfirm) {
-      setMessage({
-        severity: 'error',
-        text: '비밀번호 확인 값이 일치하지 않습니다.',
-      });
-      return;
-    }
-
-    setLoading(true);
-    setMessage(null);
-
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email: preparedEmail,
-        password: signupForm.password,
-        options: {
-          emailRedirectTo: window.location.origin,
-          data: {
-            manager_name: preparedName,
-            organization_type: signupForm.organizationType,
-            requested_project_name: preparedProject,
-            position_title: preparedPosition,
-          },
-        },
-      });
-
-      if (error) throw error;
-
-      if (data?.session) {
-        await supabase.auth.signOut();
-      }
-
-      setEmail(preparedEmail);
-      setPassword('');
-      setSignupForm(EMPTY_SIGNUP_FORM);
-      setMode('login');
-      setMessage({
-        severity: 'success',
-        text: data?.user?.identities?.length === 0
-          ? '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해주세요.'
-          : '가입 요청이 접수되었습니다. 최고관리자에게 회원 승인을 요청해주세요.',
-      });
-    } catch (error) {
-      console.error('회원가입 오류:', error);
-      setMessage({
-        severity: 'error',
-        text:
-          error?.message ||
-          '회원가입 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (mode === 'signup') return (
+    <div className="wj-bg">
+      <SignupWizard projects={visibleProjectOptions} loading={projectLoading} projectError={projectError}
+        onBack={()=>changeMode('login')} onSuccess={(address,duplicate)=>{
+          setEmail(address);
+          setPassword('');
+          setMode('login');
+          setMessage({severity:duplicate?'info':'success',text:duplicate
+            ?'이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해주세요.'
+            :'가입 신청을 접수했습니다. 인증메일이 도착하면 인증을 마친 후 관리자 승인을 기다려 주세요.'});
+        }}/>
+    </div>
+  );
 
   return (
     <Box
@@ -499,7 +395,6 @@ export default function Login({ loginNotice = '' }) {
             </Alert>
           )}
 
-          {mode === 'login' ? (
             <Box component="form" onSubmit={handleLogin} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
                 label="이메일"
@@ -567,152 +462,14 @@ export default function Login({ loginNotice = '' }) {
                 {loading ? '로그인 중...' : '로그인'}
               </Button>
             </Box>
-          ) : (
-            <Box component="form" onSubmit={handleSignup} sx={{ display: 'flex', flexDirection: 'column', gap: 1.35 }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
-                <TextField
-                  label="이름"
-                  size="small"
-                  value={signupForm.managerName}
-                  onChange={(event) => handleSignupChange('managerName', event.target.value)}
-                  required
-                  fullWidth
-                  disabled={loading}
-                />
-                <TextField
-                  label="직책"
-                  size="small"
-                  placeholder="예: 소장, 차장, 과장"
-                  value={signupForm.positionTitle}
-                  onChange={(event) => handleSignupChange('positionTitle', event.target.value)}
-                  required
-                  fullWidth
-                  disabled={loading}
-                />
-              </Box>
 
-              <TextField
-                label="이메일 아이디"
-                size="small"
-                type="email"
-                value={signupForm.email}
-                onChange={(event) => handleSignupChange('email', event.target.value)}
-                required
-                fullWidth
-                autoComplete="email"
-                disabled={loading}
-              />
-
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
-                <TextField
-                  label="비밀번호"
-                  size="small"
-                  type="password"
-                  value={signupForm.password}
-                  onChange={(event) => handleSignupChange('password', event.target.value)}
-                  helperText="8자 이상"
-                  required
-                  fullWidth
-                  autoComplete="new-password"
-                  disabled={loading}
-                />
-                <TextField
-                  label="비밀번호 확인"
-                  size="small"
-                  type="password"
-                  value={signupForm.passwordConfirm}
-                  onChange={(event) => handleSignupChange('passwordConfirm', event.target.value)}
-                  required
-                  fullWidth
-                  autoComplete="new-password"
-                  disabled={loading}
-                />
-              </Box>
-
-              <TextField
-                select
-                label="구분"
-                size="small"
-                value={signupForm.organizationType}
-                onChange={(event) =>
-                  handleSignupChange('organizationType', event.target.value)
-                }
-                fullWidth
-                disabled={loading}
-              >
-                <MenuItem value="본사">본사</MenuItem>
-                <MenuItem value="현장">현장</MenuItem>
-              </TextField>
-
-              {signupForm.organizationType === '본사' ? (
-                <TextField
-                  label="근무처"
-                  size="small"
-                  value="본사"
-                  fullWidth
-                  disabled
-                  helperText="본사는 자동 입력되며 수정할 수 없습니다."
-                />
-              ) : (
-                <Autocomplete
-                  size="small"
-                  options={visibleProjectOptions}
-                  value={signupForm.projectName || null}
-                  onChange={(_event, value) =>
-                    handleSignupChange('projectName', value || '')
-                  }
-                  loading={projectLoading}
-                  disabled={loading}
-                  filterOptions={(options, state) => {
-                    const keyword = normalizeSearchText(state.inputValue);
-                    if (!keyword) return options;
-                    return options.filter((option) =>
-                      normalizeSearchText(option).includes(keyword),
-                    );
-                  }}
-                  noOptionsText="검색되는 현장이 없습니다."
-                  loadingText="현장목록 불러오는 중..."
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="근무 현장 검색"
-                      placeholder="예: 용인금어"
-                      required
-                      error={Boolean(projectError)}
-                      helperText={
-                        projectError ||
-                        '현장명의 일부를 입력한 뒤 목록에서 선택해주세요.'
-                      }
-                    />
-                  )}
-                />
-              )}
-
-              <Button
-                type="submit"
-                variant="contained"
-                size="large"
-                disabled={loading || projectLoading}
-                sx={{
-                  mt: 0.35,
-                  height: 50,
-                  bgcolor: '#0f6fae',
-                  fontWeight: 900,
-                  boxShadow: 'none',
-                  '&:hover': { bgcolor: '#0b5f98' },
-                }}
-              >
-                {loading ? '가입 요청 중...' : '회원가입 요청'}
-              </Button>
-            </Box>
-          )}
 
           <Box sx={{ mt: 'auto', pt: 2.5 }}>
             <Divider />
             <Typography sx={{ mt: 1.6, color: '#94a3b8', fontSize: '0.7rem', lineHeight: 1.65 }}>
-              회원가입 후 최고관리자 승인이 완료되어야 이용할 수 있습니다.
+              회원가입 후 관리자 승인이 완료되어야 이용할 수 있습니다.
               <br />
-              인증메일이 발송된 경우 메일의 링크를 먼저 눌러주세요. 역할과 현장 접근 권한은 최고관리자가 최종 지정합니다.
+              인증메일이 발송된 경우 메일의 링크를 먼저 눌러주세요. 신규 현장도 회원가입 시 신청할 수 있습니다.
             </Typography>
           </Box>
         </Box>

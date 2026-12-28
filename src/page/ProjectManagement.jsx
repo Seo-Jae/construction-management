@@ -326,9 +326,9 @@ const normalizeProjects = (value) => (
       return {
         projectName,
         startDate:
-          normalizeProjectDate(item.start_date) || projectDates.startDate,
+          Object.hasOwn(item,'start_date') ? normalizeProjectDate(item.start_date) : projectDates.startDate,
         endDate:
-          normalizeProjectDate(item.end_date) || projectDates.endDate,
+          Object.hasOwn(item,'end_date') ? normalizeProjectDate(item.end_date) : projectDates.endDate,
         buildings,
       };
     })
@@ -841,16 +841,7 @@ export default function ProjectManagement() {
         draft.endDate,
       );
 
-    if (!startDate || !endDate) {
-      setMessage({
-        severity: 'warning',
-        text:
-          '현장 시작일과 종료일을 모두 지정해주세요.',
-      });
-      return;
-    }
-
-    if (startDate > endDate) {
+    if (startDate && endDate && startDate > endDate) {
       setMessage({
         severity: 'warning',
         text:
@@ -887,8 +878,8 @@ export default function ProjectManagement() {
         p_original_project_name: draft.originalProjectName || null,
         p_project_name: projectName,
         p_buildings: preparedBuildings,
-        p_start_date: startDate,
-        p_end_date: endDate,
+        p_start_date: startDate || null,
+        p_end_date: endDate || null,
       });
       if (error) throw error;
 
@@ -1140,7 +1131,7 @@ export default function ProjectManagement() {
                   />
 
                   <TextField
-                    label="시작일"
+                    label="시작일 (선택)"
                     type="date"
                     size="small"
                     value={draft.startDate || ''}
@@ -1157,7 +1148,7 @@ export default function ProjectManagement() {
                   />
 
                   <TextField
-                    label="종료일"
+                    label="종료일 (선택)"
                     type="date"
                     size="small"
                     value={draft.endDate || ''}

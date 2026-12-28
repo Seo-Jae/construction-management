@@ -1,0 +1,27 @@
+export function signupMetadata(form) {
+  const name = form.managerName.trim();
+  const title = form.positionTitle.trim();
+  if (!name || !title) throw Error('이름과 직책을 모두 입력해 주세요.');
+  if (form.password.length < 8) throw Error('비밀번호는 8자 이상으로 입력해 주세요.');
+  if (form.password !== form.passwordConfirm) throw Error('비밀번호 확인 값이 일치하지 않습니다.');
+  const hq = form.kind === 'hq';
+  const data = {
+    manager_name: name,
+    position_title: title,
+    organization_type: hq ? '본사' : '현장',
+    requested_project_name: hq ? '본사' : form.projectName.trim(),
+    registration_kind: form.kind,
+  };
+  if (form.kind === 'new') {
+    const contractor = form.contractor.trim(), site = form.site.trim();
+    if (!contractor || !site) throw Error('건설사명과 현장명을 입력해 주세요.');
+    const start = form.later ? null : form.start || null;
+    const end = form.later ? null : form.end || null;
+    if (start && end && start > end) throw Error('종료일은 시작일보다 빠를 수 없습니다.');
+    Object.assign(data, {contractor, site, start_date: start, end_date: end, requested_project_name: contractor+' '+site});
+  } else if (!data.requested_project_name) {
+    throw Error('근무할 현장을 선택해 주세요.');
+  }
+  return data;
+}
+export const projectKey = name => name.replace(/\s/g,'').toLowerCase();

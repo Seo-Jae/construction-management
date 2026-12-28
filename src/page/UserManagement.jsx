@@ -1,5 +1,6 @@
 // v52.48.5.44.113 기준계정 권한 비교·복사
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {SignupDecision,SignupDelegation} from '../components/SignupReview.jsx';
 import {
   Alert,
   Autocomplete,
@@ -415,6 +416,7 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
   const [deleteRequest, setDeleteRequest] = useState(null);
   const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
   const [projectOptions, setProjectOptions] = useState([]);
+  const [reviews,setReviews]=useState({pending:[],delegates:[]});
   const [selectedUserId, setSelectedUserId] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
@@ -439,13 +441,16 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
     setErrorMessage('');
 
     try {
-      const [accountResult, projectResult, catalogResult, accessResult] = await Promise.all([
+      const [accountResult, projectResult, catalogResult, accessResult,reviewResult] = await Promise.all([
         supabase.rpc('admin_list_user_accounts'),
         supabase.rpc('list_registration_projects'),
         supabase.rpc('admin_get_access_catalog_v2'),
         supabase.rpc('admin_list_user_access_v2'),
+        supabase.rpc('signup_review_list'),
       ]);
 
+      if (reviewResult.error) throw reviewResult.error;
+      setReviews(reviewResult.data);
       if (accountResult.error) throw accountResult.error;
       if (projectResult.error) throw projectResult.error;
       if (catalogResult.error) throw catalogResult.error;
@@ -1204,6 +1209,7 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
   };
 
   const pending = selectedStatus === 'pending';
+  const newRequest = pending && reviews.pending.find(item=>item.id===effectiveSelectedUserId && item.site);
   const matrix = mode === 'matrix';
   const group = groups.find((g) => g.name === groupName) || groups[0];
   const menu = group?.menus.find((m) => m.id === menuId) || group?.menus[0];
@@ -1401,6 +1407,8 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
                   <td>
                     <button className="um-text" title={account.email}>
                       {title}
+                      {reviews.pending.some(item=>item.id===id && item.site) && <span className="um-tag pending">신규 현장</span>}
+                      {reviews.delegates.includes(id) && <span className="um-tag active">가입 승인</span>}
                       {selectedAccount === account && selectedIsDirty ? ' *' : ''}
                       <small>
                         {matrix
@@ -1842,7 +1850,19 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
       {currentPage === '최종 확인' && summary}
     </>
   );
-  const panel = showPanel && (
+  const panel = showPanel && newRequest ? (
+    <section className="um-card um-panel" key={effectiveSelectedUserId}>
+      <header>신규 회원 승인
+        <button className="um-push" aria-label="회원 상세 닫기" onClick={()=>setClosed(true)}><Close/></button>
+      </header>
+      <div className="um-scroll">
+        <SignupDecision item={newRequest} projects={projectOptions} onReviewed={async message=>{
+          setSuccessMessage(message);
+          await loadAccounts();
+        }}/>
+      </div>
+    </section>
+  ) : showPanel && (
     <section className="um-card um-panel" key={effectiveSelectedUserId}>
       <header>
         <AdminPanelSettingsOutlined />
@@ -1891,6 +1911,12 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
             ))}
           </nav>
           <div className="um-scroll um-content" key={currentPage}>
+            {selectedStatus==='active' && selectedAccount.role==='관리자' && ['기본정보','권한 설정'].includes(currentPage) &&
+              <SignupDelegation id={effectiveSelectedUserId} enabled={reviews.delegates.includes(effectiveSelectedUserId)}
+                disabled={selectedIsDirty} onChanged={(id,enabled)=>{
+                  setReviews(previous=>({...previous,delegates:enabled?[...previous.delegates,id]:previous.delegates.filter(value=>value!==id)}));
+                  setSuccessMessage(enabled?'승인 권한을 위임했습니다.':'승인 권한을 회수했습니다.');
+                }}/>}
             {detail}
           </div>
         </>

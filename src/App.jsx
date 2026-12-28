@@ -35,9 +35,9 @@ const ACCESS_HEARTBEAT_INTERVAL_MS = 15 * 1000;
 
 const STATUS_CONTENT = {
   pending: {
-    title: '최고관리자 승인 대기 중입니다.',
+    title: '가입 승인 대기 중입니다.',
     description:
-      '가입 요청은 정상적으로 접수되었습니다. 최고관리자가 역할과 현장을 확인한 뒤 승인하면 사용할 수 있습니다.',
+      '가입 신청이 접수되었습니다. 관리자가 근무처를 확인하고 승인하면 사용할 수 있습니다.',
     severity: 'info',
   },
   disabled: {

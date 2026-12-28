@@ -1,4 +1,5 @@
 import HeaderMenuTitle from '../components/HeaderMenuTitle.jsx';
+import SignupProjectSetup from '../components/SignupProjectSetup.jsx';
 // v52.48.5.44.88 공지사항 목록·상세·이미지 팝업
 import {
   useCallback,
@@ -952,6 +953,7 @@ function MainProcessPanel({ panel, processStats, loading, onRefresh, preferenceK
 }
 
 export default function MainDashboard({
+  onSetupSaved,
   headerContainer = null,
   projectName = '',
   userName = '',
@@ -1847,6 +1849,7 @@ export default function MainDashboard({
       <header className="erp-heading">
         <h1>{dashboardTitle}</h1>
         <div className="erp-actions">
+          {userRole==='담당자' && canViewProgress && <SignupProjectSetup projectName={projectName} onSaved={onSetupSaved}/>}
           {canViewDaily && <Button variant="contained" size="small" startIcon={<EditOutlinedIcon />}
             onClick={() => onNavigate('daily')}>출력 일보 작성</Button>}
           {canViewWeekly && <Button variant="outlined" size="small" startIcon={<EventNoteOutlinedIcon />}
