@@ -3736,6 +3736,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               <ProgressClaimManagement
                 key={activeProjectName}
                 projectName={activeProjectName}
+                dashboardScale={dashboardScale}
                 userProfile={activeUserProfile}
                 processOptions={activeProcessOptions}
               />

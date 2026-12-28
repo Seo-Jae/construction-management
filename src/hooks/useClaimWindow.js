@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import createCache from '@emotion/cache';
 
-export function useClaimWindow(projectName, onError, onDetach) {
+export function useClaimWindow(projectName, onError, onDetach, dashboardScale = 1) {
   const current = useRef(null);
   const [sheet, setSheet] = useState(null);
 
@@ -42,6 +42,14 @@ export function useClaimWindow(projectName, onError, onDetach) {
     win.focus();
     return true;
   }, [projectName, onError]);
+
+  // The popup has its own document. Keep an open sheet mounted when the scale changes.
+  useLayoutEffect(() => {
+    if (!sheet || sheet.win.closed) return;
+    const { style } = sheet.win.document.documentElement;
+    style.setProperty('zoom', String(dashboardScale));
+    style.setProperty('--wooklim-dashboard-viewport-height', `${100 / dashboardScale}vh`);
+  }, [sheet, dashboardScale]);
 
   useEffect(() => {
     if (!sheet) return;

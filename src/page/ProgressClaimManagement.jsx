@@ -920,6 +920,7 @@ const parseDirectCostWorksheet = (worksheet) => {
 
 export default function ProgressClaimManagement({
   projectName,
+  dashboardScale = 1,
   processOptions = [],
 }) {
   const [contractorReview, setContractorReview] = useState(null);
@@ -984,7 +985,7 @@ export default function ProgressClaimManagement({
     setUnmappedDialogOpen(false);
     setProcessPickerOpen(false);
   }, []);
-  const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose);
+  const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose, dashboardScale);
   const excel = Boolean(sheet), detailed = !excel && view === 'detail';
   const editorWindow = sheet?.win ?? window;
   const openWorksheet = () => openWindow();

@@ -60,7 +60,7 @@
   .pcr .pcr-workbook { flex: 1; display: block; width: 100%; min-height: 0; border: 0; }
   .pcr .pcr-window-open { display: grid; justify-items: center; gap: 12px; padding: 56px 16px; color: var(--erp-muted); }
   .pcr .pcr-window-open strong { font-size: 16px; color: var(--erp-navy); }
-  .pcr-window { height: 100vh; }
+  .pcr-window { height: var(--wooklim-dashboard-viewport-height, 100vh); }
   .pcr-window .pcr { gap: 4px; }
   .pcr-window .pcr-top { background: #217346; color: white; padding: 5px 10px; min-height: 40px; box-sizing: border-box; --erp-line: #ffffff66; }
   .pcr-window .pcr-top h1 { color: white; font-size: 17px; }
