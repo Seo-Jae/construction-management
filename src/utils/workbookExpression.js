@@ -489,5 +489,5 @@ export function translateExpression(source,reference,{columnRangeEnd}={}){
     if(node.op.startsWith('unary'))return '('+node.op.slice(5)+args[0]+')';
     return '('+args[0]+node.op+args[1]+')';
   }
-  return visit(parseFormula(source));
+  return visit(typeof source === 'string' ? parseFormula(source) : source);
 }

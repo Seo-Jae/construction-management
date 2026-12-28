@@ -1562,7 +1562,10 @@ export default function ProgressClaimManagement({
             Number(left.claim_no || 0),
         )[0];
 
-      const contractRows = await fetchContractTemplateItems({
+      // The open sheet already contains this round's exact contract and carry.
+      // Fetch the contract master only when preparing an empty round.
+      const claimItems = items.length ? serializeClaimFormulas(items) : null;
+      const contractRows = claimItems ?? await fetchContractTemplateItems({
         projectName,
         versionLabel: contractVersionLabel,
         contractVersionId:
@@ -1586,7 +1589,7 @@ export default function ProgressClaimManagement({
 
       let previousItems = [];
 
-      if (previousClaim?.id) {
+      if (!claimItems && previousClaim?.id) {
         const { data: previousDetail, error: previousError } =
           await supabase.rpc('get_progress_claim_detail', {
             p_claim_id: previousClaim.id,
@@ -1605,6 +1608,7 @@ export default function ProgressClaimManagement({
       const workbook = new ExcelJS.Workbook();
       populateClaimTemplate(workbook, {
         projectName, claimNo, baseMonth, contractVersionLabel, contractRows, previousBySourceKey,
+        includeCurrent: Boolean(claimItems),
       });
 
       const buffer = await writeClaimTemplate(workbook);
@@ -1630,7 +1634,9 @@ export default function ProgressClaimManagement({
 
       setMessage({
         severity: 'success',
-        text: isNewContractTemplate
+        text: claimItems
+          ? `${claimNo}회차 기성 양식에 현재 작성한 ${claimItems.length.toLocaleString()}개 품목과 금회 수량을 반영했습니다.`
+          : isNewContractTemplate
           ? `"${contractVersionLabel}" 계약품목이 아직 없어 최초계약 등록용 빈 양식을 다운로드했습니다. B열 공사위치(L)와 C열 공종(P)을 선택하고 노란색 셀에 계약내역을 입력해 주세요.`
           : `${claimNo}회차 기성 표준양식을 다운로드했습니다. 노란색 금회수량 셀만 작성한 뒤 다시 업로드해주세요.`,
       });

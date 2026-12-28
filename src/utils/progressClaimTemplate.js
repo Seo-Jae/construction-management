@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { LOCATION_STANDARDS, PROCESS_STANDARDS, canonicalStandard, classifyStatementRows } from '../config/laborStatementStandards.js';
-import { parseClassification } from './progressClaimReview.js';
+import { claimAmount, parseClassification } from './progressClaimReview.js';
+import { columnName, evaluateExpression, parseFormula, translateExpression, worksheetFunctionNames } from './workbookExpression.js';
 
 const STANDARD_CLAIM_TEMPLATE_ID = 'CM_PROGRESS_CLAIM_TEMPLATE';
 const STANDARD_CLAIM_TEMPLATE_VERSION = '2';
@@ -340,7 +341,115 @@ export const parseStandardClaimWorkbook = (workbook) => {
   };
 };
 
-export function populateClaimTemplate(workbook, { projectName, claimNo, baseMonth, contractVersionLabel, contractRows, previousBySourceKey }) {
+// The editor starts at O6, the standard workbook at U7. A saved formula binds
+// each referenced row to an item key, even when entered in a filtered view.
+const templateColumns = {
+  A: 'E', B: 'F', C: 'G', D: 'H', E: 'I', F: 'L', G: 'J', H: 'M', I: 'K', J: 'N',
+  L: 'O', M: 'P', N: 'T', O: 'U', P: 'Y', Q: 'Z', R: 'AD', U: 'AE',
+};
+
+function prepareExpression(node) {
+  if (node.fn && !worksheetFunctionNames.includes(node.fn)) {
+    throw Error('내보낼 수 없는 수식 함수입니다. ' + node.fn);
+  }
+  // ROW/COLUMN refer to positions in the editor, not the shifted Excel layout.
+  if (['ROW', 'COLUMN'].includes(node.fn) && (node.args[0]?.ref || node.args[0]?.range)) {
+    return { value: evaluateExpression(node) };
+  }
+  return node.args ? { ...node, args: node.args.map(prepareExpression) } : node;
+}
+
+function quantityTranslator(rows, systemSheet) {
+  const positions = new Map(rows.map((item, i) => [item.source_key, STANDARD_CLAIM_DATA_START_ROW + i]));
+  if (positions.size !== rows.length || rows.some(item => !item.source_key)) {
+    throw Error('기성 품목 식별값이 비어 있거나 중복되었습니다.');
+  }
+  let nextMirrorRow = 1;
+  return ({ text, bindings }) => {
+    function target(ref, prefix = '') {
+      const parts = /^(\$?)([A-V])(\$?)(\d+)$/i.exec(ref);
+      const r = parts && positions.get(bindings[parts[4]]);
+      if (!r) throw Error('기성 수식에서 참조한 품목을 찾을 수 없습니다. ' + ref);
+      const [, ac, col, ar] = parts;
+      const key = col.toUpperCase();
+      const at = letter => prefix + ac + letter + ar + r;
+      if (key === 'K') return '(' + ['I', 'J', 'K'].map(at).join('+') + ')';
+      if (key === 'S') return '(' + at('H') + '-' + at('Z') + ')';
+      if (key === 'T') return '(' + at('O') + '-' + at('AD') + ')';
+      if (key === 'V') {
+        const label = rows[r - STANDARD_CLAIM_DATA_START_ROW].process_type || '미연결';
+        return '"' + label.replaceAll('"', '""') + '"';
+      }
+      return at(templateColumns[key]);
+    }
+    const expression = prepareExpression(parseFormula(text));
+    let translated = translateExpression(expression, ref => target(ref));
+    // Non-adjacent columns and filtered ranges need a contiguous range for
+    // Excel's SUMIF/COUNTIF and versions without HSTACK/VSTACK.
+    if (/_xlfn\.[HV]STACK\(/.test(translated)) {
+      const used = Object.keys(bindings).map(Number);
+      const offset = nextMirrorRow - Math.min(...used);
+      nextMirrorRow = offset + Math.max(...used) + 1;
+      if (nextMirrorRow > 1048577) throw Error('기성 수식의 참조 범위가 너무 큽니다.');
+      translated = translateExpression(expression, ref => {
+        const [, ac, col, ar, row] = /^(\$?)([A-V])(\$?)(\d+)$/.exec(ref.toUpperCase());
+        const letter = columnName(7 + col.charCodeAt(0) - 65);
+        const n = offset + Number(row);
+        systemSheet.getCell(letter + n).value = { formula: target(ref, "'" + STANDARD_CLAIM_SHEET_NAME + "'!") };
+        return "'" + STANDARD_CLAIM_SYSTEM_SHEET_NAME + "'!" + ac + letter + ar + n;
+      });
+    }
+    const formula = 'ROUND(' + translated + ',4)';
+    if (formula.length > 8192) throw Error('금회 수량 수식이 엑셀의 길이 제한을 초과합니다.');
+    return formula;
+  };
+}
+
+// Preserve previously approved adjustments, but keep the ordinary calculation
+// live when the recipient edits the quantity in Excel.
+function setRoundValues(row, item, translate) {
+  const r = row.number;
+  const qty = Number(item.current_quantity);
+  const prior = Number(item.previous_quantity);
+  if (!Number.isFinite(qty) || !Number.isFinite(prior)) throw Error(r + '행의 기성 수량을 확인해 주세요.');
+  const current = claimAmount(item, 'current');
+  const previous = claimAmount(item, 'previous');
+  const contract = claimAmount(item, 'contract');
+  const cumulative = claimAmount(item, 'cumulative');
+  function cached(col, result, standard = result, condition = '') {
+    if (!Number.isFinite(result)) throw Error(r + '행 ' + col + '열의 기성 값을 확인해 주세요.');
+    const cell = row.getCell(col);
+    let formula = cell.formula;
+    if (condition && Math.abs(result - standard) > 1e-8) {
+      formula = 'IF(' + condition + ',' + result + ',' + formula + ')';
+    }
+    cell.value = { formula, result };
+  }
+  row.getCell('P').value = prior;
+  row.getCell('U').value = item.quantity_formula
+    ? { formula: translate(item.quantity_formula), result: qty } : qty;
+  cached('O', contract);
+  cached('T', previous);
+  cached('Y', current);
+  cached('Z', Number(item.cumulative_quantity), prior + qty, 'AND(P' + r + '=' + prior + ',U' + r + '=' + qty + ')');
+  cached('AD', cumulative);
+  cached('AE', contract ? cumulative / contract : 0);
+  for (const [cost, price, prev, now, total] of [
+    ['material', 'I', 'Q', 'V', 'AA'], ['labor', 'J', 'R', 'W', 'AB'], ['expense', 'K', 'S', 'X', 'AC'],
+  ]) {
+    const before = Number(item['previous_' + cost + '_amount']);
+    if (!Number.isFinite(before)) throw Error(r + '행의 전회 누계 금액을 확인해 주세요.');
+    const amount = Number(item['current_' + cost + '_amount']);
+    const unit = Number(item[cost + '_unit_price']);
+    row.getCell(prev).value = before;
+    cached(now, amount, qty * unit, 'AND(U' + r + '=' + qty + ',' + price + r + '=' + unit + ')');
+    cached(total, Number(item['cumulative_' + cost + '_amount']), before + amount,
+      'AND(' + prev + r + '=' + before + ',' + now + r + '=' + amount + ')');
+  }
+}
+
+export function populateClaimTemplate(workbook, { projectName, claimNo, baseMonth, contractVersionLabel,
+  contractRows, previousBySourceKey = new Map(), includeCurrent = false }) {
   const isNewContractTemplate = contractRows.length === 0;
   workbook.creator = 'Construction Management';
   workbook.created = new Date();
@@ -530,6 +639,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
         ...['I', 'J', 'K'].map(col => ({ formula: `H${r}*${col}${r}` }))], key);
     }
   } else {
+    const translate = includeCurrent && quantityTranslator(orderedContractRows, systemSheet);
     orderedContractRows.forEach((contractRow, index) => {
       const r = STANDARD_CLAIM_DATA_START_ROW + index;
       const sourceKey = String(contractRow.source_key || '').trim();
@@ -595,6 +705,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
       writeRow(r, [index + 1, location, process, optionType, itemName, specification, unit,
         contractQuantity, materialUnitPrice, laborUnitPrice, expenseUnitPrice,
         contractMaterialAmount, contractLaborAmount, contractExpenseAmount], sourceKey);
+      if (includeCurrent) setRoundValues(worksheet.getRow(r), contractRow, translate);
     });
   }
   const outputRowCount =
