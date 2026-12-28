@@ -1271,14 +1271,14 @@ function TollPdfImportDialog({
               </TableBody>
             </Table>
           </TableContainer>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px 24px' }}>
             <Typography sx={{ fontSize: '0.74rem', color: '#64748b' }}>
               선택 {selectedRows.length}건 / 추가 가능 {availableRows.length}건
             </Typography>
-            <Typography sx={{ fontSize: '0.82rem', fontWeight: 900 }}>
+            <Typography sx={{ fontSize: '0.82rem', fontWeight: 900, wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>
               유류비 {formatMoney(selectedFuelTotal)}원 · 통행료 {formatMoney(selectedTollTotal)}원 · 합계 {formatMoney(selectedFuelTotal + selectedTollTotal)}원
             </Typography>
-          </Stack>
+          </Box>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 2, py: 1.2 }}>

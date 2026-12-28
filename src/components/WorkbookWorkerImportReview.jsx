@@ -56,7 +56,7 @@ export default function WorkbookWorkerImportReview({review,refreshed,error,onApp
       </table>:<p>{review.registrations.length?'신규 근로자 정보를 추가할 수 있습니다.':'반영할 신규 근로자나 변경 사항이 없습니다.'}</p>}
     </div>
     <footer>
-      <span aria-live="polite">선택한 변경 {totalSelected}개 항목</span>
+      {review.comparisons.length>0&&<span aria-live="polite">선택한 변경 {totalSelected}개 항목</span>}
       <button type="button" onClick={onClose}>취소</button>
       <button type="button" className="lw-direct-labor-primary" disabled={!review.registrations.length&&!totalSelected}
         onClick={()=>onApply(selected)}>문서에 반영</button>
