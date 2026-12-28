@@ -1,8 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  claimAmount, compareClaimItems, getClaimNeighbors, parseClaimQuantity, previousAmountForKeys, updateClaimQuantity,
+  claimAmount, claimRoundOptions, compareClaimItems, getClaimNeighbors, parseClaimQuantity, previousAmountForKeys, updateClaimQuantity,
 } from '../src/utils/progressClaimReview.js';
+
+test('상단 회차 선택은 누락된 번호를 건너뛰고 마지막 저장본에서 새 회차로 이동한다', () => {
+  const saved = [
+    {id:'dec',claim_no:7,base_month:'2026-12-01',status:'completed'},
+    {id:'oct',claim_no:5,base_month:'2026-10-01',status:'draft'},
+  ];
+  const draft = {number:8,month:'2027-01',status:'작성 중'};
+  const last = claimRoundOptions(saved,'dec',{number:7,month:'2026-12',status:'작성완료'},draft);
+  assert.deepEqual(last.options.map(row=>row.number),[5,7,8]);
+  assert.equal(last.previous.id,'oct');
+  assert.equal(last.next.id,'new');
+  assert.equal(last.next.month,'2027-01');
+  const current = claimRoundOptions(saved,null,draft,draft);
+  assert.equal(current.previous.status,'작성완료');
+  assert.equal(current.next,undefined);
+  assert.equal(claimRoundOptions([],null,draft,draft).options.length,1);
+});
 
 const base = {
   source_key: 'wall1', classification: '세대', item_name: '경량벽체칸막이', specification: '200T', unit: 'M2',

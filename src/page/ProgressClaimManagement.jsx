@@ -62,7 +62,7 @@ import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 import { ClaimChangeTable, ClaimComparison, ClaimHistory, ClaimMetrics } from './ProgressClaimReview.jsx';
-import { compareClaimItems, getClaimNeighbors, parseClassification } from '../utils/progressClaimReview.js';
+import { claimRoundOptions, compareClaimItems, getClaimNeighbors, parseClassification } from '../utils/progressClaimReview.js';
 import './ProgressClaimManagement.css';
 import { parseStandardClaimWorkbook, populateClaimTemplate, readNumber, readText, writeClaimTemplate } from '../utils/progressClaimTemplate.js';
 import ClaimWorksheet from '../components/ClaimWorksheet';
@@ -925,6 +925,7 @@ export default function ProgressClaimManagement({
   const [contractorReview, setContractorReview] = useState(null);
   const fileInputRef = useRef(null);
   const historyToggle = useRef(null);
+  const settingsToggle = useRef(null);
   const mainTableContainerRef = useRef(null);
   const unmappedTableContainerRef = useRef(null);
   const mainScrollFrameRef = useRef(null);
@@ -979,19 +980,14 @@ export default function ProgressClaimManagement({
   const [errorMessage, setErrorMessage] = useState('');
   const onWorksheetClose = useCallback(() => {
     setContractorReview(null);
+    setShowSettings(false);
     setUnmappedDialogOpen(false);
     setProcessPickerOpen(false);
   }, []);
   const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose);
   const excel = Boolean(sheet), detailed = !excel && view === 'detail';
   const editorWindow = sheet?.win ?? window;
-  const openWorksheet = () => {
-    if (!excel) {
-      setShowSettings(Boolean(keyword || onlyUnmapped || applySameItem || mainTypeFilter !== '전체' ||
-        optionFilter !== '전체' || summaryView !== 'contract'));
-    }
-    return openWindow();
-  };
+  const openWorksheet = () => openWindow();
 
   const claimProcessOptions = useMemo(
     () => buildClaimProcessOptions(processOptions),
@@ -2907,6 +2903,207 @@ export default function ProgressClaimManagement({
       </div>
     ));
 
+  const statusLabel = isClaimLocked ? '작성완료' : hasUnsavedChanges ? '수정 중' : '작성 중';
+  const defaults = getNextClaimDefaults(claims);
+  const rounds = claimRoundOptions(claims, activeClaimId,
+    { number: Number(claimNo), month: baseMonth, status: statusLabel },
+    { number: defaults.claimNo, month: defaults.baseMonth });
+  const goToRound = round => {
+    if (!round || round === rounds.selected || busy || listLoading) return;
+    if (round.id === 'new') handleNewClaim();
+    else handleLoadClaim(round.id);
+  };
+  const filtersActive = keyword || onlyUnmapped || applySameItem || mainTypeFilter !== '전체' ||
+    optionFilter !== '전체' || summaryView !== 'contract';
+  const closeSettings = () => {
+    setShowSettings(false);
+    settingsToggle.current?.focus({ preventScroll: true });
+  };
+  const historyButton = (
+    <Button ref={historyToggle} variant="outlined" startIcon={<HistoryRoundedIcon />}
+      aria-controls={historyOpen ? 'pcr-history' : undefined} aria-expanded={historyOpen}
+      onClick={() => { setShowSettings(false); setHistoryOpen(open => !open); }}>
+      {excel ? '회차 이력' : '기성 회차 (' + claims.length + ')'}
+    </Button>
+  );
+  const roundFields = (
+    <>
+      <TextField
+        label={activeClaimId ? '저장 회차' : '새 회차'}
+        type="number"
+        size="small"
+        value={claimNo}
+        onChange={(event) => {
+          setClaimNo(Math.max(1, Number(event.target.value) || 1));
+          setHasUnsavedChanges(true);
+        }}
+        disabled={busy || isClaimLocked}
+        slotProps={{ htmlInput: { min: 1 } }}
+        InputLabelProps={{ shrink: true }}
+        sx={{ width: 84, flexShrink: 0 }}
+      />
+
+      <KoreanMonthSelect
+        label="기준월"
+        size="small"
+        value={baseMonth}
+        onChange={(event) => {
+          setBaseMonth(event.target.value);
+          setHasUnsavedChanges(true);
+        }}
+        disabled={busy || isClaimLocked}
+        sx={{ width: 145, flexShrink: 0 }}
+      />
+
+      <TextField
+        label="계약 버전"
+        size="small"
+        value={contractVersionLabel}
+        onChange={(event) => {
+          setContractVersionLabel(event.target.value);
+          setHasUnsavedChanges(true);
+        }}
+        disabled={busy || isClaimLocked}
+        InputLabelProps={{ shrink: true }}
+        sx={{ width: 150, flexShrink: 0 }}
+      />
+    </>
+  );
+  const metrics = (
+    <ClaimMetrics summary={summary} contract={contractTotal} current={currentTotal} cumulative={cumulativeTotal}
+      rate={cumulativeRate} count={items.length} active={summaryView} onSelect={handleSummaryViewChange} />
+  );
+  const roundSettings = (
+    <>
+      <div className="pcr-toolbar">
+        <IconButton size="small" aria-label="이전 회차" disabled={!older || busy || listLoading} onClick={() => handleLoadClaim(older.id)}><ChevronLeftRoundedIcon /></IconButton>
+        {roundFields}
+        <IconButton size="small" aria-label="다음 회차" disabled={!newer || busy || listLoading} onClick={() => handleLoadClaim(newer.id)}><ChevronRightRoundedIcon /></IconButton>
+        <div className="pcr-actions">
+          <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={handleNewClaim} disabled={busy || listLoading}>새 회차</Button>
+          {historyButton}
+        </div>
+      </div>
+      {metrics}
+    </>
+  );
+  const sheetFilters = (
+    <>
+      <div className="pcr-heading">
+        <h2>{excel ? '기성 내역서' : detailed ? '기성 상세 내역' : '품목별 증감'}</h2>
+        <span className="pcr-count">표시 {filteredItems.length.toLocaleString()} / 전체 {items.length.toLocaleString()}</span>
+        {!detailed && compareWith && !comparison && (
+          priorDetail?.claim === compareWith && priorDetail.failed
+            ? <Button onClick={() => setPriorDetail(null)}>전회 조회 실패 · 다시 조회</Button>
+            : <span>전회 조회 중…</span>
+        )}
+        {!detailed && comparison?.unmatched > 0 && <span className="pcr-minus">전회 품목 {comparison.unmatched}건 비교 보류</span>}
+        {!detailed && comparison?.removed.length > 0 && <span className="pcr-minus" title={comparison.removed.map(row => row.item_name + ' · ' + row.specification).join(', ')}>전회에만 기성이 있는 품목 {comparison.removed.length}건</span>}
+      {!blankSheet && <Chip
+        size="small"
+        color={unmappedCount > 0 ? 'warning' : 'success'}
+        variant="outlined"
+        clickable={!isClaimLocked && unmappedCount > 0}
+        onClick={!isClaimLocked && unmappedCount > 0 ? handleOpenUnmappedDialog : undefined}
+        label={`공정 미연결 ${unmappedCount.toLocaleString()}`}
+        sx={{ fontWeight: 800 }}
+      />}
+      {errorRowCount > 0 && (
+        <Chip
+          size="small"
+          color="error"
+          label={`오류 ${errorRowCount.toLocaleString()}`}
+        />
+      )}
+        {!excel && <div className="pcr-tabs">
+          <Button size="small" variant="contained" onClick={openWorksheet}>엑셀 작성</Button>
+          {['compare', 'detail'].map(mode => (
+            <button type="button" key={mode} aria-pressed={view === mode}
+              onClick={() => { setView(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>
+              {mode === 'detail' ? '상세 내역' : '회차 비교'}
+            </button>
+          ))}
+        </div>}
+      </div>
+      {!blankSheet && <div className="pcr-filters">
+      <TextField
+        size="small"
+        placeholder="타입·품명·규격·공정 검색"
+        value={keyword}
+        onChange={(event) => setKeyword(event.target.value)}
+        sx={{ width: 192 }}
+      />
+      <TextField
+        select
+        size="small"
+        label="구분"
+        value={mainTypeFilter}
+        onChange={(event) => setMainTypeFilter(event.target.value)}
+        sx={{ width: 125 }}
+      >
+        <MenuItem value="전체">전체</MenuItem>
+        {mainTypeOptions.map((type) => (
+          <MenuItem key={type.label} value={type.label}>
+            {type.label} ({type.count.toLocaleString()})
+          </MenuItem>
+        ))}
+      </TextField>
+      <TextField
+        select
+        size="small"
+        label="옵션"
+        value={optionFilter}
+        onChange={(event) => setOptionFilter(event.target.value)}
+        sx={{ width: 90 }}
+      >
+        {['전체', '기본', '확장'].map((option) => (
+          <MenuItem key={option} value={option}>
+            {option}
+          </MenuItem>
+        ))}
+      </TextField>
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={onlyUnmapped}
+            onChange={(event) => setOnlyUnmapped(event.target.checked)}
+          />
+        }
+        label={
+          <Typography sx={{ fontSize: 12 }}>
+            공정 미연결만
+          </Typography>
+        }
+      />
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={applySameItem}
+            onChange={(event) => setApplySameItem(event.target.checked)}
+          />
+        }
+        label={
+          <Typography sx={{ fontSize: 12 }}>
+            동일 품명 함께 적용
+          </Typography>
+        }
+      />
+        <div className="pcr-actions">
+          {selectedKeys.size > 0 && <>
+            <Button size="small" variant="outlined" disabled={busy || isClaimLocked} onClick={handleOpenBulkProcessPicker}>
+              선택 공정 연결 ({selectedKeys.size.toLocaleString()})
+            </Button>
+            <Button size="small" disabled={busy || isClaimLocked} onClick={handleClearSelectedProcesses}>공정 해제</Button>
+            <Button size="small" onClick={() => setSelectedKeys(new Set())}>선택 해제</Button>
+          </>}
+          {detailed && <Button size="small" onClick={handleResetColumnWidths}>열 너비 초기화</Button>}
+        </div>
+      </div>}
+    </>
+  );
+
   const editor = (
     <>
       {contractorReview && <ContractorClaimDialog
@@ -2949,21 +3146,40 @@ export default function ProgressClaimManagement({
         </Alert>
       </Snackbar>
 
-      <section className={excel && !showSettings ? 'pcr pcr-compact' : 'pcr'} aria-label="기성 내역서 작성" onKeyDown={event => {
-        if (event.key === 'Escape' && historyOpen && !event.defaultPrevented && !unmappedDialogOpen && !processPickerOpen) closeHistory();
+      <section className={excel ? 'pcr pcr-compact' : 'pcr'} aria-label="기성 내역서 작성" onKeyDown={event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && !unmappedDialogOpen && !processPickerOpen) {
+          if (historyOpen) closeHistory();
+          else if (showSettings) closeSettings();
+        }
       }}>
         <header className="pcr-top">
           <h1>기성 내역서 작성</h1>
-          <span className={isClaimLocked ? 'pcr-locked' : 'pcr-status'}>
-            {isClaimLocked ? '작성완료' : hasUnsavedChanges ? '수정 중' : '작성 중'}
-          </span>
-          {excel ? <span className="pcr-round-label">{projectName} · {baseMonth} · {claimNo}회차</span> :
-            sourceProjectLabel && <span className="pcr-source" title={sourceFileName}>{sourceProjectLabel}</span>}
-          {excel && !showSettings && startSheetButton}
+          {excel ? <>
+            <span className="pcr-round-label" title={projectName}>{projectName}</span>
+            <div className="pcr-round-nav" role="group" aria-label="기성 회차 이동">
+              <button type="button" aria-label="이전 회차" disabled={busy || listLoading || !rounds.previous}
+                onClick={() => goToRound(rounds.previous)}>‹</button>
+              <select aria-label="기성 회차 선택" disabled={busy || listLoading} value={rounds.selected.id}
+                onChange={event => goToRound(rounds.options[event.target.selectedIndex])}>
+                {rounds.options.map(round => <option key={round.id} value={round.id}>
+                  {round.number}회차 · {round.month.replace('-', '년 ')}월 · {round.status}
+                </option>)}
+              </select>
+              <button type="button" aria-label="다음 회차" disabled={busy || listLoading || !rounds.next}
+                onClick={() => goToRound(rounds.next)}>›</button>
+            </div>
+            {historyButton}
+            <Button ref={settingsToggle} variant="outlined" aria-expanded={showSettings}
+              aria-controls={showSettings ? 'pcr-settings' : undefined}
+              onClick={() => { setHistoryOpen(false); setShowSettings(open => !open); }}>
+              필터·설정{filtersActive && ' · 적용 중'}
+            </Button>
+            {startSheetButton}
+          </> : <>
+            <span className={isClaimLocked ? 'pcr-locked' : 'pcr-status'}>{statusLabel}</span>
+            {sourceProjectLabel && <span className="pcr-source" title={sourceFileName}>{sourceProjectLabel}</span>}
+          </>}
           <div className="pcr-actions" inert={initializing || Boolean(deletingClaimId)}>
-            {excel && <Button variant="outlined" aria-expanded={showSettings} onClick={() => setShowSettings(value => !value)}>
-              {showSettings ? '회차·필터 접기' : '회차·필터'}
-            </Button>}
             <Button size="small" variant="outlined" disabled={busy} onClick={openContractorReview}>
               원청 양식·검산
             </Button>
@@ -3086,173 +3302,12 @@ export default function ProgressClaimManagement({
             {excel && <Button variant="outlined" onClick={() => sheet.win.close()}>닫기</Button>}
           </div>
         </header>
-        <div className="pcr-toolbar">
-          <IconButton size="small" aria-label="이전 회차" disabled={!older || busy || listLoading} onClick={() => handleLoadClaim(older.id)}><ChevronLeftRoundedIcon /></IconButton>
-          <TextField
-            label={activeClaimId ? '저장 회차' : '새 회차'}
-            type="number"
-            size="small"
-            value={claimNo}
-            onChange={(event) => {
-              setClaimNo(Math.max(1, Number(event.target.value) || 1));
-              setHasUnsavedChanges(true);
-            }}
-            disabled={busy || isClaimLocked}
-            slotProps={{ htmlInput: { min: 1 } }}
-            InputLabelProps={{ shrink: true }}
-            sx={{ width: 84, flexShrink: 0 }}
-          />
-
-          <KoreanMonthSelect
-            label="기준월"
-            size="small"
-            value={baseMonth}
-            onChange={(event) => {
-              setBaseMonth(event.target.value);
-              setHasUnsavedChanges(true);
-            }}
-            disabled={busy || isClaimLocked}
-            sx={{ width: 145, flexShrink: 0 }}
-          />
-
-          <TextField
-            label="계약 버전"
-            size="small"
-            value={contractVersionLabel}
-            onChange={(event) => {
-              setContractVersionLabel(event.target.value);
-              setHasUnsavedChanges(true);
-            }}
-            disabled={busy || isClaimLocked}
-            InputLabelProps={{ shrink: true }}
-            sx={{ width: 150, flexShrink: 0 }}
-          />
-          <IconButton size="small" aria-label="다음 회차" disabled={!newer || busy || listLoading} onClick={() => handleLoadClaim(newer.id)}><ChevronRightRoundedIcon /></IconButton>
-          <div className="pcr-actions">
-            <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={handleNewClaim} disabled={busy || listLoading}>새 회차</Button>
-            <Button ref={historyToggle} variant="outlined" startIcon={<HistoryRoundedIcon />}
-              aria-controls={historyOpen ? 'pcr-history' : undefined} aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen(open => !open)}>기성 회차 ({claims.length})</Button>
-          </div>
-        </div>
-        <ClaimMetrics summary={summary} contract={contractTotal} current={currentTotal} cumulative={cumulativeTotal}
-          rate={cumulativeRate} count={items.length} active={summaryView} onSelect={handleSummaryViewChange} />
-        <div className={historyOpen ? 'pcr-body pcr-open' : 'pcr-body'}>
+        {!excel && roundSettings}
+        <div className={excel && showSettings ? 'pcr-body pcr-with-settings' : historyOpen ? 'pcr-body pcr-open' : 'pcr-body'}>
           <div className="pcr-main">
             {!excel && <ClaimComparison summary={summary} previous={older} hasItems={items.length > 0} />}
             <section className="pcr-box pcr-sheet">
-              <div className="pcr-heading">
-                <h2>{excel ? '기성 내역서' : detailed ? '기성 상세 내역' : '품목별 증감'}</h2>
-                <span className="pcr-count">표시 {filteredItems.length.toLocaleString()} / 전체 {items.length.toLocaleString()}</span>
-                {!detailed && compareWith && !comparison && (
-                  priorDetail?.claim === compareWith && priorDetail.failed
-                    ? <Button onClick={() => setPriorDetail(null)}>전회 조회 실패 · 다시 조회</Button>
-                    : <span>전회 조회 중…</span>
-                )}
-                {!detailed && comparison?.unmatched > 0 && <span className="pcr-minus">전회 품목 {comparison.unmatched}건 비교 보류</span>}
-                {!detailed && comparison?.removed.length > 0 && <span className="pcr-minus" title={comparison.removed.map(row => row.item_name + ' · ' + row.specification).join(', ')}>전회에만 기성이 있는 품목 {comparison.removed.length}건</span>}
-              {blankSheet ? showSettings && startSheetButton : <Chip
-                size="small"
-                color={unmappedCount > 0 ? 'warning' : 'success'}
-                variant="outlined"
-                clickable={!isClaimLocked && unmappedCount > 0}
-                onClick={!isClaimLocked && unmappedCount > 0 ? handleOpenUnmappedDialog : undefined}
-                label={`공정 미연결 ${unmappedCount.toLocaleString()}`}
-                sx={{ fontWeight: 800 }}
-              />}
-              {errorRowCount > 0 && (
-                <Chip
-                  size="small"
-                  color="error"
-                  label={`오류 ${errorRowCount.toLocaleString()}`}
-                />
-              )}
-                {!excel && <div className="pcr-tabs">
-                  <Button size="small" variant="contained" onClick={openWorksheet}>엑셀 작성</Button>
-                  {['compare', 'detail'].map(mode => (
-                    <button type="button" key={mode} aria-pressed={view === mode}
-                      onClick={() => { setView(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>
-                      {mode === 'detail' ? '상세 내역' : '회차 비교'}
-                    </button>
-                  ))}
-                </div>}
-              </div>
-              {!blankSheet && <div className="pcr-filters">
-              <TextField
-                size="small"
-                placeholder="타입·품명·규격·공정 검색"
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-                sx={{ width: 192 }}
-              />
-              <TextField
-                select
-                size="small"
-                label="구분"
-                value={mainTypeFilter}
-                onChange={(event) => setMainTypeFilter(event.target.value)}
-                sx={{ width: 125 }}
-              >
-                <MenuItem value="전체">전체</MenuItem>
-                {mainTypeOptions.map((type) => (
-                  <MenuItem key={type.label} value={type.label}>
-                    {type.label} ({type.count.toLocaleString()})
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label="옵션"
-                value={optionFilter}
-                onChange={(event) => setOptionFilter(event.target.value)}
-                sx={{ width: 90 }}
-              >
-                {['전체', '기본', '확장'].map((option) => (
-                  <MenuItem key={option} value={option}>
-                    {option}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={onlyUnmapped}
-                    onChange={(event) => setOnlyUnmapped(event.target.checked)}
-                  />
-                }
-                label={
-                  <Typography sx={{ fontSize: 12 }}>
-                    공정 미연결만
-                  </Typography>
-                }
-              />
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={applySameItem}
-                    onChange={(event) => setApplySameItem(event.target.checked)}
-                  />
-                }
-                label={
-                  <Typography sx={{ fontSize: 12 }}>
-                    동일 품명 함께 적용
-                  </Typography>
-                }
-              />
-                <div className="pcr-actions">
-                  {selectedKeys.size > 0 && <>
-                    <Button size="small" variant="outlined" disabled={busy || isClaimLocked} onClick={handleOpenBulkProcessPicker}>
-                      선택 공정 연결 ({selectedKeys.size.toLocaleString()})
-                    </Button>
-                    <Button size="small" disabled={busy || isClaimLocked} onClick={handleClearSelectedProcesses}>공정 해제</Button>
-                    <Button size="small" onClick={() => setSelectedKeys(new Set())}>선택 해제</Button>
-                  </>}
-                  {detailed && <Button size="small" onClick={handleResetColumnWidths}>열 너비 초기화</Button>}
-                </div>
-              </div>}
+              {!excel && sheetFilters}
           {excel ? <ClaimWorksheet
             key={activeClaimId || 'draft'} items={items} visible={filteredItems}
             processLabel={getProcessDisplayLabel} projectName={projectName} month={baseMonth} claimNo={claimNo}
@@ -3725,6 +3780,18 @@ export default function ProgressClaimManagement({
               </footer>
             </section>
           </div>
+          {excel && showSettings && <aside className="pcr-box pcr-settings" id="pcr-settings" aria-label="필터 및 회차 설정">
+            <div className="pcr-heading">필터·설정
+              <Button size="small" disabled={!filtersActive} onClick={() => handleSummaryViewChange('contract')}>필터 초기화</Button>
+              <IconButton size="small" aria-label="필터 및 회차 설정 닫기" onClick={closeSettings}>×</IconButton>
+            </div>
+            <div className="pcr-settings-body">
+              <div className="pcr-round-fields">{roundFields}</div>
+              {metrics}
+              {sheetFilters}
+              <Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={handleNewClaim} disabled={busy || listLoading}>새 회차</Button>
+            </div>
+          </aside>}
           {historyOpen && <ClaimHistory claims={claims} activeId={activeClaimId} latestNo={latestRegisteredClaimNo}
             live={hasUnsavedChanges ? { claimNo, currentTotal, cumulativeTotal, contractTotal } : null}
             getVersion={getClaimVersionLabel} busy={busy} listLoading={listLoading} onLoad={handleLoadClaim}

@@ -10,6 +10,19 @@ export function getClaimNeighbors(claims, claimNo) {
   return { older, newer };
 }
 
+// Saved IDs stay distinct from an unsaved sheet even if the same number is typed.
+export function claimRoundOptions(claims, activeId, current, next) {
+  const saved = claims.filter(row => row.id !== activeId).map(row => ({
+    id: row.id, number: Number(row.claim_no), month: String(row.base_month).slice(0,7),
+    status: row.status === 'completed' ? '작성완료' : '작성 중',
+  }));
+  const selected = { ...current, id: activeId || 'new' };
+  if (activeId) saved.push({ ...next, id: 'new', status: '새 회차' });
+  const options = [...saved, selected].sort((a,b) => a.number - b.number);
+  const index = options.indexOf(selected);
+  return { options, selected, previous: options[index-1], next: options[index+1] };
+}
+
 const costs = ['material', 'labor', 'expense'];
 export const claimAmount = (item, prefix) => costs.reduce(
   (sum, cost) => sum + (Number(item?.[prefix + '_' + cost + '_amount']) || 0), 0,
