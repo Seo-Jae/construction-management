@@ -6,7 +6,7 @@
 // v52.48.5.44.30 세대 물량 관리 독립 대메뉴 분리
 // v52.48.5.44.29 옵션관리 세대 물량 관리 메뉴 추가
 // v52.48.5.44.12 옵션관리 메뉴 추가
-import { dashboardNavigation, isDashboardViewPaused, materialMenus, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
+import { contractMappingMenu, dashboardNavigation, isDashboardViewPaused, materialMenus, MATERIAL_MENU_STATUS } from '../utils/dashboardNavigation.js';
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -86,10 +86,7 @@ const paymentMenus = [
     value: 'payment-claim',
     label: '기성 내역서 작성',
   },
-  {
-    value: 'payment-contract-mapping',
-    label: '계약 품목 공정 연결',
-  },
+  contractMappingMenu,
   {
     value: 'payment-sales-status',
     label: '매입·매출 현황',

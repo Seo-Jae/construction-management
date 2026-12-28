@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, materialMenus } from '../src/utils/dashboardNavigation.js';
+import { contractMappingMenu, dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, materialMenus } from '../src/utils/dashboardNavigation.js';
+
+test('계약 품목 공정 연결만 준비중이고 기성 내역서는 계속 열 수 있다', () => {
+  assert.equal(contractMappingMenu.statusLabel, '준비중');
+  assert.equal(contractMappingMenu.disabled, true);
+  assert.equal(isDashboardViewPaused('payment-contract-mapping'), true);
+  assert.equal(isDashboardViewPaused('payment-claim'), false);
+});
 
 test('자재 관리 소메뉴는 준비중으로 표시하고 바로가기와 화면 복원에서도 열지 않는다', () => {
   assert.deepEqual(materialMenus.map(item => item.value), [

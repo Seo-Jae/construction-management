@@ -76,7 +76,17 @@ export function workbookLayout(id, columns, month, collapsed=false) {
   const physical=(keys,width)=>({keys:Array.isArray(keys)?keys:[keys],width});
   const h=(label,span=1,rows=1,tone='')=>({label,span,rows,tone});
   let physicalColumns=columns.map(c=>physical(c.key,c.width||110)),headers=null,firstRow=4,title='',rowHeight=28,pair=false;
-  if(id==='quantity'){
+  if(id==='claim'){
+    title='기 성 내 역 서'; firstRow=5; rowHeight=26;
+    headers=[
+      [h('구분',1,2),h('품명',1,2),h('규격',1,2),h('단위',1,2),
+        h('계약내역',2),h('전회 누계',2),h('금회기성',2,1,'yellow lw-current-heading'),
+        h('누계기성',2),h('잔여기성',2),h('진행률',1,2),h('공정 연결',1,2),h('옵션',1,2),
+        h('전회 대비',2),h('계약 단가',3),h('금회 금액',3),h('검산',1,2)],
+      [h('수량'),h('금액'),h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),
+        h('금액',1,1,'yellow lw-current-currentAmount'),h('수량'),h('금액'),h('수량'),h('금액'),
+        h('전회 금액'),h('증감액'),h('재료비'),h('노무비'),h('경비'),h('재료비'),h('노무비'),h('경비')]];
+  }else if(id==='quantity'){
     title='세 대 물 량 D B';rowHeight=26;
   }else if(id==='ledger'){
     title='노 임 내 역 서';

@@ -3759,6 +3759,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView ===
             'payment-contract-mapping' &&
+            !isDashboardViewPaused(currentView) &&
             activeProjectName && (
               <ContractItemProcessMapping
                 projectName={activeProjectName}

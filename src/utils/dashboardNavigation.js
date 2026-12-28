@@ -7,8 +7,14 @@ export const materialMenus = [
   { value: 'material-input-status', label: '자재 투입 현황' },
 ].map(item => ({ ...item, statusLabel: MATERIAL_MENU_STATUS, disabled: Boolean(MATERIAL_MENU_STATUS) }));
 
+export const contractMappingMenu = {
+  value: 'payment-contract-mapping', label: '계약 품목 공정 연결',
+  disabled: true, statusLabel: '준비중',
+};
+
 export function isDashboardViewPaused(view) {
-  return materialMenus.some(item => item.value === view && item.disabled);
+  return (view === contractMappingMenu.value && contractMappingMenu.disabled)
+    || materialMenus.some(item => item.value === view && item.disabled);
 }
 
 // Staff still submit their own weekly reports through report-weekly.

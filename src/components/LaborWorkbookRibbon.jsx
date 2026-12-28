@@ -64,11 +64,11 @@ function RibbonBody({tab,children}){
   </div>;
 }
 
-export default function LaborWorkbookRibbon({meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,mergeTools,commands,tabTools,readonly=false}){
+export default function LaborWorkbookRibbon({initiallyFolded=false,meta={},disabled=true,onFormat=()=>{},onNote=()=>{},onAdd,onRemove,onCopy,onCut,onPaste,onClear,onFill,onAutoSum,onFind,onSort,onPaint,painting=false,canSelect=false,freeze,onFreeze,gridlines,onGridlines,onPrint,pageLayout,onFit,onFormula,onUndo,onRedo,onDimensions,onNormalZoom,formulaBar,onFormulaBar,insertTools,mergeTools,commands,tabTools,readonly=false}){
   const [insertKind,setInsertKind]=useState(null),[functionGroup,setFunctionGroup]=useState(null);
   const [conditional,setConditional]=useState(false),[rule,setRule]=useState('gt'),[threshold,setThreshold]=useState('0'),[ruleColor,setRuleColor]=useState('#ffc7ce');
   const onNewWindow=useWorkbookNewWindow();
-  const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(false);
+  const [tab,setTab]=useWorkbookRibbonTab(),[fold,setFold]=useState(initiallyFolded);
   const ribbon=useRef(null);
   const printSheet=useRef(onPrint);
   printSheet.current=onPrint;

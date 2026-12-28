@@ -57,6 +57,8 @@ import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 import { ClaimChangeTable, ClaimComparison, ClaimHistory, ClaimMetrics } from './ProgressClaimReview.jsx';
 import { compareClaimItems, getClaimNeighbors, parseClassification } from '../utils/progressClaimReview.js';
 import './ProgressClaimManagement.css';
+import ClaimWorksheet from '../components/ClaimWorksheet';
+import { startClaimItems } from '../utils/claimWorksheet';
 
 const DIRECT_SECTION_START = '[직접공사비]';
 const GRAND_TOTAL_LABEL = '공사비합계';
@@ -1204,7 +1206,9 @@ export default function ProgressClaimManagement({
   const [mainTableViewport, setMainTableViewport] = useState({ scrollTop: 0, height: 480 });
   const [unmappedTableViewport, setUnmappedTableViewport] = useState({ scrollTop: 0, height: 420 });
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [detailed, setDetailed] = useState(false);
+  const [view, setView] = useState('excel');
+  const [expandedSheet, setExpandedSheet] = useState(false);
+  const detailed = view === 'detail', excel = view === 'excel';
   const [initializing, setInitializing] = useState(true);
   const [priorDetail, setPriorDetail] = useState(null);
   const [columnWidths, setColumnWidths] = useState(loadStoredColumnWidths);
@@ -1425,7 +1429,7 @@ export default function ProgressClaimManagement({
       cleanupMain?.();
       cleanupUnmapped?.();
     };
-  }, [unmappedDialogOpen]);
+  }, [unmappedDialogOpen, excel]);
 
   const handleMainTableScroll = useCallback((event) => {
     const target = event.currentTarget;
@@ -3511,12 +3515,51 @@ export default function ProgressClaimManagement({
     setHistoryOpen(false);
     historyToggle.current?.focus({ preventScroll: true });
   };
+  const canStartSheet = !activeClaimId && !listLoading && !isClaimLocked && !items.length &&
+    Number(claimNo) === latestRegisteredClaimNo + 1 && contractVersionLabel.trim() &&
+    (!older || getClaimVersionLabel(older) === contractVersionLabel.trim());
+  const startSheet = async () => {
+    if (!canStartSheet || busy) return;
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      const existing = await loadWorkDraft(claimNo);
+      if (existing) {
+        applyWorkDraft(existing);
+        setMessage({ severity: 'info', text: '해당 회차의 임시저장 내역을 불러왔습니다.' });
+        return;
+      }
+      let source;
+      if (older) {
+        const { data, error } = await supabase.rpc('get_progress_claim_detail', { p_claim_id: older.id });
+        if (error) throw error;
+        if (Number(data?.claim?.claim_no) !== Number(older.claim_no) ||
+            (data.claim.contract_version_label || getClaimVersionLabel(older)) !== contractVersionLabel.trim() ||
+            (older.item_count && Number(older.item_count) !== data.items?.length)) {
+          throw Error('전회 자료가 변경되었습니다. 회차 목록을 새로고침해 주세요.');
+        }
+        source = data.items;
+      } else {
+        source = await fetchContractTemplateItems({ projectName, versionLabel: contractVersionLabel });
+      }
+      const draftItems = startClaimItems(source, Boolean(older));
+      applyWorkDraft({ items: draftItems, claim_no: claimNo, base_month: baseMonth,
+        contract_version_label: contractVersionLabel.trim() });
+      setHasUnsavedChanges(true);
+      setView('excel');
+    } catch (error) {
+      setErrorMessage(error.message || '품목을 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  };
   const empty = items.length ? '현재 필터에 해당하는 품목이 없습니다.' :
     (busy ? '기성 자료를 불러오는 중입니다.' : (
       <div className="pcr-empty-content">
         <strong>{claimNo}회차 기성 내역을 작성합니다.</strong>
-        <span>기성 양식에 금회 수량을 입력한 뒤 업로드해 주세요.</span>
+        <span>{canStartSheet ? '품목을 불러와 노란색 I열에 금회 수량을 입력하거나 기성 양식을 업로드하세요.' : '계약 변경이나 새 계약 등록은 기성 양식을 업로드해 주세요.'}</span>
         <div>
+          {canStartSheet && <Button variant="contained" onClick={startSheet}>{older ? '전회 누계로 작성' : '계약 품목 불러오기'}</Button>}
           {older && <Button variant="outlined" onClick={() => handleLoadClaim(older.id)}>{older.claim_no}회차 열기</Button>}
           <Button variant="outlined" disabled={isClaimLocked} onClick={() => fileInputRef.current?.click()}>기성 양식 업로드</Button>
         </div>
@@ -3560,7 +3603,7 @@ export default function ProgressClaimManagement({
         </Alert>
       </Snackbar>
 
-      <section className="pcr" aria-label="기성 내역서 작성" onKeyDown={event => {
+      <section className={excel && expandedSheet && items.length ? 'pcr pcr-expanded' : 'pcr'} aria-label="기성 내역서 작성" onKeyDown={event => {
         if (event.key === 'Escape' && historyOpen && !event.defaultPrevented && !unmappedDialogOpen && !processPickerOpen) closeHistory();
       }}>
         <header className="pcr-top">
@@ -3741,10 +3784,10 @@ export default function ProgressClaimManagement({
           rate={cumulativeRate} count={items.length} active={summaryView} onSelect={handleSummaryViewChange} />
         <div className={historyOpen ? 'pcr-body pcr-open' : 'pcr-body'}>
           <div className="pcr-main">
-            <ClaimComparison summary={summary} previous={older} hasItems={items.length > 0} />
+            {!excel && <ClaimComparison summary={summary} previous={older} hasItems={items.length > 0} />}
             <section className="pcr-box pcr-sheet">
               <div className="pcr-heading">
-                <h2>{detailed ? '기성 상세 내역' : '품목별 증감'}</h2>
+                <h2>{excel ? '기성 내역서' : detailed ? '기성 상세 내역' : '품목별 증감'}</h2>
                 <span className="pcr-count">표시 {filteredItems.length.toLocaleString()} / 전체 {items.length.toLocaleString()}</span>
                 {!detailed && compareWith && !comparison && (
                   priorDetail?.claim === compareWith && priorDetail.failed
@@ -3769,11 +3812,13 @@ export default function ProgressClaimManagement({
                   label={`오류 ${errorRowCount.toLocaleString()}`}
                 />
               )}
+                {excel && items.length > 0 && <Button variant="outlined" size="small" aria-pressed={expandedSheet}
+                  onClick={() => setExpandedSheet(value => !value)}>{expandedSheet ? '기본 크기' : '시트 확대'}</Button>}
                 <div className="pcr-tabs">
-                  {[false, true].map(mode => (
-                    <button type="button" key={String(mode)} aria-pressed={detailed === mode}
-                      onClick={() => { setDetailed(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>
-                      {mode ? '상세 내역' : '회차 비교'}
+                  {['excel', 'compare', 'detail'].map(mode => (
+                    <button type="button" key={mode} aria-pressed={view === mode}
+                      onClick={() => { setView(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>
+                      {mode === 'excel' ? '엑셀 작성' : mode === 'detail' ? '상세 내역' : '회차 비교'}
                     </button>
                   ))}
                 </div>
@@ -3854,6 +3899,13 @@ export default function ProgressClaimManagement({
                   {detailed && <Button size="small" onClick={handleResetColumnWidths}>열 너비 초기화</Button>}
                 </div>
               </div>
+          {excel ? (items.length ? <ClaimWorksheet
+            key={activeClaimId || 'draft'} items={items} visible={filteredItems} comparison={comparison}
+            processLabel={getProcessDisplayLabel} projectName={projectName} month={baseMonth} claimNo={claimNo}
+            locked={isClaimLocked || busy} grouped={applySameItem}
+            onProcess={handleOpenRowProcessPicker} onSave={handleDraftSave} onError={setErrorMessage}
+            onChange={next => { setItems(next); setHasUnsavedChanges(true); }}
+          /> : <div className="pcr-sheet-empty">{empty}</div>) : (
           <TableContainer ref={mainTableContainerRef} onScroll={handleMainTableScroll}
             className="pcr-list" sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
             {!detailed ? <ClaimChangeTable
@@ -4309,9 +4361,9 @@ export default function ProgressClaimManagement({
               </TableBody>
             </Table>
             )}
-          </TableContainer>
+          </TableContainer>)}
               <footer className="pcr-foot">
-                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : '금회 수량 입력 · Enter로 다음 행 이동'}</span>
+                <span>{isClaimLocked ? '작성완료 · 조회 전용' : detailed ? '열 경계를 드래그하거나 두 번 눌러 너비를 조절할 수 있습니다.' : applySameItem ? '동일 품명 함께 적용을 해제하면 행별로 수량을 입력할 수 있습니다.' : excel ? 'I열 금회 수량 · P열 공정 연결 · Ctrl+S 임시저장 · 수식은 계산값만 저장, 서식은 화면에만 적용' : '금회 수량 입력 · Enter로 다음 행 이동'}</span>
                 <b>금회 직접기성 {formatMoney(currentTotal)}원</b>
               </footer>
             </section>

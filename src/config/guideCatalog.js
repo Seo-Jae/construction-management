@@ -40,7 +40,7 @@ export const GUIDE_GROUPS = [
   ] },
   { id: 'payment-group', label: '기성 관리', items: [
     { id: 'payment-claim', label: '기성 내역서 작성' },
-    { id: 'payment-contract-mapping', label: '계약 품목 공정 연결' },
+    { id: 'payment-contract-mapping', label: '계약 품목 공정 연결', systemPreparing: true },
     { id: 'payment-sales-status', label: '매입·매출 현황', systemPreparing: true },
   ] },
   { id: 'labor-group', label: '노임 관리', items: [

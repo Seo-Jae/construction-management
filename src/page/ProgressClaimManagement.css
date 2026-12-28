@@ -57,6 +57,10 @@
   .pcr .pcr-compare tbody th { font-weight: 400; }
   .pcr .pcr-compare tfoot, .pcr .pcr-compare thead th:nth-child(3), .pcr .pcr-items thead th:is(:nth-child(5),:nth-child(6)) { background: #e7f1fb; font-weight: 700; color: var(--erp-navy); }
   .pcr .pcr-sheet { flex: 1; overflow: hidden; }
+  .pcr .pcr-workbook { flex: 1; display: block; width: 100%; min-height: 0; border: 0; }
+  .erp-interior .pcr.pcr-expanded { position: fixed; inset: 0; z-index: 1250; background: #f5f8fb; padding: 0 10px 8px; gap: 4px; }
+  .pcr.pcr-expanded .pcr-metrics { display: none; }
+  .pcr .pcr-sheet-empty { flex: 1; display: grid; place-items: center; color: var(--erp-muted); overflow: auto; }
   .pcr .pcr-tabs { gap: 0; }
   .pcr .pcr-tabs button { font-size: 13px; font-weight: 600; padding: 5px 12px; color: var(--erp-muted); border: 1px solid var(--erp-line); }
   .pcr .pcr-tabs button:first-child { border-radius: 3px 0 0 3px; }
