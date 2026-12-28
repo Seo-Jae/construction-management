@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { populateClaimTemplate, parseStandardClaimWorkbook } from '../src/utils/progressClaimTemplate.js';
+import { LOCATION_STANDARDS, PROCESS_STANDARDS } from '../src/config/laborStatementStandards.js';
+import { populateClaimTemplate, parseStandardClaimWorkbook, writeClaimTemplate } from '../src/utils/progressClaimTemplate.js';
 
 const create = (contractRows = [], previousBySourceKey = new Map()) => {
   const workbook = new ExcelJS.Workbook();
@@ -13,10 +14,23 @@ const create = (contractRows = [], previousBySourceKey = new Map()) => {
 };
 const reopen = async workbook => {
   const saved = new ExcelJS.Workbook();
-  await saved.xlsx.load(await workbook.xlsx.writeBuffer());
+  await saved.xlsx.load(await writeClaimTemplate(workbook));
   return saved;
 };
 const parse = workbook => parseStandardClaimWorkbook(workbook).items;
+
+function checkGuide(sheet, row) {
+  assert.equal(sheet.views[0].state, 'frozen');
+  assert.equal(sheet.views[0].xSplit, 3);
+  assert.equal(sheet.views[0].ySplit, 6);
+  for (const [col, items] of [['B', LOCATION_STANDARDS], ['C', PROCESS_STANDARDS]]) {
+    const validation = sheet.getCell(col + row).dataValidation;
+    assert.equal(validation.showInputMessage, true);
+    assert.ok(validation.prompt.length <= 255);
+    assert.deepEqual(validation.prompt.split('\n'), items.map(({code, label}) => code + '  ' + label));
+  }
+  assert.ok(!sheet.getCell('D' + row).dataValidation.showInputMessage);
+}
 
 function checkCurrentFill(sheet, row) {
   const fill = col => sheet.getCell(col + row).fill?.fgColor?.argb;
@@ -31,10 +45,11 @@ test('최초계약 L/P 코드 선택, 수식, 옵션, 품목 키를 보존하고
   assert.equal(sheet.getColumn('AF').hidden, true);
   assert.equal(sheet.getCell('B8').dataValidation.formulae[0], '"L01,L02,L03,L04,L05,L06"');
   assert.match(sheet.getCell('C507').dataValidation.formulae[0], /P19,P20"/);
-  assert.equal(wb.getWorksheet('기준표').getCell('E6').value, '경량벽체');
+  assert.deepEqual(wb.worksheets.filter(s => s.state === 'visible').map(s => s.name), ['기성입력양식']);
   assert.deepEqual(['A5','H5','P5','U5','Z5'].map(ref => sheet.getCell(ref).value),
     ['품목정보','계약내역','전회누계','금회기성','누계기성']);
   for (const r of [8, 256, 507]) {
+    checkGuide(sheet, r);
     checkCurrentFill(sheet, r);
     const row = sheet.getRow(r);
     for (const [col, formula] of Object.entries({
@@ -77,6 +92,7 @@ test('기존 타입 및 원 단위 조정액을 유지하고 전회 누계와 �
   const sheet = wb.getWorksheet('기성입력양식');
   assert.deepEqual(sheet.getRow(7).values.slice(2, 4), ['L01', 'P04']);
   checkCurrentFill(sheet, 7);
+  checkGuide(sheet, 7);
   assert.deepEqual(sheet.getRow(8).values.slice(2, 4), ['L03', 'P05']);
   sheet.getCell('U7').value = 5;
   const [a, b, c] = parse(await reopen(wb));

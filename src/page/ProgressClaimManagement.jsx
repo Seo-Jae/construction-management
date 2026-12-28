@@ -62,7 +62,7 @@ import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 import { ClaimChangeTable, ClaimComparison, ClaimHistory, ClaimMetrics } from './ProgressClaimReview.jsx';
 import { compareClaimItems, getClaimNeighbors, parseClassification } from '../utils/progressClaimReview.js';
 import './ProgressClaimManagement.css';
-import { parseStandardClaimWorkbook, populateClaimTemplate, readNumber, readText } from '../utils/progressClaimTemplate.js';
+import { parseStandardClaimWorkbook, populateClaimTemplate, readNumber, readText, writeClaimTemplate } from '../utils/progressClaimTemplate.js';
 import ClaimWorksheet from '../components/ClaimWorksheet';
 import { claimProcessColumn, claimQuantityColumn, startClaimItems } from '../utils/claimWorksheet';
 
@@ -1593,7 +1593,7 @@ export default function ProgressClaimManagement({
         projectName, claimNo, baseMonth, contractVersionLabel, contractRows, previousBySourceKey,
       });
 
-      const buffer = await workbook.xlsx.writeBuffer();
+      const buffer = await writeClaimTemplate(workbook);
       const blob = new Blob([buffer], {
         type:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

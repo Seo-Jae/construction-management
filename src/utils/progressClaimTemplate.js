@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { LOCATION_STANDARDS, PROCESS_STANDARDS, canonicalStandard, classifyStatementRows } from '../config/laborStatementStandards.js';
 import { parseClassification } from './progressClaimReview.js';
 
@@ -116,12 +117,23 @@ function readClassification(row, original) {
   return location + ' / ' + process + (legacy ? ' · ' + legacy : '');
 }
 
-function codeList(items) {
+function codeList(items, title) {
   const codes = items.map(item => item.code);
   return {
     type: 'list', allowBlank: true, formulae: ['"' + codes.join(',') + '"'],
-    showErrorMessage: true, errorTitle: '코드 확인', error: '기준표에 있는 코드를 선택해 주세요.',
+    showInputMessage: true, promptTitle: title + ' 기준표',
+    prompt: items.map(({ code, label }) => code + '  ' + label).join('\n'),
+    showErrorMessage: true, errorTitle: '코드 확인', error: '목록에서 ' + title + ' 코드를 선택해 주세요.',
   };
+}
+
+// ExcelJS emits literal line breaks in prompt attributes. XML readers normalize them to spaces.
+export async function writeClaimTemplate(workbook) {
+  const archive = await JSZip.loadAsync(await workbook.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = await archive.file(path).async('string');
+  archive.file(path, xml.replace(/ prompt="[^"]*"/g, attr => attr.replaceAll('\n', '&#10;')));
+  return archive.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 
 export const parseStandardClaimWorkbook = (workbook) => {
@@ -337,7 +349,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
   workbook.calcProperties.forceFullCalc = true;
 
   const worksheet = workbook.addWorksheet(STANDARD_CLAIM_SHEET_NAME, {
-    views: [{ state: 'frozen', ySplit: 6 }],
+    views: [{ state: 'frozen', xSplit: 3, ySplit: 6, topLeftCell: 'D7' }],
   });
 
   const systemSheet = workbook.addWorksheet(
@@ -388,11 +400,13 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
   worksheet.getCell('K2').value = contractVersionLabel.trim();
 
   worksheet.getCell('A3').value = '작성방법';
-  worksheet.mergeCells('B3:O3');
-  worksheet.getCell('B3').value =
+  worksheet.mergeCells('B3:C3');
+  worksheet.getCell('B3').value = 'B·C열 선택 시 기준표 표시';
+  worksheet.mergeCells('D3:O3');
+  worksheet.getCell('D3').value =
     isNewContractTemplate
-      ? '8행부터 B~K열에 품목과 계약내역을, U열에 금회수량을 입력하세요. 금회 금액은 자동 계산됩니다. L·P 코드는 기준표 시트에서 확인하세요.'
-      : 'U열에 금회수량을 입력하세요. 기존 구분과 공정 연결은 유지됩니다. 공사위치(L)와 공종(P)은 기준표 시트를 참고하세요.';
+      ? '8행부터 B~K열에 품목과 계약내역을, U열에 금회수량을 입력하세요. 금회 금액은 자동 계산됩니다.'
+      : 'U열에 금회수량을 입력하세요. 기존 구분과 공정 연결은 유지됩니다.';
   worksheet.getCell('B3').fill = {
     type: 'pattern',
     pattern: 'solid',
@@ -465,23 +479,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
   worksheet.getRow(6).height = 24;
   worksheet.getRow(3).height = 22;
   worksheet.getCell('B3').alignment = { vertical: 'middle', wrapText: true };
-  const guide = workbook.addWorksheet('기준표');
-  guide.columns = [16, 22, 4, 14, 28].map(width => ({ width }));
-  guide.addRow(['공사위치(L)', '명칭', '', '공종(P)', '명칭']);
-  PROCESS_STANDARDS.forEach(({ code, label }, i) => {
-    const location = LOCATION_STANDARDS[i];
-    guide.addRow([location?.code, location?.label, '', code, label]);
-  });
-  guide.eachRow((row, index) => {
-    row.height = 19;
-    row.eachCell((cell, col) => {
-      if (col === 3) return;
-      cell.border = borderStyle;
-      cell.font = { name: '맑은 고딕', size: 10, bold: index === 1 };
-      cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      if (index === 1) cell.fill = worksheet.getCell('B6').fill;
-    });
-  });
+  worksheet.getCell('D3').style = worksheet.getCell('B3').style;
   const orderedContractRows = [...contractRows].sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   function writeRow(r, values, sourceKey) {
     const row = worksheet.getRow(r);
@@ -508,8 +506,8 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
       if (col >= 8) cell.numFmt = col === 31 ? '0.00%' : '#,##0;(#,##0);"-"';
       if ((col >= 21 && col <= 25) || (isNewContractTemplate && col >= 2 && col <= 11)) cell.fill = worksheet.getCell('B3').fill;
     }
-    row.getCell(2).dataValidation = codeList(LOCATION_STANDARDS);
-    row.getCell(3).dataValidation = codeList(PROCESS_STANDARDS);
+    row.getCell(2).dataValidation = codeList(LOCATION_STANDARDS, '공사위치');
+    row.getCell(3).dataValidation = codeList(PROCESS_STANDARDS, '공종');
     row.getCell(4).dataValidation = { type: 'list', allowBlank: true, formulae: ['"기본,확장"'] };
     for (const col of [8, 9, 10, 11, 21]) row.getCell(col).dataValidation = {
       type: 'decimal', operator: 'greaterThanOrEqual', formulae: [0], allowBlank: true,
