@@ -3,6 +3,7 @@ import { evaluateExpression } from './workbookExpression.js';
 import { CLAIM_FIRST_ROW, excelColumn } from './laborWorkbookLayout.js';
 
 const accounting = { numberFormat: 'accounting', decimals: 0, symbol: '', zeroText: '-' };
+const currentFill = '#fff4cc';
 const column = (key, label, width, numeric = false, format = {}) => ({
   key, label, width, numeric, readonly: true,
   defaultFormat: { shrink: true, ...(numeric && !format.numberFormat && accounting), ...format },
@@ -21,12 +22,12 @@ export const claimColumns = [
   column('contractUnitPrice', '합계 단가', 95, true, { bold: true }),
   column('contract', '합계 금액', 130, true, { bold: true }),
   column('previous_quantity', '전회 누계 수량', 95, true), amount('previous', '전회 누계 금액'),
-  { ...column('current_quantity', '금회 수량', 100, true, { fill: '#fff4cc', color: '#124c88', bold: true }),
+  { ...column('current_quantity', '금회 수량', 100, true, { fill: currentFill, color: '#124c88', bold: true }),
     readonly: false, convertInput(value, link) {
       if (link) throw Error('금회 수량은 값이나 계산식으로 붙여넣어 주세요.');
       return value;
     } },
-  amount('current', '금회 금액'), column('cumulative_quantity', '누계 수량', 95, true),
+  column('current', '금회 금액', 124, true, { fill: currentFill }), column('cumulative_quantity', '누계 수량', 95, true),
   amount('cumulative', '누계 금액'), column('remainingQuantity', '잔여 수량', 95, true),
   amount('remaining', '잔여 금액'), column('cumulative_rate', '진행률', 86, true, { numberFormat: 'percent', decimals: 2 }),
   column('processLabel', '공정 연결', 154, false, { color: '#145997', underline: true }),

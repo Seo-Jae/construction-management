@@ -391,7 +391,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
   worksheet.mergeCells('B3:O3');
   worksheet.getCell('B3').value =
     isNewContractTemplate
-      ? '8행부터 공사위치(L)와 공종(P)을 선택하고 노란색 셀에 입력하세요. 코드명은 기준표 시트에서 확인할 수 있습니다.'
+      ? '8행부터 B~K열에 품목과 계약내역을, U열에 금회수량을 입력하세요. 금회 금액은 자동 계산됩니다. L·P 코드는 기준표 시트에서 확인하세요.'
       : 'U열에 금회수량을 입력하세요. 기존 구분과 공정 연결은 유지됩니다. 공사위치(L)와 공종(P)은 기준표 시트를 참고하세요.';
   worksheet.getCell('B3').fill = {
     type: 'pattern',
@@ -506,7 +506,7 @@ export function populateClaimTemplate(workbook, { projectName, claimNo, baseMont
       cell.alignment = { vertical: 'middle', ...(col <= 4 && { horizontal: 'center' }), wrapText: col === 5 || col === 6 };
       cell.border = borderStyle;
       if (col >= 8) cell.numFmt = col === 31 ? '0.00%' : '#,##0;(#,##0);"-"';
-      if (col === 21 || (isNewContractTemplate && col >= 2 && col <= 11)) cell.fill = worksheet.getCell('B3').fill;
+      if ((col >= 21 && col <= 25) || (isNewContractTemplate && col >= 2 && col <= 11)) cell.fill = worksheet.getCell('B3').fill;
     }
     row.getCell(2).dataValidation = codeList(LOCATION_STANDARDS);
     row.getCell(3).dataValidation = codeList(PROCESS_STANDARDS);

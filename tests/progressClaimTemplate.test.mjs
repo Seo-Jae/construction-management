@@ -18,6 +18,13 @@ const reopen = async workbook => {
 };
 const parse = workbook => parseStandardClaimWorkbook(workbook).items;
 
+function checkCurrentFill(sheet, row) {
+  const fill = col => sheet.getCell(col + row).fill?.fgColor?.argb;
+  assert.equal(fill('U'), 'FFFFF2CC');
+  for (const col of 'VWXY') assert.equal(fill(col), fill('U'));
+  for (const col of 'TZ') assert.notEqual(fill(col), fill('U'));
+}
+
 test('최초계약 L/P 코드 선택, 수식, 옵션, 품목 키를 보존하고 유효하지 않은 구분을 거부한다', async () => {
   const wb = await reopen(create());
   const sheet = wb.getWorksheet('기성입력양식');
@@ -28,6 +35,7 @@ test('최초계약 L/P 코드 선택, 수식, 옵션, 품목 키를 보존하고
   assert.deepEqual(['A5','H5','P5','U5','Z5'].map(ref => sheet.getCell(ref).value),
     ['품목정보','계약내역','전회누계','금회기성','누계기성']);
   for (const r of [8, 256, 507]) {
+    checkCurrentFill(sheet, r);
     const row = sheet.getRow(r);
     for (const [col, formula] of Object.entries({
       L: 'H#*I#', M: 'H#*J#', N: 'H#*K#', O: 'SUM(L#:N#)', T: 'SUM(Q#:S#)',
@@ -68,6 +76,7 @@ test('기존 타입 및 원 단위 조정액을 유지하고 전회 누계와 �
     { ...item, source_key: 'c', classification: '부속동', item_name: '기존 특수품목' }], new Map([['a', prior]])));
   const sheet = wb.getWorksheet('기성입력양식');
   assert.deepEqual(sheet.getRow(7).values.slice(2, 4), ['L01', 'P04']);
+  checkCurrentFill(sheet, 7);
   assert.deepEqual(sheet.getRow(8).values.slice(2, 4), ['L03', 'P05']);
   sheet.getCell('U7').value = 5;
   const [a, b, c] = parse(await reopen(wb));

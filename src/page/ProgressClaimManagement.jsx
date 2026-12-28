@@ -3105,7 +3105,7 @@ export default function ProgressClaimManagement({
                 />
               )}
                 {!excel && <div className="pcr-tabs">
-                  <Button size="small" variant="contained" endIcon={<OpenInNewRoundedIcon />} onClick={openWorksheet}>엑셀 작성</Button>
+                  <Button size="small" variant="contained" onClick={openWorksheet}>엑셀 작성</Button>
                   {['compare', 'detail'].map(mode => (
                     <button type="button" key={mode} aria-pressed={view === mode}
                       onClick={() => { setView(mode); if (mainTableContainerRef.current) mainTableContainerRef.current.scrollLeft = 0; }}>

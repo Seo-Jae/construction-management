@@ -33,6 +33,9 @@ test('기성 시트는 구분 없이 계약 수량과 비용별 단가·금액�
   assert.deepEqual(headers[2].slice(0, 8).map(cell => cell.label), Array(4).fill(['단가', '금액']).flat());
   assert.deepEqual(claimColumns.filter(c => !c.readonly), [claimColumns[14]]);
   assert.equal(claimQuantityColumn, 'O');
+  assert.equal(claimColumns[14].defaultFormat.fill, '#fff4cc');
+  assert.equal(claimColumns[15].defaultFormat.fill, claimColumns[14].defaultFormat.fill);
+  assert.equal(claimColumns[15].readonly, true);
   assert.equal(claimProcessColumn, 'V');
   assert.equal(claimColumns[21].key, 'processLabel');
   assert.throws(() => applyClaimSheetChanges(items, visible, [{ ...edit('a', 3), key: 'contract_quantity' }]));
