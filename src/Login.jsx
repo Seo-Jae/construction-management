@@ -11,33 +11,6 @@ import { supabase } from './supabaseClient';
 import SystemNoticeDetailDialog from './components/SystemNoticeDialog.jsx';
 import { fetchSystemNotices, formatSystemNoticeDate } from './utils/systemNotices.js';
 
-const DEFAULT_NOTICES = [
-  {
-    id: 1,
-    updated_at: '2026-07-14T00:00:00+09:00',
-    category: '공지',
-    title: '공사관리 시스템 테스트운영을 시작합니다.',
-    content:
-      '현장별 공사일보, 공정 진척, 업무 보고 기능을 순차적으로 적용합니다.',
-  },
-  {
-    id: 2,
-    updated_at: '2026-07-14T00:00:00+09:00',
-    category: '안내',
-    title: '계정 및 권한 관련 안내',
-    content:
-      '회원가입 후 관리자의 승인이 완료되어야 시스템을 이용할 수 있습니다.',
-  },
-  {
-    id: 3,
-    updated_at: '2026-07-14T00:00:00+09:00',
-    category: '업데이트',
-    title: '관리자 전체 현장 Dashboard 적용',
-    content:
-      '관리자와 최고관리자는 전체 현장의 금일 출력과 공정 현황을 확인할 수 있습니다.',
-  },
-];
-
 const REMEMBERED_EMAIL_KEY = 'wooklim-remembered-login-email';
 
 export default function Login({ loginNotice = '' }) {
@@ -62,28 +35,41 @@ export default function Login({ loginNotice = '' }) {
       : null,
   );
   const [logoError, setLogoError] = useState(false);
-  const [notices, setNotices] = useState(DEFAULT_NOTICES);
+  const [notices, setNotices] = useState([]);
+  const [noticeMessage, setNoticeMessage] = useState('공지사항을 불러오는 중입니다.');
   const [noticeViewerOpen, setNoticeViewerOpen] = useState(false);
   const [selectedNoticeId, setSelectedNoticeId] = useState('');
 
   useEffect(() => {
     let active = true;
+    let loadingNotices = false;
 
     const loadNotices = async () => {
+      if (loadingNotices) return;
+      loadingNotices = true;
       try {
-        const data = await fetchSystemNotices();
-        if (active && data.length > 0) {
+        const data = await fetchSystemNotices({ screen: 'login' });
+        if (active) {
+          setNoticeMessage(data.length ? '' : '등록된 공지사항이 없습니다.');
           setNotices(data);
         }
       } catch (error) {
+        if (active) {
+          setNotices([]);
+          setNoticeMessage('공지사항을 불러오지 못했습니다.');
+        }
         console.error('로그인 공지사항 조회 오류:', error);
+      } finally {
+        loadingNotices = false;
       }
     };
 
     loadNotices();
+    window.addEventListener('focus', loadNotices);
 
     return () => {
       active = false;
+      window.removeEventListener('focus', loadNotices);
     };
   }, []);
 
@@ -345,12 +331,14 @@ export default function Login({ loginNotice = '' }) {
             <button
               type="button"
               className="signin-link"
+              disabled={!notices.length}
               aria-haspopup="dialog"
               onClick={() => showNotice(notices[0]?.id)}
             >
               전체 보기 <ChevronRight />
             </button>
           </header>
+          {noticeMessage && <p role="status">{noticeMessage}</p>}
           {notices.slice(0, 3).map((notice) => (
             <button
               type="button"

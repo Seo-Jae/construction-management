@@ -1,3 +1,5 @@
+import NoticeImage from '../components/NoticeImage.jsx';
+import { NOTICE_TARGETS, noticeTargetsFor } from '../utils/noticeDisplay.js';
 import HeaderMenuTitle from '../components/HeaderMenuTitle.jsx';
 import SignupProjectSetup from '../components/SignupProjectSetup.jsx';
 // v52.48.5.44.88 공지사항 목록·상세·이미지 팝업
@@ -66,31 +68,16 @@ import {
   SYSTEM_NOTICE_BUCKET,
   fetchSystemNotices,
   formatSystemNoticeDate,
-  getSystemNoticeImageUrl,
+  SYSTEM_NOTICE_FIELDS,
   normalizeSystemNotice,
 } from '../utils/systemNotices.js';
 
 const MAIN_PROGRESS_CACHE = new Map();
-const MAIN_NOTICE_CACHE_KEY = 'system-notices';
-const MAIN_NOTICE_CACHE = new Map();
 const PROGRESS_CACHE_TTL_MS = 5 * 60 * 1000;
-const NOTICE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const EMPTY_CALENDAR_ISSUE_ACCESS = {
   can_write: false,
   can_share_all_projects: false,
-};
-
-const getCachedValue = (cache, key, ttlMs) => {
-  const cached = cache.get(key);
-
-  if (!cached) return null;
-
-  if (Date.now() - cached.savedAt > ttlMs) {
-    return null;
-  }
-
-  return cached.value;
 };
 
 const setCachedValue = (cache, key, value) => {
@@ -170,38 +157,12 @@ const getLegacyProjectSchedule = (
   };
 };
 
-const DEFAULT_NOTICES = [
-  {
-    id: 1,
-    updated_at: '2026-07-14T00:00:00+09:00',
-    category: '공지',
-    title: '공사관리 시스템 테스트운영을 시작합니다.',
-    content:
-      '현장별 공사일보, 공정 진척, 업무 보고 기능을 순차적으로 적용합니다.',
-  },
-  {
-    id: 2,
-    updated_at: '2026-07-14T00:00:00+09:00',
-    category: '안내',
-    title: '계정 및 권한 관련 안내',
-    content:
-      '로그인 계정과 현장 권한에 문제가 있는 경우 최고관리자에게 문의해주세요.',
-  },
-  {
-    id: 3,
-    updated_at: '2026-07-14T00:00:00+09:00',
-    category: '업데이트',
-    title: '관리자 전체 현장 Dashboard 적용',
-    content:
-      '관리자와 최고관리자는 전체 현장의 금일 출력과 공정 현황을 확인할 수 있습니다.',
-  },
-];
-
 const NOTICE_CATEGORIES = ['공지', '안내', '업데이트'];
 
 const createEmptyNoticeDraft = () => ({
   id: '',
   category: '공지',
+  display_target: 'dashboard',
   title: '',
   summary: '',
   content: '',
@@ -490,6 +451,7 @@ function NoticeManageDialog({
     <Dialog
       open={open}
       onClose={saving ? undefined : onClose}
+      className="erp-dialog"
       fullWidth
       maxWidth="lg"
       slotProps={{
@@ -570,9 +532,16 @@ function NoticeManageDialog({
                   <Typography noWrap sx={{ color: '#1e293b', fontSize: '0.75rem', fontWeight: 900 }}>
                     {notice.title}
                   </Typography>
-                  <Typography sx={{ mt: 0.35, color: '#94a3b8', fontSize: 12 }}>
-                    {formatSystemNoticeDate(notice.published_at || notice.updated_at)}
-                  </Typography>
+                  <Box sx={{ mt: 0.6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                    <Typography sx={{ color: '#64748b', fontSize: 12 }}>
+                      {formatSystemNoticeDate(notice.published_at || notice.updated_at)}
+                    </Typography>
+                    <Box component="span" sx={{ fontSize: 12, fontWeight: 600, px: 0.85, py: 0.25, borderRadius: '3px',
+                      bgcolor: notice.display_target === 'dashboard' ? '#eaf1f8' : '#fff3dd',
+                      color: notice.display_target === 'dashboard' ? '#26527c' : '#874913' }}>
+                      {NOTICE_TARGETS[notice.display_target]}
+                    </Box>
+                  </Box>
                 </Paper>
               );
             })}
@@ -595,6 +564,29 @@ function NoticeManageDialog({
                 {errorMessage}
               </Alert>
             )}
+
+            <Box component="fieldset" disabled={saving} sx={{ p: 0, border: 0, m: 0, mb: 2, minWidth: 0 }}>
+              <Typography component="legend" sx={{ fontSize: 13, fontWeight: 700, mb: 0.75, px: 0 }}>표시 위치</Typography>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                {Object.entries(NOTICE_TARGETS).map(([value, label]) => (
+                  <Box key={value} component="label" sx={{
+                    display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.85,
+                    cursor: saving ? 'default' : 'pointer', fontSize: 13, fontWeight: 600, borderRadius: '3px',
+                    border: '1px solid', borderColor: draft.display_target === value ? '#246496' : '#c8d6e4',
+                    bgcolor: draft.display_target === value ? '#edf5fc' : '#fff', color: '#234963',
+                    '& input': { m: 0, accentColor: '#205f90' },
+                  }}>
+                    <input type="radio" name="notice-target" value={value} checked={draft.display_target === value}
+                      onChange={() => onChange('display_target', value)} />
+                    {label}
+                  </Box>
+                ))}
+              </Box>
+              <Typography sx={{ mt: 0.75, fontSize: 12, color: draft.display_target === 'dashboard' ? '#53687d' : '#874913' }}>
+                {draft.display_target === 'dashboard' ? '로그인한 회원에게만 표시됩니다.'
+                  : '로그인하지 않아도 누구나 본문과 첨부 이미지를 볼 수 있습니다.'}
+              </Typography>
+            </Box>
 
             <Box
               sx={{
@@ -687,7 +679,7 @@ function NoticeManageDialog({
               >
                 {(draft?.image_paths || []).map((path) => (
                   <Box key={path} sx={{ position: 'relative', border: '1px solid #e2e8f0', borderRadius: 1, overflow: 'hidden' }}>
-                    <Box component="img" src={getSystemNoticeImageUrl(path)} alt="기존 공지 첨부" sx={{ display: 'block', width: '100%', height: 105, objectFit: 'cover' }} />
+                    <NoticeImage preview path={path} alt="기존 공지 첨부" />
                     <IconButton
                       size="small"
                       aria-label="기존 이미지 제거"
@@ -990,8 +982,11 @@ export default function MainDashboard({
   );
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [noticeRows, setNotices] = useState(DEFAULT_NOTICES);
-  const notices = useMemo(() => [...noticeRows].sort((a, b) => noticeTime(b) - noticeTime(a)), [noticeRows]);
+  const [noticeRows, setNotices] = useState([]);
+  const notices = useMemo(() => {
+    const targets = noticeTargetsFor('dashboard');
+    return noticeRows.filter(row => targets.includes(row.display_target)).sort((a, b) => noticeTime(b) - noticeTime(a));
+  }, [noticeRows]);
   const noticeRequestRef = useRef(null);
   const [activePanel, setActivePanel] = useState('');
   const [panelHost, setPanelHost] = useState(null);
@@ -1192,29 +1187,18 @@ export default function MainDashboard({
     [viewMonth, viewYear],
   );
 
-  const loadNotices = useCallback(async ({ force = false } = {}) => {
-    const cachedNotices = getCachedValue(
-      MAIN_NOTICE_CACHE,
-      MAIN_NOTICE_CACHE_KEY,
-      NOTICE_CACHE_TTL_MS,
-    );
-
-    if (!force && cachedNotices) {
-      setNotices(cachedNotices);
-      return;
+  const loadNotices = useCallback(async () => {
+    const screen = isSuperAdmin ? 'manage' : 'dashboard';
+    if (noticeRequestRef.current?.screen === screen) return noticeRequestRef.current.promise;
+    const request = { screen, promise: fetchSystemNotices({ screen }) };
+    noticeRequestRef.current = request;
+    try {
+      const rows = await request.promise;
+      if (noticeRequestRef.current === request) setNotices(rows);
+    } finally {
+      if (noticeRequestRef.current === request) noticeRequestRef.current = null;
     }
-
-    if (!noticeRequestRef.current) {
-      noticeRequestRef.current = fetchSystemNotices().finally(() => { noticeRequestRef.current = null; });
-    }
-    const data = await noticeRequestRef.current;
-    setCachedValue(
-      MAIN_NOTICE_CACHE,
-      MAIN_NOTICE_CACHE_KEY,
-      data,
-    );
-    setNotices(data);
-  }, []);
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     loadNotices().catch((error) => {
@@ -1242,7 +1226,7 @@ export default function MainDashboard({
   const handleOpenNoticeEditor = () => {
     if (!isSuperAdmin) return;
 
-    const nextRows = notices.map(normalizeSystemNotice);
+    const nextRows = noticeRows.map(normalizeSystemNotice);
     setNoticeAdminRows(nextRows);
     setNoticeDraft(
       nextRows[0] || createEmptyNoticeDraft(),
@@ -1336,7 +1320,7 @@ export default function MainDashboard({
           .from(SYSTEM_NOTICE_BUCKET)
           .upload(path, file, {
             contentType: file.type,
-            cacheControl: '3600',
+            cacheControl: '0',
             upsert: false,
           });
 
@@ -1346,6 +1330,7 @@ export default function MainDashboard({
 
       const now = new Date().toISOString();
       const payload = {
+        display_target: prepared.display_target,
         category: prepared.category,
         title: prepared.title,
         summary: prepared.summary,
@@ -1368,33 +1353,25 @@ export default function MainDashboard({
               published_at: now,
             });
 
-      const { data, error } = await saveQuery
-        .select(
-          'id, category, title, summary, content, image_paths, published_at, created_at, updated_at',
-        )
-        .single();
+      const { data, error } = await saveQuery.select(SYSTEM_NOTICE_FIELDS).single();
 
       if (error) throw error;
 
+      uploadedPaths.length = 0; // The saved row now owns these uploads.
       if (removedPaths.length > 0) {
         const removeResult = await supabase.storage
           .from(SYSTEM_NOTICE_BUCKET)
-          .remove(removedPaths);
+          .remove(removedPaths).catch(error => ({ error }));
         if (removeResult.error) {
           console.error('공지사항 기존 이미지 삭제 오류:', removeResult.error);
         }
       }
 
-      const nextNotices = await fetchSystemNotices();
-
-      setCachedValue(
-        MAIN_NOTICE_CACHE,
-        MAIN_NOTICE_CACHE_KEY,
-        nextNotices,
-      );
-      setNotices(nextNotices);
-      setNoticeAdminRows(nextNotices);
-      setNoticeDraft(normalizeSystemNotice(data));
+      // A stale read must not restore a post just moved off the dashboard.
+      noticeRequestRef.current = null;
+      const saved = normalizeSystemNotice(data);
+      setNotices(rows => [saved, ...rows.filter(row => row.id !== saved.id)]
+        .sort((a, b) => noticeTime(b) - noticeTime(a)));
       setNoticeImageFiles([]);
       setNoticeDialogOpen(false);
       setToast({
@@ -1415,7 +1392,7 @@ export default function MainDashboard({
 
       setNoticeErrorMessage(
         error?.message ||
-          '공지사항을 저장하지 못했습니다. v88 SQL 적용 여부를 확인해주세요.',
+          '공지사항을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
       );
     } finally {
       setNoticeSaving(false);

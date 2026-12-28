@@ -1,4 +1,5 @@
 // v52.48.5.44.88 공지사항 공통 조회·정규화
+import { noticeTargetsFor } from './noticeDisplay.js';
 import { supabase } from '../supabaseClient';
 
 export const SYSTEM_NOTICE_BUCKET = 'system-notice-images';
@@ -25,16 +26,6 @@ export const formatSystemNoticeDate = (value, includeTime = false) => {
     .replace(/\.$/, '');
 };
 
-export const getSystemNoticeImageUrl = (path) => {
-  const normalizedPath = String(path || '').trim();
-  if (!normalizedPath) return '';
-  if (/^https?:\/\//i.test(normalizedPath)) return normalizedPath;
-
-  return supabase.storage
-    .from(SYSTEM_NOTICE_BUCKET)
-    .getPublicUrl(normalizedPath).data.publicUrl;
-};
-
 export const normalizeSystemNotice = (notice) => ({
   ...notice,
   summary: String(notice?.summary || notice?.content || '').trim(),
@@ -48,40 +39,18 @@ export const normalizeSystemNotice = (notice) => ({
     notice?.published_at || notice?.updated_at || notice?.created_at || '',
 });
 
-export const fetchSystemNotices = async ({ limit } = {}) => {
-  let query = supabase
-    .from('system_notice_posts')
-    .select(
-      'id, category, title, summary, content, image_paths, published_at, created_at, updated_at',
-    )
-    .eq('is_published', true)
+export const SYSTEM_NOTICE_FIELDS =
+  'id, category, title, summary, content, image_paths, display_target, published_at, created_at, updated_at';
+
+export const fetchSystemNotices = async ({ screen = 'dashboard' } = {}) => {
+  let query = supabase.from('system_notice_posts')
+    .select(SYSTEM_NOTICE_FIELDS)
+    .eq('is_published', true);
+  if (screen !== 'manage') query = query.in('display_target', noticeTargetsFor(screen));
+  const { data, error } = await query
     .order('published_at', { ascending: false })
     .order('updated_at', { ascending: false });
-
-  if (Number.isFinite(limit) && limit > 0) {
-    query = query.limit(limit);
-  }
-
-  const { data, error } = await query;
-
-  if (!error) {
-    return (Array.isArray(data) ? data : []).map(normalizeSystemNotice);
-  }
-
-  // v88 SQL 적용 전에도 기존 3개 공지 UI가 유지되도록 기존 테이블로 대체합니다.
-  let legacyQuery = supabase
-    .from('system_notices')
-    .select('id, category, title, content, updated_at')
-    .order('id', { ascending: true });
-
-  if (Number.isFinite(limit) && limit > 0) {
-    legacyQuery = legacyQuery.limit(limit);
-  }
-
-  const legacyResult = await legacyQuery;
-  if (legacyResult.error) throw error;
-
-  return (Array.isArray(legacyResult.data) ? legacyResult.data : []).map(
-    normalizeSystemNotice,
-  );
+  // Never fall back to unfiltered legacy notices on a failed or empty read.
+  if (error) throw error;
+  return (data || []).map(normalizeSystemNotice);
 };

@@ -115,6 +115,8 @@
 }
 .signin-news header { border-bottom: 2px solid #486886; padding-bottom: 12px; }
 .signin-news h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.signin-news [role="status"] { font-size: 13px; color: var(--signin-muted); }
+.signin-news .signin-link:disabled { opacity: .55; cursor: default; }
 .signin-news .signin-notice {
   display: grid;
   grid-template-columns: auto 1fr auto;

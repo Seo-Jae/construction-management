@@ -1,3 +1,4 @@
+import NoticeImage from './NoticeImage.jsx';
 import FieldPanel from './FieldPanel.jsx';
 // v52.48.5.44.88 공지사항 목록·상세 팝업
 import { useEffect, useMemo, useState } from 'react';
@@ -17,7 +18,6 @@ import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   formatSystemNoticeDate,
-  getSystemNoticeImageUrl,
   normalizeSystemNotice,
 } from '../utils/systemNotices.js';
 
@@ -251,33 +251,7 @@ export default function SystemNoticeDetailDialog({
                     }}
                   >
                     {selectedNotice.image_paths.map((path, index) => (
-                      <Box
-                        key={`${path}-${index}`}
-                        component="a"
-                        href={getSystemNoticeImageUrl(path)}
-                        target="_blank"
-                        rel="noreferrer"
-                        sx={{
-                          display: 'block',
-                          overflow: 'hidden',
-                          borderRadius: 1.5,
-                          border: '1px solid #e2e8f0',
-                          bgcolor: '#f8fafc',
-                        }}
-                      >
-                        <Box
-                          component="img"
-                          src={getSystemNoticeImageUrl(path)}
-                          alt={`${selectedNotice.title} 첨부 이미지 ${index + 1}`}
-                          loading="lazy"
-                          sx={{
-                            display: 'block',
-                            width: '100%',
-                            maxHeight: 440,
-                            objectFit: 'contain',
-                          }}
-                        />
-                      </Box>
+                      <NoticeImage key={path} path={path} alt={`${selectedNotice.title} 첨부 이미지 ${index + 1}`} />
                     ))}
                   </Box>
                 )}
