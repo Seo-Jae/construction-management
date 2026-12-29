@@ -25,6 +25,7 @@ import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditin
 import { useWorkforceDirectory } from '../hooks/useWorkforceDirectory.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
 import { formatYYMMDD, reportDay, reportMonth, reportSheetDates } from '../utils/dailyReportCalendar.js';
+import { reportAttendance } from '../utils/dailyReportAttendance.js';
 import './DailyReport.css';
 
 const format = n => n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
@@ -114,20 +115,55 @@ function ReportCalendar({
   );
 }
 
-function JobTotals({ day }) {
+function JobTotals({ rows, count }) {
   return (
     <section className="daily-card daily-jobs" aria-label="공종별 투입">
       <header className="daily-head">
-        <GroupOutlined /><h2>공종별 투입</h2><strong>{format(day.rows.length)}명</strong>
+        <GroupOutlined /><h2>공종별 투입</h2><strong>{format(count)}명</strong>
       </header>
-      {day.jobs.length > 0 ? (
+      {count > 0 ? (
         <dl>
-          {day.jobs.map(([job, count]) => (
-            <div key={job}><dt>{job}</dt><dd>{format(count)}명</dd></div>
+          {rows.filter(row => row.today).map(({ job, today }) => (
+            <div key={job}><dt>{job}</dt><dd>{format(today)}명</dd></div>
           ))}
         </dl>
       ) : <p>투입 인원이 없습니다.</p>}
     </section>
+  );
+}
+
+function AttendanceSummary({ rows }) {
+  const sum = field => format(rows.reduce((n, row) => n + row[field], 0));
+  const blocks = Math.max(2, Math.ceil(rows.length / 7));
+  return (
+    <details className="daily-attendance-summary" open>
+      <summary>
+        <strong><GroupOutlined />인원 출력현황</strong>
+        <span>금일 출력 <b>{sum('today')}명</b></span>
+        <span>전일 누계 <b>{sum('previous')}명</b></span>
+        <span>총 누계 <b>{sum('total')}명</b></span>
+        <ExpandMore />
+      </summary>
+      <div className="daily-attendance-blocks">
+        {Array.from({ length: blocks }, (_, block) => (
+          <table key={block} aria-label={`인원 출력현황 ${block + 1}`}>
+            <thead><tr><th>NO</th><th>구분</th><th>금일 출력</th><th>전일 누계</th><th>총 누계</th></tr></thead>
+            <tbody>{Array.from({ length: 7 }, (_, i) => {
+              const index = block * 7 + i;
+              const row = rows[index];
+              return (
+                <tr key={index} data-empty={!row}>
+                  <td>{index + 1}</td><td title={row?.job}>{row?.job}</td>
+                  {['today', 'previous', 'total'].map(field => (
+                    <td key={field}>{row && (row[field] ? format(row[field]) : '–')}</td>
+                  ))}
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -178,7 +214,7 @@ function WorkerTable({ day, active, onSelect, preview = false }) {
   );
 }
 
-function DailyPreview({ day, projectName, onClose, onDownload }) {
+function DailyPreview({ day, attendance, projectName, onClose, onDownload }) {
   return (
     <Dialog open fullWidth maxWidth="lg" className="erp-dialog daily-preview" onClose={onClose}
       aria-labelledby="daily-preview-title">
@@ -190,6 +226,7 @@ function DailyPreview({ day, projectName, onClose, onDownload }) {
         <div className="daily-print-caption">
           <strong>{projectName} · 내장공사</strong><span>{day.date} ({day.dayName})</span>
         </div>
+        <AttendanceSummary rows={attendance} />
         <WorkerTable day={day} preview />
       </DialogContent>
       <DialogActions>
@@ -245,7 +282,7 @@ function DateSheets({ date, today, onSelect, excel, zoom, setZoom }) {
 
 function DayRoster({
   day, label, closed, onDownload, onDeadline, onNoTask, projectName, gridProps, revision,
-  dirty, saving, save, revert, sheets,
+  dirty, saving, save, revert, sheets, attendance,
 }) {
   const [active, setActive] = useState(0);
   const [preview, setPreview] = useState(false);
@@ -301,6 +338,7 @@ function DayRoster({
       {closed && !gridProps.excel ? (
         <>
           <div className="daily-tools"><div className="daily-save-actions">{actions}</div></div>
+          <AttendanceSummary rows={attendance} />
           <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
           {selected && (
             <div className="daily-detail" aria-live="polite">
@@ -312,9 +350,10 @@ function DayRoster({
             </div>
           )}
         </>
-      ) : <DailyWorkerGrid key={revision} {...gridProps} actions={actions} save={save} closed={closed} />}
+      ) : <DailyWorkerGrid key={revision} {...gridProps} actions={actions} save={save} closed={closed}
+        summary={<AttendanceSummary rows={attendance} />} />}
       {sheets}
-      {preview && <DailyPreview day={day} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
+      {preview && <DailyPreview day={day} attendance={attendance} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
           aria-labelledby="daily-confirm-title" onClose={pending ? undefined : () => setConfirm('')}>
@@ -377,6 +416,7 @@ function DailyReportDate({
     [dirty, key, savedData, saved, workers]);
   const month = useMemo(() => reportMonth(year, monthIndex, display), [year, monthIndex, display]);
   const day = useMemo(() => reportDay(reportDate, display), [reportDate, display]);
+  const attendance = useMemo(() => reportAttendance(key, display), [key, display]);
   const projectName = userProfile.project_name;
   const directory = useWorkforceDirectory(projectName, 'daily');
   const revert = () => {
@@ -465,9 +505,9 @@ function DailyReportDate({
             onSelect={selectDate}
             onPrevious={() => navigate(handlePrevMonth)} onNext={() => navigate(handleNextMonth)}
             onMonth={(y, m) => { if (year !== y || monthIndex !== m) navigate(() => handleGoToMonth(y, m)); }} />
-          <JobTotals day={day} />
+          <JobTotals rows={attendance} count={day.rows.length} />
         </div>
-        <DayRoster day={day} projectName={projectName} closed={closed}
+        <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
             projectName, excel, openExcel, zoom, setZoom }}

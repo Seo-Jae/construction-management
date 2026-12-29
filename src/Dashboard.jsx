@@ -7,6 +7,7 @@ import LaborStatementSettings from './page/LaborStatementSettings.jsx';
 import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
 import { buildMonthlyDailyReport } from './utils/monthlyDailyReportExcel.js';
+import { attendanceCells, reportAttendance } from './utils/dailyReportAttendance.js';
 import { dailyReportSuggestions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.139 자재관리 상단 관리영역·자재마스터 분리
 // v52.48.5.44.118 좌측메뉴 스크롤 발생시 폭 고정
@@ -2008,123 +2009,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     }
   };
   
-  const parseReportDateKey = (key) => {
-    if (!key || typeof key !== 'string') return null;
-
-    const [yy, mm, dd] = key.split('.').map(Number);
-
-    if (
-      !Number.isFinite(yy) ||
-      !Number.isFinite(mm) ||
-      !Number.isFinite(dd)
-    ) {
-      return null;
-    }
-
-    return new Date(2000 + yy, mm - 1, dd).getTime();
-  };
-
-  const cumulativeCellMap = [
-    {
-      job: '소장',
-      labelCell: 'B8',
-      todayCell: 'C8',
-      previousCell: 'E8',
-      totalCell: 'F8',
-    },
-    {
-      job: '관리자',
-      labelCell: 'B9',
-      todayCell: 'C9',
-      previousCell: 'E9',
-      totalCell: 'F9',
-    },
-    {
-      job: '직영',
-      labelCell: 'B10',
-      todayCell: 'C10',
-      previousCell: 'E10',
-      totalCell: 'F10',
-    },
-    {
-      job: '먹매김',
-      labelCell: 'B11',
-      todayCell: 'C11',
-      previousCell: 'E11',
-      totalCell: 'F11',
-    },
-    {
-      job: '단열',
-      labelCell: 'B12',
-      todayCell: 'C12',
-      previousCell: 'E12',
-      totalCell: 'F12',
-    },
-    {
-      job: '합지',
-      labelCell: 'B13',
-      todayCell: 'C13',
-      previousCell: 'E13',
-      totalCell: 'F13',
-    },
-    {
-      job: '경량벽체',
-      labelCell: 'B14',
-      todayCell: 'C14',
-      previousCell: 'E14',
-      totalCell: 'F14',
-    },
-    {
-      job: '세대천정',
-      labelCell: 'H8',
-      todayCell: 'I8',
-      previousCell: 'K8',
-      totalCell: 'L8',
-    },
-    {
-      job: '공용홀천정',
-      labelCell: 'H9',
-      todayCell: 'I9',
-      previousCell: 'K9',
-      totalCell: 'L9',
-    },
-    {
-      job: '몰딩',
-      labelCell: 'H10',
-      todayCell: 'I10',
-      previousCell: 'K10',
-      totalCell: 'L10',
-    },
-    {
-      job: '걸레받이',
-      labelCell: 'H11',
-      todayCell: 'I11',
-      previousCell: 'K11',
-      totalCell: 'L11',
-    },
-    {
-      job: '수장',
-      labelCell: 'H12',
-      todayCell: 'I12',
-      previousCell: 'K12',
-      totalCell: 'L12',
-    },
-    {
-      job: '외주',
-      labelCell: 'H13',
-      todayCell: 'I13',
-      previousCell: 'K13',
-      totalCell: 'L13',
-    },
-    {
-      job: '기타',
-      labelCell: 'H14',
-      todayCell: 'I14',
-      previousCell: 'K14',
-      totalCell: 'L14',
-    },
-  ];
-
   const cloneWorksheetData = (value) => {
     if (value === null || value === undefined) {
       return value;
@@ -2331,63 +2215,16 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     clearDailyWorkerRows(worksheet);
 
-    const selectedDateTime = parseReportDateKey(dateStr);
-    // v52.48.5.42.2: 단일 일자 출력 시 전일누계는 해당 월 안에서만 계산합니다.
-    // 월간 배포용 파일은 아래 월간 다운로드 로직에서 전일 시트 누계 수식으로 다시 연결합니다.
-    const selectedMonthPrefix = String(dateStr || '').slice(0, 6);
-    const previousJobCounts = {};
-
-    Object.entries(savedData).forEach(
-      ([reportDateKey, reportData]) => {
-        const reportDateTime = parseReportDateKey(reportDateKey);
-
-        if (
-          reportDateTime === null ||
-          selectedDateTime === null ||
-          !String(reportDateKey).startsWith(selectedMonthPrefix) ||
-          reportDateTime >= selectedDateTime
-        ) {
-          return;
-        }
-
-        const previousWorkers = Array.isArray(reportData?.workers)
-          ? reportData.workers
-          : [];
-
-        previousWorkers.forEach((worker) => {
-          const job = normalizeDailyReportJob(worker?.job);
-          const name = String(worker?.name || '').trim();
-
-          if (!job || !name) return;
-
-          previousJobCounts[job] =
-            (previousJobCounts[job] || 0) + 1;
-        });
-      },
-    );
-
-    cumulativeCellMap.forEach(
-      ({
-        job,
-        labelCell,
-        todayCell,
-        previousCell,
-        totalCell,
-      }) => {
-        worksheet.getCell(labelCell).value = job;
-        worksheet.getCell(previousCell).value =
-          previousJobCounts[job] || 0;
-        worksheet.getCell(totalCell).value = {
-          formula: `${todayCell}+${previousCell}`,
-        };
-      },
-    );
+    const summary = attendanceCells(reportAttendance(dateStr, savedData), 57);
+    for (const [address, value] of Object.entries(summary)) {
+      worksheet.getCell(address).value = value;
+    }
 
     workers.forEach((worker, index) => {
       if (index < 40) {
         const row = 18 + index;
 
-        worksheet.getCell(`B${row}`).value = normalizeDailyReportJob(worker.job) || '';
+        worksheet.getCell(`B${row}`).value = normalizeDailyReportJob(worker.job) || (worker.name ? '미지정' : null);
         worksheet.getCell(`C${row}`).value = worker.name || '';
         worksheet.getCell(`D${row}`).value =
           worker.process || worker.job || '';
@@ -2397,7 +2234,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       } else {
         const row = 18 + (index - 40);
 
-        worksheet.getCell(`H${row}`).value = normalizeDailyReportJob(worker.job) || '';
+        worksheet.getCell(`H${row}`).value = normalizeDailyReportJob(worker.job) || (worker.name ? '미지정' : null);
         worksheet.getCell(`I${row}`).value = worker.name || '';
         worksheet.getCell(`J${row}`).value =
           worker.process || worker.job || '';
@@ -2512,8 +2349,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       const buffer = await buildMonthlyDailyReport(await response.arrayBuffer(), {
         projectName: activeProjectName, year, month, lastDay,
         reports: isFutureMonth ? {} : savedData,
-        normalizeJob: normalizeDailyReportJob,
-        cumulativeCells: cumulativeCellMap,
       });
       const blob = new Blob([buffer], { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' });
       const url = URL.createObjectURL(blob);

@@ -9,8 +9,6 @@ const template = fs.readFileSync(new URL('../public/templates/daily-report-month
 const options = {
   projectName: '테스트 현장 & A', year: 2026, month: 9, lastDay: 30,
   reports: { '26.09.01': { workers: [{ name: '검증 근로자', job: '직영', workContent: 'A < B' }] } },
-  normalizeJob: value => value || '',
-  cumulativeCells: [{ job: '직영', labelCell: 'B10', todayCell: 'C10', previousCell: 'E10', totalCell: 'F10' }],
 };
 
 test('download restores original NO order across both blocks for previously interleaved uploads', async () => {
@@ -77,6 +75,25 @@ test('February and current-month subsets have only valid date sheets; names are 
     assert.equal(book.worksheets[2].getCell('B10').formula, `IF('${firstName}'!B10="","",'${firstName}'!B10)`);
   }
   await assert.rejects(buildMonthlyDailyReport(template, { ...options, reports: { '26.09.01': { workers: Array(61).fill({ name: 'worker' }) } } }), /60명/);
+});
+
+test('추가 공종은 처음 나온 날부터만 표시하고 공백일 뒤에도 같은 칸에서 누계가 이어진다', async () => {
+  const output = await buildMonthlyDailyReport(template, { ...options, lastDay: 4, reports: {
+    '26.09.02': { workers: ['타일', '방수', '목공', '미장', '유리'].map(job => ({ job, name: job + '팀' })) },
+    '26.09.04': { workers: [{ job: '유리', name: '유리팀' }, { job: '도장', name: '도장팀' }] },
+  } });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(output);
+  const [, first, second, third, fourth] = book.worksheets;
+  assert.equal(first.getCell('B11').value, null);
+  assert.equal(second.getCell('B11').value, '타일');
+  assert.equal(second.getCell('H8').value, '유리');
+  assert.equal(third.getCell('I8').result, 0);
+  assert.equal(fourth.getCell('H8').formula, `IF('260902'!H8="","",'260902'!H8)`);
+  assert.equal(fourth.getCell('K8').formula, "'260903'!L8");
+  assert.equal(fourth.getCell('K8').result, 1);
+  assert.equal(fourth.getCell('L8').result, 2);
+  assert.equal(fourth.getCell('H9').value, '도장');
 });
 
 test('N7 counts workers across both roster blocks without a self-reference on the first day', async () => {

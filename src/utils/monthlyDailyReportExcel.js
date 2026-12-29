@@ -1,5 +1,7 @@
 import JSZip from 'jszip';
 import { orderDailyReportWorkers } from './dailyReportWorkerOrder.js';
+import { normalizeDailyReportJob as normalizeJob } from './dailyReportCalendar.js';
+import { attendanceCells, reportAttendance } from './dailyReportAttendance.js';
 
 const escapeXml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
 const column = number => number > 26 ? String.fromCharCode(64 + Math.floor((number - 1) / 26)) + String.fromCharCode(65 + (number - 1) % 26) : String.fromCharCode(64 + number);
@@ -24,7 +26,7 @@ function updateCells(xml, values) {
 
 // Patch the original OOXML package instead of reserializing through ExcelJS:
 // VBA, form controls, drawings, print styles and sheet code names remain intact.
-export async function buildMonthlyDailyReport(template, { projectName, year, month, lastDay, reports, normalizeJob, cumulativeCells }) {
+export async function buildMonthlyDailyReport(template, { projectName, year, month, lastDay, reports }) {
   if (!projectName || lastDay < 1 || lastDay > new Date(year, month, 0).getDate()) throw new Error('현장과 출력 기간을 확인해주세요.');
   const zip = await JSZip.loadAsync(template);
   let workbook = await zip.file('xl/workbook.xml').async('string');
@@ -33,7 +35,6 @@ export async function buildMonthlyDailyReport(template, { projectName, year, mon
   const sheetNames = new Map(sheets.slice(1).map((sheet, index) => [sheet[1], `${String(year).slice(-2)}${String(month).padStart(2, '0')}${String(index + 1).padStart(2, '0')}`]));
   const renameReferences = xml => xml.replace(/'([0-9]{6})'!/g, (ref, name) => sheetNames.has(name) ? `'${sheetNames.get(name)}'!` : ref);
   const people = new Map();
-  const totals = {};
   for (let day = 1; day <= lastDay; day += 1) {
     const key = `${String(year).slice(-2)}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')}`;
     const workers = orderDailyReportWorkers(reports[key]?.workers || []);
@@ -44,28 +45,12 @@ export async function buildMonthlyDailyReport(template, { projectName, year, mon
       const worker = workers[index];
       const row = 18 + index % 30;
       const cols = index < 30 ? ['B','C','D','E','F'] : ['H','I','J','K','L'];
-      const fields = worker ? [normalizeJob(worker.job), worker.name || '', worker.process || worker.job || '', worker.location || '', worker.workContent || worker.work_content || ''] : ['', '', '', '', ''];
+      const job = normalizeJob(worker?.job) || (worker?.name ? '미지정' : '');
+      const fields = worker ? [job, worker.name || '', worker.process || worker.job || '', worker.location || '', worker.workContent || worker.work_content || ''] : ['', '', '', '', ''];
       cols.forEach((col, i) => { values[`${col}${row}`] = fields[i]; });
       if (worker?.name && !people.has(worker.name)) people.set(worker.name, normalizeJob(worker.job));
     }
-    for (const { job, labelCell, todayCell, previousCell, totalCell } of cumulativeCells) {
-      const count = workers.filter(worker => worker.name && normalizeJob(worker.job) === job).length;
-      values[labelCell] = job;
-      values[todayCell] = { formula: `COUNTIF($B$18:$B$47,${labelCell})+COUNTIF($H$18:$H$47,${labelCell})`, result: count };
-      values[previousCell] = day === 1 ? 0 : { formula: `'${[...sheetNames.values()][day - 2]}'!${totalCell}`, result: totals[job] || 0 };
-      totals[job] = (totals[job] || 0) + count;
-      values[totalCell] = { formula: `${todayCell}+${previousCell}`, result: totals[job] };
-    }
-    if (day > 1) {
-      const firstSheetName = [...sheetNames.values()][0];
-      for (const col of ['B', 'H']) {
-        for (let row = 8; row <= 14; row += 1) {
-          const address = `${col}${row}`;
-          const reference = `'${firstSheetName}'!${address}`;
-          values[address] = { formula: `IF(${reference}="","",${reference})`, result: values[address] ?? '' };
-        }
-      }
-    }
+    Object.assign(values, attendanceCells(reportAttendance(key, reports), 47, [...sheetNames.values()].slice(0, day)));
     const path = `xl/worksheets/sheet${day + 1}.xml`;
     let xml = updateCells(renameReferences(await zip.file(path).async('string')), values);
     xml = xml.replace(/<tabColor\b[^>]*\/>/g, '');

@@ -85,7 +85,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 
 export default function DailyWorkerGrid({
   workers, updateWorkers, reportDate, savedData, options, actions, directory, projectName, save,
-  excel, openExcel, closed, zoom, setZoom,
+  excel, openExcel, closed, zoom, setZoom, summary,
 }) {
   const toast = useDashboardToast();
   const root = useRef(null);
@@ -197,6 +197,7 @@ export default function DailyWorkerGrid({
           {actions}
         </div>
       </div>
+      {summary}
       {!excel && bulk && selected.length > 0 && <WorkerBulkEditor count={selected.length} processOptions={options.process}
         onClose={() => setBulk(false)} onApply={values => {
           updateWorkers(prev => applyWorkerBulkEdit(prev, selected, values));
