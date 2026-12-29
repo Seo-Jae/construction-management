@@ -188,7 +188,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
     pendingConstructionAssignments.current.clear();
     next=prepareDraft(cleaned,cleaned!==next);stateRef.current=next;setState(next);setPersisted(Boolean(document.data));setMonthConfigured(Boolean(document.data));revision.current=document.data?.revision||0;setSavedRevision(revision.current);setArchives(months.data||[]);setDrafts(draftList.data||[]);
     lastSavedWorkbook.current=document.data?next:null;
-  }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
+  }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource,reviewLink]);
   return {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,loadConstructionRecords,quantityLoadError,commitQuantityRecords,
