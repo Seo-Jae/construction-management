@@ -1,3 +1,12 @@
+export function newProjectDetails(form) {
+  const contractor = form.contractor.trim(), site = form.site.trim();
+  if (!contractor || !site) throw Error('건설사명과 현장명을 입력해 주세요.');
+  const start = form.later ? null : form.start || null;
+  const end = form.later ? null : form.end || null;
+  if (start && end && start > end) throw Error('종료일은 시작일보다 빠를 수 없습니다.');
+  return {contractor, site, start_date: start, end_date: end, requested_project_name: contractor+' '+site};
+}
+
 export function signupMetadata(form) {
   const name = form.managerName.trim();
   const title = form.positionTitle.trim();
@@ -13,12 +22,7 @@ export function signupMetadata(form) {
     registration_kind: form.kind,
   };
   if (form.kind === 'new') {
-    const contractor = form.contractor.trim(), site = form.site.trim();
-    if (!contractor || !site) throw Error('건설사명과 현장명을 입력해 주세요.');
-    const start = form.later ? null : form.start || null;
-    const end = form.later ? null : form.end || null;
-    if (start && end && start > end) throw Error('종료일은 시작일보다 빠를 수 없습니다.');
-    Object.assign(data, {contractor, site, start_date: start, end_date: end, requested_project_name: contractor+' '+site});
+    Object.assign(data, newProjectDetails(form));
   } else if (!data.requested_project_name) {
     throw Error('근무할 현장을 선택해 주세요.');
   }

@@ -16,10 +16,11 @@ import { buildSetupConfig, newBuildingSetupDraft, newSetupLine } from '../utils/
 import { countUniqueUnits } from '../utils/buildingUnits.js';
 import { validateInitialBuildings } from '../utils/buildingStartup.js';
 import { supabase } from '../supabaseClient';
-import { createSetupSaveChanges, restoreSetupBuilding, stageSetupBuilding } from '../utils/buildingSetupPersistence.js';
+import { createSetupSaveChanges, restoreSetupBuilding, sameSetupDraft, stageSetupBuilding } from '../utils/buildingSetupPersistence.js';
 
 
-export default function BuildingInitialSetupDialog({ open, onClose, projectName, onSaved, mandatory = false }) {
+export default function BuildingInitialSetupDialog({ open, onClose, projectName, onSaved, mandatory = false, onRegister }) {
+  const registering = Boolean(onRegister);
   const [buildings, setBuildings] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(newBuildingSetupDraft);
@@ -28,7 +29,7 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
   const [selectedLine, setSelectedLine] = useState(0);
   const [showAllBuildings, setShowAllBuildings] = useState(false);
   const [saveNotice, setSaveNotice] = useState({ open: false, key: 0 });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!registering);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -38,6 +39,9 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
     editor.current?.scrollTo(0, 0);
   }, [selectedId]);
   useEffect(() => {
+    // A new project has no persisted buildings. Do not read another site's
+    // settings or reset the draft when the user goes back to edit its name.
+    if (registering) return;
     let active = true;
     const load = async () => {
       try {
@@ -54,7 +58,7 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
     };
     load();
     return () => { active = false; };
-  }, [projectName]);
+  }, [projectName, registering]);
   const selectLine = (index) => {
     setSelectedLine(index);
     setSpecialLine((previous) => draft.lines[index].specialFloors.length > 0 || previous === index ? index : null);
@@ -120,6 +124,10 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
     setError('');
     try {
       const staged = stageSetupBuilding(buildings, draft, selectedId);
+      if (registering) {
+        await onRegister(staged);
+        return;
+      }
       if (mandatory) validateInitialBuildings(staged);
       if (!closeAfterSave && !staged.length) throw new Error('동명과 라인 정보를 입력해주세요.');
       const changes = createSetupSaveChanges(staged);
@@ -149,8 +157,24 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
   };
   const handleClose = () => {
     if (savingRef.current) return;
+    if (registering) {
+      setError('');
+      onClose(buildings.length > 0 || !sameSetupDraft(draft, newBuildingSetupDraft()));
+      return;
+    }
     if (loading || loadFailed) onClose();
     else saveBuildings(true);
+  };
+
+  const removeDraftBuilding = async () => {
+    if (!registering || savingRef.current || !(await confirmAction('선택한 동의 입력 내용을 삭제하시겠습니까?'))) return;
+    const remaining = buildings.filter(building => building.id !== selectedId);
+    setBuildings(remaining);
+    setSelectedId(remaining[0]?.id ?? null);
+    setDraft(remaining[0] ? structuredClone(remaining[0]) : newBuildingSetupDraft());
+    setSelectedLine(0);
+    setSpecialLine(null);
+    setError('');
   };
 
   const changeLineCount = (delta) => {
@@ -192,14 +216,15 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
         <ApartmentOutlinedIcon fontSize="small" />
         {mandatory || !buildings.some(b => b.originalConfig) ? '골구도 최초 설정' : '골구도 설정'}
         <span>{projectName}</span>
-        {mandatory ? <Button disabled={saving} onClick={async () => {
+        {registering ? <Button color="inherit" disabled={saving} onClick={handleClose}>기본 정보로</Button> :
+        mandatory ? <Button color="inherit" disabled={saving} onClick={async () => {
           if (loadFailed || loading || (await confirmAction('입력 중인 내용은 저장되지 않습니다. 최초 설정 안내로 돌아가시겠습니까?'))) onClose();
         }}>안내로 돌아가기</Button> : <IconButton aria-label="골구도 저장 후 닫기" disabled={saving} onClick={handleClose}>
           <CloseRoundedIcon />
         </IconButton>}
       </DialogTitle>
       {loading && <Alert severity="info">골구도를 불러오는 중입니다.</Alert>}
-      {error && <Alert severity="error" action={mandatory ? undefined : <Button color="inherit" size="small" disabled={saving} onClick={async () => {
+      {error && <Alert severity="error" action={mandatory || registering ? undefined : <Button color="inherit" size="small" disabled={saving} onClick={async () => {
         if (loadFailed || (await confirmAction('저장하지 못한 내용이 사라집니다. 저장하지 않고 닫으시겠습니까?'))) onClose();
       }}>저장하지 않고 닫기</Button>}>{error}</Alert>}
       {draft.unsupported && <Alert severity="warning">이 동은 별도 골구도 형식으로 기존 현장관리에서 수정할 수 있습니다.</Alert>}
@@ -213,6 +238,8 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
               {summaries.map(buildingRow)}
               {!selectedId && buildingRow({ id: null })}
             </div>
+            {registering && (selectedId || !sameSetupDraft(draft, newBuildingSetupDraft())) &&
+              <Button className="gs-remove-draft" color="error" disabled={locked} onClick={removeDraftBuilding}>선택한 동 삭제</Button>}
           </aside>
           <section aria-label="라인별 설정">
             <div className="gs-band">라인별 설정
@@ -297,9 +324,10 @@ export default function BuildingInitialSetupDialog({ open, onClose, projectName,
       </DialogContent>
       <footer>
         <div aria-live="polite">전체 <strong>{allBuildings.length}개 동 · {number(total)}세대</strong></div>
-        <span>{mandatory ? '여러 동은 동 추가 후 한 번에 저장하세요.' : '창을 닫으면 변경 내용이 현장에 저장됩니다.'}</span>
+        <span>{registering ? '현장과 골구도를 함께 등록합니다.' :
+          mandatory ? '여러 동은 동 추가 후 한 번에 저장하세요.' : '창을 닫으면 변경 내용이 현장에 저장됩니다.'}</span>
         <Button variant="contained" disableElevation disabled={locked || Boolean(draft.unsupported)} onClick={() => saveBuildings()}>
-          {saving ? '저장 중…' : mandatory ? '저장 후 시작' : draft.originalConfig ? '수정' : '저장'}
+          {saving ? '저장 중…' : registering ? '현장 등록' : mandatory ? '저장 후 시작' : draft.originalConfig ? '수정' : '저장'}
         </Button>
       </footer>
       <DashboardToast key={saveNotice.key} severity="success"

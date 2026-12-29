@@ -1,5 +1,7 @@
 import { LEGACY_PROJECT_SCHEDULES } from '../utils/legacyProjectSchedules.js';
 import DashboardToast from '../components/DashboardToast.jsx';
+import BuildingInitialSetupDialog from '../components/BuildingInitialSetupDialog.jsx';
+import ProjectCreateDialog from '../components/ProjectCreateDialog.jsx';
 // v52.48.5.44.8 현장 시작일·종료일 관리 + Dashboard/Main 연동
 // v52.48.5.44.2 현장삭제 비밀번호확인 + 층별 타입예외
 // v52.48.5.44.1 현장관리 동별 호별 타입
@@ -433,15 +435,20 @@ const buildConfig = (building) => {
   };
 };
 
+const hasSetupLines = building => Array.isArray(building.rawConfig?.initialSetupDraft?.lines);
+
 const getUnitCountSafe = (building) => {
   try {
-    return countUniqueUnits(buildConfig(building));
+    // The legacy floor editor cannot represent all per-line exceptions and merged units.
+    return countUniqueUnits(hasSetupLines(building) ? building.rawConfig : buildConfig(building));
   } catch (_error) {
     return null;
   }
 };
 
-export default function ProjectManagement() {
+export default function ProjectManagement({ onBuildingSetupSaved }) {
+  const [creating, setCreating] = useState(false);
+  const [layoutProject, setLayoutProject] = useState('');
   const [projects, setProjects] = useState([]);
   const [selectedProjectName, setSelectedProjectName] = useState('');
   const [draft, setDraft] = useState(null);
@@ -484,6 +491,7 @@ export default function ProjectManagement() {
         setDraft(null);
       }
       setEditExisting(false);
+      return !preferredProjectName || selected?.projectName === preferredProjectName;
     } catch (error) {
       console.error('현장관리 목록 조회 오류:', error);
       setProjects([]);
@@ -493,8 +501,9 @@ export default function ProjectManagement() {
         severity: 'error',
         text:
           error?.message ||
-          '현장목록을 불러오지 못했습니다. v52.48.5.44 SQL 적용 여부를 확인해주세요.',
+          '현장 목록을 불러오지 못했습니다. 다시 시도해 주세요.',
       });
+      return false;
     } finally {
       setLoading(false);
     }
@@ -511,8 +520,8 @@ export default function ProjectManagement() {
     [projects, selectedProjectName],
   );
 
-  const isExisting = Boolean(draft?.originalProjectName);
-  const editable = Boolean(draft) && (!isExisting || editExisting);
+  const editable = Boolean(draft) && editExisting;
+  const lineSetup = draft?.buildings.every(hasSetupLines);
 
   const totalUnits = useMemo(() => {
     if (!draft?.buildings?.length) return 0;
@@ -539,26 +548,23 @@ export default function ProjectManagement() {
     setMessage(EMPTY_MESSAGE);
   };
 
-  const startNewProject = () => {
-    setSelectedProjectName('');
-    setDraft({
-      originalProjectName: '',
-      projectName: '',
-      startDate: '',
-      endDate: '',
-      buildings: [],
-    });
-    setEditExisting(false);
-    setMessage({
-      severity: 'info',
-      text: '새 현장의 현장명과 동 구성을 입력한 뒤 저장해주세요.',
-    });
+  const projectCreated = async (projectName, startDate, endDate) => {
+    setCreating(false);
+    window.dispatchEvent(new CustomEvent('project-registry-changed', {
+      detail: { projectName, startDate, endDate, action: 'created' },
+    }));
+    const loaded = await loadProjects(projectName);
+    setMessage(loaded
+      ? { severity: 'success', text: `${projectName} 현장을 등록했습니다. 회원 관리에서 담당자를 배정할 수 있습니다.` }
+      : { severity: 'warning', text: '현장은 등록됐습니다. 새로고침으로 현장 목록을 다시 확인해 주세요.' });
   };
 
-  const updateDraftProjectName = (value) => {
-    setDraft((previous) => previous
-      ? { ...previous, projectName: value }
-      : previous);
+  const layoutSaved = (projectName, configs) => {
+    onBuildingSetupSaved?.(projectName, configs);
+    window.dispatchEvent(new CustomEvent('project-registry-changed', {
+      detail: { projectName, action: 'updated' },
+    }));
+    void loadProjects(projectName);
   };
 
   const updateDraftProjectDate = (
@@ -810,7 +816,7 @@ export default function ProjectManagement() {
   };
 
   const saveProject = async () => {
-    if (!draft || saving) return;
+    if (!draft?.originalProjectName || !editExisting || saving) return;
 
     const projectName = String(draft.projectName || '').trim();
     if (!projectName) {
@@ -840,7 +846,8 @@ export default function ProjectManagement() {
     }
 
     try {
-      const preparedBuildings = draft.buildings.map((building) => {
+      // Dates live in the registry. A date-only save must not rewrite the split editor's geometry.
+      const preparedBuildings = lineSetup ? [] : draft.buildings.map((building) => {
         const buildingName = String(building.buildingName || '').trim();
         if (!buildingName) throw new Error('동명을 입력해주세요.');
         return {
@@ -864,7 +871,7 @@ export default function ProjectManagement() {
       setMessage(EMPTY_MESSAGE);
 
       const { error } = await supabase.rpc('admin_save_project_registration_v190', {
-        p_original_project_name: draft.originalProjectName || null,
+        p_original_project_name: draft.originalProjectName,
         p_project_name: projectName,
         p_buildings: preparedBuildings,
         p_start_date: startDate || null,
@@ -877,20 +884,13 @@ export default function ProjectManagement() {
           projectName,
           startDate,
           endDate,
-          action:
-            draft.originalProjectName
-              ? 'updated'
-              : 'created',
+          action: 'updated',
         },
       }));
 
-      await loadProjects(projectName);
-      setMessage({
-        severity: 'success',
-        text: draft.originalProjectName
-          ? `${projectName} 현장구조를 저장했습니다.`
-          : `${projectName} 현장을 추가했습니다. 상단 현장목록과 회원관리의 현장배정에서 사용할 수 있습니다.`,
-      });
+      if (await loadProjects(projectName)) {
+        setMessage({ severity: 'success', text: `${projectName} ${lineSetup ? '공사기간을' : '현장 정보를'} 저장했습니다.` });
+      }
     } catch (error) {
       console.error('현장 저장 오류:', error);
       setMessage({
@@ -923,7 +923,8 @@ export default function ProjectManagement() {
           size="small"
           variant="contained"
           startIcon={<AddRoundedIcon />}
-          onClick={startNewProject}
+          disabled={loading || saving || deleting || editExisting}
+          onClick={() => { setMessage(EMPTY_MESSAGE); setCreating(true); }}
           sx={{ boxShadow: 'none' }}
         >
           새 현장 추가
@@ -949,7 +950,7 @@ export default function ProjectManagement() {
       >
         <Paper
           variant="outlined"
-          sx={{ minHeight: 0, overflow: 'hidden', borderColor: '#cbd5e1', boxShadow: 'none' }}
+          sx={{ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderColor: '#cbd5e1', boxShadow: 'none' }}
         >
           <Box sx={{ px: 1.4, py: 1.05, borderBottom: '1px solid #e2e8f0', bgcolor: '#f8fafc' }}>
             <Typography sx={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
@@ -957,7 +958,7 @@ export default function ProjectManagement() {
             </Typography>
           </Box>
 
-          <Box sx={{ maxHeight: '100%', overflowY: 'auto', p: 0.7 }}>
+          <Box sx={{ minHeight: 0, overflowY: 'auto', p: 0.7 }}>
             {loading && projects.length === 0 ? (
               <Box sx={{ minHeight: 180, display: 'grid', placeItems: 'center' }}>
                 <CircularProgress size={24} />
@@ -971,7 +972,7 @@ export default function ProjectManagement() {
               </Box>
             ) : (
               projects.map((project) => {
-                const selected = selectedProjectName === project.projectName && isExisting;
+                const selected = selectedProjectName === project.projectName;
                 const projectUnitCount = project.buildings.reduce((sum, building) => {
                   const count = getUnitCountSafe(building);
                   return sum + (Number.isFinite(count) ? count : 0);
@@ -982,6 +983,7 @@ export default function ProjectManagement() {
                     key={project.projectName}
                     fullWidth
                     variant={selected ? 'contained' : 'text'}
+                    disabled={loading || saving}
                     onClick={() => selectProject(project)}
                     sx={{
                       minHeight: 48,
@@ -1019,7 +1021,7 @@ export default function ProjectManagement() {
         >
           {!draft ? (
             <Box sx={{ height: '100%', minHeight: 320, display: 'grid', placeItems: 'center', color: '#94a3b8' }}>
-              <Stack alignItems="center" spacing={0.6}>
+              <Stack sx={{ alignItems: 'center' }} spacing={0.6}>
                 <ApartmentRoundedIcon sx={{ fontSize: 44 }} />
                 <Typography sx={{ fontSize: '0.78rem', fontWeight: 800 }}>
                   왼쪽 현장을 선택하거나 새 현장을 추가해주세요.
@@ -1034,6 +1036,7 @@ export default function ProjectManagement() {
                   py: 1.1,
                   display: 'flex',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
                   gap: 0.8,
                   borderBottom: '1px solid #e2e8f0',
                   bgcolor: '#f8fafc',
@@ -1041,14 +1044,14 @@ export default function ProjectManagement() {
               >
                 <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontSize: '0.82rem', fontWeight: 900 }}>
-                    {isExisting ? draft.projectName : '새 현장 등록'}
+                    {draft.projectName}
                   </Typography>
                   <Typography sx={{ mt: 0.1, color: '#64748b', fontSize: 12 }}>
                     {draft.buildings.length}개 동 · 예상 {totalUnits.toLocaleString()}세대
                   </Typography>
                 </Box>
                 <Box sx={{ flex: 1 }} />
-                {isExisting && !editExisting && (
+                {!editExisting && (
                   <>
                     <Button
                       size="small"
@@ -1065,11 +1068,17 @@ export default function ProjectManagement() {
                       startIcon={<EditRoundedIcon />}
                       onClick={() => setEditExisting(true)}
                     >
-                      현장정보·구조 수정
+                      {lineSetup ? '공사기간 수정' : '현장정보·구조 수정'}
                     </Button>
+                    {lineSetup && (
+                      <Button size="small" variant="contained" disableElevation
+                        startIcon={<ApartmentRoundedIcon />} onClick={() => setLayoutProject(draft.projectName)}>
+                        {draft.buildings.length ? '골구도 설정' : '골구도 최초 설정'}
+                      </Button>
+                    )}
                   </>
                 )}
-                {isExisting && editExisting && (
+                {editExisting && (
                   <Button size="small" variant="outlined" onClick={cancelExistingEdit} disabled={saving}>
                     수정 취소
                   </Button>
@@ -1083,18 +1092,18 @@ export default function ProjectManagement() {
                     disabled={saving}
                     sx={{ boxShadow: 'none' }}
                   >
-                    {isExisting ? '변경 저장' : '현장 추가'}
+                    변경 저장
                   </Button>
                 )}
               </Box>
 
               <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 1.5 }}>
-                {isExisting && !editExisting && (
+                {!lineSetup && !editExisting && (
                   <Alert severity="info" sx={{ mb: 1.2 }}>
                     기존 현장은 조회 상태입니다. 시작일·종료일 또는 동 구성을 변경할 때 우측 상단의 「현장정보·구조 수정」을 눌러주세요.
                   </Alert>
                 )}
-                {isExisting && editExisting && (
+                {!lineSetup && editExisting && (
                   <Alert severity="warning" sx={{ mb: 1.2 }}>
                     시작일·종료일은 Dashboard와 Main에 즉시 연동됩니다. 최고층·호수·예외층 변경은 공정진척의 세대 구조에 영향을 줍니다. 기존 현장명과 이미 저장된 동명은 데이터 연결 보호를 위해 변경할 수 없습니다.
                   </Alert>
@@ -1116,9 +1125,7 @@ export default function ProjectManagement() {
                     label="현장명"
                     size="small"
                     value={draft.projectName}
-                    onChange={(event) => updateDraftProjectName(event.target.value)}
-                    disabled={isExisting || !editable}
-                    placeholder="예: ○○건설 ○○현장"
+                    disabled
                   />
 
                   <TextField
@@ -1133,9 +1140,7 @@ export default function ProjectManagement() {
                       )
                     }
                     disabled={!editable}
-                    InputLabelProps={{
-                      shrink: true,
-                    }}
+                    slotProps={{ inputLabel: { shrink: true } }}
                   />
 
                   <TextField
@@ -1150,13 +1155,9 @@ export default function ProjectManagement() {
                       )
                     }
                     disabled={!editable}
-                    InputLabelProps={{
-                      shrink: true,
-                    }}
-                    inputProps={{
-                      min:
-                        draft.startDate ||
-                        undefined,
+                    slotProps={{
+                      inputLabel: { shrink: true },
+                      htmlInput: { min: draft.startDate || undefined },
                     }}
                   />
 
@@ -1170,18 +1171,37 @@ export default function ProjectManagement() {
                       fontSize: 12,
                     }}
                   >
-                    현장명은 저장 후 과거자료 연결키로 사용되므로 변경하지 않습니다. 시작일·종료일은 Dashboard와 Main의 공사기간 표시에 사용됩니다.
+                    등록한 현장명은 변경할 수 없습니다. 공사기간은 확정된 날짜만 입력해도 됩니다.
                   </Box>
                 </Box>
 
                 <Divider sx={{ mb: 1.3 }} />
 
-                <Stack spacing={1.05}>
-                  {draft.buildings.length === 0 && (
-                    <Alert severity="info">
-                      골구도 미설정 현장입니다. 동 정보 없이 현장을 저장할 수 있습니다.
-                    </Alert>
-                  )}
+                {lineSetup ? (
+                  <Stack spacing={1.05}>
+                    {!draft.buildings.length && (
+                      <Alert severity="info">
+                        골구도를 아직 설정하지 않았습니다. 골구도 최초 설정에서 동과 라인을 입력하거나 담당자를 배정한 뒤 설정할 수 있습니다.
+                      </Alert>
+                    )}
+                    {draft.buildings.map(building => (
+                      <Paper key={building.clientId} variant="outlined" sx={{ px: 1.5, py: 1.1, boxShadow: 'none' }}>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }} spacing={1}>
+                          <Typography sx={{ fontWeight: 700 }}>{building.buildingName}</Typography>
+                          <Typography variant="body2" color="primary">
+                            {building.unitsPerFloor}개 라인 · 최고 {building.floors}층 · {getUnitCountSafe(building)?.toLocaleString() ?? '–'}세대
+                          </Typography>
+                        </Stack>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.8, mt: 1 }}>
+                          {building.rawConfig.initialSetupDraft.lines.map((line, index) => (
+                            <Chip key={index} variant="outlined" size="small"
+                              label={[`${index + 1}라인`, `${line.floors}층`, line.type, line.piloti && `필로티 ${line.piloti}층`].filter(Boolean).join(' · ')} />
+                          ))}
+                        </Box>
+                      </Paper>
+                    ))}
+                  </Stack>
+                ) : <Stack spacing={1.05}>
                   {draft.buildings.map((building, index) => {
                     const unitCount = getUnitCountSafe(building);
                     const rowEditable = editable;
@@ -1237,7 +1257,7 @@ export default function ProjectManagement() {
                             type="number"
                             value={building.floors}
                             disabled={!rowEditable}
-                            inputProps={{ min: 1, step: 1 }}
+                            slotProps={{ htmlInput: { min: 1, step: 1 } }}
                             onChange={(event) => updateBuilding(building.clientId, 'floors', event.target.value)}
                           />
                           <TextField
@@ -1246,7 +1266,7 @@ export default function ProjectManagement() {
                             type="number"
                             value={building.unitsPerFloor}
                             disabled={!rowEditable}
-                            inputProps={{ min: 1, step: 1 }}
+                            slotProps={{ htmlInput: { min: 1, step: 1 } }}
                             onChange={(event) => updateBuilding(building.clientId, 'unitsPerFloor', event.target.value)}
                           />
                           <TextField
@@ -1403,7 +1423,7 @@ export default function ProjectManagement() {
                                     label="층"
                                     value={item.floor}
                                     disabled={!rowEditable}
-                                    inputProps={{ min: 1, max: Math.max(1, Number(building.floors) || 1), step: 1 }}
+                                    slotProps={{ htmlInput: { min: 1, max: Math.max(1, Number(building.floors) || 1), step: 1 } }}
                                     onChange={(event) => updateFloorUnitTypeOverride(
                                       building.clientId,
                                       item.clientId,
@@ -1417,7 +1437,7 @@ export default function ProjectManagement() {
                                     label="호"
                                     value={item.unitNumber}
                                     disabled={!rowEditable}
-                                    inputProps={{ min: 1, max: Math.max(1, Number(building.unitsPerFloor) || 1), step: 1 }}
+                                    slotProps={{ htmlInput: { min: 1, max: Math.max(1, Number(building.unitsPerFloor) || 1), step: 1 } }}
                                     onChange={(event) => updateFloorUnitTypeOverride(
                                       building.clientId,
                                       item.clientId,
@@ -1462,9 +1482,9 @@ export default function ProjectManagement() {
                       </Paper>
                     );
                   })}
-                </Stack>
+                </Stack>}
 
-                {editable && (
+                {editable && !lineSetup && (
                   <Button
                     sx={{ mt: 1.1 }}
                     size="small"
@@ -1476,14 +1496,23 @@ export default function ProjectManagement() {
                   </Button>
                 )}
 
-                <Alert severity="info" sx={{ mt: 1.5 }}>
-                  현장 추가가 완료되면 최고관리자의 상단 현장목록에 즉시 반영됩니다. 일반 사용자에게는 회원관리에서 해당 현장을 배정하면 됩니다. 현장 삭제는 최고관리자 본인의 로그인 비밀번호 재확인 후 가능하며, 과거 업무이력은 자동 삭제하지 않습니다. 현장명 변경·저장된 동 삭제는 데이터 연결 보호를 위해 제한합니다.
-                </Alert>
+                {!lineSetup && (
+                  <Alert severity="info" sx={{ mt: 1.5 }}>
+                    담당자는 회원 관리에서 배정할 수 있습니다. 현장 삭제에는 최고관리자의 비밀번호 재확인이 필요하며 과거 업무 이력은 유지됩니다.
+                  </Alert>
+                )}
               </Box>
             </Box>
           )}
         </Paper>
       </Box>
+
+      {creating && (
+        <ProjectCreateDialog projects={projects} onClose={() => setCreating(false)} onCreated={projectCreated} />
+      )}
+      {layoutProject && (
+        <BuildingInitialSetupDialog open projectName={layoutProject} onClose={() => setLayoutProject('')} onSaved={layoutSaved} />
+      )}
 
       <Dialog
         open={Boolean(deleteRequest)}

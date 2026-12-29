@@ -55,6 +55,7 @@
 .gs-layout .gs-band > span { overflow-wrap: anywhere; }
 .gs-layout .gs-band strong, .gs-shell footer strong, .gs-layout .gs-sum strong { color: var(--gs-blue); font-size: 15px; }
 .gs-layout .gs-buildings { overflow: auto; }
+.gs-layout .MuiButton-root.gs-remove-draft { margin: auto 8px 8px; color: #a23f32; flex-shrink: 0; }
 .gs-layout .gs-building {
   display: grid;
   width: 100%;
@@ -116,6 +117,7 @@
   .gs-layout aside { grid-column: 1/-1; flex-direction: row; }
   .gs-layout aside .gs-band { border-bottom: 0; border-right: 1px solid var(--gs-line); }
   .gs-layout .gs-buildings { display: flex; }
+  .gs-layout .MuiButton-root.gs-remove-draft { margin: auto 6px auto auto; }
   .gs-layout .gs-building { min-width: 135px; padding: 5px 10px; }
   .gs-layout .gs-band { padding: 6px 8px; }
   .gs-shell .gs-edit { padding-inline: 8px; }

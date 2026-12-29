@@ -89,8 +89,22 @@
 .project-setup .MuiButton-contained:hover { background: #174d78; }
 .project-setup .MuiButton-root.Mui-disabled { background: #edf2f6; color: #73859a; border-color: #d4dfe9; }
 .project-setup .MuiButton-endIcon svg { font-size: 16px; }
+.project-create.MuiDialog-paper { width: 520px; }
+.project-create .MuiDialogContent-root.wj { display: flex; flex-direction: column; gap: 14px; }
+.project-create .project-create-name {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #cbdbe7;
+  border-radius: 3px;
+  background: #f3f8fc;
+}
+.project-create-name span { flex: none; color: #526b81; }
+.project-create-name strong { color: #174c78; overflow-wrap: anywhere; }
+.project-create .wj p[role=alert] { border-left: 3px solid #bd503f; padding: 6px 10px; background: #fff3ef; }
 @container (max-width: 404px) {
   .project-dates { grid-template-columns: 1fr; }
+  .project-create .wj .wj-pair { grid-template-columns: 1fr; }
   .project-setup .MuiDialogActions-root { flex-wrap: wrap; }
   .project-setup .MuiButton-contained { width: 100%; }
 }

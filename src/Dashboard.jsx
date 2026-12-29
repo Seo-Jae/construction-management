@@ -3079,7 +3079,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
 
           {currentView === 'project-management' && isSuperAdmin && (
-            <ProjectManagement />
+            <ProjectManagement onBuildingSetupSaved={() => setBuildingSetupVersion(version => version + 1)} />
           )}
 
           {currentView === 'attendance' && activeProjectName &&

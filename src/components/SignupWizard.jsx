@@ -3,6 +3,7 @@ import {Autocomplete,Dialog,TextField} from '@mui/material';
 import {registration} from '../supabaseClient';
 import {codeDigits,RESEND_SECONDS,signupError} from '../utils/signupEmail.js';
 import {signupMetadata, projectKey} from '../utils/signupRequest.js';
+import NewProjectFields from './NewProjectFields.jsx';
 import './Signup.css';
 
 const initial={managerName:'',positionTitle:'',email:'',password:'',passwordConfirm:'',kind:'existing',
@@ -129,10 +130,9 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
           <p>목록에 없는 현장은 신규 현장에서 개설을 신청하세요.</p>
         </>}
         {form.kind==='new'&&<>
-          <div className="wj-pair">{field('contractor','건설사명','text',50)}{field('site','현장명','text',80)}</div>
-          {duplicate&&<button type="button" onClick={()=>{edit('projectName',duplicate);edit('kind','existing');}}>등록된 {duplicate} 선택</button>}
-          <div className="wj-line"><b>공사기간 <small>선택</small></b><label className="wj-opt"><input type="checkbox" checked={form.later} onChange={e=>edit('later',e.target.checked)}/>나중에 입력</label></div>
-          <fieldset className="wj-pair" disabled={form.later}>{field('start','시작일','date')}{field('end','종료일','date')}</fieldset>
+          <NewProjectFields form={form} edit={edit}>
+            {duplicate&&<button type="button" onClick={()=>{edit('projectName',duplicate);edit('kind','existing');}}>등록된 {duplicate} 선택</button>}
+          </NewProjectFields>
           <p>확정된 날짜만 입력해도 됩니다. 승인 후 담당자가 Dashboard에서 공사기간과 골구도를 설정할 수 있습니다.</p>
         </>}
         {form.kind==='hq'&&<p>근무처는 본사로 지정됩니다. 접근 현장은 승인 시 배정됩니다.</p>}
