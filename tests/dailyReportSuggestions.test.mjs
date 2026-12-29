@@ -10,7 +10,7 @@ const standardProcesses = [
   '수장', '그라스크로스', '양중', '신호수', '외주', '용역', '기타',
 ];
 
-test('history, aliases and site processes cannot expand the 16 jobs in A or 22 suggestions in C', () => {
+test('history, aliases and site processes cannot expand the 17 jobs in A or 22 suggestions in C', () => {
   const reports = { '26.12.08': { workers: [
     { job: '경량골조', process: '임시공정' }, { job: '목공', process: '직영' }, { job: '단열' },
     ...['먹매김', '경량벽체', '몰딩', '걸레받이'].map(job => ({ job, process: job })),
@@ -18,7 +18,7 @@ test('history, aliases and site processes cannot expand the 16 jobs in A or 22 s
   const before = structuredClone(reports);
   const options = dailyWorkerOptions(reports, ['현장별 추가 공정', '경량벽체']);
   assert.deepEqual(new Set(options.job), new Set([
-    '소장', '관리자', '직영', '먹매김', '단열', '합지', 'CRC', '경량벽체', '세대천정',
+    '소장', '관리자', '직영', '먹매김', '단열', '합지', 'CRC', '아트월', '경량벽체', '세대천정',
     '공용홀천정', '몰딩', '걸레받이', '수장', '외주', '기타', '용역',
   ]));
   assert.ok(options.job.every(isDailyReportJob));
@@ -34,14 +34,20 @@ test('history, aliases and site processes cannot expand the 16 jobs in A or 22 s
   assert.deepEqual(reports, before);
 });
 
-test('A includes CRC exactly once below 합지 even when earlier reports put CRC first', () => {
-  for (const history of [[], ['CRC', '단열'], ['CRC', '합지', '직영', 'CRC'], ['단열', '합지', '경량벽체', 'CRC']]) {
+test('A keeps 합지, CRC and 아트월 together regardless of their order in previous reports', () => {
+  for (const history of [
+    [], ['CRC', '단열'], ['CRC', '합지', '직영', 'CRC'], ['단열', '합지', '경량벽체', 'CRC'],
+    [' 아트월 ', '단열', 'CRC', '직영', '합지', '아트월'], ['아트월', '합지', '경량벽체'],
+  ]) {
     const { job, process } = dailyWorkerOptions({ '26.12.29': { workers: history.map(job => ({ job })) } });
-    assert.equal(job.indexOf('CRC'), job.indexOf('합지') + 1);
-    assert.equal(job.filter(name => name === 'CRC').length, 1);
+    const start = job.indexOf('합지');
+    assert.deepEqual(job.slice(start, start + 3), ['합지', 'CRC', '아트월']);
+    assert.equal(job.length, 17);
+    assert.equal(new Set(job).size, 17);
     assert.deepEqual(process, standardProcesses);
   }
   assert.equal(matchesDailyChoice('CRC', 'crc'), true);
+  assert.equal(matchesDailyChoice('아트월', 'ㅇㅌㅇ'), true);
 });
 
 test('the four broad jobs recommend their two detailed processes first and retain all other choices', () => {
