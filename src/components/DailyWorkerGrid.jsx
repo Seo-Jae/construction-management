@@ -179,8 +179,14 @@ export default function DailyWorkerGrid({
     requestAnimationFrame(() => focusCell(root.current, count, 0));
   }
 
+  function reviewCopies(rows) {
+    const missing = rows.filter(row => !row.job).length;
+    if (missing) toast(`복사한 명단 중 ${missing}명의 구분이 비어 있습니다. 회사 구분 목록에서 선택해 주세요.`, 'warning');
+    return rows;
+  }
+
   function duplicate() {
-    const copies = duplicateWorkerRows(workers, selected);
+    const copies = reviewCopies(duplicateWorkerRows(workers, selected));
     updateWorkers(rows => [...rows, ...copies]);
     setSelected(copies.map(row => row.id));
     setBulk(false);
@@ -200,7 +206,7 @@ export default function DailyWorkerGrid({
     if (!source?.length) return toast('선택한 날에 등록된 근로자가 없습니다.', 'warning');
     const imported = editableWorkers(source, true);
     if (count) setIncoming(imported);
-    else replace(imported);
+    else replace(reviewCopies(imported));
   }
 
   return (
@@ -278,8 +284,8 @@ export default function DailyWorkerGrid({
           </DialogContent>
           <DialogActions>
             <Button variant="outlined" onClick={() => setIncoming(null)}>취소</Button>
-            <Button variant="outlined" onClick={() => replace(incoming)}>명단 교체</Button>
-            <Button variant="contained" onClick={() => replace([...workers, ...incoming])}>기존 명단에 추가</Button>
+            <Button variant="outlined" onClick={() => replace(reviewCopies(incoming))}>명단 교체</Button>
+            <Button variant="contained" onClick={() => replace([...workers, ...reviewCopies(incoming)])}>기존 명단에 추가</Button>
           </DialogActions>
         </Dialog>
       )}

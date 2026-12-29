@@ -1,4 +1,9 @@
 import { normalizeDailyReportJob } from './dailyReportCalendar.js';
+import { isDailyReportJob } from './dailyReportSuggestions.js';
+
+// A copied row is a new entry. Keep any historical assignment in C, but
+// leave an unknown category for the author to choose instead of guessing.
+const copiedJob = job => isDailyReportJob(job) ? job : '';
 
 export function editableWorkers(workers, copying = false) {
   const ids = new Set();
@@ -6,8 +11,9 @@ export function editableWorkers(workers, copying = false) {
     let id = worker?.id ?? `saved-${index}`;
     if (copying || ids.has(id)) id = crypto.randomUUID();
     ids.add(id);
+    const job = normalizeDailyReportJob(worker?.job);
     return {
-      ...worker, id, job: normalizeDailyReportJob(worker?.job), name: worker?.name ?? '',
+      ...worker, id, job: copying ? copiedJob(job) : job, name: worker?.name ?? '',
       process: worker?.process || worker?.job || '', location: worker?.location ?? '',
       workContent: worker?.workContent ?? worker?.work_content ?? '',
       day: worker?.day ?? 1, night: worker?.night ?? 0,
@@ -75,7 +81,7 @@ export function nextWorkerCell(row, column, key, shift, count, width = 7) {
 export function duplicateWorkerRows(rows, selectedIds, makeId = () => crypto.randomUUID()) {
   const selected = new Set(selectedIds);
   return rows.filter(row => selected.has(row.id)).map(row => ({
-    ...row, id: makeId(), sequence: null,
+    ...row, job: copiedJob(row.job), id: makeId(), sequence: null,
   }));
 }
 

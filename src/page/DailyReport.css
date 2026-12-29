@@ -289,6 +289,7 @@
 .daily-sheet-identities select { font: inherit; margin-left: 8px; padding: 4px; border: 1px solid var(--erp-line); }
 .daily-grid {
   flex: 1;
+  container-type: inline-size;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -323,6 +324,10 @@
 .daily-grid th:nth-child(3), .daily-grid th:nth-child(4) { width: 12%; }
 .daily-grid th:nth-child(5) { width: 14%; }
 .daily-grid th:nth-child(6) { width: 16%; }
+.daily-grid th:nth-child(7) { width: 162px; }
+@container (min-width: 1170px) {
+  .daily-grid th:nth-child(7) { width: auto; }
+}
 .daily-grid th:nth-last-child(2), .daily-grid th:nth-last-child(3) { width: 7%; }
 .daily-grid th:last-child { width: 12%; }
 .daily-grid td:nth-child(2) { color: var(--erp-muted); }

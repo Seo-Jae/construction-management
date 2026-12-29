@@ -22,6 +22,18 @@ test('row copies get new identities without retaining imported numbering or chan
   assert.deepEqual(duplicateWorkerRows(rows, []), []);
 });
 
+test('previous and duplicated rows require a fresh company category only for unknown jobs', () => {
+  const old = { id: 'legacy', job: '등록외', name: '가상', process: '현장작업' };
+  const [original] = editableWorkers([old]);
+  assert.equal(original.job, old.job);
+  for (const copy of [editableWorkers([old], true)[0], duplicateWorkerRows([original], ['legacy'])[0]]) {
+    assert.equal(copy.job, '');
+    assert.equal(changeWorkerField(copy, 'job', '단열').process, '현장작업');
+  }
+  assert.equal(editableWorkers([{ ...old, job: '경량골조' }], true)[0].job, '경량벽체');
+  assert.equal(original.job, '등록외');
+});
+
 test('bulk editing changes only checked fields and selected rows, including intentional clearing', () => {
   const result = applyWorkerBulkEdit(rows, ['b'], { process: ' 새 공정 ', location: '', name: '변경 금지', day: 0 });
   assert.equal(result[0], rows[0]);
