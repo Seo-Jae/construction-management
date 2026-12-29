@@ -7,6 +7,39 @@ import { reportDay } from '../src/utils/dailyReportCalendar.js';
 
 const cells = (row, values) => Object.entries(values).map(([key, value]) => ({ id: row.id, key, value }));
 
+test('A accepts only company categories across direct input, fill and atomic pastes, while C stays free', () => {
+  const rows = blankWorkerRows(3);
+  const before = patchWorkerSheet(rows, cells(rows[0], { job: ' 경량벽체 ', name: '가상', process: '직영' }));
+  assert.equal(before[0].job, '경량벽체');
+  for (const source of [undefined, 'fill', 'paste']) {
+    for (const value of ['경량', '경량골조', '목공', '=A14', '미등록', '경량 벽체']) {
+      assert.throws(() => patchWorkerSheet(before, [
+        ...cells(before[0], { job: '단열', name: '덮어쓰기' }),
+        ...cells(before[2], { job: value, process: '수동 공정' }),
+      ], source), /A16의 구분/);
+    }
+  }
+  assert.equal(before[0].name, '가상');
+  assert.equal(before[0].process, '직영');
+  assert.deepEqual(before.slice(1), rows.slice(1));
+  const manual = patchWorkerSheet(before, cells(before[0], { process: '경량골조' }), 'paste');
+  const changed = patchWorkerSheet(manual, cells(manual[0], { job: '몰딩' }));
+  assert.equal(changed[0].process, '경량골조');
+  assert.equal(patchWorkerSheet(changed, cells(changed[0], { job: ' ' }))[0].job, '');
+});
+
+test('D and E hints exist only on column definitions and never create attendance or saved text', () => {
+  assert.deepEqual(dailyWorkerColumns.filter(c => c.placeholder).map(c => [c.key, c.placeholder]),
+    [['location', '00동 00호'], ['workContent', '경량골조 작업, 경량천정틀 설치, 1차 몰딩 등']]);
+  const rows = blankWorkerRows(100);
+  assert.equal(worksheetWorkers(rows).length, 0);
+  const typed = patchWorkerSheet(rows, cells(rows[0], { job: '소장', name: '가상', location: '100동', workContent: '관리' }));
+  const cleared = patchWorkerSheet(typed, cells(rows[0], { location: '', workContent: '' }));
+  const [saved] = prepareWorkersForSave(worksheetWorkers(cleared));
+  assert.deepEqual([saved.location, saved.workContent, saved.job, saved.process, saved.day], ['', '', '소장', '소장', 1]);
+  assert.equal(worksheetWorkers(cleared).length, 1);
+});
+
 test('roster paste retains existing assignments and fills only missing processes from job', () => {
   const rows = blankWorkerRows(4);
   const source = patchWorkerSheet(rows, [
@@ -49,12 +82,12 @@ test('opening the daily sheet adds no workers and sparse rows retain their cell 
   assert.deepEqual(worksheetWorkers(rows), []);
   const next = patchWorkerSheet(rows, [
     ...cells(rows[0], { job: '단열', name: '가상1', process: '합지', night: 0.5 }),
-    ...cells(rows[499], { job: '목공', name: '가상2', day: '', night: '' }),
+    ...cells(rows[499], { job: '몰딩', name: '가상2', day: '', night: '' }),
   ]);
   const workers = prepareWorkersForSave(worksheetWorkers(next));
   assert.equal(workers.length, 2);
   assert.equal(workers[0].process, '합지');
-  assert.equal(workers[1].process, '목공');
+  assert.equal(workers[1].process, '몰딩');
   assert.equal(workers[1].id, rows[499].id);
   const day = reportDay(new Date(2026, 11, 29), { '26.12.29': { workers } });
   assert.equal(day.dayTotal, 2);
@@ -81,7 +114,7 @@ test('clearing A:E removes both shifts, formulas and the worker without moving a
 
 test('worker links survive ordinary edits and are cleared when the worker changes', () => {
   const row = { id: 42, workbookWorkerId: 'db:1', job: '단열', process: '합지', name: '가상1', work_content: '기존' };
-  const [next] = patchWorkerSheet([row], cells(row, { job: '목공', workContent: '변경' }));
+  const [next] = patchWorkerSheet([row], cells(row, { job: '몰딩', workContent: '변경' }));
   assert.equal(next.workbookWorkerId, 'db:1');
   assert.equal(next.process, '합지');
   assert.equal(next.work_content, '변경');

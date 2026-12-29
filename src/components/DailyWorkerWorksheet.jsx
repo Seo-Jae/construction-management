@@ -70,6 +70,13 @@ const css = editorCss + workbookCss + `
   .daily-section-line { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
   .daily-section-line small { text-align:right; font-size:13px; font-weight:500; letter-spacing:0; }
   @media screen {
+    .lw-template-daily .lw-text[data-placeholder]::before {
+      content:attr(data-placeholder); pointer-events:none; user-select:none;
+    }
+    .lw-template-daily .lw-text[data-placeholder]::before,
+    .lw-template-daily .lw-cell-input::placeholder {
+      color:#929ba5; font-style:italic; font-weight:400; opacity:1;
+    }
     .lw-workspace .lw-template-daily.lw-grid-frozen > thead { position:relative; top:auto; }
     .lw-page-sheet[data-view-mode="breaks"][data-width-fits] .lw-grid-scroll::-webkit-scrollbar:horizontal {
       height:0;
@@ -79,6 +86,7 @@ const css = editorCss + workbookCss + `
     .lw-template-daily.lw-grid-frozen > thead > tr:nth-last-child(2) { top:24px; z-index:7; }
     .lw-template-daily.lw-grid-frozen > thead > tr:last-child { top:56px; z-index:6; }
   }
+  @media print { .lw-template-daily .lw-cell-input::placeholder { color:transparent } }
 `;
 
 // Merged A:H rows keep the two printed blocks independent of the widths of

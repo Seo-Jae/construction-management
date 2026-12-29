@@ -31,6 +31,7 @@ import {
 import ExcelJS from 'exceljs';
 import { supabase } from '../supabaseClient';
 import { orderDailyReportWorkers } from '../utils/dailyReportWorkerOrder.js';
+import { isDailyReportJob } from '../utils/dailyReportSuggestions.js';
 
 const LEGACY_JOB_MAP = {
   먹메김: '먹매김',
@@ -1135,6 +1136,8 @@ export default function HistoricalDailyReportUpload({
                 errors.push(
                   `${worker.name}: 구분을 확인할 수 없습니다.`,
                 );
+              } else if (!isDailyReportJob(worker.job)) {
+                errors.push(`${worker.name}: ‘${worker.job}’은 회사 구분 목록에 없습니다.`);
               }
 
               if (!worker.process) {

@@ -9,7 +9,7 @@ import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
 import { buildMonthlyDailyReport } from './utils/monthlyDailyReportExcel.js';
 import { attendanceCells, reportAttendance } from './utils/dailyReportAttendance.js';
 import { splitReportNotes, withReportNotes } from './utils/dailyReportNotes.js';
-import { dailyReportSuggestions } from './utils/dailyReportSuggestions.js';
+import { dailyWorkerOptions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.139 자재관리 상단 관리영역·자재마스터 분리
 // v52.48.5.44.118 좌측메뉴 스크롤 발생시 폭 고정
 // v52.48.5.44.106 업무자료실 현장연동 시스템양식에 골구도 전달
@@ -299,7 +299,6 @@ const formatYYYYMMDD = (dateStr) => {
   return `20${dateStr.replace(/\./g, '-')}`;
 };
 
-const jobOptions = ['소장', '관리자', '직영', '먹매김', '단열', '합지', '경량벽체', '세대천정', '공용홀천정', '몰딩', '걸레받이', '수장', '외주', '기타', '용역'];
 
 const processOptions = DEFAULT_PROJECT_PROCESSES;
 
@@ -959,10 +958,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     && ['daily','labor-contract','report-weekly','report-expense-resolution','report-approval',
       'labor-statement-settings','payment-claim','progress-input','material-order','material-unit-price'].includes(currentView);
   const needsReportHistory = (allowed || finishing) && (currentView === 'daily' || currentView === 'daily-monthly-workers');
-  const workerOptions = useMemo(() => ({
-    job: dailyReportSuggestions(savedData, 'job', jobOptions, normalizeDailyReportJob),
-    process: dailyReportSuggestions(savedData, 'process', [...jobOptions, ...activeProcessOptions.map(name => processLabels[name] || name)]),
-  }), [savedData, activeProcessOptions, processLabels]);
+  const workerOptions = useMemo(() => dailyWorkerOptions(savedData,
+    activeProcessOptions.map(name => processLabels[name] || name)),
+  [savedData, activeProcessOptions, processLabels]);
   const [manualStatus, setManualStatus] = useState({});
 
 

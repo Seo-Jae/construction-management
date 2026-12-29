@@ -79,7 +79,9 @@ export default function DailyChoiceInput({ choice, row, field, onExpand, onPick,
         <div role="option" id={listId + i} title={name} aria-selected={selected === i}
           data-current={name === row[field]} onClick={() => onPick(name)}>{name}</div>
       </Fragment>)}
-      {!matches.length && <div className="daily-choice-heading">Enter로 입력한 명칭 사용</div>}
+      {!matches.length && <div className="daily-choice-heading">
+        {field === 'job' ? '목록에 있는 구분만 입력할 수 있습니다.' : 'Enter로 입력한 명칭 사용'}
+      </div>}
     </div>, anchor.host)}
   </>;
 }

@@ -1,4 +1,25 @@
+import { ATTENDANCE_TRADE_OPTIONS } from './attendance.js';
 import { normalizeDailyReportJob } from './dailyReportCalendar.js';
+
+export const dailyWorkerHints = Object.freeze({
+  location: '00동 00호',
+  workContent: '경량골조 작업, 경량천정틀 설치, 1차 몰딩 등',
+});
+
+// Normalize legacy labels only when reading old reports. A new A-cell
+// entry must match a company category, not an alias or a previous typo.
+export function isDailyReportJob(value) {
+  return ATTENDANCE_TRADE_OPTIONS.includes(String(value ?? '').trim());
+}
+
+export function dailyWorkerOptions(reports, siteProcesses) {
+  const history = dailyReportSuggestions(reports, 'job', ATTENDANCE_TRADE_OPTIONS, normalizeDailyReportJob);
+  return {
+    job: history.filter(isDailyReportJob),
+    // C continues to offer all historical choices and accepts free text.
+    process: dailyReportSuggestions(reports, 'process', [...ATTENDANCE_TRADE_OPTIONS, ...siteProcesses, ...history]),
+  };
+}
 
 const related = new Map([
   ['먹매김', ['바닥먹', '허리먹']], ['단열', ['합지']],

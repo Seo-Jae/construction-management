@@ -1268,13 +1268,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
       {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<CellInput
+        placeholder={isEditing&&!printing?c.placeholder:undefined}
         {...(c.choice&&{choice:c.choice,row,field:c.key,onExpand:()=>startEdit(row,c),
           onPick:(picked,key,step)=>{commit({picked,key,step});container.current?.focus({preventScroll:true});}})}
         list={isEditing?c.suggestions:undefined} expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
       {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')+(splitStatus?' lw-expense-ledger-cell':'')} style={cellContentStyle(style)}>
         {formulaAlert&&<WorkbookFormulaAlert address={noteAddress} value={label} detail={formulaDetail} style={{fontSize:displaySize}}
           onOpen={()=>setError(noteAddress+' · '+formulaDetail+'\n이 편집은 취소됐습니다. 수식을 수정해 주세요.')}/>}
-        {!formulaAlert&&!laborControl&&!paymentReview&&!deductionControl&&<span className="lw-text" style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
+        {!formulaAlert&&!laborControl&&!paymentReview&&!deductionControl&&<span className="lw-text"
+          data-placeholder={c.placeholder&&!printing&&value===''&&canEdit(row,c)?c.placeholder:undefined}
+          style={{...formattedTextStyle(style),maxWidth:style.wrap?'100%':undefined,
           flexShrink:style.wrap||compactLabel||splitStatus?1:0,overflow:compactLabel||splitStatus?'hidden':undefined,
           textOverflow:compactLabel||splitStatus?'ellipsis':undefined,
           wordBreak:'break-word',whiteSpace:style.wrap||style.orientation==='vertical'?'normal':'nowrap',lineHeight:'1.3',

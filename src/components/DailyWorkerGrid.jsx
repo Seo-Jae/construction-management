@@ -8,7 +8,9 @@ import KoreanDatePicker from './KoreanDatePicker.jsx';
 import WorkerBulkEditor from './WorkerBulkEditor.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
-import { matchesDailyChoice, processChoices, workerAutocompleteCommitValue } from '../utils/dailyReportSuggestions.js';
+import {
+  dailyWorkerHints, isDailyReportJob, matchesDailyChoice, processChoices, workerAutocompleteCommitValue,
+} from '../utils/dailyReportSuggestions.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
 import {
   applyWorkerBulkEdit, changeWorkerField, duplicateWorkerRows, editableWorkers, nextWorkerCell,
@@ -35,6 +37,8 @@ function focusCell(root, row, column) {
 
 // Only rerender the edited row, even when a full crew is registered.
 const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSelect, onChange, directory, projectName }) {
+  // A search fragment (including Korean IME composition) must not change A or its linked C.
+  const [jobQuery, setJobQuery] = useState(null);
   const identity = reportIdentity(directory, projectName, row);
   const processes = processChoices(row.job, options);
   return (
@@ -48,19 +52,36 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
           'aria-label': `${index + 1}행 ${label}`,
           'data-worker-grid-input': 'true', 'data-worker-row': index, 'data-worker-column': col,
           className: 'daily-cell', autoComplete: 'off', title: String(row[field] ?? ''),
+          placeholder: dailyWorkerHints[field],
         };
         return (
-          <td key={field}>
+          <td key={field} data-worker-hint={!row[field] ? dailyWorkerHints[field] : undefined}>
             {options[field] ? (
-              <Autocomplete freeSolo disableClearable openOnFocus size="small"
+              <Autocomplete freeSolo={field === 'process'} disableClearable openOnFocus size="small"
+                noOptionsText="회사 구분 목록에 없습니다."
                 options={field === 'process' ? processes.values : options[field]}
                 groupBy={field === 'process' ? name => processes.suggested.has(name) ? '추천 공정' : '전체 공정' : undefined}
                 filterOptions={(values, { inputValue }) => values.includes(inputValue)
                   ? values : values.filter(name => matchesDailyChoice(name, inputValue))}
                 slotProps={{ popper: { className: 'daily-options' } }}
-                value={row[field] || null} inputValue={row[field]}
-                onInputChange={(_, value, reason) => { if (reason === 'input') update(value); }}
-                onChange={(_, value) => update(value ?? '')}
+                value={field === 'job' && jobQuery !== null ? null : row[field] || null}
+                inputValue={field === 'job' ? jobQuery ?? row.job : row[field]}
+                onInputChange={(_, value, reason) => {
+                  if (reason !== 'input') return;
+                  if (field === 'job') setJobQuery(value);
+                  else update(value);
+                }}
+                onChange={(_, value) => {
+                  if (field === 'job') setJobQuery(null);
+                  update(value ?? '');
+                }}
+                onClose={(_, reason) => {
+                  if (field === 'job' && reason === 'escape') setJobQuery(null);
+                }}
+                onBlurCapture={field === 'job' ? event => {
+                  if (jobQuery !== null && !event.target.getAttribute('aria-activedescendant')) update(jobQuery);
+                  setJobQuery(null);
+                } : undefined}
                 renderInput={({ slotProps }) => (
                   <div ref={slotProps.input.ref}>
                     <input {...slotProps.htmlInput} {...attrs} />
@@ -105,14 +126,22 @@ export default function DailyWorkerGrid({
     setSelected(prev => prev.includes(id) ? prev.filter(key => key !== id) : [...prev, id]);
   }, []);
   const edit = useCallback((index, field, value) => {
+    if (field === 'job') {
+      value = value.trim();
+      if (value && !isDailyReportJob(value)) {
+        toast((index + 1) + '행의 구분이 목록에 없습니다. 회사에서 제공한 구분을 선택해 주세요.', 'warning');
+        return;
+      }
+    }
     updateWorkers(previous => {
+      if (field === 'job' && previous[index].job === value) return previous;
       const next = changeWorkerField(previous[index], field, value);
       if (next === previous[index]) return previous;
       const rows = previous.slice();
       rows[index] = next;
       return rows;
     });
-  }, [updateWorkers]);
+  }, [updateWorkers, toast]);
 
   function move(event) {
     const input = event.target;
@@ -121,7 +150,9 @@ export default function DailyWorkerGrid({
     const key = event.code === 'NumpadEnter' ? 'Enter' : event.key;
     const open = input.getAttribute('aria-expanded') === 'true';
     // An expanded autocomplete owns its arrows and Enter. Tab accepts the highlighted option.
-    if (open && key !== 'Tab') return;
+    const job = input.dataset.workerColumn === '0';
+    const acceptTypedJob = job && key === 'Enter' && !input.getAttribute('aria-activedescendant');
+    if (open && key !== 'Tab' && !acceptTypedJob) return;
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       if (event.shiftKey) return;
       const { selectionStart: start, selectionEnd: end, value } = input;
@@ -131,11 +162,14 @@ export default function DailyWorkerGrid({
     const row = Number(input.dataset.workerRow);
     const col = Number(input.dataset.workerColumn);
     const target = nextWorkerCell(row, col, key, event.shiftKey, count, columns.length);
-    if (open && key === 'Tab') edit(row, columns[col][0], workerAutocompleteCommitValue(input));
+    if (open && key === 'Tab' && (!job || input.getAttribute('aria-activedescendant'))) {
+      edit(row, columns[col][0], workerAutocompleteCommitValue(input));
+    }
     if (!target && !['ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return;
     event.preventDefault();
     event.stopPropagation();
     if (target) focusCell(root.current, ...target);
+    else if (acceptTypedJob) input.blur();
   }
 
   function add() {

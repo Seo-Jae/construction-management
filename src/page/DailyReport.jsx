@@ -20,6 +20,8 @@ import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
 import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditing.js';
+import { isDailyReportJob } from '../utils/dailyReportSuggestions.js';
+import { DAILY_FIRST_ROW } from '../utils/laborWorkbookLayout.js';
 import { useWorkforceDirectory } from '../hooks/useWorkforceDirectory.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
 import { formatYYMMDD, reportDay, reportMonth, reportSheetDates } from '../utils/dailyReportCalendar.js';
@@ -364,8 +366,16 @@ function DailyReportDate({
   };
   const save = async () => {
     if (saving || !dirty || closed) return false;
+    const badJob = workers.findIndex(row => !isDailyReportJob(row.job));
+    if (badJob !== -1) {
+      const positions = (noteDraft ?? saved?.sheetNotes)?.positions;
+      const index = positions?.find(([id]) => id === workers[badJob].id)?.[1] ?? badJob;
+      const where = excel ? 'A' + (DAILY_FIRST_ROW + index) : (badJob + 1) + '행';
+      toast(where + '의 구분을 회사에서 제공한 목록에서 선택해 주세요.', 'warning');
+      return false;
+    }
     const prepared = prepareWorkersForSave(workers);
-    const invalid = prepared.findIndex(row => !row.job || !String(row.name).trim() || !row.process ||
+    const invalid = prepared.findIndex(row => !String(row.name).trim() || !row.process ||
       !Number.isFinite(row.day) || !Number.isFinite(row.night) || row.day < 0 || row.night < 0);
     if (invalid !== -1) {
       toast(`${invalid + 1}행의 구분, 성명, 공정과 주간·야간 공수를 확인해 주세요.`, 'warning');

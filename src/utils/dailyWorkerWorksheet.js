@@ -1,4 +1,5 @@
 import { changeWorkerField, hasChosenProcess } from './workerRowEditing.js';
+import { dailyWorkerHints, isDailyReportJob } from './dailyReportSuggestions.js';
 import { completeFormula, evaluateExpression } from './workbookExpression.js';
 import { DAILY_FIRST_ROW } from './laborWorkbookLayout.js';
 
@@ -13,7 +14,7 @@ export const dailyWorkerColumns = [
   ['location', '위치', 185], ['workContent', '작업내용', 400],
   ['day', '주간', 86], ['night', '야간', 86], ['remark', '비고', 165],
 ].map(([key, label, width]) => ({
-  key, label, width, numeric: shifts.includes(key),
+  key, label, width, numeric: shifts.includes(key), placeholder: dailyWorkerHints[key],
   defaultFormat: { align: ['workContent', 'remark'].includes(key) ? 'left' : 'center', shrink: true,
     ...(shifts.includes(key) && { fill: '#fff5cf' }) },
   // Validate the complete change set before publishing a paste or fill.
@@ -50,9 +51,16 @@ export function patchWorkerSheet(rows, changes, source) {
     if (!edits.has(id)) edits.set(id, {});
     edits.get(id)[key] = shifts.includes(key) ? shiftInput(value) : String(value ?? '');
   }
-  const next = rows.map(row => {
+  const next = rows.map((row, index) => {
     const edit = edits.get(row.id);
     if (!edit) return row;
+    if (Object.hasOwn(edit, 'job')) {
+      edit.job = edit.job.trim();
+      if (edit.job && !isDailyReportJob(edit.job)) {
+        const action = source === 'paste' ? '붙여넣기를 취소했습니다. ' : '';
+        throw Error(action + 'A' + (DAILY_FIRST_ROW + index) + '의 구분이 목록에 없습니다. 회사에서 제공한 구분을 선택해 주세요.');
+      }
+    }
     const existing = hasData(row);
     const remark = edit.remark ?? row.remark;
     const memoOnly = () => filled(remark) ? { id: row.id, remark } : { id: row.id };
