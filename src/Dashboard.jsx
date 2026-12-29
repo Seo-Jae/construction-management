@@ -3218,6 +3218,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <DailyReport
               key={activeProjectName}
               ref={dailyReportRef}
+              canViewHistory={isManagementRole}
               workerOptions={workerOptions}
               reportDate={reportDate}
               onSelectDate={setReportDate}

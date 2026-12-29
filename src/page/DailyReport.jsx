@@ -13,11 +13,13 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
 import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
+import DailyReportHistory from '../components/DailyReportHistory.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditing.js';
 import { isDailyReportJob } from '../utils/dailyReportSuggestions.js';
@@ -220,8 +222,9 @@ function DateSheets({ date, today, onSelect, excel, zoom, setZoom }) {
 
 function DayRoster({
   day, label, closed, onDownload, onDeadline, onNoTask, projectName, gridProps, revision,
-  dirty, saving, save, revert, sheets, attendance,
+  dirty, saving, save, revert, sheets, attendance, canViewHistory,
 }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
@@ -263,6 +266,8 @@ function DayRoster({
         <div className="daily-report-actions">
           {dirty && <Button size="small" variant="outlined" onClick={revert}>변경 취소</Button>}
           {!closed && !dirty && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
+          {canViewHistory && <Button size="small" variant="outlined" startIcon={<HistoryOutlined />}
+            aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>변경이력</Button>}
           {!dirty && <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
             onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>}
           {!closed && <Button size="small" variant="contained" startIcon={<SaveOutlined />} disabled={!dirty || saving}
@@ -292,6 +297,8 @@ function DayRoster({
       ) : <DailyWorkerGrid key={revision} {...gridProps} renderHeader={renderHeader} save={save} closed={closed}
         attendance={attendance} />}
       {sheets}
+      {canViewHistory && historyOpen && <DailyReportHistory project={projectName} date={day.date}
+        dirty={dirty} onClose={() => setHistoryOpen(false)} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
           aria-labelledby="daily-confirm-title" onClose={pending ? undefined : () => setConfirm('')}>
@@ -328,7 +335,7 @@ function DailyReportDate({
   excel, openExcel, zoom, setZoom, setFitZoom,
   reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
   ref, onSaveWorkers, workerOptions, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
-  todayMidnight, userProfile, onHistoricalUploadComplete,
+  todayMidnight, userProfile, onHistoricalUploadComplete, canViewHistory,
 }) {
   const year = reportDate.getFullYear();
   const monthIndex = reportDate.getMonth();
@@ -464,7 +471,7 @@ function DailyReportDate({
             onMonth={(y, m) => { if (year !== y || monthIndex !== m) navigate(() => handleGoToMonth(y, m)); }} />
           <JobTotals rows={attendance} count={day.rows.length} />
         </div>
-        <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed}
+        <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed} canViewHistory={canViewHistory}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
             projectName, excel, openExcel, zoom, setZoom, setFitZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
