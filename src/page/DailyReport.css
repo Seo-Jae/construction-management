@@ -407,6 +407,15 @@
 }
 .daily-status[data-dirty=true] { color: #80500b; background: #fff2d8; }
 
+/* Share the free space equally on either side of the roster import controls. */
+@container (min-width: 1000px) {
+  .daily-roster .daily-head { justify-content: space-between; }
+  .daily-overview { max-width: max-content; }
+  .daily-actions { display: contents; }
+}
+@container (1000px <= width < 1210px) {
+  .daily-head:has(.daily-import) .daily-overview:has([data-dirty="false"]) { display: grid; }
+}
 @container (max-width: 1360px) {
   .daily-roster .daily-head { padding: 4px 9px; gap: 6px; }
   .daily-overview { column-gap: 12px; }
