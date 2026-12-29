@@ -416,6 +416,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   const [permissionCopySourceId, setPermissionCopySourceId] = useState('');
   const [permissionCompareOpen, setPermissionCompareOpen] = useState(false);
   const [deleteRequest, setDeleteRequest] = useState(null);
+  const [directoryTarget, setDirectoryTarget] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
   const [reviewedId, setReviewedId] = useState(reviewId);
   const [projectOptions, setProjectOptions] = useState([]);
@@ -1914,6 +1915,11 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
               </button>
             )}
             {pending && <button onClick={() => requestSave('rejected', '승인 거절')}>승인 거절</button>}
+            {!pending && !selectedIsCurrentUser && !selectedIsSuperAdmin && (
+              <button disabled={Boolean(processingId)} onClick={() => guard(() => setDirectoryTarget(selectedAccount))}>
+                결재자 관리
+              </button>
+            )}
             <button
               className="um-danger"
               disabled={selectedIsCurrentUser || selectedIsSuperAdmin || Boolean(processingId)}
@@ -2209,6 +2215,10 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
           </Button>
         </DialogActions>
       </Dialog>
+      {directoryTarget && (
+        <MemberDeletionDialog key={directoryTarget.auth_user_id} account={directoryTarget}
+          directoryOnly onClose={() => setDirectoryTarget(null)} />
+      )}
       {deleteRequest && (
         <MemberDeletionDialog key={deleteRequest.auth_user_id} account={deleteRequest}
           onClose={() => setDeleteRequest(null)}

@@ -103,10 +103,11 @@ function groupItems(data, id) {
     groups[kind].set(label, { label, hint, route, menu, project, link: item, count: count + (previous?.count || 0) });
   }
   if (data.canDelete !== (groups.action.size === 0)) throw Error();
+  groups.released = data.releasedApprovers ?? [];
   return groups;
 }
 
-export default function MemberDeletionDialog({ account, onClose, onNavigate, onDeleted }) {
+export default function MemberDeletionDialog({ account, onClose, onNavigate, onDeleted, directoryOnly = false }) {
   const { auth_user_id: id, email, manager_name: name } = account;
   const [attempt, setAttempt] = useState(0);
   const [groups, setGroups] = useState(null);
@@ -115,8 +116,8 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [directory, setDirectory] = useState(null);
-  const [confirmRelease, setConfirmRelease] = useState(false);
-  const canContinue = groups?.action.size === 0 && Boolean(email?.trim());
+  const [confirmChange, setConfirmChange] = useState(false);
+  const canContinue = !directoryOnly && groups?.action.size === 0 && Boolean(email?.trim());
   const ready = canContinue && confirmation?.trim().toLowerCase() === email.trim().toLowerCase();
 
   useEffect(() => {
@@ -137,7 +138,7 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
 
   function retry(message = '') {
     setDirectory(null);
-    setConfirmRelease(false);
+    setConfirmChange(false);
     setNotice(message);
     setConfirmation(null);
     setFailed(false);
@@ -145,40 +146,72 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
     setAttempt(value => value + 1);
   }
   const pending = groups && [...groups.action.values()].some(row => row.link.code === 'approval_pending');
-  async function release() {
-    if (!directory?.recordId || !confirmRelease || pending || saving) return;
+  const entries = groups ? [
+    ...[...groups.action.values()].map(row => row.link).filter(item => item.code === 'approval_directory'),
+    ...groups.released,
+  ] : [];
+  const entry = directory || (directoryOnly && entries.length === 1 ? entries[0] : null);
+  const restoring = Boolean(entry?.releasedAt);
+  const blocked = restoring ? entry.inactiveMember || entry.occupied : pending;
+  async function changeDesignation() {
+    if (!entry?.recordId || !confirmChange || blocked || saving) return;
     setSaving(true);
     try {
-      const { error } = await supabase.rpc('admin_release_legacy_approver', {
-        p_user_id: id, p_approver_id: directory.recordId,
-      });
+      const params = { p_user_id: id, p_approver_id: entry.recordId };
+      const { error } = restoring
+        ? await supabase.rpc('admin_restore_legacy_approver', {
+          ...params, p_expected_order: entry.order, p_released_at: entry.releasedAt,
+        })
+        : await supabase.rpc('admin_release_legacy_approver', params);
       if (error) throw error;
-      retry('기존 결재자 지정을 해제했습니다. 회원 계정과 결재 이력은 유지됩니다.');
+      retry(restoring ? `${name}님을 기존 ${entry.order}순위 결재자로 재지정했습니다.`
+        : '기존 결재자 지정을 해제했습니다. 회원 계정과 결재 이력은 유지됩니다.');
     } catch {
-      retry('지정 해제를 확인할 수 없습니다. 진행 중인 결재와 최신 지정 상태를 확인하세요.');
+      retry('변경 결과를 확인하지 못했습니다. 최신 지정 상태를 다시 확인해 주세요.');
     } finally {
       setSaving(false);
     }
   }
-  if (directory) return (
-    <Dialog className="erp-dialog um-dialog" open maxWidth="sm" fullWidth onClose={saving ? undefined : () => retry()}>
+  const leaveDirectory = directoryOnly ? onClose : () => retry();
+  if (directoryOnly || entry) return (
+    <Dialog className="erp-dialog um-dialog" open maxWidth="sm" fullWidth onClose={saving ? undefined : leaveDirectory}>
       <DialogTitle>결재자 관리</DialogTitle>
-      <DialogContent>
+      <DialogContent aria-live="polite">
         <div className="um-check-person"><strong>{name}</strong> {email}</div>
-        <section className="um-check-group">
-          <h3>기존 결재자 등록</h3>
-          <div><span>{directory.position || '직급 미등록'} · 결재 순서 {directory.order}번</span><b>지정 중</b></div>
-        </section>
-        <p>지정을 해제하면 기존 결재자 목록에서 제외됩니다. 회원 권한과 결재 문서, 처리 이력은 유지됩니다.</p>
-        {pending && <Alert severity="warning">진행 중인 결재를 먼저 처리해 주세요.</Alert>}
-        {confirmRelease && <Alert severity="warning">{name}님의 기존 결재자 지정을 해제하시겠습니까?</Alert>}
+        {notice && <Alert severity="info">{notice}</Alert>}
+        {failed ? <Alert severity="error">결재자 지정을 조회하지 못했습니다. 다시 점검해 주세요.</Alert>
+          : !groups ? <p>결재자 지정을 확인하고 있습니다.</p>
+          : !entries.length ? <p>기존 지정 또는 재지정 가능한 결재자 기록이 없습니다.</p>
+          : <section className="um-check-group">
+            <h3>기존 결재자 등록</h3>
+            {(entry ? [entry] : entries).map(item => (
+              <div key={item.recordId}>
+                <span>{item.position || '직급 미등록'} · {item.releasedAt ? '기존 ' : ''}{item.order}순위</span>
+                <b>{item.releasedAt ? '해제됨' : '지정 중'}</b>
+                {!entry && <Button variant="outlined" onClick={() => setDirectory(item)}>선택</Button>}
+              </div>
+            ))}
+          </section>}
+        {entry && <>
+          <p>기존 결재자 목록만 변경됩니다. 회원 권한과 결재 문서, 처리 이력은 유지됩니다.</p>
+          {!restoring && pending && <Alert severity="warning">진행 중인 결재를 먼저 처리해 주세요.</Alert>}
+          {entry.inactiveMember && <Alert severity="warning">사용 중인 회원만 재지정할 수 있습니다.</Alert>}
+          {entry.occupied && <Alert severity="warning">다른 결재자가 이미 {entry.order}순위에 지정되어 있습니다.</Alert>}
+          {confirmChange && <Alert severity="warning">{restoring
+            ? `${name}님을 기존 ${entry.order}순위 결재자로 다시 지정하시겠습니까?`
+            : `${name}님의 기존 결재자 지정을 해제하시겠습니까?`}</Alert>}
+        </>}
       </DialogContent>
       <DialogActions>
-        <Button disabled={saving} onClick={() => retry()}>돌아가서 재점검</Button>
-        {confirmRelease ? <>
-          <Button disabled={saving} onClick={() => setConfirmRelease(false)}>취소</Button>
-          <Button color="error" variant="contained" disabled={saving || pending} onClick={release}>지정 해제 확정</Button>
-        </> : <Button variant="outlined" disabled={pending || !directory.recordId} onClick={() => setConfirmRelease(true)}>지정 해제</Button>}
+        <Button disabled={saving} onClick={leaveDirectory}>{directoryOnly ? '닫기' : '돌아가서 재점검'}</Button>
+        {directoryOnly && !confirmChange && <Button disabled={!groups && !failed} onClick={() => retry()}>다시 점검</Button>}
+        {entry && (confirmChange ? <>
+          <Button disabled={saving} onClick={() => setConfirmChange(false)}>취소</Button>
+          <Button color={restoring ? 'primary' : 'error'} variant="contained" disabled={saving || blocked}
+            onClick={changeDesignation}>{restoring ? '재지정 확정' : '지정 해제 확정'}</Button>
+        </> : <Button variant="outlined" disabled={blocked || !entry.recordId} onClick={() => setConfirmChange(true)}>
+          {restoring ? '기존 순위로 재지정' : '지정 해제'}
+        </Button>)}
       </DialogActions>
     </Dialog>
   );
@@ -212,6 +245,15 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
                 {canContinue ? '삭제를 막는 업무가 없습니다. 아직 변경된 내용은 없습니다.'
                   : !email?.trim() ? '대상 이메일을 확인할 수 없습니다.' : '먼저 아래 업무를 확인하세요. 이관이 어려우면 회원 관리에서 사용중지를 선택하세요.'}
               </Alert>
+              {groups.released.length > 0 && <section className="um-check-group">
+                <h3>해제된 결재자 지정</h3>
+                {groups.released.map(item => (
+                  <div key={item.recordId}>
+                    <span>기존 {item.order}순위 · 해제됨</span>
+                    <Button size="small" variant="outlined" onClick={() => setDirectory(item)}>결재자 관리 이동</Button>
+                  </div>
+                ))}
+              </section>}
               {sections.map(([kind, title]) => (
                 <section key={kind} className="um-check-group">
                   <h3>{title} · {[...groups[kind].values()].reduce((sum, row) => sum + row.count, 0).toLocaleString()}건</h3>

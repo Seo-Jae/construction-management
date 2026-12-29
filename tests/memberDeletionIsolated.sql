@@ -95,6 +95,8 @@ create table public.attendance_qr_tokens(project_name text,expires_at timestampt
 create table public.attendance_qr_display_sessions(project_name text,expires_at timestamptz,revoked_at timestamptz,created_by uuid not null references auth.users on delete cascade);
 \ir ../supabase/migrations/20261229025701_member_history_and_review_links.sql
 \ir ../supabase/migrations/20261229025745_preserve_historical_member_keys.sql
+alter table public.user_profiles add column account_status text default 'active';
+\ir ../supabase/migrations/20261229032305_restore_legacy_approver.sql
 do $test$
 declare
   su uuid:=gen_random_uuid(); member uuid:=gen_random_uuid(); directory uuid:=gen_random_uuid();
@@ -102,7 +104,7 @@ declare
 begin
   insert into auth.users values(su,'operator@example.invalid'),(member,addr);
   insert into public.user_profiles values(su,'Operator','최고관리자'),(member,'Member','담당자');
-  insert into public.approval_approvers(email,id,active) values(addr,directory,true);
+  insert into public.approval_approvers(email,id,active,approval_order) values(addr,directory,true,2);
   insert into public.weekly_reports values('A',member,'2026-07-12','completed');
   insert into public.weekly_overviews(week_start,updated_by) values('2026-08-23',member);
   insert into public.labor_workbooks values('A','{"month":"2025-12"}',member);
@@ -127,6 +129,44 @@ begin
   perform public.admin_release_legacy_approver(member,directory);
   if not exists(select from private.legacy_approver_changes where approver_id=directory and changed_by=su)
     or exists(select from public.approval_approvers where id=directory and active) then raise exception 'missing release'; end if;
+  result:=public.admin_precheck_user_deletion_v2(member);
+  if not result @> '{"releasedApprovers":[{"order":2,"occupied":false,"inactiveMember":false}]}'
+    or result @> '{"items":[{"code":"approval_directory"}]}' then raise exception 'released state %',result; end if;
+  perform set_config('test.actor',member::text,true);
+  begin
+    perform public.admin_restore_legacy_approver(member,directory,2,now());
+    raise exception 'staff restored';
+  exception when insufficient_privilege then null; end;
+  perform set_config('test.actor',su::text,true);
+  begin
+    perform public.admin_restore_legacy_approver(member,directory,3,now());
+    raise exception 'changed rank';
+  exception when raise_exception then if sqlerrm not like '지정 상태%' then raise; end if; end;
+  begin
+    perform public.admin_restore_legacy_approver(member,directory,2,now()-interval '1 day');
+    raise exception 'stale release';
+  exception when raise_exception then if sqlerrm not like '지정 상태%' then raise; end if; end;
+  begin
+    update public.user_profiles set account_status='disabled' where auth_user_id=member;
+    perform public.admin_restore_legacy_approver(member,directory,2,now());
+    raise exception 'disabled restored';
+  exception when raise_exception then if sqlerrm not like '사용 중인%' then raise; end if; end;
+  begin
+    insert into public.approval_approvers(email,id,active,approval_order) values('other@example.invalid',gen_random_uuid(),true,2);
+    if not public.admin_precheck_user_deletion_v2(member) @> '{"releasedApprovers":[{"occupied":true}]}' then raise exception 'missing conflict'; end if;
+    perform public.admin_restore_legacy_approver(member,directory,2,now());
+    raise exception 'rank collision';
+  exception when raise_exception then if sqlerrm not like '기존 순위%' then raise; end if; end;
+  perform public.admin_restore_legacy_approver(member,directory,2,now());
+  if not public.admin_precheck_user_deletion_v2(member) @> '{"releasedApprovers":[],"items":[{"code":"approval_directory","order":2}]}'
+    or not exists(select from private.legacy_approver_changes where member_id=member and action='restore' and approval_order=2)
+    or not exists(select from public.report_document_approval_steps where document_id=18 and approver_user_id=member and status='waiting')
+    then raise exception 'restore failed'; end if;
+  begin
+    perform public.admin_restore_legacy_approver(member,directory,2,now());
+    raise exception 'duplicate restore';
+  exception when raise_exception then if sqlerrm not like '지정 상태%' then raise; end if; end;
+  perform public.admin_release_legacy_approver(member,directory);
   begin
     perform public.admin_delete_user_account(member,addr);
     raise exception 'active QR ignored';
