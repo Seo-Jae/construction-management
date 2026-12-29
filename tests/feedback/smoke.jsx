@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import ApprovalRequestDialog from '../../src/page/ApprovalRequestDialog.jsx';
+import DailyReport from '../../src/page/DailyReport.jsx';
 import FeedbackSubmitDialog from '../../src/components/FeedbackSubmitDialog.jsx';
 import { appTheme } from '../../src/theme.js';
 import OrganizationChart from '../../src/page/OrganizationChart.jsx';
@@ -70,6 +71,41 @@ async function checkForm(name) {
     await waitFor(() => !window.pendingFrame, 'capture');
   }
 }
+async function checkNoTaskKeys(render) {
+  const date = new Date(2026, 0, 29);
+  const calls = [];
+  render(<DailyReport userProfile={{project_name:'시험 현장'}} reportDate={date} todayMidnight={date}
+    savedData={{}} workerOptions={{job:[], process:[]}} isClosed={() => false}
+    handleSetNoTask={key => calls.push(key)} handleToggleDeadline={() => calls.push('lock')} />);
+  const paper = () => one('.daily-confirm [role="dialog"]');
+  const press = (key, init) => document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+  await click('.daily-report-actions button', '마감 처리');
+  press('Enter');
+  press('Escape');
+  await waitFor(() => !paper(), 'normal deadline Escape');
+  check(calls.length === 0, 'Enter changed the normal deadline');
+  await click('.daily-report-actions button', '작업 없음');
+  for (const label of ['계속', '작업 없음으로 마감']) {
+    const action = one('.daily-confirm .MuiButton-contained');
+    check(action.textContent === label && document.activeElement === action, label + ' focus');
+    check(press('Enter'), label + ' native Enter was intercepted');
+    check(!press('Enter', {repeat:true}) && !press('Enter', {isComposing:true}), 'repeat or composition accepted');
+    const cancel = one('.daily-confirm .MuiButton-outlined');
+    cancel.focus();
+    check(press('Enter'), 'native Enter on Cancel was intercepted');
+    // Synthetic key events do not click native buttons. Exercise the dialog fallback directly.
+    paper().focus();
+    check(!press('Enter'), label + ' fallback not handled');
+    if (label === '계속') {
+      await waitFor(() => action.textContent === '작업 없음으로 마감', 'second confirmation');
+      check(calls.length === 0, 'first Enter closed a report');
+    }
+  }
+  await waitFor(() => !paper(), 'no-work confirmation close');
+  check(calls.length === 1 && calls[0] === '26.01.29', 'expected exactly one no-work close');
+}
+
 async function run() {
   const scale = Number(location.search.split('=')[1]);
   document.documentElement.style.zoom = scale;
@@ -189,6 +225,7 @@ async function run() {
   render(<TollPdfImportDialog open rows={[]} warnings={[]} fileName="시험.pdf" onClose={cancel}/>);
   await checkForm('toll');
   await closeAndCheck();
+  await checkNoTaskKeys(render);
   check(writes === 1, 'form checks mutated fixture');
   render(<div className="main-workspace"><header className="erp-heading">
     <div className="erp-actions" style={{position:'fixed',top:70,left:'55%',width:320,height:32}}>출력 일보 작성</div>

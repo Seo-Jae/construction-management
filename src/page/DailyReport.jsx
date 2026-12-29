@@ -233,12 +233,33 @@ function DayRoster({
   const [active, setActive] = useState(0);
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
+  const confirmButton = useRef(null);
+  const focusNoTaskButton = useCallback(button => {
+    confirmButton.current = button;
+    button?.focus({ preventScroll: true });
+  }, []);
   const lockLabel = closed ? '마감 취소' : '마감 처리';
   const selected = day.rows[active];
   const status = dirty ? '저장 전' : closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
   const clearing = confirm === 'clear';
   const noTask = confirm === 'no-task';
+  const noTaskDialog = clearing || noTask;
   const confirmLabel = clearing ? '계속' : noTask ? '작업 없음으로 마감' : lockLabel;
+  const handleNoTaskEnter = event => {
+    if (event.key !== 'Enter' || event.defaultPrevented) return;
+    event.stopPropagation();
+    // A held Enter or an IME commit must never advance both confirmations.
+    if (event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || pending) {
+      event.preventDefault();
+      return;
+    }
+    // Respect Tab to Cancel. If focus is on the dialog, use the same enabled button as a click.
+    if (event.target.closest('button')) return;
+    event.preventDefault();
+    confirmButton.current?.focus({ preventScroll: true });
+    confirmButton.current?.click();
+  };
   const apply = async () => {
     if (clearing) {
       setConfirm('no-task');
@@ -306,8 +327,9 @@ function DayRoster({
         dirty={dirty} onClose={() => setHistoryOpen(false)} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
+          onKeyDownCapture={noTaskDialog ? handleNoTaskEnter : undefined}
           aria-labelledby="daily-confirm-title" onClose={pending ? undefined : () => setConfirm('')}>
-          <DialogTitle id="daily-confirm-title">{clearing || noTask ? '작업 없음' : confirm === 'reopen' ? '마감 취소' : '일보 마감'}</DialogTitle>
+          <DialogTitle id="daily-confirm-title">{noTaskDialog ? '작업 없음' : confirm === 'reopen' ? '마감 취소' : '일보 마감'}</DialogTitle>
           <DialogContent>
             <strong>{projectName} · {day.date} ({day.dayName})</strong>
             <p>{clearing ? '작업 없음으로 처리하시겠습니까?'
@@ -318,7 +340,8 @@ function DayRoster({
           </DialogContent>
           <DialogActions>
             <Button variant="outlined" disabled={pending} onClick={() => setConfirm('')}>취소</Button>
-            <Button variant="contained" disabled={pending || (confirm === 'reopen') !== closed}
+            <Button ref={noTaskDialog ? focusNoTaskButton : undefined} variant="contained"
+              disabled={pending || (confirm === 'reopen') !== closed}
               onClick={apply}>{pending ? '처리 중' : confirmLabel}</Button>
           </DialogActions>
         </Dialog>
