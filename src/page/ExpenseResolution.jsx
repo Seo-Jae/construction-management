@@ -53,6 +53,8 @@ import {
 import './ExpenseResolution.css';
 import ApprovalRequestDialog from './ApprovalRequestDialog.jsx';
 import useApprovalLine from '../hooks/useApprovalLine.js';
+import { expensePayloadItems, normalizeExpenseItem } from '../utils/expenseApproval.js';
+import { fetchDocumentSteps } from '../utils/reportDocuments.js';
 import { supabase } from '../supabaseClient';
 import { downloadExpenseResolutionExcel } from '../utils/expenseResolutionExcel';
 import { parseHiPlusReceiptPdf } from '../utils/highpassReceiptPdf';
@@ -112,39 +114,9 @@ const formatDateTime = (value) => {
   }).format(date);
 };
 
-const TOLL_META_PREFIX = '__TOLL_V2__:';
-
-const parseRouteDescription = (value) => {
-  const raw = String(value ?? '');
-  if (!raw.startsWith(TOLL_META_PREFIX)) {
-    return { distanceKm: raw, fuelAmount: '' };
-  }
-  try {
-    const parsed = JSON.parse(raw.slice(TOLL_META_PREFIX.length));
-    return {
-      distanceKm: parsed?.distanceKm ?? '',
-      fuelAmount: parsed?.fuelAmount ?? '',
-    };
-  } catch {
-    return { distanceKm: '', fuelAmount: '' };
-  }
-};
-
-const normalizeItem = (item, index = 0) => {
-  const routeMeta = parseRouteDescription(item?.description);
-  return {
-    clientId: item?.id || item?.clientId || createClientId(),
-    expense_date: item?.expense_date || '',
-    category: item?.category || 'other',
-    origin: item?.origin || '',
-    destination: item?.destination || '',
-    destination_time: item?.destination_time ? String(item.destination_time).slice(0, 5) : '',
-    description: routeMeta.distanceKm,
-    fuel_amount: item?.fuel_amount ?? routeMeta.fuelAmount,
-    amount: item?.amount ?? '',
-    sort_order: item?.sort_order ?? index,
-  };
-};
+const normalizeItem = (item, index) => ({
+  ...normalizeExpenseItem(item,index), clientId: item?.id || item?.clientId || createClientId(),
+});
 
 const cleanRoutePlace = (value) =>
   String(value || '')
@@ -152,13 +124,6 @@ const cleanRoutePlace = (value) =>
     .replace(/\s*영업소\s*$/u, '')
     .trim();
 
-const serializeDescription = (item) => {
-  if (item?.category !== 'toll') return String(item?.description || '').trim();
-  const distanceKm = getDistanceKm(item);
-  const fuelAmount = getFuelAmount(item);
-  if (!fuelAmount) return distanceKm;
-  return `${TOLL_META_PREFIX}${JSON.stringify({ distanceKm, fuelAmount })}`;
-};
 
 const getDistanceText = (item) => {
   const distance = getDistanceKm(item);
@@ -1293,7 +1258,7 @@ function TollPdfImportDialog({
   );
 }
 
-function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
+function ExpenseEditor({ userProfile, currentUserId, editingDocument, onBack, onSaved }) {
   const initialMonth = editingDocument?.expense_month?.slice(0, 7) || getCurrentMonth();
   const [month, setMonth] = useState(initialMonth);
   const [claimDate, setClaimDate] = useState(editingDocument?.claim_date || getKoreaToday());
@@ -1302,7 +1267,9 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   );
   const [items, setItems, loadItemsSnapshot, itemsDirty] = useDraftState([]);
   const itemRef = useRef(null);
-  const [lineOpen, setLineOpen] = useState(false);
+  const [lineOpen, setLineOpen] = useState(null);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [lastReview, setLastReview] = useState(null);
   const [chosenLine, setChosenLine] = useState(editingDocument?.draft_approver_ids ?? null);
   const [headerDirty] = useSavedSnapshot({ month, claimDate, claimantName, chosenLine });
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
@@ -1331,9 +1298,28 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
 
   const projectName = userProfile?.project_name || '';
 
-  const lineLocked = ['submitted','approved'].includes(editingDocument?.status);
+  const isAuthor = !editingDocument || editingDocument.created_by === currentUserId;
+  const rejected = editingDocument?.status === 'rejected';
+  const lineLocked = ['submitted','approved'].includes(editingDocument?.status) || (rejected && !isAuthor);
+  useEffect(() => {
+    if (!editingDocument?.id || editingDocument.status === 'draft') return;
+    let live = true;
+    async function readReview() {
+      const { data, error } = await supabase.from('report_documents').select('id,current_round,status')
+        .eq('report_type','expense').eq('report_key',editingDocument.id)
+        .order('current_round',{ascending:false}).limit(1);
+      if (error) throw error;
+      if (!data?.length) return;
+      const steps = await fetchDocumentSteps(data);
+      if (live) setLastReview({round:data[0].current_round,steps:steps[data[0].id] || []});
+    }
+    readReview().catch(() => { if (live) notify('결재 이력을 조회하지 못했습니다.', 'warning'); });
+    return () => {live = false;};
+  }, [editingDocument,notify]);
   const route = useApprovalLine(projectName, 'expense', chosenLine || [], !lineLocked);
-  const lineText = lineLocked ? '기존 결재선 유지' : route.failure || (route.loading ? '결재자 조회 중…'
+  const lineText = lineLocked ? lastReview?.steps.map(s => s.approver_name + ' · ' +
+    ({pending:'결재 대기',waiting:'대기',approved:'승인',rejected:'반려',cancelled:'종료'}[s.status] || s.status)).join(' → ')
+    || '기존 결재선 유지' : route.failure || (route.loading ? '결재자 조회 중…'
     : !route.candidates.length ? '선택 가능한 결재자가 없습니다.'
     : !route.valid ? '결재선을 다시 지정하세요.'
     : route.selected.filter(Boolean).map(person => `${person.fullName} · ${person.position} (${person.rank}순위)`).join(' → '));
@@ -1619,18 +1605,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
 
     setSaving(true);
     try {
-      const payloadItems = rows
-        .filter((item) => getItemTotalAmount(item) > 0)
-        .map((item, index) => ({
-          expense_date: item.expense_date,
-          category: item.category,
-          origin: item.origin.trim(),
-          destination: item.destination.trim(),
-          destination_time: item.destination_time || null,
-          description: serializeDescription(item),
-          amount: Math.round(toNumber(item.amount)),
-          sort_order: index,
-        }));
+      const payloadItems = expensePayloadItems(rows);
 
       const withLine = !lineLocked && chosenLine?.length > 0;
       const { data, error } = await supabase.rpc(withLine ? 'save_expense_with_line_v1' : 'save_expense_resolution', {
@@ -1658,7 +1633,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const navigate = useDraftGuard({
     title: '지출결의서', detail: projectName,
     dirty: itemsDirty || headerDirty || itemDialogOpen,
-    busy: saving || parsingPdf, save: handleSave,
+    busy: saving || parsingPdf || Boolean(lineOpen), save: handleSave,
   });
 
   if (loading) {
@@ -1689,6 +1664,11 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   }
 
   const busy = saving || parsingPdf || exportingExcel || itemDialogOpen;
+  const requestApproval = () => {
+    const warning = validate(items);
+    if (warning) return notify(warning, 'warning');
+    setLineOpen('submit');
+  };
   const editor = itemDialogOpen && (
     <ExpenseItemEditor inline={view === 'table'} month={month} initialItem={editingItem} itemRef={itemRef}
       onClose={() => { setItemDialogOpen(false); setEditingItem(null); }} onSave={handleSaveItem} />
@@ -1701,16 +1681,31 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
         <Button variant="outlined" startIcon={<VisibilityOutlinedIcon />} disabled={busy} onClick={() => setPreviewTab(0)}>미리보기</Button>
         <Button variant="outlined" startIcon={<FileDownloadRoundedIcon />} onClick={handleExcelDownload} disabled={busy}>{exportingExcel ? '생성 중…' : '엑셀 다운로드'}</Button>
         <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={handleSave} disabled={busy || lineLocked}>{saving ? '저장 중…' : '저장'}</Button>
+        {!lineLocked && isAuthor && <Button variant="contained" disabled={busy || !route.valid || route.blockedNames.length>0}
+          onClick={requestApproval}>{rejected ? '재결재 요청' : '결재 요청'}</Button>}
       </ReportHeader>
       <div className="exp-approval">
         <strong>결재 순서</strong><span role="status">{lineText}</span>
         {route.gaps.length > 0 && <small>{route.gaps.join(' · ')}</small>}
-        <Button variant="outlined" disabled={busy || lineLocked} onClick={() => setLineOpen(true)}>결재선 변경</Button>
+        {route.blockedNames.length>0 && <span role="alert" style={{color:'#904c04'}}>
+          {route.blockedNames.join(', ')}님 결재함 권한 없음 · 상신 불가
+        </span>}
+        {!isAuthor && !lineLocked && <small>작성자만 상신할 수 있습니다.</small>}
+        <Button variant="outlined" disabled={busy || lineLocked} onClick={() => setLineOpen('choose')}>결재선 변경</Button>
       </div>
+      {rejected && lastReview && <Alert severity="info" sx={{mb:1}}>
+        {lastReview.round}차 반려 사유 · {lastReview.steps.find(s => s.status === 'rejected')?.comment || '사유 미등록'}
+      </Alert>}
       {lineOpen && !lineLocked && <ApprovalRequestDialog
-        chooseOnly approvers={chosenLine || []} onChoose={setChosenLine}
-        onClose={() => {setLineOpen(false);route.reload();}}
-        reportType="expense" reportTitle={`지출결의서 · ${month}`} projectName={projectName}
+        chooseOnly={lineOpen === 'choose'} approvers={lineOpen === 'submit' ? route.ids : chosenLine || []} onChoose={setChosenLine}
+        onClose={() => {setLineOpen(null);route.reload();}} onSubmitted={onBack}
+        reportType="expense" reportTitle={`지출결의서 · ${month} · ${claimantName} · ${formatMoney(summary.total)}원`} projectName={projectName}
+        payload={{
+          p_request_id:requestId, p_resolution_id:editingDocument?.id || null,
+          p_expected_updated_at:editingDocument?.updated_at || null, p_expense_month:month+'-01',
+          p_claim_date:claimDate, p_claimant_name:claimantName.trim(), p_items:expensePayloadItems(items),
+          p_expected_total:summary.total,
+        }}
         requesterName={userProfile?.manager_name || claimantName}
       />}
       <ReportDeleteDialog title="사용내역 삭제" open={deleteItemId != null}
@@ -1806,7 +1801,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
     const load = async () => {
       let query = supabase
         .from('expense_resolutions')
-        .select('id, project_name, expense_month, claim_date, claimant_name, status, total_amount, created_by_name, created_at, updated_at, draft_approver_ids')
+        .select('id, project_name, expense_month, claim_date, claimant_name, status, total_amount, created_by, created_by_name, created_at, updated_at, draft_approver_ids')
         .eq('project_name', projectName)
         .order('expense_month', { ascending: false })
         .order('updated_at', { ascending: false });
@@ -1946,8 +1941,10 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
                     <TableCell align="center">{formatDateTime(document.updated_at)}</TableCell>
                     <TableCell align="center">
                       <Stack direction="row" justifyContent="center" spacing={0.75} onClick={event => event.stopPropagation()}>
-                        <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => onEdit(document)}>수정</Button>
-                        <Button variant="outlined" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => setDeleteTarget(document)}>삭제</Button>
+                        <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => onEdit(document)}>
+                          {['submitted','approved'].includes(document.status) ? '조회' : '수정'}
+                        </Button>
+                        {document.status === 'draft' && <Button variant="outlined" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => setDeleteTarget(document)}>삭제</Button>}
                       </Stack>
                     </TableCell>
                   </TableRow>
@@ -1961,7 +1958,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
   );
 }
 
-export default function ExpenseResolution({ userProfile }) {
+export default function ExpenseResolution({ userProfile, currentUserId }) {
   const [writing, setWriting] = useState(false);
   const [editingDocument, setEditingDocument] = useState(null);
   const [listVersion, setListVersion] = useState(0);
@@ -1970,6 +1967,7 @@ export default function ExpenseResolution({ userProfile }) {
   if (writing) {
     return (
       <ExpenseEditor
+        currentUserId={currentUserId || userProfile?.auth_user_id}
         userProfile={userProfile}
         editingDocument={editingDocument}
         onBack={() => {

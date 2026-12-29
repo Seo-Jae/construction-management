@@ -2,6 +2,11 @@ import { supabase } from '../supabaseClient';
 
 export const invokeApprovalFunction = async (body) => {
   if (body?.action === 'create') {
+    if (body.reportType === 'expense') {
+      return supabase.rpc('submit_expense_resolution_v1', {
+        ...body.payload, p_project_name: body.projectName, p_ids: body.approverIds,
+      });
+    }
     const { data, error } = await supabase.rpc(
       'create_report_document_and_submit',
       {

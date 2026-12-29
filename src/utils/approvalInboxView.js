@@ -15,7 +15,7 @@ export const RECENT_DAY_OPTIONS = [
 
 export const getInboxItemFilter = (item) => {
   const request = item?.approval_requests;
-  if (request?.report_type === 'labor') {
+  if (['labor','expense'].includes(request?.report_type)) {
     if (request.status === 'cancelled') return 'other';
     if (request.status === 'rejected') return 'rejected';
   }

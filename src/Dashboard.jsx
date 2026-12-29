@@ -3638,7 +3638,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
 
           {currentView === 'report-expense-resolution' && activeProjectName && (
-            <ExpenseResolution key={activeProjectName} userProfile={activeUserProfile} />
+            <ExpenseResolution key={activeProjectName} userProfile={activeUserProfile} currentUserId={user?.id} />
           )}
 
           {currentView === 'report-approval' && activeProjectName && (

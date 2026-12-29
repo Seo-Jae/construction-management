@@ -27,6 +27,7 @@ export default function useApprovalLine(project, type, preferred = [], enabled =
   return {
     candidates, ids, preset, selected, valid, usable, saving, failure, unavailable, source, notice,
     gaps:current?.gaps || [],
+    blockedNames:selected.filter(person => person?.canReceive === false).map(person => person.fullName),
     loading:enabled && !current, matches:usable && ids.join() === preset.join(),
     reload:() => setRevision(n => n+1),
     change(index,id) {

@@ -229,11 +229,12 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const request = active?.approval_requests;
   const steps = stepsByRequest[active?.request_id] || [];
   const actionable = active && getInboxItemFilter(active) === 'approval-waiting';
-  const supported = ['weekly', 'proposal', 'labor'].includes(request?.report_type);
+  const expense = request?.report_type === 'expense';
+  const supported = expense || ['weekly', 'proposal', 'labor'].includes(request?.report_type);
   const rejected = request?.status === 'rejected';
   const rejectedStep = rejected && steps.find(step => step.status === 'rejected');
   const busy = !!actingRequestId || !!deletingRequestId || loading || loadFailed;
-  const canDelete = userRole === '최고관리자';
+  const canDelete = userRole === '최고관리자' && !expense;
 
   useEffect(() => {
     if (selectedId != null) {
@@ -329,6 +330,11 @@ export default function ApprovalInbox({ title = '결재함' }) {
 
   const ask = action => {
     if (busy || !request?.id) return;
+    if (expense && action === 'reject' && !comments[request.id]?.trim()) {
+      notify('지출결의서 반려 사유를 입력해 주세요.', 'warning');
+      document.getElementById('approval-comment')?.focus();
+      return;
+    }
     setConfirmation({
       action, itemId: active.id, requestId: request.id, title: request.report_title || '제목 없음',
       comment: action === 'delete' ? '' : comments[request.id] || '',
@@ -448,6 +454,11 @@ export default function ApprovalInbox({ title = '결재함' }) {
               <dl className="approval-meta">
                 <dt>현장명</dt><dd>{request.project_name || '-'}</dd>
                 <dt>요청자</dt><dd>{request.requester_name || '-'}</dd>
+                {expense && <>
+                  <dt>청구일</dt><dd>{request.payload?.claimDate}</dd>
+                  <dt>영수자</dt><dd>{request.payload?.claimantName}</dd>
+                  <dt>청구 합계</dt><dd>{request.payload?.total?.toLocaleString('ko-KR')}원</dd>
+                </>}
                 {request.report_type === 'labor' && <>
                   <dt>결재 회차</dt><dd>{request.payload?.round}차 요청</dd>
                   <dt>지급합계</dt><dd>{request.payload?.summary?.paymentAmount?.toLocaleString('ko-KR')}원</dd>
@@ -468,7 +479,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
             {actionable && (
               <footer className="approval-decision" key={'decision-' + active.id}>
                 <label htmlFor="approval-comment">결재 의견</label>
-                <textarea id="approval-comment" rows={2} placeholder="의견 또는 반려 사유를 입력하세요 (선택)"
+                <textarea id="approval-comment" rows={2} placeholder={expense ? '승인 의견은 선택, 반려 사유는 필수입니다.' : '의견 또는 반려 사유를 입력하세요 (선택)'}
                   value={comments[active.request_id] || ''} disabled={actingRequestId === active.request_id}
                   onChange={event => {
                     const value = event.target.value;

@@ -21,6 +21,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
 import { proposalAmount, proposalNarrative } from '../utils/proposalReport.js';
+import ExpenseApprovalSummary from '../components/ExpenseApprovalSummary.jsx';
 import './ProposalReport.css';
 
 const previewLabelSx = {
@@ -515,6 +516,16 @@ export default function ApprovalReportViewer({
     }
   };
 
+  if (request?.report_type === 'expense') {
+    return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="md" onClose={onClose}>
+      <DialogTitle>지출결의서 · {request.payload?.month} · {request.payload?.round}차</DialogTitle>
+      <DialogContent dividers>
+        <Typography sx={{mb:2}}>{request.project_name} · 요청자 {request.requester_name}</Typography>
+        <ExpenseApprovalSummary payload={request.payload} />
+      </DialogContent>
+      <DialogActions><Button variant="outlined" onClick={onClose}>닫기</Button></DialogActions>
+    </Dialog>;
+  }
   if (request?.report_type === 'labor') {
     return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="sm" onClose={onClose}>
       <DialogTitle>노임 내역서 · {request.payload?.month}</DialogTitle>

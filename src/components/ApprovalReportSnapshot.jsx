@@ -1,4 +1,5 @@
 import LaborApprovalSummary from './LaborApprovalSummary';
+import ExpenseApprovalSummary from './ExpenseApprovalSummary';
 import { Box, Typography } from '@mui/material';
 import { proposalAmount } from '../utils/proposalReport.js';
 
@@ -27,6 +28,7 @@ const extractWeeklyLines = (payload) => {
 
 export default function ReportSnapshot({ request }) {
   const payload = request?.payload || {};
+  if (request?.report_type === 'expense') return <ExpenseApprovalSummary payload={payload} />;
 
   if (request?.report_type === 'labor') return <LaborApprovalSummary summary={payload.summary} />;
   if (request?.report_type === 'weekly') {

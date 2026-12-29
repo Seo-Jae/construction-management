@@ -95,7 +95,7 @@ export default function DashboardApprovalDialog({ documents, error, userId, proj
             </> : detailError ? <Alert severity="error">{detailError}</Alert> : currentDetail ? <>
               <Chip label={statusLabel(currentDetail)} size="small" sx={{ mb: 1, color: REPORT_STATUS_META[currentDetail.status]?.color, bgcolor: REPORT_STATUS_META[currentDetail.status]?.bgcolor }} />
               <ReportSnapshot request={currentDetail} />
-              {!['weekly', 'proposal', 'labor'].includes(currentDetail.report_type) && <Typography sx={{ color: '#64748b', fontSize: '0.88rem' }}>이 문서의 상세 내용은 결재함에서 확인할 수 있습니다.</Typography>}
+              {!['weekly', 'proposal', 'labor', 'expense'].includes(currentDetail.report_type) && <Typography sx={{ color: '#64748b', fontSize: '0.88rem' }}>이 문서의 상세 내용은 결재함에서 확인할 수 있습니다.</Typography>}
               <Box sx={{ mt: 3, display: 'flex', justifyContent: 'flex-end' }}><Button variant="outlined" onClick={onNavigate}>{mode === 'received' ? '결재함에서 확인' : '결재함에서 처리'}</Button></Box>
             </> : <Typography role="status" sx={{ color: '#64748b', fontSize: '0.88rem' }}>문서를 불러오는 중입니다.</Typography>}
           </Box> : <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

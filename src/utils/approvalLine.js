@@ -24,7 +24,8 @@ export async function loadApprovalLine(client, project, type, preferred) {
   const args = {p_project:project, p_type:type};
   const directory = type === 'proposal' || type === 'expense';
   const [options, stored] = await Promise.all([
-    directory ? client.rpc('designated_report_approvers_v1',args)
+    type === 'expense' ? client.rpc('expense_reviewers_v1',{p_project:project})
+      : directory ? client.rpc('designated_report_approvers_v1',args)
       : type === 'labor' ? client.rpc('labor_approval_candidates_v1', {p_project:project})
       : client.rpc('list_report_approval_candidates'),
     Promise.resolve(client.rpc('get_default_approval_line_v1', args)).catch(error => ({error})),
@@ -36,6 +37,7 @@ export async function loadApprovalLine(client, project, type, preferred) {
   const candidates = rows.filter(row => row.user_id && !row.reason).map(row => ({
     userId:row.user_id, fullName:row.full_name || '성명 미등록', position:row.position_name || '직급 미등록',
     rank:row.approval_order,
+    canReceive:type !== 'expense' || row.can_receive === true,
   }));
   const preset = Array.isArray(stored.data) ? stored.data : [];
   const unavailable = Boolean(stored.error) || !Array.isArray(stored.data);

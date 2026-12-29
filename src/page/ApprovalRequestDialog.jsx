@@ -32,11 +32,12 @@ export default function ApprovalRequestDialog({
   const route = useApprovalLine(projectName, reportType, approvers);
   const {selected, candidates, loading} = route;
   const busy = submitting || route.saving;
+  const cannotSubmit = !chooseOnly && route.blockedNames.length > 0;
   const optionsForSlot = index => candidates.filter(option =>
     selected[index] === option || !route.ids.includes(option.userId));
 
   const handleSubmit = async () => {
-    if (busy || !route.valid) return;
+    if (busy || !route.valid || cannotSubmit) return;
     const orderedApprovers = selected.filter(Boolean);
 
     if (chooseOnly) {
@@ -91,6 +92,9 @@ export default function ApprovalRequestDialog({
           <small>{projectName} · {requesterName}</small>
         </div>
         <ApprovalLineTools line={route} disabled={submitting}/>
+        {route.blockedNames.length > 0 && <Alert severity="warning">
+          {route.blockedNames.join(', ')}님은 결재함 권한이 없어 상신할 수 없습니다. 결재선을 변경하거나 관리자에게 문의하세요.
+        </Alert>}
         {route.gaps.length > 0 && <Alert severity="warning">
           {route.gaps.join(' · ')} — 이번 결재선에서 제외됩니다.
         </Alert>}
@@ -115,7 +119,7 @@ export default function ApprovalRequestDialog({
       </DialogContent>
       <DialogActions>
         <Button variant="outlined" onClick={onClose} disabled={busy}>취소</Button>
-        <Button variant="contained" onClick={handleSubmit} disabled={busy || !route.valid}
+        <Button variant="contained" onClick={handleSubmit} disabled={busy || !route.valid || cannotSubmit}
           startIcon={chooseOnly ? null : <SendOutlinedIcon />}>
           {chooseOnly ? '결재선 적용' : submitting ? '요청 중…' : '결재 요청'}
         </Button>
