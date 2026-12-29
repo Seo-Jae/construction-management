@@ -1,5 +1,6 @@
 -- Run with psql -v ON_ERROR_STOP=1 in an empty disposable DB only.
 create role anon;
+create role service_role;
 create role authenticated;
 create schema auth;
 grant usage on schema auth to authenticated, anon;
@@ -46,6 +47,7 @@ begin
 end $$;
 reset role;
 \ir ../supabase/migrations/20261229030404_protect_site_reports_and_buildings.sql
+\ir ../supabase/migrations/20261229031206_isolate_building_setup_rpc.sql
 
 set local role authenticated;
 do $$
@@ -120,6 +122,11 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin
+  if (select prosecdef from pg_proc where oid='public.save_building_setup_v199(text,jsonb)'::regprocedure)
+    or has_function_privilege('anon','public.save_building_setup_v199(text,jsonb)','execute')
+    or has_function_privilege('anon','site_guard.save_building_setup_v199(text,jsonb)','execute')
+    or has_schema_privilege('anon','site_guard','usage') then
+    raise exception 'unexpected access to building setup'; end if;
   if has_table_privilege('anon','public.daily_reports','select,insert,update,delete,truncate')
     or has_table_privilege('anon','public.building_settings','select,insert,update,delete,truncate')
     or has_table_privilege('authenticated','public.building_settings','insert,update,delete,truncate')
