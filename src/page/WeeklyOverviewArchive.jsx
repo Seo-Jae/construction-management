@@ -652,7 +652,7 @@ export default function WeeklyOverviewArchive({
             }
 
             /*
-              주간업무의 소속 월은 week_start인 월요일 기준입니다.
+              주간업무는 해당 주의 월요일을 기준으로 보관합니다.
               월요일이 7월이면 그 주 전체를 7월 주차로 분류합니다.
             */
             return (

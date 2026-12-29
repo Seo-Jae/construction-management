@@ -1,0 +1,52 @@
+.wo,.wo-loading{--edge:#c9d8e6;--soft:#eff5fa;--blue:#1e6094;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;width:100%;height:100%;font:13px/1.55 "맑은 고딕",sans-serif;color:#193650}
+.wo .MuiButton-root,.wo .MuiIconButton-root{font-weight:600;line-height:1.4;min-width:30px;padding:4px 9px;border-radius:3px;box-shadow:none;min-height:31px;font-size:13px}
+.wo .MuiButton-text,.wo .MuiIconButton-root{border:1px solid var(--edge);color:var(--blue);background:white}
+.wo .MuiIconButton-root{padding:4px}
+.wo .MuiSvgIcon-root{font-size:17px}
+.wo .Mui-disabled{opacity:.45}
+.wo-head,.wo-sub,.wo-tools,.wo-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wo-head h2{font-size:20px;margin:0 10px 0 0}
+.wo-head span,.wo-sub span{color:#486681}
+.wo .MuiButton-root span{color:inherit}
+.wo-head .wo-tools,.wo-sub span{margin-left:auto}
+.wo-sub,.wo-list,.wo-edit{background:white;border:1px solid var(--edge)}
+.wo-sub,.wo-list>.wo-tools{padding:8px}
+.wo-split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px}
+.wo-list,.wo-edit{min-width:0;min-height:0;display:flex;flex-direction:column}
+.wo-bar{justify-content:space-between;min-height:46px;font-size:14px;font-weight:bold;background:var(--soft);border-bottom:1px solid var(--edge);padding:6px 12px}
+.wo-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.wo-edit>.wo-scroll{padding:14px}
+.wo-row{display:flex;align-items:center;border-bottom:1px solid #dce6ef;padding-right:6px}
+.wo-row:hover{background:#f0f7fd}
+.wo-row[data-hidden=true]{color:#677a8a;background:#f4f6f8}
+.wo-row[data-active=true]{background:#e6f1fc;box-shadow:inset 3px 0 var(--blue)}
+.wo-row>button:not(.MuiButtonBase-root){display:grid;grid-template-columns:40% 1fr;gap:10px;align-items:center;text-align:left;width:100%;min-width:0;border:0;background:transparent;padding:13px;color:inherit;font:inherit;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere}
+.wo-row small{display:block;font-size:12px;color:#496987;margin-top:3px}
+.wo-row button>span:last-child{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.wo textarea,.wo input:not([type=checkbox]){display:block;resize:vertical;font:inherit;color:inherit;border:1px solid #a0bbd2;border-radius:3px;background:white;padding:8px;width:100%;box-sizing:border-box}
+.wo-tools input{flex:1;min-width:100px}
+.wo .wo-entry{margin:10px 0}
+.wo-entry textarea{margin:6px 0;min-height:100px}
+.wo-flag{padding:2px 6px;margin-left:9px;background:#fff1d6;color:#88510c;font-size:12px}
+.wo-source{border-left:3px solid #87a7c3;padding:10px 14px;background:#f3f8fc}
+.wo p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.wo summary{cursor:pointer;font-weight:600;color:var(--blue)}
+.wo details>div{padding:7px;border-top:1px solid var(--edge)}
+.wo-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--edge);border:1px solid var(--edge);text-align:center;margin:6px 0}
+.wo-days>div{background:white;min-width:0}
+.wo-days b,.wo-days span{display:block;padding:4px;overflow-wrap:anywhere}
+.wo-days b{background:var(--soft);font-size:12px}
+.wo-edit .wo-days{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+.wo-paper{padding:20px;background:white;border:1px solid var(--edge);max-width:1050px;margin:auto;color:#172638}
+.wo-letter{display:grid;grid-template-columns:22% 1fr 30%;border:1px solid #63778c;text-align:center;margin-bottom:10px;align-items:center}
+.wo-letter strong{display:block;font-size:18px}
+.wo-sign{display:grid;grid-template-columns:25px 1fr 1fr;grid-template-rows:26px 54px}
+.wo-sign>*{display:grid;place-items:center;border-left:1px solid #63778c}
+.wo-sign b:first-child{grid-row:span 2}
+.wo-sign span{border-top:1px solid #63778c}
+.wo-paper table{border-collapse:collapse;table-layout:fixed;width:100%;font:inherit}
+.wo-paper :is(th,td){border:1px solid #8799aa;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.wo-paper th{background:var(--soft)}
+.wo-paper thead th:first-child{width:9%}
+.wo-paper thead th:nth-child(2){width:24%}
+@media(max-width:850px){.wo{overflow:auto}.wo-split{display:flex;flex-direction:column;flex:none}.wo-list{max-height:310px}.wo-scroll{flex:auto}.wo-paper{padding:6px}.wo-letter strong{font-size:14px}.wo-days{grid-template-columns:repeat(3,1fr)}}
