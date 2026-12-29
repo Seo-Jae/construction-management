@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import LaborWorkbookGrid from './LaborWorkbookGrid.jsx';
 import { WorkbookViewProvider } from './WorkbookViewState.jsx';
@@ -12,20 +12,16 @@ import workbookCss from './laborWorkbook.css?inline';
 // Keep the workbook's keyboard, selection and clipboard listeners inside the roster.
 const frameDocument = '<!doctype html><html lang="ko"><head><title>출력 일보</title></head><body><div id="sheet-root"></div></body></html>';
 const css = editorCss + workbookCss + `
-  .daily-sheet-status { order:2; display:flex; align-items:center; gap:8px; padding:3px 10px;
-    background:#f4f8fc; border-top:1px solid #c8d8e9; color:#264460; white-space:nowrap }
-  .daily-sheet-status .lw-selection-summary-host { margin-left:auto; min-width:0; overflow:hidden }
-  .daily-sheet-status input { margin:0; height:18px; accent-color:#246396 }
-  .daily-sheet-status output { width:36px; text-align:right }
-  .daily-sheet-status button { height:24px; padding:0 8px; color:#235b89 }
-  @media print { .daily-sheet-status { display:none } }
+  .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
+  @media print { .lw-selection-summary-host { display:none } }
 `;
 
-export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDate, projectName, options, directory, save }) {
+export default function DailyWorkerWorksheet({
+  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom,
+}) {
   const toast = useDashboardToast();
   const [root, setRoot] = useState(null);
   const [selectionTarget, setSelectionTarget] = useState(null);
-  const [zoom, setZoom] = useState(85);
   const [sheet, setSheet] = useState(() => ({
     rows: [...workers, ...blankWorkerRows(Math.max(100, 500 - workers.length))], formats: {},
   }));
@@ -38,7 +34,13 @@ export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDat
   const matches = workers.map(worker => ({ worker, ...reportIdentity(directory, projectName, worker) }))
     .filter(match => match.needsChoice);
 
-  useLayoutEffect(() => { onSave.current = save; return () => { onSave.current = null; }; }, [save]);
+  useImperativeHandle(ref, () => closed ? null : ({
+    appendRows() {
+      const extra = blankWorkerRows(100);
+      setSheet(current => ({ ...current, rows: [...current.rows, ...extra] }));
+    },
+  }), [closed]);
+  useLayoutEffect(() => { onSave.current = closed ? null : save; return () => { onSave.current = null; }; }, [save, closed]);
   useEffect(() => {
     if (!popup) return;
     function shortcut(event) {
@@ -55,6 +57,7 @@ export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDat
   }, [popup]);
 
   function publish(next, remember = true) {
+    if (closed) return;
     if (remember) {
       const { undo, redo } = history.current;
       undo.push(sheet);
@@ -69,6 +72,7 @@ export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDat
   }
 
   function patch(changes, _extras, styles = []) {
+    if (closed) return false;
     try {
       const rows = changes.length ? patchWorkerSheet(sheet.rows, changes) : sheet.rows;
       const formats = styles.length
@@ -85,6 +89,7 @@ export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDat
   }
 
   function travel(back) {
+    if (closed) return;
     const { undo, redo } = history.current;
     const next = (back ? undo : redo).pop();
     if (!next) return;
@@ -93,7 +98,7 @@ export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDat
   }
 
   return <>
-    {matches.length > 0 && <div className="daily-sheet-identities">
+    {!closed && matches.length > 0 && <div className="daily-sheet-identities">
       {matches.map(({ worker, choices, ref }) => <label key={worker.id}>
         {worker.name} · {worker.job}
         <select aria-label={worker.name + ' 근로자DB 동명이인 선택'} value={ref || ''}
@@ -117,20 +122,11 @@ export default function DailyWorkerWorksheet({ workers, updateWorkers, reportDat
         <section className="lw-main">
           <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows}
             month={'20' + formatYYMMDD(reportDate).replaceAll('.', '-')} projectName={projectName}
-            documentLabel="내장공사" editable zoom={zoom} onZoom={setZoom}
+            documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom}
             onPatch={patch} formats={sheet.formats} onFormat={styles => patch([], null, styles)}
             onUndo={() => travel(true)} onRedo={() => travel(false)} selectionTarget={selectionTarget} />
         </section>
-        <div className="daily-sheet-status">
-          <button type="button" onClick={() => setSheet(current => ({
-            ...current, rows: [...current.rows, ...blankWorkerRows(100)],
-          }))}>+ 100행</button>
-          <span>빈 행 제외 · 공수는 계산값으로 저장</span>
-          <div className="lw-selection-summary-host" ref={setSelectionTarget} />
-          <input type="range" aria-label="시트 배율" value={zoom} min="30" max="200" step="5"
-            onChange={event => setZoom(Number(event.target.value))} />
-          <output>{zoom}%</output>
-        </div>
+        <div className="lw-selection-summary-host" ref={setSelectionTarget} />
       </div>
     </WorkbookViewProvider>, root)}
   </>;

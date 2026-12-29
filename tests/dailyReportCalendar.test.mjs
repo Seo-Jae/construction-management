@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  formatYYMMDD, reportDay, reportMonth, reportDateFromKey, normalizeDailyReportJob,
+  formatYYMMDD, reportDay, reportMonth, reportDateFromKey, normalizeDailyReportJob, reportSheetDates,
 } from '../src/utils/dailyReportCalendar.js';
 
 test('달력에 표시한 날짜와 업로드 날짜는 현지 연·월·일을 그대로 사용한다', () => {
@@ -74,4 +74,14 @@ test('빈 일보, 작업 없음, 마감 취소 후 다시 명단이 입력된 �
   assert.deepEqual(empty.rows, []);
   assert.equal(empty.dayTotal + empty.nightTotal, 0);
   assert.equal(reportDay(new Date(2026, 11, 1), data).noWork, true);
+});
+
+test('daily sheets descend to the first day, using the Korean work date and real month end', () => {
+  const today = new Date(2026, 11, 29);
+  const days = date => reportSheetDates(date, today).map(item => item.getDate());
+  assert.deepEqual(days(new Date(2026, 11, 3)), Array.from({ length: 29 }, (_, i) => 29 - i));
+  assert.equal(days(new Date(2024, 1, 1)).length, 29);
+  assert.equal(days(new Date(2026, 1, 1)).length, 28);
+  assert.equal(days(new Date(2026, 11, 30))[0], 30);
+  assert.deepEqual(days(new Date(2027, 0, 1)), [1]);
 });

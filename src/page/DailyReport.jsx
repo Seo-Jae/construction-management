@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Button, Dialog, DialogActions, DialogContent, DialogTitle,
   IconButton, Menu, MenuItem, Popover,
@@ -24,7 +24,7 @@ import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditing.js';
 import { useWorkforceDirectory } from '../hooks/useWorkforceDirectory.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
-import { formatYYMMDD, reportDay, reportMonth } from '../utils/dailyReportCalendar.js';
+import { formatYYMMDD, reportDay, reportMonth, reportSheetDates } from '../utils/dailyReportCalendar.js';
 import './DailyReport.css';
 
 const format = n => n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
@@ -201,31 +201,69 @@ function DailyPreview({ day, projectName, onClose, onDownload }) {
   );
 }
 
+function DateSheets({ date, today, onSelect, excel, zoom, setZoom }) {
+  const strip = useRef(null);
+  const current = useRef(null);
+  const selected = formatYYMMDD(date);
+  const dates = reportSheetDates(date, today);
+  useLayoutEffect(() => {
+    const track = strip.current;
+    const reveal = () => {
+      const tab = current.current;
+      if (!tab) return;
+      const visible = Math.max(1, Math.floor(track.clientWidth / 66));
+      track.style.setProperty('--daily-tab-width', (100 / visible) + '%');
+      const left = tab.offsetLeft, right = left + tab.offsetWidth;
+      if (left < track.scrollLeft) track.scrollLeft = left;
+      else if (right > track.scrollLeft + track.clientWidth) track.scrollLeft = right - track.clientWidth;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [selected, dates.length]);
+  const scroll = direction => strip.current.scrollBy({ left: direction * strip.current.clientWidth * 0.8 });
+  return <nav className="daily-sheets" aria-label="출력일보 날짜 시트">
+    <button type="button" aria-label="최근 날짜 쪽으로 스크롤" onClick={() => scroll(-1)}><ChevronLeft /></button>
+    <button type="button" aria-label="이전 날짜 쪽으로 스크롤" onClick={() => scroll(1)}><ChevronRight /></button>
+    <div className="daily-sheet-strip" ref={strip}>
+      {dates.map(item => {
+        const key = formatYYMMDD(item), active = key === selected;
+        return <button type="button" key={key} ref={active ? current : null}
+          aria-current={active ? 'date' : undefined} onClick={() => onSelect(item)}>
+          {key.slice(3)}
+        </button>;
+      })}
+    </div>
+    {excel && <label className="daily-sheet-zoom">
+      <input type="range" aria-label="시트 배율" value={zoom} min="30" max="200" step="5"
+        onChange={event => setZoom(Number(event.target.value))} />
+      <output>{zoom}%</output>
+    </label>}
+  </nav>;
+}
+
 function DayRoster({
   day, label, closed, onDownload, onDeadline, onNoTask, projectName, gridProps, revision,
-  dirty, saving, save, revert,
+  dirty, saving, save, revert, sheets,
 }) {
   const [active, setActive] = useState(0);
   const [preview, setPreview] = useState(false);
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
-  const footer = addButton => (
-    <footer>
-      <ShiftTotals day={day} />
-      <div className="daily-actions">
+  const lockLabel = closed ? '마감 취소' : '마감 처리';
+  const actions = (
+      <>
         {dirty && <Button size="small" variant="outlined" onClick={revert}>변경 취소</Button>}
         {!closed && !dirty && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
         {!dirty && <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
           onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>}
-        {addButton}
         {!closed && <Button size="small" variant="contained" startIcon={<SaveOutlined />} disabled={!dirty || saving}
           onClick={save}>{saving ? '저장 중' : '저장'}</Button>}
-      </div>
-    </footer>
+      </>
   );
   const selected = day.rows[active];
   const status = dirty ? '저장 전' : closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
-  const lockLabel = closed ? '마감 취소' : '마감 처리';
   const clearing = confirm === 'clear';
   const noTask = confirm === 'no-task';
   const confirmLabel = clearing ? '계속' : noTask ? '작업 없음으로 마감' : lockLabel;
@@ -252,6 +290,7 @@ function DayRoster({
         <span className="daily-status" data-closed={closed} data-empty={!day.rows.length} data-dirty={dirty}>
           {closed && <LockOutlined />}{status}
         </span>
+        <ShiftTotals day={day} />
         <div className="daily-actions">
           <Button variant="outlined" size="small" startIcon={<VisibilityOutlined />} onClick={() => setPreview(true)}>
             미리보기
@@ -259,8 +298,9 @@ function DayRoster({
           <Button variant="outlined" size="small" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
         </div>
       </header>
-      {closed ? (
+      {closed && !gridProps.excel ? (
         <>
+          <div className="daily-tools"><div className="daily-save-actions">{actions}</div></div>
           <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
           {selected && (
             <div className="daily-detail" aria-live="polite">
@@ -271,9 +311,9 @@ function DayRoster({
               </div>
             </div>
           )}
-          {footer(null)}
         </>
-      ) : <DailyWorkerGrid key={revision} {...gridProps} footer={footer} save={save} />}
+      ) : <DailyWorkerGrid key={revision} {...gridProps} actions={actions} save={save} closed={closed} />}
+      {sheets}
       {preview && <DailyPreview day={day} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
@@ -298,7 +338,16 @@ function DayRoster({
   );
 }
 
-export default function DailyReport({
+// Keep the editor mode and zoom across dates, but never carry a day's draft or undo stack to another date.
+export default function DailyReport({ ref, ...props }) {
+  const [excel, setExcel] = useState(false);
+  const [zoom, setZoom] = useState(85);
+  return <DailyReportDate key={formatYYMMDD(props.reportDate)} {...props} ref={ref}
+    excel={excel} openExcel={() => setExcel(true)} zoom={zoom} setZoom={setZoom} />;
+}
+
+function DailyReportDate({
+  excel, openExcel, zoom, setZoom,
   reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
   ref, onSaveWorkers, workerOptions, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
   todayMidnight, userProfile, onHistoricalUploadComplete,
@@ -374,6 +423,16 @@ export default function DailyReport({
     else action();
   };
   useImperativeHandle(ref, () => ({ navigate }));
+  const selectDate = (date, fromSheet = false) => {
+    if (formatYYMMDD(date) === key) {
+      if (fromSheet) openExcel();
+      return;
+    }
+    navigate(() => {
+      if (fromSheet) openExcel();
+      onSelectDate(date);
+    });
+  };
   useEffect(() => {
     if (!dirty) return;
     const protect = event => {
@@ -403,14 +462,17 @@ export default function DailyReport({
       <div className="daily-split">
         <div className="daily-side">
           <ReportCalendar date={reportDate} month={month} today={todayMidnight}
-            onSelect={date => { if (formatYYMMDD(date) !== key) navigate(() => onSelectDate(date)); }}
+            onSelect={selectDate}
             onPrevious={() => navigate(handlePrevMonth)} onNext={() => navigate(handleNextMonth)}
             onMonth={(y, m) => { if (year !== y || monthIndex !== m) navigate(() => handleGoToMonth(y, m)); }} />
           <JobTotals day={day} />
         </div>
         <DayRoster day={day} projectName={projectName} closed={closed}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
-          gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index, projectName }}
+          gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
+            projectName, excel, openExcel, zoom, setZoom }}
+          sheets={<DateSheets date={reportDate} today={todayMidnight} onSelect={date => selectDate(date, true)}
+            excel={excel} zoom={zoom} setZoom={setZoom} />}
           dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}
           onDownload={requireSaved(() => handleDownloadExcel(day))}
           onDeadline={handleToggleDeadline} onNoTask={handleSetNoTask} />

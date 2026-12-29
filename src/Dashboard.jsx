@@ -3499,7 +3499,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
           {currentView === 'daily' && activeProjectName && savedDataProject === activeProjectName && (
             <DailyReport
-              key={JSON.stringify([activeProjectName, formatYYMMDD(reportDate)])}
+              key={activeProjectName}
               ref={dailyReportRef}
               workerOptions={workerOptions}
               reportDate={reportDate}

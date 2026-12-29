@@ -24,6 +24,16 @@ export function reportDateFromKey(key) {
   return formatYYMMDD(date) === key ? date : null;
 }
 
+// Calendar navigation can also open future dates. Keep the selected day reachable
+// without generating any report records just to show empty sheets.
+export function reportSheetDates(selected, today) {
+  const year = selected.getFullYear(), month = selected.getMonth();
+  const offset = (year - today.getFullYear()) * 12 + month - today.getMonth();
+  const last = offset < 0 ? new Date(year, month + 1, 0).getDate()
+    : offset === 0 ? Math.max(today.getDate(), selected.getDate()) : selected.getDate();
+  return Array.from({ length: last }, (_, index) => new Date(year, month, last - index));
+}
+
 const roster = report => Array.isArray(report?.workers) ? report.workers : [];
 const isNoWork = report => !roster(report).length && String(report?.todayTask ?? '').trim() === '작업없음';
 

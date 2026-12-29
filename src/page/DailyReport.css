@@ -214,7 +214,39 @@
 .daily-detail > div { min-width: 0; overflow-wrap: anywhere; }
 .daily-detail p { margin: 4px 0 0; white-space: pre-wrap; max-height: 6em; overflow: auto; color: var(--erp-muted); }
 .daily-detail .MuiButton-root { margin-left: auto; flex: none; }
-.daily-roster footer { background: #f5f8fb; gap: 10px; }
+.daily-roster .daily-head .daily-totals {
+  padding-left: 14px; margin-left: 6px; border-left: 1px solid var(--erp-line);
+}
+.daily-sheets {
+  display: flex; align-items: center; min-width: 0; flex: none;
+  padding: 0 8px; border-top: 1px solid var(--erp-line); background: #f1f5fa;
+}
+.daily-sheets button {
+  display: grid; place-items: center; flex: none; height: 36px; padding: 0 5px;
+  background: transparent; border: 0; color: var(--erp-muted); cursor: pointer;
+  font: 500 13px/1 var(--erp-font); font-variant-numeric: tabular-nums;
+}
+.daily-sheets button svg { font-size: 18px; }
+.daily-sheets button:hover { background: var(--erp-selected); color: var(--erp-blue); }
+.daily-sheets button:focus-visible { outline: 2px solid var(--erp-blue); outline-offset: -2px; }
+.daily-sheet-strip {
+  display: flex; flex: 1; min-width: 0; position: relative; overflow-x: auto; scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  border-inline: 1px solid var(--erp-line); margin-inline: 6px;
+}
+.daily-sheet-strip button {
+  scroll-snap-align: start; width: var(--daily-tab-width, 68px); box-sizing: border-box;
+  border-right: 1px solid var(--erp-rule); border-bottom: 3px solid transparent;
+  padding-top: 3px;
+}
+.daily-sheet-strip button[aria-current] {
+  background: white; color: #16613f; font-weight: 700; border-bottom-color: #217346;
+}
+.daily-sheet-zoom {
+  display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--erp-muted);
+}
+.daily-sheet-zoom input { width: clamp(70px, 8vw, 126px); margin: 0; accent-color: var(--erp-blue); }
+.daily-sheet-zoom output { width: 38px; text-align: right; }
 .daily-totals { color: var(--erp-muted); gap: 14px; flex-wrap: wrap; font-size: 13px; }
 .daily-totals b { color: var(--erp-navy); font-size: 14px; }
 .daily-preview .MuiDialogTitle-root, .daily-print-caption { justify-content: space-between; }
@@ -239,7 +271,7 @@
 }
 .daily-tools {
   flex: none;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: 8px 12px;
   border-bottom: 1px solid var(--erp-line);
 }
@@ -247,7 +279,7 @@
 .daily-tools .MuiInputBase-root { height: 32px; }
 .daily-tools .MuiButton-root { min-width: 48px; }
 .daily-tools .MuiIconButton-root { border-radius: 3px; color: var(--erp-blue); }
-.daily-tools > div:last-child { margin-left: auto; }
+.daily-tools .daily-save-actions { margin-left: auto; justify-content: flex-end; }
 .daily-empty .daily-empty-add {
   display: grid;
   place-items: center;
