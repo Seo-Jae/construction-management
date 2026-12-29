@@ -43,16 +43,17 @@ import MemberPermissionTree, { ScopeSelect, MenuEditor } from './MemberPermissio
 import './UserManagement.css';
 import { requestPasswordReset, supabase } from '../supabaseClient';
 import { resetError } from '../utils/passwordRecovery.js';
-import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
+import MemberProjectAccess from './MemberProjectAccess.jsx';
+import {
+  ALL_PROJECTS_OPTION,
+  canAssignAllProjects,
+  normalizeProjectNames,
+  projectAccessParams,
+  readMemberProjects,
+  selectMemberProjects,
+} from '../utils/memberProjects.js';
 
 const ROLE_OPTIONS = ['담당자', '안전관리자', '관리자', '최고관리자'];
-const ALL_PROJECTS_OPTION = '전체현장';
-const ACCESS_SCOPE_OPTIONS = [
-  { value: 'home_project', label: '소속현장' },
-  { value: 'selected', label: '선택현장' },
-  { value: 'all', label: '전체현장' },
-];
-
 const STATUS_INFO = {
   pending: { label: '승인대기', color: 'warning' },
   active: { label: '사용중', color: 'success' },
@@ -65,62 +66,6 @@ const normalizeSearchText = (value) =>
   String(value || '')
     .toLowerCase()
     .replace(/\s+/g, '');
-
-const normalizeProjectNames = (values) => {
-  const normalized = [
-    ...new Set(
-      (Array.isArray(values) ? values : [])
-        .map((value) => String(value || '').trim())
-        .filter((value) => value && value !== '본사'),
-    ),
-  ];
-
-  return normalized.includes(ALL_PROJECTS_OPTION) ? [ALL_PROJECTS_OPTION] : normalized;
-};
-
-const normalizeProjectSelection = (nextValues, previousValues) => {
-  const next = [
-    ...new Set(
-      (Array.isArray(nextValues) ? nextValues : [])
-        .map((value) => String(value || '').trim())
-        .filter((value) => value && value !== '본사'),
-    ),
-  ];
-  const previous = normalizeProjectNames(previousValues);
-  const nextHasAll = next.includes(ALL_PROJECTS_OPTION);
-  const previousHadAll = previous.includes(ALL_PROJECTS_OPTION);
-
-  if (nextHasAll && !previousHadAll) {
-    return [ALL_PROJECTS_OPTION];
-  }
-
-  if (nextHasAll && next.length > 1) {
-    return next.filter((value) => value !== ALL_PROJECTS_OPTION);
-  }
-
-  return next;
-};
-
-const normalizeProjectAccess = (projectNames, projectAccess) => {
-  const accessByProject = new Map(
-    (Array.isArray(projectAccess) ? projectAccess : []).map((item) => [
-      String(item?.project_name || item?.projectName || '').trim(),
-      item,
-    ]),
-  );
-
-  return normalizeProjectNames(projectNames)
-    .filter((projectName) => projectName !== ALL_PROJECTS_OPTION)
-    .map((projectName) => {
-      const saved = accessByProject.get(projectName) || {};
-      return {
-        projectName,
-        accessStartDate: String(saved.access_start_date || saved.accessStartDate || '').slice(0, 10),
-        accessEndDate: String(saved.access_end_date || saved.accessEndDate || '').slice(0, 10),
-        isActive: saved.is_active !== false && saved.isActive !== false,
-      };
-    });
-};
 
 const normalizePermissionOverrides = (values) =>
   (Array.isArray(values) ? values : [])
@@ -222,32 +167,6 @@ const createDraft = (account, accessSetting = null) => {
   const organizationType =
     accessSetting?.organization_type || (account?.organization_type === '본사' ? '본사' : '현장');
   const role = account?.role || '담당자';
-  const isManagementRole = ['안전관리자', '관리자', '최고관리자'].includes(role);
-  const accessProjects = Array.isArray(accessSetting?.project_access) ? accessSetting.project_access : [];
-  const savedProjectNames = normalizeProjectNames(
-    accessProjects.length > 0 ? accessProjects.map((item) => item?.project_name) : account?.project_names,
-  );
-  const fallbackProjectName = String(account?.project_name || account?.requested_project_name || '').trim();
-  const inferredProjectNames =
-    savedProjectNames.length > 0
-      ? savedProjectNames
-      : organizationType === '본사' && isManagementRole
-        ? [ALL_PROJECTS_OPTION]
-        : fallbackProjectName && fallbackProjectName !== '본사'
-          ? [fallbackProjectName]
-          : [];
-  const accessScope =
-    accessSetting?.access_scope ||
-    (inferredProjectNames.includes(ALL_PROJECTS_OPTION)
-      ? 'all'
-      : organizationType === '현장'
-        ? 'home_project'
-        : 'selected');
-  const projectNames =
-    accessScope === 'all'
-      ? [ALL_PROJECTS_OPTION]
-      : inferredProjectNames.filter((name) => name !== ALL_PROJECTS_OPTION);
-
   return {
     role,
     positionTitle: String(account?.position_title || '').trim(),
@@ -255,9 +174,7 @@ const createDraft = (account, accessSetting = null) => {
     departmentCode: accessSetting?.department_code || inferDepartmentCode(organizationType, role),
     permissionTemplateCode:
       accessSetting?.permission_template_code || inferTemplateCode(account, organizationType),
-    accessScope,
-    projectNames,
-    projectAccess: normalizeProjectAccess(projectNames, accessProjects),
+    ...readMemberProjects(account, accessSetting, organizationType),
     permissionOverrides: normalizePermissionOverrides(accessSetting?.permission_overrides),
     specialPermissions: normalizeSpecialPermissions(accessSetting?.special_permissions),
   };
@@ -850,6 +767,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
       }
 
       if (nextDraft[userId].projectNames !== current.projectNames) {
+        delete nextDraft[userId].uncheckedProjects;
         nextDraft[userId].permissionOverrides = current.permissionOverrides.filter(
           (o) =>
             o.scopeKey === PERMISSION_SCOPE_COMMON || nextDraft[userId].projectNames.includes(o.scopeKey),
@@ -859,49 +777,11 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     });
   };
 
-  const changeProjectSelection = (userId, values) => {
-    setDrafts((previous) => {
-      const current = previous[userId] || {};
-      const projectNames = normalizeProjectSelection(values, current.projectNames);
-
-      return {
-        ...previous,
-        [userId]: {
-          ...current,
-          projectNames,
-          projectAccess: normalizeProjectAccess(projectNames, current.projectAccess),
-          permissionOverrides: normalizePermissionOverrides(current.permissionOverrides).filter(
-            (item) => item.scopeKey === PERMISSION_SCOPE_COMMON || projectNames.includes(item.scopeKey),
-          ),
-        },
-      };
-    });
-  };
-
-  const changeAccessScope = (userId, accessScope) => {
-    setDrafts((previous) => {
-      const current = previous[userId] || {};
-      const projectNames =
-        accessScope === 'all'
-          ? [ALL_PROJECTS_OPTION]
-          : normalizeProjectNames(current.projectNames).filter((name) => name !== ALL_PROJECTS_OPTION);
-      const limitedProjectNames = accessScope === 'home_project' ? projectNames.slice(0, 1) : projectNames;
-
-      return {
-        ...previous,
-        [userId]: {
-          ...current,
-          accessScope,
-          projectNames: limitedProjectNames,
-          projectAccess:
-            accessScope === 'all' ? [] : normalizeProjectAccess(limitedProjectNames, current.projectAccess),
-          permissionOverrides: normalizePermissionOverrides(current.permissionOverrides).filter(
-            (item) =>
-              item.scopeKey === PERMISSION_SCOPE_COMMON || limitedProjectNames.includes(item.scopeKey),
-          ),
-        },
-      };
-    });
+  const changeProjectSelection = (userId, names) => {
+    setDrafts((previous) => ({
+      ...previous,
+      [userId]: selectMemberProjects(previous[userId], names),
+    }));
   };
 
   const applyTemplateChange = (userId, templateCode, resetPersonalSettings) => {
@@ -910,7 +790,11 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
       [userId]: {
         ...(previous[userId] || {}),
         permissionTemplateCode: templateCode,
-        ...(resetPersonalSettings ? { permissionOverrides: [], specialPermissions: [] } : {}),
+        ...(resetPersonalSettings ? {
+          permissionOverrides: [],
+          specialPermissions: [],
+          uncheckedProjects: { ...previous[userId].uncheckedProjects, overrides: [] },
+        } : {}),
       },
     }));
     setTemplateChangeRequest(null);
@@ -922,6 +806,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
 
     const hasPersonalSettings =
       normalizePermissionOverrides(current.permissionOverrides).length > 0 ||
+      current.uncheckedProjects?.overrides?.length > 0 ||
       normalizeSpecialPermissions(current.specialPermissions).length > 0;
 
     if (!hasPersonalSettings) {
@@ -1021,25 +906,22 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   const updateAccount = async (account, nextStatus) => {
     const userId = account.auth_user_id;
     const draft = drafts[userId] || createDraft(account, accessSettings[userId]);
-    const projectNames = normalizeProjectNames(draft.projectNames).filter(
-      (projectName) => projectName !== ALL_PROJECTS_OPTION,
-    );
+    const projectParams = projectAccessParams(draft);
+    const projectNames = projectParams.p_project_names;
 
     if (draft.accessScope !== 'all' && projectNames.length === 0) {
       setErrorMessage(`${account.manager_name || account.email}의 접근 현장을 하나 이상 선택해주세요.`);
       return;
     }
 
-    if (
-      draft.accessScope === 'all' &&
-      (draft.organizationType !== '본사' || !['안전관리자', '관리자', '최고관리자'].includes(draft.role))
-    ) {
+    if (draft.accessScope === 'all' && !canAssignAllProjects(draft)) {
       setErrorMessage('전체현장은 본사 안전관리자·관리자·최고관리자에게만 지정할 수 있습니다.');
       return;
     }
 
-    if (draft.accessScope === 'home_project' && projectNames.length !== 1) {
-      setErrorMessage('소속현장 범위는 현장 한 곳만 선택해주세요.');
+    const missing = projectNames.filter((name) => !projectOptions.includes(name));
+    if (missing.length) {
+      setErrorMessage(`접근현장에서 미등록 현장(${missing.join(', ')})을 확인해 주세요.`);
       return;
     }
 
@@ -1095,14 +977,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
           p_organization_type: draft.organizationType,
           p_department_code: draft.departmentCode,
           p_permission_template_code: draft.permissionTemplateCode,
-          p_access_scope: draft.accessScope,
-          p_project_names: projectNames,
-          p_project_access: (draft.projectAccess || []).map((item) => ({
-            project_name: item.projectName,
-            access_start_date: item.accessStartDate || null,
-            access_end_date: item.accessEndDate || null,
-            is_active: item.isActive !== false,
-          })),
+          ...projectParams,
           p_permission_overrides: normalizePermissionOverrides(draft.permissionOverrides).map((item) => ({
             scope_key: item.scopeKey,
             permission_key: item.permissionKey,
@@ -1233,7 +1108,10 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             {selectedDraft.organizationType} · {selectedDepartment?.name} ·{' '}
             {selectedDraft.positionTitle || '직급 미등록'} · {selectedDraft.role}
           </p>
-          <p>접근현장 {selectedDraft.projectNames.join(', ') || '미설정'}</p>
+          <p>접근현장 {selectedDraft.projectNames.map((name, i) =>
+            i === 0 && selectedDraft.organizationType === '현장' && selectedDraft.projectNames.length > 1
+              ? name + ' (대표)' : name,
+          ).join(', ') || '미설정'}</p>
           {selectedDraft.projectAccess
             .filter((a) => a.accessStartDate || a.accessEndDate)
             .map((a) => (
@@ -1540,124 +1418,14 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
       )}
       {currentPage === '접근현장' && (
         <>
-          {' '}
-          <TextField
-            select
-            size="small"
-            fullWidth
-            label="현장 접근 범위"
-            value={selectedDraft.accessScope}
-            onChange={(event) => changeAccessScope(selectedAccount.auth_user_id, event.target.value)}
-            disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
-            sx={{ mb: 1.1 }}
-          >
-            {ACCESS_SCOPE_OPTIONS.map((option) => (
-              <MenuItem
-                key={option.value}
-                value={option.value}
-                disabled={
-                  option.value === 'all' &&
-                  (selectedDraft.organizationType !== '본사' ||
-                    !['안전관리자', '관리자', '최고관리자'].includes(selectedDraft.role))
-                }
-              >
-                {option.label}
-              </MenuItem>
-            ))}
-          </TextField>
-          {selectedDraft.accessScope === 'all' ? (
-            <Alert severity="info" sx={{ py: 0.2, fontSize: '0.72rem' }}>
-              현재 등록 현장과 앞으로 추가될 현장까지 모두 접근합니다.
-            </Alert>
-          ) : selectedDraft.accessScope === 'home_project' ? (
-            <Autocomplete
-              size="small"
-              options={projectOptions}
-              value={selectedDraft.projectNames?.[0] || null}
-              onChange={(_event, value) =>
-                changeProjectSelection(selectedAccount.auth_user_id, value ? [value] : [])
-              }
-              disabled={selectedIsProcessing}
-              noOptionsText="검색되는 현장이 없습니다."
-              renderInput={(params) => <TextField {...params} label="소속현장" placeholder="현장 검색" />}
-            />
-          ) : (
-            <Autocomplete
-              multiple
-              disableCloseOnSelect
-              limitTags={3}
-              size="small"
-              options={projectOptions}
-              value={selectedDraft.projectNames || []}
-              onChange={(_event, value) => changeProjectSelection(selectedAccount.auth_user_id, value)}
-              disabled={selectedIsProcessing}
-              noOptionsText="검색되는 현장이 없습니다."
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="선택현장"
-                  placeholder={(selectedDraft.projectNames || []).length === 0 ? '현장 검색·복수 선택' : ''}
-                />
-              )}
-            />
-          )}
-          {selectedDraft.accessScope !== 'all' && (selectedDraft.projectAccess || []).length > 0 && (
-            <Box sx={{ mt: 1.1, display: 'grid', gap: 0.7 }}>
-              {(selectedDraft.projectAccess || []).map((item) => (
-                <Box
-                  key={item.projectName}
-                  sx={{
-                    p: 0.9,
-                    display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 138px 138px' },
-                    gap: 0.8,
-                    alignItems: 'center',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '8px',
-                    bgcolor: '#f8fafc',
-                  }}
-                >
-                  <Typography sx={{ color: '#334155', fontSize: '0.72rem', fontWeight: 800 }}>
-                    {item.projectName}
-                  </Typography>
-                  <KoreanDatePicker
-                    size="small"
-                    label="접근 시작일"
-                    value={item.accessStartDate || ''}
-                    onChange={(value) =>
-                      changeProjectAccessDate(
-                        selectedAccount.auth_user_id,
-                        item.projectName,
-                        'accessStartDate',
-                        value,
-                      )
-                    }
-                    allowClear
-                    disabled={selectedIsProcessing}
-                  />
-                  <KoreanDatePicker
-                    size="small"
-                    label="접근 종료일"
-                    value={item.accessEndDate || ''}
-                    onChange={(value) =>
-                      changeProjectAccessDate(
-                        selectedAccount.auth_user_id,
-                        item.projectName,
-                        'accessEndDate',
-                        value,
-                      )
-                    }
-                    allowClear
-                    disabled={selectedIsProcessing}
-                  />
-                </Box>
-              ))}
-              <Typography sx={{ color: '#64748b', fontSize: 12 }}>
-                날짜를 비워두면 기간 제한 없이 접근합니다.
-              </Typography>
-            </Box>
-          )}
-          {selectedAccount.requested_project_name &&
+          <MemberProjectAccess
+            draft={selectedDraft}
+            projects={projectOptions}
+            disabled={selectedIsProcessing}
+            onSelect={(names) => changeProjectSelection(effectiveSelectedUserId, names)}
+            onDate={(name, field, value) => changeProjectAccessDate(effectiveSelectedUserId, name, field, value)}
+          />
+          {selectedDraft.accessScope !== 'all' && selectedAccount.requested_project_name &&
             selectedAccount.requested_project_name !== '본사' &&
             !(selectedDraft.projectNames || []).includes(selectedAccount.requested_project_name) && (
               <Alert severity="warning" sx={{ mt: 1, py: 0, fontSize: '0.7rem' }}>
