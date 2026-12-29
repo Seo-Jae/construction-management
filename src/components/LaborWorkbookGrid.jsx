@@ -760,14 +760,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       };
     };
     const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current,{readDestination:extras.readPasteCell,worksheet});
-    if(id==='daily'&&(top+block.length>rowCount||block.some(line=>left+line.length>columnCount)))
-      throw Error('출력일보의 A~G열 범위를 확인해 주세요. 행이 부족하면 하단에서 100행을 추가하세요.');
     if(id==='claim'){
       const {row,column}=fillCell(top,left);
       if(!canEdit(row,column)||top+block.length>rowCount||block.some(line=>line.length!==1))
         throw Error('금회 수량 열의 표시된 품목 범위에 한 열씩 붙여넣어 주세요.');
     }
-    if(top+block.length>rowCount||left+block[0].length>columnCount){
+    if(top+block.length>rowCount||block.some(line=>left+line.length>columnCount)){
       extras.writePasteBlock(block,addressAt);
       return;
     }
@@ -1616,15 +1614,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
             <WorkbookSelectAll onSelect={selectAll} pressed={headerAxis==='all'}/>
           </th>{physical.map(p=><th key={p.index} className="lw-command-heading" data-worksheet-column={p.index}
             data-heading-selected={(extras.multiActive?extras.pickedHeader('columns',p.index):p.keys.some(key=>columnIndex.get(key)>=range[2]&&columnIndex.get(key)<=range[3]))||undefined} onClick={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)} onContextMenu={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)}>{excelColumn(p.index)}<SizeHandle axis="columns" label={excelColumn(p.index)+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}{extras.extrasFor(0,'letters')}</tr>}
-          {!teamManager&&<tr className="lw-document-title"><th className="lw-row-number lw-title-numbers">{Array.from({length:firstHeaderRow-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td colSpan={physical.length} {...extras.headingProps(titleCell)}><div className="lw-sheet-title-content"><h2>{titleCell.label}</h2><div><span>현장명 : {projectName}</span>
+          {!teamManager&&<tr className="lw-document-title"><th rowSpan={layout.freeColumns?2:1} className="lw-row-number lw-title-numbers">{Array.from({length:firstHeaderRow-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td rowSpan={layout.freeColumns?2:1} colSpan={physical.length} {...extras.headingProps(titleCell)}><div className="lw-sheet-title-content"><h2>{titleCell.label}</h2><div><span>현장명 : {projectName}</span>
             {payrollTotals&&<span className="lw-payroll-document-totals"><span>총 공수 <b>{formatPayrollTotal(payrollTotals.workDays)}</b></span><span>총액 <b>{formatPayrollTotal(payrollTotals.statementTotal)}원</b></span></span>}
-            <span>{month} · {documentLabel??workbookSignatureLabel({author})}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td>{extras.headerCells}</tr>}
+            <span>{month} · {documentLabel??workbookSignatureLabel({author})}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td>{layout.freeColumns?extras.extrasFor(1):extras.headerCells}</tr>}
+          {layout.freeColumns&&<tr className="daily-title-end">{extras.extrasFor(2)}</tr>}
           {headingRows.map((cells,i)=><tr key={i} className="lw-header">{!teamManager&&<th className="lw-row-number">{firstHeaderRow+i}</th>}{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={c.tone} {...extras.headingProps(c)}>
             {teamManager?<div className="lw-team-column-heading"><span>{c.label}</span><button type="button" className="lw-team-filter-button"
             aria-label={c.label+' 필터'} aria-expanded={filterMenu?.column.key===physical[j].keys[0]}
             data-filtered={Boolean(columnFilters[physical[j].keys[0]])}
             onClick={event=>openFilter(event,physical[j].columns[0])}>▾</button></div>:(c.content??c.label)}
-          </th>)}{extras.headerCells}</tr>)}
+          </th>)}{layout.freeColumns?extras.extrasFor(firstHeaderRow+i):extras.headerCells}</tr>)}
         </thead>
         <tbody ref={body}>
           {start>0&&<tr className="lw-spacer" aria-hidden="true"><td colSpan={physical.length+(teamManager?0:1)} style={{height:offsets[start]}}/></tr>}

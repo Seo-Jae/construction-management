@@ -8,6 +8,7 @@ import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
 import { buildMonthlyDailyReport } from './utils/monthlyDailyReportExcel.js';
 import { attendanceCells, reportAttendance } from './utils/dailyReportAttendance.js';
+import { splitReportNotes, withReportNotes } from './utils/dailyReportNotes.js';
 import { dailyReportSuggestions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.139 자재관리 상단 관리영역·자재마스터 분리
 // v52.48.5.44.118 좌측메뉴 스크롤 발생시 폭 고정
@@ -224,7 +225,7 @@ const fetchAllDailyReportRows = async (projectName) => {
   while (true) {
     const { data, error } = await dashboardRead(() => supabase
       .from('daily_reports')
-      .select('date,status,workers,tasks,today_task,tomorrow_task')
+      .select('date,status,workers,tasks,today_task,tomorrow_task,daily_report_sheet_notes(payload)')
       .eq('project_name', projectName)
       .order('date', { ascending: true })
       .range(from, from + SUPABASE_PAGE_SIZE - 1));
@@ -1701,8 +1702,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         const newStatus = {};
 
         data.forEach((row) => {
+          const notes = row.daily_report_sheet_notes;
+          const sheetNotes = (Array.isArray(notes) ? notes[0] : notes)?.payload;
           newData[row.date] = {
-            workers: row.workers || [],
+            workers: withReportNotes(row.workers || [], sheetNotes),
+            sheetNotes,
             tasks: row.tasks || [],
             todayTask: row.today_task || '',
             tomorrowTask: row.tomorrow_task || '',
@@ -1752,7 +1756,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           date: dateKey,
           project_name: activeProjectName,
           author_email: user.email,
-          workers: currentData.workers || [],
+          workers: splitReportNotes(currentData.workers || []).roster,
           tasks: currentData.tasks || [],
           today_task: currentData.todayTask || '',
           tomorrow_task: currentData.tomorrowTask || '',
@@ -2401,20 +2405,26 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     window.dispatchEvent(new Event('daily-reports-changed'));
     showDashboardToast('작업 없음으로 마감했습니다.', 'success');
   };
-  const saveDailyWorkers = async (dateKey, workers) => {
+  const saveDailyWorkers = async (dateKey, workers, sheetNotes) => {
     if (isClosed(dateKey)) {
       showDashboardToast('마감된 일보입니다. 마감을 취소한 후 수정해 주세요.', 'warning');
       return false;
     }
     // syncDataToDB preserves the report's other fields, including the legacy task list.
-    const overrides = { workers };
     const previous = savedData[dateKey];
+    const { roster, payload } = splitReportNotes(workers, sheetNotes ?? previous?.sheetNotes);
+    const overrides = { workers, sheetNotes: payload };
     if (workers.length && !previous?.workers?.length && previous?.todayTask === '작업없음') {
       overrides.todayTask = '';
       if (previous.tomorrowTask === '작업없음') overrides.tomorrowTask = '';
     }
     try {
-      if (!await syncDataToDB(dateKey, overrides)) throw new Error('일보 저장 실패');
+      if (Object.keys(payload).length || Object.keys(previous?.sheetNotes ?? {}).length) {
+        const { error } = await supabase.rpc('save_daily_report_with_sheet', {
+          p_project: activeProjectName, p_date: dateKey, p_workers: roster, p_sheet: payload,
+        });
+        if (error) throw error;
+      } else if (!await syncDataToDB(dateKey, overrides)) throw new Error('일보 저장 실패');
       setSavedData(prev => ({
         ...prev,
         [dateKey]: { ...prev[dateKey], ...overrides },

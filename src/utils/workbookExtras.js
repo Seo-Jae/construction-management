@@ -32,8 +32,8 @@ export function worksheetLastCell(base,cells,geometry,visibleRows,lastVisibleCol
   return {row,column};
 }
 
-export function extraKey(row,column,{firstRow,lastRow,columnCount,rowKey}){
-  if(row<firstRow||row>lastRow+EXTRA_LIMIT||column<0||column>=columnCount+EXTRA_LIMIT)return null;
+export function extraKey(row,column,{firstRow,lastRow,columnCount,rowKey,freeColumns}){
+  if(row<(freeColumns&&column>=columnCount?1:firstRow)||row>lastRow+EXTRA_LIMIT||column<0||column>=columnCount+EXTRA_LIMIT)return null;
   if(row>lastRow)return JSON.stringify(['bottom',row-lastRow-1,column]);
   if(column<columnCount)return null;
   const key=rowKey(row);

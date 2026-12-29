@@ -32,7 +32,9 @@ export function worksheetExtraGeometry(layout,rows){
   const firstRow=layout.firstRow;
   return {
     firstRow,lastRow:firstRow+rows.length*lines-1,columnCount:layout.allPhysicalColumns.length,
+    ...(layout.freeColumns && { freeColumns:true }),
     rowKey(row){
+      if(layout.freeColumns)return 'daily:'+row;
       const offset=row-firstRow,item=rows[Math.floor(offset/lines)];
       return !item?null:item._footer?'footer':String(item.id)+':'+offset%lines;
     },
@@ -97,7 +99,10 @@ export function workbookLayout(id, columns, month, collapsed=worksheetColumnGrou
   }else if(id==='daily'){
     title='출 력 일 보';rowHeight=32;firstRow=DAILY_FIRST_ROW;
     headers=Array.from({length:firstRow-4},(_,i)=>[{...h('',columns.length),...documentRows[i]}]);
-    headers.push(columns.map(column=>h(column.label)));
+    const last=headers.at(-1);
+    last[0].span=columns.length-1;
+    last.push(h('비고',1,2,'daily-remark'));
+    headers.push(columns.slice(0,-1).map(column=>h(column.label)));
   }else if(id==='quantity'){
     title='세 대 물 량 D B';rowHeight=26;
   }else if(id==='ledger'){
@@ -139,5 +144,5 @@ export function workbookLayout(id, columns, month, collapsed=worksheetColumnGrou
     physicalColumns=physicalColumns.filter(c=>c.index<group.start||c.index>=group.end);
     headers=filterWorksheetHeaders(headers,new Set(physicalColumns.map(c=>c.index)));
   }
-  return {physicalColumns,allPhysicalColumns,headers,firstRow,title,rowHeight,pair};
+  return {physicalColumns,allPhysicalColumns,headers,firstRow,title,rowHeight,pair,...(id==='daily'&&{freeColumns:true})};
 }

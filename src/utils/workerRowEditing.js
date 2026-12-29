@@ -41,19 +41,19 @@ export function prepareWorkersForSave(rows) {
   });
 }
 
-export function nextWorkerCell(row, column, key, shift, count) {
+export function nextWorkerCell(row, column, key, shift, count, width = 7) {
   let r = row;
   let c = column;
   if (key === 'Tab') {
     c += shift ? -1 : 1;
-    if (c > 6) { c = 0; r++; }
-    if (c < 0) { c = 6; r--; }
+    if (c >= width) { c = 0; r++; }
+    if (c < 0) { c = width - 1; r--; }
   } else if (key === 'ArrowUp' || (key === 'Enter' && shift)) r--;
   else if (key === 'ArrowDown' || key === 'Enter') r++;
   else if (key === 'ArrowLeft') c--;
   else if (key === 'ArrowRight') c++;
   else return null;
-  return r < 0 || r >= count || c < 0 || c > 6 ? null : [r, c];
+  return r < 0 || r >= count || c < 0 || c >= width ? null : [r, c];
 }
 
 export function duplicateWorkerRows(rows, selectedIds, makeId = () => crypto.randomUUID()) {

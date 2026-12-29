@@ -51,7 +51,7 @@ export function worksheetPageViewport(view,table){
   let top=heading&&style(heading).position==='sticky'?heading.getBoundingClientRect().height:0;
   // On daily sheets the summary scrolls away between the letters and the roster headings.
   if(!top&&heading&&table.classList?.contains('lw-template-daily')){
-    for(const row of [heading.rows[0],heading.rows[heading.rows.length-1]]){
+    for(const row of [heading.rows[0], ...Array.from(heading.rows).slice(-2)]){
       if(row&&style(row).position==='sticky')top+=row.getBoundingClientRect().height;
     }
   }

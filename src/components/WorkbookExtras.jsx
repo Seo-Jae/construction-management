@@ -187,7 +187,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
     if(cell){
       const rect=cell.getBoundingClientRect();
       if(rect.right>viewRect.right-20||rect.left<viewRect.left+leftInset)view.scrollLeft+=rect.left-viewRect.left-leftInset;
-      if(target.row>=geometry.firstRow){
+      if(target.row>=geometry.firstRow||geometry.freeColumns){
         const first=rect.top-viewRect.top+view.scrollTop;
         view.scrollTop=worksheetPageScroll(view.scrollTop,0,first,first+rect.height,view.clientHeight,frozenTop);
       }
@@ -277,7 +277,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       if(dc>0)column=visibleColumns.find(value=>value>edge)??Math.max(geometry.columnCount,edge+1);
       else column=edge>geometry.columnCount?edge-1:visibleColumns.findLast(value=>value<edge)??edge;
       column=Math.min(navigation.lastColumn,column);
-      if(heading&&column>=geometry.columnCount)return {row,column:heading.column};
+      if(heading&&column>=geometry.columnCount&&!geometry.freeColumns)return {row,column:heading.column};
     }else if(dr){
       if(row<geometry.firstRow){
         const next=(dr>0?heading?.lastRow??row:row)+dr;
@@ -646,7 +646,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   function nextInSelection(areas,point,{across,direction}){
     return nextWorksheetAreaCell(areas,point,across,direction,({row,column})=>{
       if(column<geometry.columnCount&&!visibleColumns.includes(column))return false;
-      if(row<geometry.firstRow&&!headingAt(row,column))return false;
+      if(row<geometry.firstRow&&!headingAt(row,column)&&!extraKey(row,column,geometry))return false;
       if(row>=geometry.firstRow&&row<=geometry.lastRow&&(!visibleRowIndex.has(row)||sectionRows?.has(row)))return false;
       const owner=normalizePosition({row,column});
       return owner.row===row&&owner.column===column;
@@ -1272,7 +1272,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
   const currentMeta=current?formatAt(current):{};
   const activeValue=multiDraft?.value??(multi?(current.row<geometry.firstRow
     ?rawAt(current.row,current.column):displayBaseInput?.(current.row,current.column)??rawAt(current.row,current.column)):value);
-  const multiEditable=current&&current.row>=geometry.firstRow&&(extraKey(current.row,current.column,geometry)?editable:Boolean(canEditBase?.(current.row,current.column)));
+  const multiEditable=current&&(extraKey(current.row,current.column,geometry)?editable:current.row>=geometry.firstRow&&Boolean(canEditBase?.(current.row,current.column)));
   const multiEditor=editHost&&createPortal(<WorkbookCellInput ref={multiInput} className="lw-extra-editor lw-multi-input"
     aria-label={editAddress+' 입력'} value={multiDraft.value} scale={scale} spellCheck={false}
     onChange={event=>setMultiDraft({...multiDraft,value:event.target.value})}

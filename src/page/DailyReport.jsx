@@ -192,7 +192,7 @@ function WorkerTable({ day, active, onSelect, preview = false }) {
         <thead>
           <tr>
             <th>No.</th><th>구분</th><th>성명</th><th>공정</th><th>위치</th>
-            {preview && <th>작업내용</th>}<th>주간</th><th>야간</th>
+            {preview && <th>작업내용</th>}<th>주간</th><th>야간</th><th>비고</th>
           </tr>
         </thead>
         <tbody>
@@ -205,7 +205,7 @@ function WorkerTable({ day, active, onSelect, preview = false }) {
               )}</td>
               <td>{row.process || '–'}</td><td>{row.location || '–'}</td>
               {preview && <td className="daily-work">{row.workContent || '–'}</td>}
-              <td>{format(row.day)}</td><td>{format(row.night)}</td>
+              <td>{format(row.day)}</td><td>{format(row.night)}</td><td>{row.remark}</td>
             </tr>
           ))}
         </tbody>
@@ -393,6 +393,7 @@ function DailyReportDate({
   const year = reportDate.getFullYear();
   const monthIndex = reportDate.getMonth();
   const [draft, setDraft] = useState(null);
+  const [noteDraft, setNoteDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const [destination, setDestination] = useState(null);
@@ -401,7 +402,7 @@ function DailyReportDate({
   const saved = savedData[key];
   const original = useMemo(() => editableWorkers(saved?.workers || []), [saved]);
   const workers = draft ?? original;
-  const dirty = draft !== null;
+  const dirty = draft !== null || noteDraft !== null;
   const closed = isClosed(key);
   const updateWorkers = useCallback(update => {
     setDraft(previous => {
@@ -420,6 +421,7 @@ function DailyReportDate({
   const directory = useWorkforceDirectory(projectName, 'daily');
   const revert = () => {
     setDraft(null);
+    setNoteDraft(null);
     setRevision(n => n + 1);
   };
   const save = async () => {
@@ -445,12 +447,13 @@ function DailyReportDate({
     }
     setSaving(true);
     try {
-      if (!await onSaveWorkers(key, prepared)) return false;
+      if (!await onSaveWorkers(key, prepared, noteDraft ?? saved?.sheetNotes)) return false;
       if (directory.error) {
         directory.reload();
         toast('일보를 저장했습니다. 근로자DB 연결 상태를 다시 확인해 주세요.', 'warning');
       }
       setDraft(null);
+      setNoteDraft(null);
       return true;
     } finally {
       setSaving(false);
@@ -509,7 +512,7 @@ function DailyReportDate({
         <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
-            projectName, excel, openExcel, zoom, setZoom }}
+            projectName, excel, openExcel, zoom, setZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
           sheets={<DateSheets date={reportDate} today={todayMidnight} onSelect={date => selectDate(date, true)}
             excel={excel} zoom={zoom} setZoom={setZoom} />}
           dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}

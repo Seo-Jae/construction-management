@@ -195,7 +195,8 @@
 .daily-table-scroll th:nth-child(2) { width: 16%; }
 .daily-table-scroll th:nth-child(3) { width: 15%; }
 .daily-table-scroll th:nth-child(4) { width: 19%; }
-.daily-table-scroll th:nth-last-child(-n + 2) { width: 9%; }
+.daily-table-scroll th:nth-last-child(2), .daily-table-scroll th:nth-last-child(3) { width: 7%; }
+.daily-table-scroll th:last-child { width: 14%; }
 .daily-table-scroll td:nth-child(-n + 2) { color: var(--erp-muted); font-size: 13px; }
 .daily-table-scroll td button { width: 100%; min-height: 28px; font-weight: 600; }
 .daily-roster tbody tr { cursor: pointer; }
@@ -389,7 +390,8 @@
 .daily-grid th:nth-child(3), .daily-grid th:nth-child(4) { width: 12%; }
 .daily-grid th:nth-child(5) { width: 14%; }
 .daily-grid th:nth-child(6) { width: 16%; }
-.daily-grid th:nth-last-child(-n+2) { width: 7%; }
+.daily-grid th:nth-last-child(2), .daily-grid th:nth-last-child(3) { width: 7%; }
+.daily-grid th:last-child { width: 12%; }
 .daily-grid td:nth-child(2) { color: var(--erp-muted); }
 .daily-grid td:nth-child(4) input { font-weight: 600; }
 .daily-grid .daily-identity {

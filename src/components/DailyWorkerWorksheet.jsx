@@ -5,6 +5,7 @@ import { WorkbookViewProvider } from './WorkbookViewState.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
+import { collectSheetNotes, restoreSheetRows } from '../utils/dailyReportNotes.js';
 import { blankWorkerRows, dailyWorkerColumns, patchWorkerSheet, worksheetWorkers } from '../utils/dailyWorkerWorksheet.js';
 import editorCss from './laborSheetEditor.css?inline';
 import workbookCss from './laborWorkbook.css?inline';
@@ -15,6 +16,13 @@ const css = editorCss + workbookCss + `
   .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
   @media print { .lw-selection-summary-host { display:none } }
   .lw-workspace .lw-template-daily .lw-header > th { height:28px; }
+  .lw-workspace .lw-template-daily :is(.lw-document-title,.daily-title-end) > td.lw-extra-cell {
+    height:50px; position:relative; overflow:hidden;
+  }
+  .lw-workspace .lw-template-daily .lw-header:last-child > th:not(.lw-row-number),
+  .lw-workspace .lw-template-daily .lw-header > th.daily-remark {
+    font-size:14px; text-align:center; font-weight:600;
+  }
   .lw-workspace .lw-template-daily .lw-header > th.daily-section {
     background:#dce6f2; color:#142e49; font-size:15px; letter-spacing:.5px; text-align:center;
   }
@@ -41,8 +49,9 @@ const css = editorCss + workbookCss + `
   @media screen {
     .lw-workspace .lw-template-daily.lw-grid-frozen > thead { position:static; }
     .lw-template-daily.lw-grid-frozen > thead > .lw-letters,
-    .lw-template-daily.lw-grid-frozen > thead > tr:last-child { position:sticky; top:0; z-index:8; }
-    .lw-template-daily.lw-grid-frozen > thead > tr:last-child { top:24px; z-index:7; }
+    .lw-template-daily.lw-grid-frozen > thead > tr:nth-last-child(-n+2) { position:sticky; top:0; z-index:8; background:white; }
+    .lw-template-daily.lw-grid-frozen > thead > tr:nth-last-child(2) { top:24px; z-index:7; }
+    .lw-template-daily.lw-grid-frozen > thead > tr:last-child { top:56px; z-index:6; }
   }
 `;
 
@@ -78,14 +87,14 @@ function attendanceHeadings(rows) {
 }
 
 export default function DailyWorkerWorksheet({
-  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance,
+  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
   const [root, setRoot] = useState(null);
   const [selectionTarget, setSelectionTarget] = useState(null);
   const [sheet, setSheet] = useState(() => ({
-    rows: [...workers, ...blankWorkerRows(Math.max(100, 500 - workers.length))], formats: {},
+    rows: restoreSheetRows(workers, sheetNotes, blankWorkerRows), formats: {}, extras: sheetNotes?.extras ?? {},
   }));
   const history = useRef({ undo: [], redo: [] });
   const popup = root?.ownerDocument.defaultView;
@@ -127,21 +136,22 @@ export default function DailyWorkerWorksheet({
       redo.length = 0;
     }
     setSheet(next);
-    if (sheet.rows !== next.rows) {
+    if (sheet.rows !== next.rows || sheet.extras !== next.extras) {
       const roster = worksheetWorkers(next.rows);
-      updateWorkers(() => roster);
+      if (sheet.rows !== next.rows) updateWorkers(() => roster);
+      setNoteDraft(collectSheetNotes(next.rows, next.extras, roster));
     }
   }
 
-  function patch(changes, _extras, styles = []) {
+  function patch(changes, extras = sheet.extras, styles = []) {
     if (closed) return false;
     try {
       const rows = changes.length ? patchWorkerSheet(sheet.rows, changes) : sheet.rows;
       const formats = styles.length
         ? { ...sheet.formats, ...Object.fromEntries(styles.map(s => [s.key, s.value])) }
         : sheet.formats;
-      if (formats === sheet.formats && rows.every((row, index) => row === sheet.rows[index])) return true;
-      publish({ rows, formats });
+      if (formats === sheet.formats && sheet.extras === extras && rows.every((row, index) => row === sheet.rows[index])) return true;
+      publish({ rows, formats, extras });
       return true;
     } catch (error) {
       invalid.current = true;
@@ -185,7 +195,8 @@ export default function DailyWorkerWorksheet({
           <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows} documentRows={documentRows}
             month={'20' + formatYYMMDD(reportDate).replaceAll('.', '-')} projectName={projectName}
             documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom}
-            onPatch={patch} formats={sheet.formats} onFormat={styles => patch([], null, styles)}
+            onPatch={patch} formats={sheet.formats} onFormat={(styles, extras) => patch([], extras, styles)}
+            extraCells={sheet.extras} onExtraCells={extras => patch([], extras)}
             onUndo={() => travel(true)} onRedo={() => travel(false)} selectionTarget={selectionTarget} />
         </section>
         <div className="lw-selection-summary-host" ref={setSelectionTarget} />

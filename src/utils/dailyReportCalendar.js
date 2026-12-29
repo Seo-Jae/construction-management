@@ -72,6 +72,7 @@ export function reportDay(date, savedData) {
       process: worker?.process || worker?.job || '',
       location: worker?.location || '',
       workContent: worker?.workContent ?? worker?.work_content ?? '',
+      remark: worker?.remark ?? '',
     };
   });
   return {

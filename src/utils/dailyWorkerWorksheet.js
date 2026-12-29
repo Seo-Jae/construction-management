@@ -4,17 +4,17 @@ import { DAILY_FIRST_ROW } from './laborWorkbookLayout.js';
 
 const shifts = ['day', 'night'];
 const textFields = ['job', 'name', 'process', 'location', 'workContent'];
-const fields = [...textFields, ...shifts];
+const fields = [...textFields, ...shifts, 'remark'];
 const filled = value => String(value ?? '').trim() !== '';
-const hasData = row => fields.some(key => filled(row[key]));
+const hasData = row => fields.some(key => key !== 'remark' && filled(row[key]));
 
 export const dailyWorkerColumns = [
   ['job', '구분', 130], ['name', '성명', 126], ['process', '공정', 146],
   ['location', '위치', 185], ['workContent', '작업내용', 400],
-  ['day', '주간', 86], ['night', '야간', 86],
+  ['day', '주간', 86], ['night', '야간', 86], ['remark', '비고', 165],
 ].map(([key, label, width]) => ({
   key, label, width, numeric: shifts.includes(key),
-  defaultFormat: { align: key === 'workContent' ? 'left' : 'center', shrink: true,
+  defaultFormat: { align: ['workContent', 'remark'].includes(key) ? 'left' : 'center', shrink: true,
     ...(shifts.includes(key) && { fill: '#fff5cf' }) },
   // Validate the complete change set before publishing a paste or fill.
   convertInput: value => String(value ?? ''),
@@ -46,7 +46,7 @@ function shiftInput(input) {
 export function patchWorkerSheet(rows, changes) {
   const edits = new Map();
   for (const { id, key, value } of changes) {
-    if (!fields.includes(key)) throw Error('출력일보의 A~G열에 입력해 주세요.');
+    if (!fields.includes(key)) throw Error('출력일보 입력 항목을 확인해 주세요.');
     if (!edits.has(id)) edits.set(id, {});
     edits.get(id)[key] = shifts.includes(key) ? shiftInput(value) : String(value ?? '');
   }
@@ -54,8 +54,11 @@ export function patchWorkerSheet(rows, changes) {
     const edit = edits.get(row.id);
     if (!edit) return row;
     const existing = hasData(row);
-    if (!existing && !Object.values(edit).some(filled)) return row;
+    const remark = edit.remark ?? row.remark;
+    const memoOnly = () => filled(remark) ? { id: row.id, remark } : { id: row.id };
+    if (!existing && !hasData(edit)) return remark === row.remark ? row : memoOnly();
     let result = existing ? row : { id: row.id, day: 1, night: 0 };
+    if (remark !== undefined) result = { ...result, remark };
     for (const key of textFields) {
       if (Object.hasOwn(edit, key)) result = changeWorkerField(result, key, edit[key]);
     }
@@ -63,7 +66,7 @@ export function patchWorkerSheet(rows, changes) {
     // and identity. A shift-only edit on a blank row still supports formulas.
     if (textFields.some(key => Object.hasOwn(edit, key)) &&
         !textFields.some(key => filled(result[key])) &&
-        !shifts.some(key => filled(edit[key]))) return { id: row.id };
+        !shifts.some(key => filled(edit[key]))) return memoOnly();
     const formulas = { ...row._formulas };
     for (const key of shifts) {
       if (!Object.hasOwn(edit, key)) continue;
@@ -75,7 +78,7 @@ export function patchWorkerSheet(rows, changes) {
       }
     }
     if (Object.keys(formulas).length) return { ...result, _formulas: formulas };
-    if (!hasData(result)) return { id: row.id };
+    if (!hasData(result)) return memoOnly();
     if (!row._formulas) return result;
     result = { ...result };
     delete result._formulas;
@@ -91,8 +94,8 @@ export function patchWorkerSheet(rows, changes) {
     if (pending.has(cell)) throw Error('공수 수식이 순환 참조합니다.');
     pending.add(cell);
     const value = evaluateExpression(expression, (address, sheet) => {
-      const match = /^([A-G])(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
-      if (!match || sheet) throw Error('같은 출력일보의 A~G열을 참조해 주세요.');
+      const match = /^([A-H])(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
+      if (!match || sheet) throw Error('같은 출력일보의 A~H열을 참조해 주세요.');
       return resolve(Number(match[2]) - DAILY_FIRST_ROW, fields[match[1].charCodeAt(0) - 65]);
     }, { scalar: true });
     if (!Number.isFinite(value) || value < 0) throw Error('주간·야간 공수 계산 결과를 확인해 주세요.');

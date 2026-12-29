@@ -17,7 +17,7 @@ import {
 const DailyWorkerWorksheet = lazy(() => import('./DailyWorkerWorksheet.jsx'));
 const columns = [
   ['job', '구분'], ['name', '성명'], ['process', '공정'], ['location', '위치'],
-  ['workContent', '작업내용'], ['day', '주간'], ['night', '야간'],
+  ['workContent', '작업내용'], ['day', '주간'], ['night', '야간'], ['remark', '비고'],
 ];
 
 function previousDate(date) {
@@ -63,8 +63,8 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
                 )}
               />
             ) : (
-              <input {...attrs} value={row[field]} onChange={event => update(event.target.value)}
-                {...(col >= 5 ? { type: 'number', min: 0, step: 0.5 } : {})} />
+              <input {...attrs} value={row[field] ?? ''} onChange={event => update(event.target.value)}
+                {...(field === 'day' || field === 'night' ? { type: 'number', min: 0, step: 0.5 } : {})} />
             )}
             {field === 'name' && identity.needsChoice && (
               <select className="daily-identity" aria-label={`${index + 1}행 근로자DB 동명이인 선택`}
@@ -85,7 +85,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 
 export default function DailyWorkerGrid({
   workers, updateWorkers, reportDate, savedData, options, actions, directory, projectName, save,
-  excel, openExcel, closed, zoom, setZoom, attendance,
+  excel, openExcel, closed, zoom, setZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const toast = useDashboardToast();
   const root = useRef(null);
@@ -126,7 +126,7 @@ export default function DailyWorkerGrid({
     }
     const row = Number(input.dataset.workerRow);
     const col = Number(input.dataset.workerColumn);
-    const target = nextWorkerCell(row, col, key, event.shiftKey, count);
+    const target = nextWorkerCell(row, col, key, event.shiftKey, count, columns.length);
     if (open && key === 'Tab') edit(row, columns[col][0], workerAutocompleteCommitValue(input));
     if (!target && !['ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return;
     event.preventDefault();
@@ -205,7 +205,7 @@ export default function DailyWorkerGrid({
       {excel ? (
         <Suspense fallback={<div className="daily-empty" role="status">엑셀 편집기를 여는 중입니다.</div>}>
           <DailyWorkerWorksheet key={sheetRevision} ref={setSheet}
-            {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance }} />
+            {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance, sheetNotes, setNoteDraft }} />
         </Suspense>
       ) : !count ? (
         <div className="daily-empty">
