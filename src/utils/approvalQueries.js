@@ -65,6 +65,7 @@ export const fetchPendingApprovalSummary = async () => {
         waiting: 0,
         weekly: 0,
         proposal: 0,
+        labor: 0,
         other: 0,
       },
     };
@@ -84,6 +85,7 @@ export const fetchPendingApprovalSummary = async () => {
     waiting: 0,
     weekly: 0,
     proposal: 0,
+    labor: 0,
     other: 0,
   };
 
@@ -92,6 +94,7 @@ export const fetchPendingApprovalSummary = async () => {
     counts.actionable += 1;
 
     if (document.report_type === 'weekly') counts.weekly += 1;
+    else if (document.report_type === 'labor') counts.labor += 1;
     else if (document.report_type === 'proposal') counts.proposal += 1;
     else counts.other += 1;
   });

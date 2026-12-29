@@ -1,3 +1,4 @@
+import LaborApprovalSummary from '../components/LaborApprovalSummary';
 import { savedWeeklyHighlights, WEEKLY_SECTIONS } from '../utils/weeklyReportForm.js';
 import { getWeeklyProcesses } from '../utils/projectProcesses.js';
 import {
@@ -514,6 +515,16 @@ export default function ApprovalReportViewer({
     }
   };
 
+  if (request?.report_type === 'labor') {
+    return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="sm" onClose={onClose}>
+      <DialogTitle>노임 내역서 · {request.payload?.month}</DialogTitle>
+      <DialogContent dividers>
+        <Typography sx={{mb:2}}>{request.project_name} · {request.requester_name} · {request.payload?.round}차 요청</Typography>
+        <LaborApprovalSummary summary={request.payload?.summary} />
+      </DialogContent>
+      <DialogActions><Button variant="outlined" onClick={onClose}>닫기</Button></DialogActions>
+    </Dialog>;
+  }
   if (request?.report_type === 'proposal') {
     return (
       <Dialog className="erp-dialog pr-dialog pr-preview" open={open} fullWidth maxWidth="md"

@@ -19,6 +19,7 @@ import { writeProposalAmount } from '../utils/approvalReportExcel.js';
 import ApprovalReportViewer from './ApprovalReportViewer.jsx';
 import './ProposalReport.css';
 import ExcelJS from 'exceljs';
+import useApprovalLine from '../hooks/useApprovalLine.js';
 import ApprovalRequestDialog from './ApprovalRequestDialog.jsx';
 import KoreanDatePicker from '../components/KoreanDatePicker.jsx';
 import { fetchReportApprovalStatus } from '../utils/approvalQueries.js';
@@ -84,7 +85,11 @@ export default function ProposalReportEditor({
   const [preview, setPreview] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [approvalMode, setApprovalMode] = useState(null);
-  const [approvers, setApprovers] = useState([null, null, null]);
+  const [chosenLine, setChosenLine] = useState(null);
+  const priorLine = editingDocument?.approval_steps?.map(step => step.approver_user_id) || [];
+  const preferredLine = chosenLine ?? priorLine;
+  const previewLine = useApprovalLine(projectName, 'proposal', preferredLine);
+  const approvers = previewLine.selected;
   const [approvalStatus, setApprovalStatus] = useState(
     editingDocument || null,
   );
@@ -230,7 +235,7 @@ export default function ProposalReportEditor({
 
   const handleReset = () => {
     setResetOpen(false);
-    setApprovers([null, null, null]);
+    setChosenLine([]);
     setTitle('');
     setReportDate(getTodayKey());
     setReportLines(createInitialLines());
@@ -510,7 +515,7 @@ export default function ProposalReportEditor({
         onProposalDownload={handleDownloadExcel} />}
       <Dialog className="erp-dialog pr-dialog" open={resetOpen} maxWidth="xs" fullWidth onClose={() => setResetOpen(false)}>
         <DialogTitle>품의 보고 초기화</DialogTitle>
-        <DialogContent dividers>작성 중인 내용과 선택한 결재선을 모두 비우시겠습니까?</DialogContent>
+        <DialogContent dividers>작성 내용과 이번 문서의 결재자 선택을 초기화할까요? 저장한 대표 결재선은 유지됩니다.</DialogContent>
         <DialogActions>
           <Button variant="outlined" onClick={() => setResetOpen(false)}>취소</Button>
           <Button variant="contained" onClick={handleReset}>초기화</Button>
@@ -518,8 +523,8 @@ export default function ProposalReportEditor({
       </Dialog>
       {approvalMode && !approvalLocked && (
         <ApprovalRequestDialog
-          approvers={approvers} onChoose={setApprovers} chooseOnly={approvalMode === 'choose'}
-          onClose={() => setApprovalMode(null)} onSubmitted={onBackToList}
+          approvers={preferredLine} onChoose={setChosenLine} chooseOnly={approvalMode === 'choose'}
+          onClose={() => {setApprovalMode(null);previewLine.reload();}} onSubmitted={onBackToList}
           reportType="proposal" reportTitle={`품의 보고 - ${title || '제목 미작성'}`}
           reportKey={approvalReportKey} projectName={projectName} requesterName={authorName}
           documentId={documentId} payload={reportPayload}

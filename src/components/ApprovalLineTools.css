@@ -1,0 +1,13 @@
+.approval-line-tools {
+  display:grid; gap:6px; margin:8px 0; padding:10px 12px;
+  font-size:12px; line-height:1.5; color:#314e69; background:#f5f8fc;
+  border:1px solid #cedded; border-radius:4px;
+}
+.approval-line-tools > div {display:flex; align-items:center; gap:5px; flex-wrap:wrap}
+.approval-line-tools > div > :first-child {margin-right:auto}
+.approval-line-tools > div > button {
+  border:1px solid #b7cde2; border-radius:3px; min-height:28px; padding:3px 8px;
+  background:white; color:#174d7d; font:inherit; cursor:pointer;
+}
+.approval-line-tools > div > button:hover:enabled {background:#e5f0fb}
+.approval-line-tools > div > button:disabled {opacity:.55; cursor:default}

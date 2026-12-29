@@ -30,6 +30,7 @@ const STEP_STATUS = {
 const ACTION_LABEL = { approve: '승인', reject: '반려', delete: '삭제' };
 
 function StatusTag({ item, detail = false }) {
+  if (item.approval_requests?.status === 'cancelled') return <span className="approval-tag">결재 취소</span>;
   const group = detail && item.approval_requests?.status === 'rejected' ? 'rejected' : getInboxItemFilter(item);
   const label = group === 'approval-completed' && item.approval_requests?.status !== 'approved'
     ? '내 승인 완료' : INBOX_FILTERS.find(filter => filter.value === group)?.label;
@@ -228,7 +229,7 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const request = active?.approval_requests;
   const steps = stepsByRequest[active?.request_id] || [];
   const actionable = active && getInboxItemFilter(active) === 'approval-waiting';
-  const supported = ['weekly', 'proposal'].includes(request?.report_type);
+  const supported = ['weekly', 'proposal', 'labor'].includes(request?.report_type);
   const rejected = request?.status === 'rejected';
   const rejectedStep = rejected && steps.find(step => step.status === 'rejected');
   const busy = !!actingRequestId || !!deletingRequestId || loading || loadFailed;
@@ -447,6 +448,10 @@ export default function ApprovalInbox({ title = '결재함' }) {
               <dl className="approval-meta">
                 <dt>현장명</dt><dd>{request.project_name || '-'}</dd>
                 <dt>요청자</dt><dd>{request.requester_name || '-'}</dd>
+                {request.report_type === 'labor' && <>
+                  <dt>결재 회차</dt><dd>{request.payload?.round}차 요청</dd>
+                  <dt>지급합계</dt><dd>{request.payload?.summary?.paymentAmount?.toLocaleString('ko-KR')}원</dd>
+                </>}
                 <dt>요청 일시</dt><dd>{formatDateTime(request.created_at)}</dd>
               </dl>
               <Button variant="outlined" size="small" fullWidth startIcon={<VisibilityOutlinedIcon />}

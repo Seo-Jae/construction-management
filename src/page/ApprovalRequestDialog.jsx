@@ -1,13 +1,13 @@
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert, Autocomplete, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField,
 } from '@mui/material';
 import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { invokeApprovalFunction } from '../utils/approvalFunction.js';
-import { listApprovalCandidates } from '../utils/reportDocuments.js';
-import { availableApprovers } from '../utils/proposalReport.js';
+import useApprovalLine from '../hooks/useApprovalLine.js';
+import ApprovalLineTools from '../components/ApprovalLineTools.jsx';
 
 const SLOT_LABELS = ['1차 결재자', '2차 결재자', '3차 결재자'];
 
@@ -26,69 +26,20 @@ export default function ApprovalRequestDialog({
   onSubmitted,
 }) {
   const notify = useDashboardToast();
-  const [candidates, setCandidates] = useState([]);
-  const [selected, setSelected] = useState([null, null, null]);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    listApprovalCandidates().then(rows => {
-      if (!active) return;
-      setCandidates(rows);
-      setSelected(availableApprovers(approvers, rows));
-    }).catch(error => {
-      if (active) setErrorMessage(error?.message || '결재자 명단을 불러오지 못했습니다.');
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [approvers]);
-
-  const selectedIds = useMemo(
-    () => selected.filter(Boolean).map((candidate) => candidate.userId),
-    [selected],
-  );
-
-  const optionsForSlot = (slotIndex) =>
-    candidates.filter(
-      (candidate) =>
-        selected[slotIndex]?.userId === candidate.userId ||
-        !selectedIds.includes(candidate.userId),
-    );
-
-  const handleSelect = (slotIndex, candidate) => {
-    setSelected((previous) => {
-      const next = [...previous];
-      next[slotIndex] = candidate;
-
-      if (!candidate) {
-        for (let index = slotIndex + 1; index < next.length; index += 1) {
-          next[index] = null;
-        }
-      }
-
-      return next;
-    });
-    setErrorMessage('');
-  };
+  const route = useApprovalLine(projectName, reportType, approvers);
+  const {selected, candidates, loading} = route;
+  const busy = submitting || route.saving;
+  const optionsForSlot = index => candidates.filter(option =>
+    selected[index] === option || !route.ids.includes(option.userId));
 
   const handleSubmit = async () => {
+    if (busy || !route.valid) return;
     const orderedApprovers = selected.filter(Boolean);
 
-    if (orderedApprovers.length === 0 || !selected[0]) {
-      setErrorMessage('1차 결재자를 선택해주세요.');
-      return;
-    }
-
-    if (selected[2] && !selected[1]) {
-      setErrorMessage('3차 결재자를 지정하려면 2차 결재자를 먼저 선택해주세요.');
-      return;
-    }
-
     if (chooseOnly) {
-      onChoose(selected);
+      onChoose(route.ids);
       onClose();
       return;
     }
@@ -128,25 +79,27 @@ export default function ApprovalRequestDialog({
   };
 
   return (
-    <Dialog open className="erp-dialog pr-dialog" fullWidth maxWidth="sm" onClose={submitting ? undefined : onClose}>
+    <Dialog open className="erp-dialog pr-dialog" fullWidth maxWidth="sm" onClose={busy ? undefined : onClose}>
       <DialogTitle>
         {chooseOnly ? '결재 순서 지정' : '결재 요청'}
-        <DialogCloseButton onClick={onClose} disabled={submitting} />
+        <DialogCloseButton onClick={onClose} disabled={busy} />
       </DialogTitle>
       <DialogContent dividers>
         <div className="pr-reason">
           <strong>{reportTitle}</strong>
           <small>{projectName} · {requesterName}</small>
         </div>
+        <ApprovalLineTools line={route} disabled={submitting}/>
         {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
         {loading ? <div className="pr-empty"><CircularProgress size={20} /> 결재자 조회 중…</div>
-          : !candidates.length && !errorMessage ? <Alert severity="warning">선택할 수 있는 활성 회원이 없습니다.</Alert>
+          : route.failure ? null
+          : !candidates.length ? <Alert severity="warning">선택할 수 있는 활성 회원이 없습니다.</Alert>
           : SLOT_LABELS.map((label, index) => (
             <Autocomplete
               key={label} size="small" sx={{ mt: 2 }}
               value={selected[index]} options={optionsForSlot(index)}
-              disabled={submitting || (index > 0 && !selected[index - 1])}
-              onChange={(_, candidate) => handleSelect(index, candidate)}
+              disabled={busy || (index > 0 && !selected[index - 1])}
+              onChange={(_, candidate) => {setErrorMessage('');route.change(index, candidate?.userId);}}
               getOptionLabel={option => `${option.fullName} · ${option.position}`}
               getOptionKey={option => option.userId}
               isOptionEqualToValue={(option, value) => option.userId === value.userId}
@@ -157,8 +110,8 @@ export default function ApprovalRequestDialog({
           ))}
       </DialogContent>
       <DialogActions>
-        <Button variant="outlined" onClick={onClose} disabled={submitting}>취소</Button>
-        <Button variant="contained" onClick={handleSubmit} disabled={loading || submitting || !candidates.length}
+        <Button variant="outlined" onClick={onClose} disabled={busy}>취소</Button>
+        <Button variant="contained" onClick={handleSubmit} disabled={busy || !route.valid}
           startIcon={chooseOnly ? null : <SendOutlinedIcon />}>
           {chooseOnly ? '결재선 적용' : submitting ? '요청 중…' : '결재 요청'}
         </Button>

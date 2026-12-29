@@ -17,10 +17,13 @@ import {WorkbookLaborCover,WorkbookPayrollDeductions} from './WorkbookPayrollDed
 import WorkbookTeamLaborAllocation from './WorkbookTeamLaborAllocation';
 import WorkbookLaborAllocation from './WorkbookLaborAllocation';
 import WorkbookExpenseLedgerLink from './WorkbookExpenseLedgerLink';
+import WorkbookApprovalDialog from './WorkbookApprovalDialog';
+import useLaborApproval from './useLaborApproval';
+import {laborApprovalLabel, laborCloseBlock, canRequestLaborApproval, notifyLaborApprovalChange} from '../utils/laborApproval';
 import WorkbookWorkerImportReview from './WorkbookWorkerImportReview';
 import WorkbookMonthlyPayments from './WorkbookMonthlyPayments';
 import {monthlyLaborPaymentGroups} from '../utils/laborPaymentReview';
-import {isWorkbookConnectionError,submitWorkbookMonthClose} from '../utils/laborWorkbookMonthClose';
+import {submitWorkbookMonthClose} from '../utils/laborWorkbookMonthClose';
 import WorkbookTeamManager from './WorkbookTeamManager';
 import {patchWorkbookCells,recalculateWorkbook,workbookFormulaReferences,withCellFormulas,pruneEmptyConstructionTeams,removeWorkbookRows,workbookMonths,upgradeWorkbookWorksheetLayouts,isPayrollCarryoverCandidate,removeUntouchedPayrollCarryover} from '../utils/laborWorkbookCells';
 import LaborMonthNavigation from './LaborMonthNavigation';
@@ -160,6 +163,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   }
   // Keep the previous teams available until the assignment is reflected or saved.
   const pendingConstructionAssignments=useRef(new Map());
+  const [savedRevision,setSavedRevision]=useState(0);
   const stateRef=useRef(null),dirtyRef=useRef(false),revision=useRef(0),mounted=useRef(true),operation=useRef(false);
   useEffect(()=>{mounted.current=true;let cancelled=false;async function load(){try{
     const [document,months,draftList]=await Promise.all([supabase.from('labor_workbooks').select('snapshot,revision').eq('project_name',projectName).maybeSingle(),supabase.from('labor_workbook_months').select('month,closed_at,payments:snapshot->payments').eq('project_name',projectName).order('month',{ascending:false}),supabase.from('labor_workbook_drafts').select('month').eq('project_name',projectName)]);
@@ -170,13 +174,13 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
     const cleaned=await preparePayrollSnapshot(next,months.data||[]);
     if(cancelled)return;
     pendingConstructionAssignments.current.clear();
-    next=prepareDraft(cleaned,cleaned!==next);stateRef.current=next;setState(next);setPersisted(Boolean(document.data));setMonthConfigured(Boolean(document.data));revision.current=document.data?.revision||0;setArchives(months.data||[]);setDrafts(draftList.data||[]);
+    next=prepareDraft(cleaned,cleaned!==next);stateRef.current=next;setState(next);setPersisted(Boolean(document.data));setMonthConfigured(Boolean(document.data));revision.current=document.data?.revision||0;setSavedRevision(revision.current);setArchives(months.data||[]);setDrafts(draftList.data||[]);
     lastSavedWorkbook.current=document.data?next:null;
   }catch(e){if(!cancelled)setError(e.message);}}load();return()=>{cancelled=true;mounted.current=false;};},[projectName,initialSource]);
   return {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,loadConstructionRecords,quantityLoadError,commitQuantityRecords,
-    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft};
+    stateRef,dirtyRef,revision,savedRevision,setSavedRevision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft};
 }
 
 function openWorkbookPopup(source,name,title,{width=1480,height=860}={}){
@@ -273,7 +277,7 @@ function LaborWorkbookView(props) {
   const {persisted,setPersisted,monthConfigured,setMonthConfigured,state,setState,dirty,setDirty,busy:workbookBusy,setBusy,loadError,
     drafts,setDrafts,archives,setArchives,history,setHistory,historyMonth,setHistoryMonth,undo,setUndo,redo,setRedo,
     saveProgress,setSaveProgress,savingDocument,lastSavedWorkbook,sourceRef,liveConstruction,records,loadConstruction,loadConstructionRecords,quantityLoadError,commitQuantityRecords,
-    stateRef,dirtyRef,revision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft}=session;
+    stateRef,dirtyRef,revision,savedRevision,setSavedRevision,mounted,operation,pendingConstructionAssignments,draftNeedsSave,preparePayrollSnapshot,prepareDraft}=session;
   const {editor,payment:pendingPayment,approved,initial}=windowView;
   const busy=workbookBusy||contract.busy;
   const file=useRef(null);
@@ -304,6 +308,10 @@ function LaborWorkbookView(props) {
   useEffect(()=>bindWorkbookMiddlePan(workspaceRef.current,popup),[popup]);
   useEffect(()=>{const warn=e=>{if((isOnlyView()&&dirtyRef.current||pendingPayment.current)&&!approved.current){e.preventDefault();e.returnValue='';}};popup.addEventListener('beforeunload',warn);return()=>popup.removeEventListener('beforeunload',warn);},[popup,getViews]);
   const displayed=history||state, editable=canManage&&!history&&!busy;
+  const [approvalDialog,setApprovalDialog]=useState(false);
+  const {approval,refresh:refreshApproval}=useLaborApproval(popup,projectName,persisted&&!history?state?.month:null,savedRevision);
+  const unsaved=dirty||contract.dirty||!persisted;
+  const closeBlock=laborCloseBlock({canCloseMonth,status:approval.status,dirty:unsaved});
   const feedbackFor=sheet=>!history&&cellFeedback?.sheet===sheet&&cellFeedback.draft===state?cellFeedback:undefined;
   const monthlyPayments=useMemo(()=>monthlyLaborPaymentGroups(displayed?.payments),[displayed?.payments]);
   const paymentHistory=useMemo(()=>closedConstructionPayments(archives,displayed?.month),[archives,displayed?.month]);
@@ -566,6 +574,13 @@ function LaborWorkbookView(props) {
     const changedQuantities=Object.values(quantityEdits??{});
     const source=changedQuantities.length?buildConstructionSource({...records,buildingConfigs,month:original.month,quantityEdits}):
       sourceRef.current?.month===original.month?sourceRef.current:original.systemConstruction;
+    // A different closer must not overwrite the approved author or construction snapshot.
+    const underReview=['pending','approved'].includes(approval.status);
+    if(!dirtyRef.current&&!changedQuantities.length&&
+      (underReview||['loading','stale','error'].includes(approval.status)))return original;
+    if(underReview&&!await confirmIn(popup,'저장하면 기존 결재가 취소되어 다시 결재를 받아야 합니다. 변경 내용을 저장하시겠습니까?')){
+      throw Error('저장을 취소했습니다. 변경 내용은 작성 화면에 남아 있습니다.');
+    }
     if(original===lastSavedWorkbook.current&&source===original.systemConstruction&&!draftNeedsSave.current&&!hasSignatureChange(original))return original;
     const snapshot={
       ...document,systemConstruction:source,
@@ -589,10 +604,11 @@ function LaborWorkbookView(props) {
       setRedo(rebase);
     }
     draftNeedsSave.current=false;
+    if(underReview)notifyLaborApprovalChange();
     for(const [key,change] of pendingAtSave){
       if(pendingConstructionAssignments.current.get(key)===change)pendingConstructionAssignments.current.delete(key);
     }
-    revision.current=data.revision;lastSavedWorkbook.current=snapshot;setPersisted(true);if(stateRef.current===original){stateRef.current=snapshot;setState(snapshot);dirtySet(false);}return snapshot;
+    revision.current=data.revision;setSavedRevision(revision.current);lastSavedWorkbook.current=snapshot;setPersisted(true);if(stateRef.current===original){stateRef.current=snapshot;setState(snapshot);dirtySet(false);}return snapshot;
   }
   async function saveBoth(snapshot,{showProgress=true}={}){
     if(anyPendingPayment())throw Error('입력한 노무지급 내역을 먼저 문서에 반영해 주세요.');
@@ -679,54 +695,73 @@ function LaborWorkbookView(props) {
     if(failure)throw failure;
     const snapshot=await restoreWorkbookConstruction(data.snapshot);
     const cleaned=await preparePayrollSnapshot(snapshot,archives);
-    data.snapshot=prepareDraft(cleaned,cleaned!==snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;
+    data.snapshot=prepareDraft(cleaned,cleaned!==snapshot);stateRef.current=data.snapshot;lastSavedWorkbook.current=data.snapshot;setState(data.snapshot);revision.current=data.revision;setSavedRevision(revision.current);
     setDrafts(list=>[...list.filter(row=>row.month!==previous),{month:previous}]);
     setHistory(null);setHistoryMonth('');sourceRef.current=null;setUndo([]);setRedo([]);setSub('');setWorkerTarget(null);dirtySet(false);
     setToast(month.replace('-','년 ')+'월 작성본을 열었습니다.');
   }
+  async function requestApproval(approvers){
+    if(!editable||operation.current||savingDocument.current||!canRequestLaborApproval(approval.status)){
+      throw Error('문서 상태와 작성 권한을 확인하세요.');
+    }
+    requireSavedDocument('결재 요청');
+    operation.current=true;
+    setBusy(true);
+    try{
+      const original=stateRef.current;
+      const source=await loadConstruction(true);
+      if(original!==stateRef.current||savedRevision!==revision.current)throw Error('문서가 변경되었습니다. 다시 시도하세요.');
+      sourceRef.current=source;
+      const snapshot=await saveWorkspace();
+      if(stateRef.current!==snapshot||dirtyRef.current)throw Error('변경된 문서를 다시 저장하세요.');
+      const {error:failure}=await supabase.rpc('submit_labor_approval_v1',{
+        p_project:projectName,p_month:snapshot.month,p_revision:revision.current,
+        p_posting:costPosting(snapshot),p_approvers:approvers,
+      });
+      if(failure)throw failure;
+      setApprovalDialog(false);
+      setToast('노임 내역서 결재를 요청했습니다.');
+      notifyLaborApprovalChange();
+    }finally{
+      operation.current=false;
+      if(mounted.current)setBusy(false);
+    }
+  }
   const monthControls=displayed&&<div className="lw-month-controls">
     <LaborMonthNavigation popup={popup} month={displayed.month} activeMonth={state.month} drafts={drafts} archives={archives}
       unconfigured={!monthConfigured} disabled={busy||!canManage} onChange={month=>action(()=>moveMonth(month))}/>
-    <button type="button" disabled={!editable||!canCloseMonth}
-      title={canCloseMonth?undefined:'이 현장의 노임 월마감 권한이 필요합니다.'}
+    {!history&&<button type="button" disabled={busy||approval.status==='loading'||(!canManage&&approval.status==='draft')}
+      onClick={()=>{
+        if(approval.status==='error'){refreshApproval();return;}
+        if(approval.status==='stale'){setError('저장본이 변경됐습니다. 문서를 다시 열어 주세요.');return;}
+        setApprovalDialog(true);
+      }} title={approval.message||'노임 내역서 결재 순서 및 상태 확인'}>
+      {!canManage&&canRequestLaborApproval(approval.status)?'결재 현황':laborApprovalLabel[approval.status]}
+    </button>}
+    <button type="button" disabled={!editable||Boolean(closeBlock)} title={closeBlock||'월마감'}
       onClick={()=>{setError('');setClosePreview(true);}}>월마감</button>
   </div>;
   async function closeMonth(){
     if(!canCloseMonth||!editable)throw Error('현재 문서를 월마감할 권한이 없습니다.');
+    if(closeBlock)throw Error(closeBlock);
     requireSavedDocument('월마감');
     const report=(percent,detail)=>setCloseProgress({percent,detail});
     try{
-      report(15,'마감에 필요한 시공현황을 불러오고 있습니다.');
-      let source;
-      try{
-        source=await loadConstruction(true);
-        sourceRef.current=source;
-        if(draftNeedsSave.current){
-          report(40,'마감에 필요한 문서 변경분을 저장하고 있습니다.');
-          await saveWorkspace();
-        }
-      }catch(error){
-        if(isWorkbookConnectionError(error,error.status)){
-          throw Error('마감 준비 중 서버 응답을 받지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
-        }
-        throw error;
-      }
-
+      // Use exactly the saved, approved version.
       report(65,'이월할 시공현황과 노임 지급액을 확인하고 있습니다.');
       const closing=stateRef.current;
       const issues=validateWorkbook(closing,{closing:true});if(issues.length)throw Error(issues.join('\n'));
       const posting=costPosting(closing);
-      const construction=await packConstructionSource(source);
       report(80,'서버에서 마감본을 저장하고 다음 달로 이월하고 있습니다.');
       const data=await submitWorkbookMonthClose(supabase,{
-        project:projectName,month:closing.month,revision:revision.current,posting,construction,author:loginName,
+        project:projectName,month:closing.month,revision:revision.current,posting,
       },()=>report(92,'서버에 저장된 마감 결과를 확인하고 있습니다.'));
       const restored=await restoreWorkbookConstruction(data.snapshot);
       const normalized=normalizePayrollPrintRows(restored,closing.payroll);
       const next=prepareDraft(normalized,normalized!==restored);
       stateRef.current=next;
       lastSavedWorkbook.current=next;
-      revision.current=data.revision;
+      revision.current=data.revision;setSavedRevision(revision.current);
       setState(next);
       dirtySet(false);
       setUndo([]);
@@ -1020,7 +1055,7 @@ function LaborWorkbookView(props) {
     setError('');
   }
   const addable=['workers','payroll','expenses','adjustments','units','specialFloors','payments'].includes(viewId);
-  const closeIssues=closePreview&&state?validateWorkbook(state,{closing:true}):[];
+  const closeIssues=closePreview&&state?[closeBlock,...validateWorkbook(state,{closing:true})].filter(Boolean):[];
   const closeSummary=useMemo(()=>{
     if(!closePreview||!state)return null;
     const ledger=ledgerRows(state);
@@ -1240,6 +1275,8 @@ function LaborWorkbookView(props) {
       <input ref={file} hidden type="file" accept={viewId==='workers'?'.xlsx,.xlsm':'.xlsx'} onChange={upload} onCancel={discardPreparedWorkerImport}/>
     </section>}
     {saveProgress&&<WorkbookSaveProgress progress={saveProgress} onDismiss={()=>{if(saveProgress.error)setError('');setSaveProgress(null);}}/>}
+    {approvalDialog&&state&&!history&&<WorkbookApprovalDialog key={state.month} project={projectName} state={state}
+      approval={approval} canManage={canManage} dirty={unsaved} onSubmit={requestApproval} onClose={()=>setApprovalDialog(false)}/>}
     {workerImport&&<WorkbookWorkerImportReview key={workerImport.version} review={workerImport.review} refreshed={workerImport.version>0} error={workerImport.error}
       onApply={applyWorkerImportReview} onClose={()=>setWorkerImport(null)}/>}
     {workerImportProgress&&<WorkbookSaveProgress mode="upload" progress={workerImportProgress} onDismiss={()=>setWorkerImportProgress(null)}/>}
