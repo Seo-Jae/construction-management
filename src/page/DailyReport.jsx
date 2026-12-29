@@ -366,18 +366,25 @@ function DailyReportDate({
   };
   const save = async () => {
     if (saving || !dirty || closed) return false;
+    const address = (i, column) => {
+      if (!excel) return (i + 1) + '행';
+      const positions = (noteDraft ?? saved?.sheetNotes)?.positions;
+      const index = positions?.find(([id]) => id === workers[i].id)?.[1] ?? i;
+      return column + (DAILY_FIRST_ROW + index);
+    };
     const badJob = workers.findIndex(row => !isDailyReportJob(row.job));
     if (badJob !== -1) {
-      const positions = (noteDraft ?? saved?.sheetNotes)?.positions;
-      const index = positions?.find(([id]) => id === workers[badJob].id)?.[1] ?? badJob;
-      const where = excel ? 'A' + (DAILY_FIRST_ROW + index) : (badJob + 1) + '행';
-      toast(where + '의 구분을 회사에서 제공한 목록에서 선택해 주세요.', 'warning');
+      toast(address(badJob, 'A') + '의 구분을 회사에서 제공한 목록에서 선택해 주세요.', 'warning');
       return false;
     }
     const prepared = prepareWorkersForSave(workers);
     const invalid = prepared.findIndex(row => !String(row.name).trim() || !row.process ||
       !Number.isFinite(row.day) || !Number.isFinite(row.night) || row.day < 0 || row.night < 0);
     if (invalid !== -1) {
+      if (!prepared[invalid].process) {
+        toast(address(invalid, 'C') + '에 공정을 선택하거나 직접 입력해 주세요.', 'warning');
+        return false;
+      }
       toast(`${invalid + 1}행의 구분, 성명, 공정과 주간·야간 공수를 확인해 주세요.`, 'warning');
       return false;
     }

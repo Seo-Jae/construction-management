@@ -12,23 +12,37 @@ export function isDailyReportJob(value) {
   return ATTENDANCE_TRADE_OPTIONS.includes(String(value ?? '').trim());
 }
 
-export function dailyWorkerOptions(reports, siteProcesses) {
+// Suggestions only. Never use this list to validate or rewrite a saved C value.
+export const DAILY_STANDARD_PROCESSES = Object.freeze([
+  '소장', '관리자', '직영', '바닥먹', '허리먹', '단열', '합지', '경량골조', '경량석고',
+  '세대천정', '공용홀천정', '1차몰딩', '2차몰딩', '1차 걸레받이', '2차 걸레받이',
+  '수장', '그라스크로스', '양중', '신호수', '외주', '용역', '기타',
+]);
+
+const details = new Map([
+  ['먹매김', ['바닥먹', '허리먹']],
+  ['경량벽체', ['경량골조', '경량석고']],
+  ['몰딩', ['1차몰딩', '2차몰딩']],
+  ['걸레받이', ['1차 걸레받이', '2차 걸레받이']],
+]);
+
+export function defaultWorkerProcess(job) {
+  return details.has(job) ? '' : job;
+}
+
+export function dailyWorkerOptions(reports) {
   const history = dailyReportSuggestions(reports, 'job', ATTENDANCE_TRADE_OPTIONS, normalizeDailyReportJob);
   return {
     job: history.filter(isDailyReportJob),
-    // C continues to offer all historical choices and accepts free text.
-    process: dailyReportSuggestions(reports, 'process', [...ATTENDANCE_TRADE_OPTIONS, ...siteProcesses, ...history]),
+    process: DAILY_STANDARD_PROCESSES,
   };
 }
 
-const related = new Map([
-  ['먹매김', ['바닥먹', '허리먹']], ['단열', ['합지']],
-  ['몰딩', ['1차몰딩', '2차몰딩']], ['걸레받이', ['1차 걸레받이', '2차 걸레받이']],
-]);
+const related = new Map([...details, ['단열', ['합지']], ['수장', ['그라스크로스']]]);
 
 export function processChoices(job, options) {
   const group = normalizeDailyReportJob(job);
-  const values = new Set([...options.process, ...options.job]);
+  const values = new Set(options.process);
   const suggested = new Set([group, ...(related.get(group) ?? [])].filter(name => name && values.has(name)));
   for (const name of values) if (group && normalizeDailyReportJob(name) === group) suggested.add(name);
   return { values: [...suggested, ...[...values].filter(name => !suggested.has(name))], suggested };

@@ -1,5 +1,5 @@
 import { normalizeDailyReportJob } from './dailyReportCalendar.js';
-import { isDailyReportJob } from './dailyReportSuggestions.js';
+import { defaultWorkerProcess, isDailyReportJob } from './dailyReportSuggestions.js';
 
 // A copied row is a new entry. Keep any historical assignment in C, but
 // leave an unknown category for the author to choose instead of guessing.
@@ -21,10 +21,10 @@ export function editableWorkers(workers, copying = false) {
   });
 }
 
-// A different process is already unambiguous. Remember an explicit choice
-// when it happens to match the job, including after a later job change.
+// Preserve historical C values even when they match a category that is
+// no longer auto-filled. A manual choice may also match a current default.
 export function hasChosenProcess(row) {
-  return !!String(row.process ?? '').trim() && (row.manualProcess === true || row.process !== row.job);
+  return !!String(row.process ?? '').trim() && (row.manualProcess === true || row.process !== defaultWorkerProcess(row.job));
 }
 
 function setTrade(row, job, process, manual) {
@@ -38,7 +38,7 @@ export function changeWorkerField(row, field, value) {
   if (field === 'process') return setTrade(row, row.job, value, true);
   if (field === 'job') {
     const manual = hasChosenProcess(row);
-    return setTrade(row, value, manual ? row.process : value, manual);
+    return setTrade(row, value, manual ? row.process : defaultWorkerProcess(value), manual);
   }
   if (row[field] === value) return row;
   if (field === 'name' && row.workbookWorkerId) {

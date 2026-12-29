@@ -958,9 +958,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     && ['daily','labor-contract','report-weekly','report-expense-resolution','report-approval',
       'labor-statement-settings','payment-claim','progress-input','material-order','material-unit-price'].includes(currentView);
   const needsReportHistory = (allowed || finishing) && (currentView === 'daily' || currentView === 'daily-monthly-workers');
-  const workerOptions = useMemo(() => dailyWorkerOptions(savedData,
-    activeProcessOptions.map(name => processLabels[name] || name)),
-  [savedData, activeProcessOptions, processLabels]);
+  const workerOptions = useMemo(() => dailyWorkerOptions(savedData), [savedData]);
   const [manualStatus, setManualStatus] = useState({});
 
 

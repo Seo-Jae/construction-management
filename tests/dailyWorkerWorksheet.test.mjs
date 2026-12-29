@@ -4,6 +4,8 @@ import { blankWorkerRows, dailyWorkerColumns, patchWorkerSheet, worksheetWorkers
 import { workbookLayout } from '../src/utils/laborWorkbookLayout.js';
 import { editableWorkers, prepareWorkersForSave } from '../src/utils/workerRowEditing.js';
 import { reportDay } from '../src/utils/dailyReportCalendar.js';
+import { reportAttendance } from '../src/utils/dailyReportAttendance.js';
+import { dailyWorkerOptions } from '../src/utils/dailyReportSuggestions.js';
 
 const cells = (row, values) => Object.entries(values).map(([key, value]) => ({ id: row.id, key, value }));
 
@@ -52,7 +54,7 @@ test('roster paste retains existing assignments and fills only missing processes
     ...cells(rows[2], { process: '직영', name: '가상3', job: '경량벽체' }),
     ...cells(rows[3], { job: '먹매김', name: '가상4', process: '  ' }),
   ], 'paste');
-  assert.deepEqual(result.map(r => r.process), ['직영', '단열', '직영', '먹매김']);
+  assert.deepEqual(result.map(r => r.process), ['직영', '단열', '직영', '']);
   assert.equal(reportDay(new Date(2026,11,29), { '26.12.29': {workers:result} }).dayTotal, 4);
   const edited = patchWorkerSheet(result, cells(rows[0], { process: '세대천정' }), 'paste');
   assert.equal(edited[0].process, '세대천정');
@@ -64,12 +66,44 @@ test('explicit C survives a matching job change, saving, reopening and a later j
   const [row] = blankWorkerRows(1);
   const edit = (source, data) => patchWorkerSheet([source], cells(row, data))[0];
   const auto = edit(row, { job: '직영', name: '가상' });
-  assert.equal(edit(auto, { job: '경량벽체' }).process, '경량벽체');
+  assert.equal(edit(auto, { job: '단열' }).process, '단열');
+  assert.equal(edit(auto, { job: '경량벽체' }).process, '');
   for (const manual of [edit(auto, { process: '직영' }),
     edit(edit(auto, { process: '단열' }), { job: '단열' })]) {
     const saved = prepareWorkersForSave(worksheetWorkers([manual]));
     const [reopened] = editableWorkers(JSON.parse(JSON.stringify(saved)));
     assert.equal(edit(reopened, { job: '경량벽체' }).process, manual.process);
+  }
+});
+
+test('new broad jobs await a choice, free text survives save and reopening, attendance counts A only', () => {
+  const jobs = ['먹매김', '경량벽체', '몰딩', '걸레받이'];
+  const rows = blankWorkerRows(jobs.length);
+  const roster = rows.flatMap((row, i) => cells(row, { job: jobs[i], name: '가상' + i }));
+  const entered = patchWorkerSheet(rows, roster, 'paste');
+  assert.deepEqual(entered.map(row => row.process), ['', '', '', '']);
+  const assignments = ['현장 특수 작업', '직영', '몰딩', '1차 걸레받이'];
+  const edited = patchWorkerSheet(entered, rows.flatMap((row, i) => cells(row, { process: assignments[i] })), 'paste');
+  const saved = prepareWorkersForSave(worksheetWorkers(edited));
+  const reopened = editableWorkers(structuredClone(saved));
+  assert.deepEqual(reopened.map(r => r.process), assignments);
+  const reports = { '26.12.28': { workers: saved }, '26.12.29': { workers: reopened } };
+  assert.deepEqual(reportAttendance('26.12.29', reports).filter(r => r.today)
+    .map(r => [r.job, r.today, r.previous, r.total]), jobs.map(job => [job, 1, 1, 2]));
+  assert.deepEqual(dailyWorkerOptions(reports).process, dailyWorkerOptions({}).process);
+});
+
+test('legacy C assignments matching broad labels survive copies, roster pastes and job edits', () => {
+  for (const job of ['먹매김', '경량벽체', '몰딩', '걸레받이']) {
+    const original = { id: job, job, name: '가상', process: job, day: 1, night: 0 };
+    for (const copy of [false, true]) {
+      const [row] = editableWorkers([original], copy);
+      const [pasted] = patchWorkerSheet([row], cells(row, { job, name: '가상', process: '직영' }), 'paste');
+      assert.equal(pasted.process, job);
+      assert.equal(patchWorkerSheet([row], cells(row, { job: '단열' }))[0].process, job);
+      assert.equal(prepareWorkersForSave([row])[0].process, job);
+      assert.equal(original.process, job);
+    }
   }
 });
 
@@ -82,12 +116,12 @@ test('opening the daily sheet adds no workers and sparse rows retain their cell 
   assert.deepEqual(worksheetWorkers(rows), []);
   const next = patchWorkerSheet(rows, [
     ...cells(rows[0], { job: '단열', name: '가상1', process: '합지', night: 0.5 }),
-    ...cells(rows[499], { job: '몰딩', name: '가상2', day: '', night: '' }),
+    ...cells(rows[499], { job: '몰딩', name: '가상2', process: '1차몰딩', day: '', night: '' }),
   ]);
   const workers = prepareWorkersForSave(worksheetWorkers(next));
   assert.equal(workers.length, 2);
   assert.equal(workers[0].process, '합지');
-  assert.equal(workers[1].process, '몰딩');
+  assert.equal(workers[1].process, '1차몰딩');
   assert.equal(workers[1].id, rows[499].id);
   const day = reportDay(new Date(2026, 11, 29), { '26.12.29': { workers } });
   assert.equal(day.dayTotal, 2);
