@@ -9,6 +9,25 @@ import { dailyWorkerOptions } from '../src/utils/dailyReportSuggestions.js';
 
 const cells = (row, values) => Object.entries(values).map(([key, value]) => ({ id: row.id, key, value }));
 
+test('CRC survives worksheet entry, paste, save, and next-day roster import as its own category', () => {
+  const rows = blankWorkerRows(3);
+  const entered = patchWorkerSheet(rows, cells(rows[0], { job: 'CRC', name: '가상1' }));
+  const pasted = patchWorkerSheet(entered, [
+    ...cells(rows[1], { job: ' CRC ', name: '가상2', process: '별도 공정' }),
+    ...cells(rows[2], { job: '합지', name: '가상3' }),
+  ], 'paste');
+  const saved = prepareWorkersForSave(worksheetWorkers(pasted));
+  for (const copying of [false, true]) {
+    const reopened = editableWorkers(saved, copying);
+    assert.deepEqual(reopened.map(row => [row.job, row.process]), [
+      ['CRC', 'CRC'], ['CRC', '별도 공정'], ['합지', '합지'],
+    ]);
+  }
+  const summary = reportAttendance('26.12.29', { '26.12.29': { workers: saved } });
+  assert.equal(summary.find(item => item.job === 'CRC').today, 2);
+  assert.equal(summary.find(item => item.job === '합지').today, 1);
+});
+
 test('A accepts only company categories across direct input, fill and atomic pastes, while C stays free', () => {
   const rows = blankWorkerRows(3);
   const before = patchWorkerSheet(rows, cells(rows[0], { job: ' 경량벽체 ', name: '가상', process: '직영' }));

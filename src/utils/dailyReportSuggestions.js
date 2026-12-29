@@ -6,10 +6,13 @@ export const dailyWorkerHints = Object.freeze({
   workContent: '경량골조 작업, 경량천정틀 설치, 1차 몰딩 등',
 });
 
+// CRC belongs to the daily roster, independently of the attendance portal's trades.
+const dailyReportJobs = new Set([...ATTENDANCE_TRADE_OPTIONS, 'CRC']);
+
 // Normalize legacy labels only when reading old reports. A new A-cell
 // entry must match a company category, not an alias or a previous typo.
 export function isDailyReportJob(value) {
-  return ATTENDANCE_TRADE_OPTIONS.includes(String(value ?? '').trim());
+  return dailyReportJobs.has(String(value ?? '').trim());
 }
 
 // Suggestions only. Never use this list to validate or rewrite a saved C value.
@@ -32,10 +35,10 @@ export function defaultWorkerProcess(job) {
 
 export function dailyWorkerOptions(reports) {
   const history = dailyReportSuggestions(reports, 'job', ATTENDANCE_TRADE_OPTIONS, normalizeDailyReportJob);
-  return {
-    job: history.filter(isDailyReportJob),
-    process: DAILY_STANDARD_PROCESSES,
-  };
+  // Preserve each site's history order, but always keep CRC directly after 합지.
+  const job = history.filter(name => name !== 'CRC' && isDailyReportJob(name));
+  job.splice(job.indexOf('합지') + 1, 0, 'CRC');
+  return { job, process: DAILY_STANDARD_PROCESSES };
 }
 
 const related = new Map([...details, ['단열', ['합지']], ['수장', ['그라스크로스']]]);
