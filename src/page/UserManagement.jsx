@@ -24,6 +24,7 @@ import {
   Typography,
 } from '@mui/material';
 import DashboardToast from '../components/DashboardToast.jsx';
+import MemberDeletionDialog from '../components/MemberDeletionDialog.jsx';
 import Close from '@mui/icons-material/Close';
 import Refresh from '@mui/icons-material/Refresh';
 import PeopleOutlined from '@mui/icons-material/PeopleOutlined';
@@ -400,7 +401,7 @@ function AuditHistory({ logs }) {
   );
 }
 
-export default function UserManagement({ accessHistory, currentUserId = '' }) {
+export default function UserManagement({ accessHistory, currentUserId = '', reviewId = '', onReviewMenu }) {
   const [accounts, setAccounts] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [accessSettings, setAccessSettings] = useState({});
@@ -416,10 +417,10 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
   const [permissionCompareOpen, setPermissionCompareOpen] = useState(false);
   const [deleteRequest, setDeleteRequest] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
-  const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
+  const [reviewedId, setReviewedId] = useState(reviewId);
   const [projectOptions, setProjectOptions] = useState([]);
   const [reviews,setReviews]=useState({pending:[],delegates:[]});
-  const [selectedUserId, setSelectedUserId] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState(reviewId);
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -1178,59 +1179,11 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
     }
 
     setDeleteRequest(account);
-    setDeleteConfirmationText('');
+    setReviewedId(account.auth_user_id);
     setErrorMessage('');
     setSuccessMessage('');
   };
 
-  const closeDeleteDialog = () => {
-    if (deleteRequest && processingId === deleteRequest.auth_user_id) return;
-    setDeleteRequest(null);
-    setDeleteConfirmationText('');
-  };
-
-  const deleteAccount = async () => {
-    if (!deleteRequest) return;
-
-    const targetEmail = String(deleteRequest.email || '').trim();
-    if (
-      String(deleteConfirmationText || '')
-        .trim()
-        .toLowerCase() !== targetEmail.toLowerCase()
-    ) {
-      setErrorMessage('삭제 대상의 이메일 주소를 정확히 입력해주세요.');
-      return;
-    }
-
-    const userId = deleteRequest.auth_user_id;
-    const displayName = deleteRequest.manager_name || targetEmail;
-
-    setProcessingId(userId);
-    setErrorMessage('');
-    setSuccessMessage('');
-
-    try {
-      const { error } = await supabase.rpc('admin_delete_user_account', {
-        p_user_id: userId,
-        p_confirmation_email: targetEmail,
-      });
-
-      if (error) throw error;
-
-      setDeleteRequest(null);
-      setDeleteConfirmationText('');
-      setSuccessMessage(`${displayName} 계정을 영구 삭제했습니다.`);
-      await loadAccounts();
-      window.dispatchEvent(new CustomEvent('user-account-changed'));
-    } catch (error) {
-      console.error('회원 계정 삭제 오류:', error);
-      setErrorMessage(error?.message?.includes('필수 업무 데이터')
-        ? '연결된 필수 업무 자료가 있어 삭제할 수 없습니다. 업무 담당자를 변경하거나 계정을 사용중지해 주세요.'
-        : '회원 계정을 삭제하지 못했습니다. 대상 이메일과 삭제 권한을 확인해 주세요.');
-    } finally {
-      setProcessingId('');
-    }
-  };
 
   const pending = selectedStatus === 'pending';
   const newRequest = pending && reviews.pending.find(item=>item.id===effectiveSelectedUserId && item.site);
@@ -1963,10 +1916,10 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
             {pending && <button onClick={() => requestSave('rejected', '승인 거절')}>승인 거절</button>}
             <button
               className="um-danger"
-              disabled={selectedIsCurrentUser || selectedIsSuperAdmin}
-              onClick={() => openDeleteDialog(selectedAccount)}
+              disabled={selectedIsCurrentUser || selectedIsSuperAdmin || Boolean(processingId)}
+              onClick={() => guard(() => openDeleteDialog(selectedAccount))}
             >
-              계정 영구삭제
+              {reviewedId === effectiveSelectedUserId ? '삭제 재점검' : '계정 영구삭제'}
             </button>
           </>
         )}
@@ -2256,66 +2209,23 @@ export default function UserManagement({ accessHistory, currentUserId = '' }) {
           </Button>
         </DialogActions>
       </Dialog>
-      <Dialog
-        className="erp-dialog um-dialog"
-        open={Boolean(deleteRequest)}
-        onClose={closeDeleteDialog}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle sx={{ color: '#b91c1c', fontSize: '0.95rem', fontWeight: 900 }}>
-          회원 계정 영구삭제
-        </DialogTitle>
-        <DialogContent>
-          <Alert severity="error" sx={{ mb: 1.5, fontSize: '0.74rem' }}>
-            삭제한 계정은 다시 로그인할 수 없으며 복구할 수 없습니다. 기존 작성 문서와 업무 이력은 삭제하지
-            않습니다.
-          </Alert>
-          <Typography sx={{ color: '#334155', fontSize: '0.76rem', lineHeight: 1.7 }}>
-            삭제 대상: <strong>{deleteRequest?.manager_name || '-'}</strong>
-            <br />
-            이메일: <strong>{deleteRequest?.email || '-'}</strong>
-          </Typography>
-          <TextField
-            autoFocus
-            fullWidth
-            size="small"
-            margin="dense"
-            label="확인을 위해 삭제 대상 이메일 입력"
-            value={deleteConfirmationText}
-            onChange={(event) => setDeleteConfirmationText(event.target.value)}
-            disabled={Boolean(deleteRequest && processingId === deleteRequest.auth_user_id)}
-            sx={{ mt: 1.5 }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ px: 2.4, pb: 2, gap: 0.6 }}>
-          <Button
-            size="small"
-            onClick={closeDeleteDialog}
-            disabled={Boolean(deleteRequest && processingId === deleteRequest.auth_user_id)}
-          >
-            취소
-          </Button>
-          <Button
-            size="small"
-            color="error"
-            variant="contained"
-            onClick={deleteAccount}
-            disabled={
-              !deleteRequest ||
-              Boolean(processingId) ||
-              String(deleteConfirmationText || '')
-                .trim()
-                .toLowerCase() !==
-                String(deleteRequest?.email || '')
-                  .trim()
-                  .toLowerCase()
-            }
-          >
-            {deleteRequest && processingId === deleteRequest.auth_user_id ? '삭제 중...' : '계정 영구삭제'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {deleteRequest && (
+        <MemberDeletionDialog key={deleteRequest.auth_user_id} account={deleteRequest}
+          onClose={() => setDeleteRequest(null)}
+          onNavigate={(view, project) => {
+            setDeleteRequest(null);
+            if (view === 'history') switchMode('history');
+            else if (view === 'audit') setPage('변경이력');
+            else onReviewMenu(view, deleteRequest.auth_user_id, project);
+          }}
+          onDeleted={() => {
+            setDeleteRequest(null);
+            setReviewedId('');
+            setSuccessMessage(`${deleteRequest.manager_name || deleteRequest.email} 계정을 영구 삭제했습니다.`);
+            loadAccounts().then(() => window.dispatchEvent(new CustomEvent('user-account-changed')));
+          }}
+        />
+      )}
 
       <Dialog
         className="erp-dialog um-dialog"

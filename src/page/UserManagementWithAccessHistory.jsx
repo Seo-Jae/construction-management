@@ -264,6 +264,6 @@ function AccessHistoryPanel() {
   );
 }
 
-export default function UserManagementWithAccessHistory({ currentUserId = '' }) {
-  return <UserManagement currentUserId={currentUserId} accessHistory={<AccessHistoryPanel />} />;
+export default function UserManagementWithAccessHistory({ currentUserId = '', reviewId, onReviewMenu }) {
+  return <UserManagement currentUserId={currentUserId} reviewId={reviewId} onReviewMenu={onReviewMenu} accessHistory={<AccessHistoryPanel />} />;
 }

@@ -454,6 +454,43 @@
   border-color: var(--steel);
   background: #fff;
 }
+.um-check-person {
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.um-check-person strong {
+  margin-right: 8px;
+  font-size: 15px;
+}
+.um-check-group h3 {
+  margin: 14px 0 0;
+  padding: 7px 10px;
+  background: var(--tint);
+  font-size: 13px;
+  border-bottom: 1px solid var(--edge);
+}
+.um-check-group > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-bottom: 1px solid #e0e9f1;
+}
+.um-check-group span {
+  flex: 1 1 170px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.um-check-group small, .um-check-note {
+  display: block;
+  color: #4e667f;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.um-check-note { margin-top: 14px; }
+.um-check-group b { color: var(--steel); }
 .um-dialog .MuiDialogTitle-root {
   background: var(--tint);
   font-size: 16px;

@@ -1506,13 +1506,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   };
 
   const [laborSheetLaunch,setLaborSheetLaunch]=useState(null);
+  const [memberReview, setMemberReview] = useState(null);
   const openProgressGrid = canAccessView('progress-input', activeProjectName) ? process => {
     setSelectedProcess(process);
     setSelectedCells(new Set());
     handleSidebarViewChange('progress-input');
   } : undefined;
 
-  const handleSidebarViewChange = (nextView) => {
+  const handleSidebarViewChange = (nextView, reviewProject = '') => {
     if (
       ['user-management', 'project-management', 'guide'].includes(nextView) &&
       !(nextView === 'user-management' && hasSignupReview) &&
@@ -1521,10 +1522,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return;
     }
 
+    const reviewSite = typeof reviewProject === 'string' ? reviewProject : '';
+    if (reviewSite && !accessibleProjectNames.includes(reviewSite)) {
+      showDashboardToast('연결된 현장의 접근 권한과 등록 상태를 확인해 주세요.', 'warning');
+      return;
+    }
     const permissionProjectName =
       GLOBAL_PERMISSION_VIEWS.has(nextView)
         ? ''
-        : activeProjectName;
+        : reviewSite || activeProjectName;
 
     if (
       !canAccessView(
@@ -1539,8 +1545,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return;
     }
 
-    let targetProjectName = activeProjectName;
-    if (
+    let targetProjectName = reviewSite || activeProjectName;
+    if (reviewSite) {
+      setSelectedProjectName(reviewSite);
+      setLastSelectedProjectName(reviewSite);
+    } else if (
       !['daily-cumulative-workers', 'guide', 'business-library'].includes(nextView) &&
       selectedProjectName === ALL_PROJECTS_OPTION
     ) {
@@ -3223,7 +3232,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           )}
 
           {currentView === 'user-management' && isSuperAdmin && (
-            <UserManagementWithAccessHistory currentUserId={user?.id || ''} />
+            <UserManagementWithAccessHistory currentUserId={user?.id || ''}
+              reviewId={memberReview?.actor === user?.id ? memberReview?.id : ''}
+              onReviewMenu={(view, id, project) => afterEdits(() => {
+                setMemberReview({ actor: user?.id, id });
+                handleSidebarViewChange(view, project);
+              })}
+            />
           )}
           {currentView === 'user-management' && hasSignupReview && (
             <SignupInbox projects={hasAllProjectAccess ? projectOptions : accessibleProjectNames} />
