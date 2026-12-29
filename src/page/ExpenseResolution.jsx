@@ -51,6 +51,8 @@ import {
   getFuelAmount, getItemTotalAmount, monthDate, sanitizeDistanceInput, summarizeExpenses, toNumber,
 } from '../utils/expenseResolutionSummary';
 import './ExpenseResolution.css';
+import ApprovalRequestDialog from './ApprovalRequestDialog.jsx';
+import useApprovalLine from '../hooks/useApprovalLine.js';
 import { supabase } from '../supabaseClient';
 import { downloadExpenseResolutionExcel } from '../utils/expenseResolutionExcel';
 import { parseHiPlusReceiptPdf } from '../utils/highpassReceiptPdf';
@@ -1300,7 +1302,9 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   );
   const [items, setItems, loadItemsSnapshot, itemsDirty] = useDraftState([]);
   const itemRef = useRef(null);
-  const [headerDirty] = useSavedSnapshot({ month, claimDate, claimantName });
+  const [lineOpen, setLineOpen] = useState(false);
+  const [chosenLine, setChosenLine] = useState(editingDocument?.draft_approver_ids ?? null);
+  const [headerDirty] = useSavedSnapshot({ month, claimDate, claimantName, chosenLine });
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [pdfInputKey, setPdfInputKey] = useState(0);
@@ -1326,6 +1330,13 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   const splitContainerRef = useRef(null);
 
   const projectName = userProfile?.project_name || '';
+
+  const lineLocked = ['submitted','approved'].includes(editingDocument?.status);
+  const route = useApprovalLine(projectName, 'expense', chosenLine || [], !lineLocked);
+  const lineText = lineLocked ? '기존 결재선 유지' : route.failure || (route.loading ? '결재자 조회 중…'
+    : !route.candidates.length ? '선택 가능한 결재자가 없습니다.'
+    : !route.valid ? '결재선을 다시 지정하세요.'
+    : route.selected.filter(Boolean).map(person => `${person.fullName} · ${person.position} (${person.rank}순위)`).join(' → '));
 
   const handleSplitPointerDown = (event) => {
     if (!splitContainerRef.current) return;
@@ -1596,6 +1607,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
   };
 
   const handleSave = async () => {
+    if (lineLocked) return false;
     const pendingItem = itemDialogOpen ? itemRef.current?.collect() : null;
     if (itemDialogOpen && !pendingItem) return false;
     const rows = pendingItem ? mergeItem(items, pendingItem) : items;
@@ -1620,7 +1632,9 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
           sort_order: index,
         }));
 
-      const { data, error } = await supabase.rpc('save_expense_resolution', {
+      const withLine = !lineLocked && chosenLine?.length > 0;
+      const { data, error } = await supabase.rpc(withLine ? 'save_expense_with_line_v1' : 'save_expense_resolution', {
+        ...(withLine ? {p_ids:chosenLine} : {}),
         p_resolution_id: editingDocument?.id || null,
         p_project_name: projectName,
         p_expense_month: `${month}-01`,
@@ -1658,7 +1672,9 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
     );
   }
 
-  const actions = { onEdit: handleOpenEditItem, onDelete: setDeleteItemId, onAdd: handleOpenAddItem };
+  const readOnlyNotice = () => notify('결재 진행 중이거나 완료된 문서입니다.', 'info');
+  const actions = lineLocked ? { onEdit: readOnlyNotice, onDelete: readOnlyNotice, onAdd: readOnlyNotice }
+    : { onEdit: handleOpenEditItem, onDelete: setDeleteItemId, onAdd: handleOpenAddItem };
   const selection = { ...actions, summary, month, date: selectedDate, onDate: setSelectedDate, describe: getItemDisplayDetail };
   if (itemsUnavailable) {
     return (
@@ -1684,8 +1700,19 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
         <Button variant="outlined" startIcon={<ListIcon />} onClick={() => navigate(onBack)} disabled={saving || parsingPdf || exportingExcel}>목록</Button>
         <Button variant="outlined" startIcon={<VisibilityOutlinedIcon />} disabled={busy} onClick={() => setPreviewTab(0)}>미리보기</Button>
         <Button variant="outlined" startIcon={<FileDownloadRoundedIcon />} onClick={handleExcelDownload} disabled={busy}>{exportingExcel ? '생성 중…' : '엑셀 다운로드'}</Button>
-        <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={handleSave} disabled={busy}>{saving ? '저장 중…' : '저장'}</Button>
+        <Button variant="contained" startIcon={<SaveRoundedIcon />} onClick={handleSave} disabled={busy || lineLocked}>{saving ? '저장 중…' : '저장'}</Button>
       </ReportHeader>
+      <div className="exp-approval">
+        <strong>결재 순서</strong><span role="status">{lineText}</span>
+        {route.gaps.length > 0 && <small>{route.gaps.join(' · ')}</small>}
+        <Button variant="outlined" disabled={busy || lineLocked} onClick={() => setLineOpen(true)}>결재선 변경</Button>
+      </div>
+      {lineOpen && !lineLocked && <ApprovalRequestDialog
+        chooseOnly approvers={chosenLine || []} onChoose={setChosenLine}
+        onClose={() => {setLineOpen(false);route.reload();}}
+        reportType="expense" reportTitle={`지출결의서 · ${month}`} projectName={projectName}
+        requesterName={userProfile?.manager_name || claimantName}
+      />}
       <ReportDeleteDialog title="사용내역 삭제" open={deleteItemId != null}
         onCancel={() => setDeleteItemId(null)} onConfirm={() => {
           setItems(previous => previous.filter(item => item.clientId !== deleteItemId));
@@ -1693,7 +1720,7 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
         }}>
         이 사용내역을 삭제하시겠습니까?
       </ReportDeleteDialog>
-      <div className="exp-meta" inert={busy}>
+      <div className="exp-meta" inert={busy || lineLocked}>
         <NumericMonthField label="작성월" value={month} onChange={handleMonthChange} />
         <NumericDateField label="청구일" value={claimDate} onChange={setClaimDate} />
         <TextField label="현장명" size="small" value={projectName} slotProps={{ htmlInput: { readOnly: true } }} />
@@ -1704,17 +1731,17 @@ function ExpenseEditor({ userProfile, editingDocument, onBack, onSaved }) {
         <ExpenseSwitch view={view} onChange={setView} />
         <div className="exp-buttons">
           <input ref={pdfInputRef} key={pdfInputKey} hidden type="file" accept="application/pdf,.pdf" onChange={handleTollPdfUpload} />
-          <button disabled={busy} onClick={() => pdfInputRef.current?.click()}>
+          <button disabled={busy || lineLocked} onClick={() => pdfInputRef.current?.click()}>
             <UploadFileOutlinedIcon />{parsingPdf ? 'PDF 읽는 중…' : '통행료 PDF 업로드'}
           </button>
-          <button className="primary" disabled={busy} onClick={() => handleOpenAddItem(selectedDate, view === 'cover' ? category : 'fuel')}>
+          <button className="primary" disabled={busy || lineLocked} onClick={() => handleOpenAddItem(selectedDate, view === 'cover' ? category : 'fuel')}>
             <AddRoundedIcon />내역 추가
           </button>
         </div>
       </div>
       {view === 'table' && (
         <div className="exp-layout" ref={splitContainerRef} style={{ '--left': splitPercent + '%' }}>
-          <ExpenseTable locked={busy} items={items} summary={summary} update={updateItemField} DateField={NumericDateField} {...actions} />
+          <ExpenseTable locked={busy || lineLocked} items={items} summary={summary} update={updateItemField} DateField={NumericDateField} {...actions} />
           <div className="exp-divider" role="separator" aria-orientation="vertical" aria-label="사용내역과 정산 폭 조절"
             tabIndex={0} aria-valuemin={50} aria-valuemax={80} aria-valuenow={Math.round(splitPercent)}
             onPointerDown={handleSplitPointerDown} onKeyDown={handleSplitKeyDown} />
@@ -1779,7 +1806,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
     const load = async () => {
       let query = supabase
         .from('expense_resolutions')
-        .select('id, project_name, expense_month, claim_date, claimant_name, status, total_amount, created_by_name, created_at, updated_at')
+        .select('id, project_name, expense_month, claim_date, claimant_name, status, total_amount, created_by_name, created_at, updated_at, draft_approver_ids')
         .eq('project_name', projectName)
         .order('expense_month', { ascending: false })
         .order('updated_at', { ascending: false });

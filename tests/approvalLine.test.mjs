@@ -7,7 +7,7 @@ const candidates = members.map(({userId}) => ({user_id:userId,full_name:userId})
 function testClient() {
   const presets = new Map();
   return {rpc:async (name,args={}) => {
-    if (name === 'list_report_approval_candidates') return {data:candidates};
+    if (name === 'designated_report_approvers_v1') return {data:candidates.map((row,i)=>({...row,approval_order:i+1}))};
     if (name === 'labor_approval_candidates_v1') return {data:candidates.slice(0,2)};
     const key = JSON.stringify([args.p_project,args.p_type]);
     const ids = presets.get(key) || [];
@@ -22,7 +22,7 @@ function testClient() {
 test('the requested document line wins over a personal preset and never alters it', async () => {
   const client = testClient();
   const open = (line=[]) => loadApprovalLine(client,'현장1','proposal',line);
-  assert.deepEqual((await open()).ids,[]);
+  assert.deepEqual((await open()).ids,['a','b','c']);
   await saveApprovalLine(client,'현장1','proposal',['a','b'],[]);
   const {ids} = await open();
   assert.deepEqual(ids,['a','b']);
@@ -30,7 +30,7 @@ test('the requested document line wins over a personal preset and never alters i
   assert.deepEqual(custom,['c','b']);
   assert.deepEqual((await open(custom)).ids,custom);
   assert.deepEqual((await open()).ids,['a','b']);
-  assert.deepEqual((await loadApprovalLine(client,'현장2','proposal',[])).ids,[]);
+  assert.deepEqual((await loadApprovalLine(client,'현장2','proposal',[])).ids,['a','b','c']);
   assert.deepEqual((await loadApprovalLine(client,'현장1','labor',[])).ids,[]);
 });
 
@@ -43,6 +43,26 @@ test('replacing and removing a preset require the last known order', async () =>
   assert.deepEqual((await loadApprovalLine(client,'현장1','labor',[])).ids,['b','a']);
   await save([],['b','a']);
   assert.deepEqual((await loadApprovalLine(client,'현장1','labor',[])).ids,[]);
+});
+
+for (const type of ['proposal','expense']) test(type+' uses live ranks without inventing a member for an unlinked slot', async()=>{
+  let released = false;
+  const client = {rpc:async(name,args)=>{
+    assert.deepEqual(args,{p_project:'A',p_type:type});
+    if(name==='get_default_approval_line_v1')return {data:[]};
+    assert.equal(name,'designated_report_approvers_v1');
+    return {data:[{approval_order:3,reason:'계정 미연결'},
+      ...released?[]:[{user_id:'b',approval_order:2}],{user_id:'a',approval_order:1}]};
+  }};
+  const open=(line=[])=>loadApprovalLine(client,'A',type,line);
+  assert.deepEqual((await open()).ids,['a','b']);
+  released=true;
+  assert.deepEqual((await open()).ids,['a']);
+  assert.equal((await open(['b','a'])).source,'invalid');
+  released=false;
+  assert.deepEqual((await open()).ids,['a','b']);
+  assert.deepEqual((await open()).gaps,['3순위 계정 미연결']);
+  assert.deepEqual((await open(['b','a'])).ids,['b','a']);
 });
 
 test('missing or ineligible reviewers never shorten or replace a previous route silently', async () => {

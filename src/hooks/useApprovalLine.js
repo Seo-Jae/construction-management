@@ -26,6 +26,7 @@ export default function useApprovalLine(project, type, preferred = [], enabled =
   const patch = changes => setLoaded(old => old?.key === key ? {...old,...changes} : old);
   return {
     candidates, ids, preset, selected, valid, usable, saving, failure, unavailable, source, notice,
+    gaps:current?.gaps || [],
     loading:enabled && !current, matches:usable && ids.join() === preset.join(),
     reload:() => setRevision(n => n+1),
     change(index,id) {

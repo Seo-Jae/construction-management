@@ -8,6 +8,7 @@ import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { invokeApprovalFunction } from '../utils/approvalFunction.js';
 import useApprovalLine from '../hooks/useApprovalLine.js';
 import ApprovalLineTools from '../components/ApprovalLineTools.jsx';
+import './ProposalReport.css';
 
 const SLOT_LABELS = ['1차 결재자', '2차 결재자', '3차 결재자'];
 
@@ -90,17 +91,20 @@ export default function ApprovalRequestDialog({
           <small>{projectName} · {requesterName}</small>
         </div>
         <ApprovalLineTools line={route} disabled={submitting}/>
+        {route.gaps.length > 0 && <Alert severity="warning">
+          {route.gaps.join(' · ')} — 이번 결재선에서 제외됩니다.
+        </Alert>}
         {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
         {loading ? <div className="pr-empty"><CircularProgress size={20} /> 결재자 조회 중…</div>
           : route.failure ? null
-          : !candidates.length ? <Alert severity="warning">선택할 수 있는 활성 회원이 없습니다.</Alert>
+          : !candidates.length ? <Alert severity="warning">선택 가능한 결재자가 없습니다. 회원 관리에서 결재자 지정을 확인하세요.</Alert>
           : SLOT_LABELS.map((label, index) => (
             <Autocomplete
               key={label} size="small" sx={{ mt: 2 }}
               value={selected[index]} options={optionsForSlot(index)}
               disabled={busy || (index > 0 && !selected[index - 1])}
               onChange={(_, candidate) => {setErrorMessage('');route.change(index, candidate?.userId);}}
-              getOptionLabel={option => `${option.fullName} · ${option.position}`}
+              getOptionLabel={option => `${option.fullName} · ${option.position}${option.rank ? ' (' + option.rank + '순위)' : ''}`}
               getOptionKey={option => option.userId}
               isOptionEqualToValue={(option, value) => option.userId === value.userId}
               noOptionsText="선택 가능한 회원이 없습니다."

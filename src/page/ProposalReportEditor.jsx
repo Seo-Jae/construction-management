@@ -85,11 +85,10 @@ export default function ProposalReportEditor({
   const [preview, setPreview] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [approvalMode, setApprovalMode] = useState(null);
-  const [chosenLine, setChosenLine] = useState(null);
+  const [chosenLine, setChosenLine] = useState(() =>
+    Array.isArray(storedPayload.draftApproverIds) ? storedPayload.draftApproverIds : null);
   const priorLine = editingDocument?.approval_steps?.map(step => step.approver_user_id) || [];
   const preferredLine = chosenLine ?? priorLine;
-  const previewLine = useApprovalLine(projectName, 'proposal', preferredLine);
-  const approvers = previewLine.selected;
   const [approvalStatus, setApprovalStatus] = useState(
     editingDocument || null,
   );
@@ -122,8 +121,10 @@ export default function ProposalReportEditor({
       amount,
       note,
       narrative,
+      draftApproverIds: chosenLine,
     }),
     [
+      chosenLine,
       amount,
       authorName,
       itemName,
@@ -192,6 +193,10 @@ export default function ProposalReportEditor({
     approvalState,
   );
   const readonly = saving || approvalLocked;
+  const previewLine = useApprovalLine(projectName, 'proposal', preferredLine, !approvalLocked);
+  const approvers = approvalLocked ? (editingDocument?.approval_steps || []).map(step => ({
+    fullName: step.approver_name, position: step.approver_position,
+  })) : previewLine.selected;
   const approvalButtonText = approvalLocked ? proposalStates[approvalState]
     : approvalState === 'rejected' ? '재결재 요청' : '결재 요청';
   const rejected = editingDocument?.approval_steps?.find(step => step.status === 'rejected');
@@ -201,7 +206,7 @@ export default function ProposalReportEditor({
     requester_name: authorName,
     requester_position: editingDocument?.author_position || userProfile?.position_name,
     payload: reportPayload,
-    approval_steps: approvers.map((person, index) => ({
+    approval_steps: approvalLocked ? editingDocument?.approval_steps || [] : approvers.map((person, index) => ({
       step_order: index + 1, approver_position: person?.position, status: 'waiting',
     })),
   };
@@ -495,10 +500,15 @@ export default function ProposalReportEditor({
                 <li key={i}>
                   <span>{i + 2}</span>
                   <div><strong>{person ? person.fullName + ' · ' + person.position : `${i + 1}차 결재자`}</strong>
-                    <small>{person ? `${i + 1}차 결재` : i ? '선택 사항' : '필수 선택'}</small></div>
+                    <small>{person ? `${i + 1}차 결재${person.rank ? ' · 지정 ' + person.rank + '순위' : ''}` : i ? '선택 사항' : '필수 선택'}</small></div>
                 </li>
               ))}
             </ol>
+            {!approvalLocked && <div role="status">
+              {previewLine.gaps.length > 0 && <div className="pr-reason">{previewLine.gaps.join(' · ')}</div>}
+              {previewLine.failure || (previewLine.loading ? '결재자 조회 중…' : !previewLine.candidates.length
+                ? '선택 가능한 결재자가 없습니다.' : previewLine.source === 'invalid' ? '결재선을 다시 지정하세요.' : '')}
+            </div>}
             {rejected && <div className="pr-reason"><strong>반려 사유</strong><small>{rejected.approver_name} {rejected.approver_position}</small>
               <p>{rejected.comment || '등록된 반려 의견이 없습니다.'}</p></div>}
           </div>
@@ -506,7 +516,7 @@ export default function ProposalReportEditor({
             <Button variant="outlined" startIcon={<SaveIcon />} disabled={readonly} onClick={() => handleSaveDraft()}>
               {saving ? '저장 중…' : '저장'}
             </Button>
-            <Button variant="contained" startIcon={<SendIcon />} disabled={readonly || approvalStatusLoading}
+            <Button variant="contained" startIcon={<SendIcon />} disabled={readonly || approvalStatusLoading || !previewLine.valid}
               onClick={handleOpenApproval}>{approvalButtonText}</Button>
           </div>
         </aside>

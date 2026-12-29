@@ -11,6 +11,7 @@ export default function ApprovalLineTools({line, disabled}) {
     line.source === 'invalid' ? '기존 결재자 중 선택할 수 없는 회원이 있습니다. 결재 순서를 다시 지정하세요.' :
     hasPreset && !line.usable ? '대표 결재선의 회원 또는 권한이 변경됐습니다. 새로 저장하거나 해제하세요.' :
     line.matches ? '대표 결재선을 적용했습니다. 결재자를 변경해도 이번 문서에만 반영됩니다.' :
+    line.source === 'directory' ? '결재자 관리에 등록된 순위대로 적용했습니다.' :
     line.source === 'document' ? '이 문서에서 지정한 결재선입니다.' :
     '이 현장과 문서 종류에 사용할 나의 대표 결재선을 저장할 수 있습니다.');
   return <div className="approval-line-tools">

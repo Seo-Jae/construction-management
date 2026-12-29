@@ -1,3 +1,10 @@
+.exp-approval {
+  display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap; flex:none;
+  background:var(--exp-soft); border:1px solid var(--erp-line); border-radius:4px;
+  padding:5px 12px; margin-bottom:7px; overflow-wrap:anywhere;
+}
+.exp-approval strong { color:var(--erp-navy); }
+.exp-approval .MuiButton-root { margin-left:auto; }
 .exp-page {
   container: expense / inline-size;
   display: flex; flex-direction: column; height: 100%; min-height: 450px;

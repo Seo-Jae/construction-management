@@ -22,18 +22,30 @@ export function editApprovalLine(ids, index, userId) {
 
 export async function loadApprovalLine(client, project, type, preferred) {
   const args = {p_project:project, p_type:type};
+  const directory = type === 'proposal' || type === 'expense';
   const [options, stored] = await Promise.all([
-    type === 'labor' ? client.rpc('labor_approval_candidates_v1', {p_project:project})
+    directory ? client.rpc('designated_report_approvers_v1',args)
+      : type === 'labor' ? client.rpc('labor_approval_candidates_v1', {p_project:project})
       : client.rpc('list_report_approval_candidates'),
     Promise.resolve(client.rpc('get_default_approval_line_v1', args)).catch(error => ({error})),
   ]);
   if (options.error) throw options.error;
-  const candidates = (options.data || []).map(row => ({
+  const rows = [...(options.data || [])];
+  if (directory) rows.sort((a,b) => a.approval_order - b.approval_order);
+  const gaps = rows.filter(row => row.reason).map(row => `${row.approval_order}순위 ${row.reason}`);
+  const candidates = rows.filter(row => row.user_id && !row.reason).map(row => ({
     userId:row.user_id, fullName:row.full_name || '성명 미등록', position:row.position_name || '직급 미등록',
+    rank:row.approval_order,
   }));
   const preset = Array.isArray(stored.data) ? stored.data : [];
-  return {candidates, preset, unavailable:Boolean(stored.error) || !Array.isArray(stored.data),
-    ...initialApprovalLine(preferred, preset, candidates)};
+  const unavailable = Boolean(stored.error) || !Array.isArray(stored.data);
+  const line = initialApprovalLine(preferred, preset, candidates);
+  if (directory && !unavailable && line.source === 'empty' && candidates.length &&
+      candidates.length <= 3 && candidates.every(person => person.rank > 0)) {
+    line.ids = candidates.map(person => person.userId);
+    line.source = 'directory';
+  }
+  return {candidates, gaps, preset, unavailable, ...line};
 }
 
 export async function saveApprovalLine(client, project, type, ids, expected) {
