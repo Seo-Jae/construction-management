@@ -93,6 +93,7 @@ import MaterialInputStatus from './page/MaterialInputStatus.jsx';
 import UnitPriceAnalysis from './page/UnitPriceAnalysis.jsx';
 import MaterialWallTakeoff from './page/MaterialWallTakeoff.jsx';
 import LaborContractManagement from './page/LaborContractManagement.jsx';
+import StatementBoard from './page/StatementBoard.jsx';
 import ProgressClaimManagement from './page/ProgressClaimManagement.jsx';
 import ContractItemProcessMapping from './page/ContractItemProcessMapping.jsx';
 import AdminDashboard from './page/AdminDashboard.jsx';
@@ -144,6 +145,7 @@ const PROJECT_FREE_VIEWS = [
   'project-management',
   'organization-chart',
   'messenger',
+  'statement-board',
   'approval-inbox',
   'weekly-overview',
   'weekly-overview-archive',
@@ -331,6 +333,7 @@ const viewTitles = {
   'report-approval': '품의 보고',
   'report-outsourcing-approval': '외주 품의 보고',
   'report-accident': '사고 경위 보고',
+  'statement-board': '집계표',
   'approval-inbox': '결재함',
   'weekly-overview': '주간 업무 작성',
   'weekly-overview-archive': '주간 업무 보관',
@@ -378,6 +381,7 @@ const VIEW_PERMISSION_KEYS = {
 };
 
 const GLOBAL_PERMISSION_VIEWS = new Set([
+  'statement-board',
   'approval-inbox',
   'weekly-overview',
   'weekly-overview-archive',
@@ -1553,7 +1557,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       setSelectedProjectName(reviewSite);
       setLastSelectedProjectName(reviewSite);
     } else if (
-      !['daily-cumulative-workers', 'guide', 'business-library'].includes(nextView) &&
+      !['statement-board', 'daily-cumulative-workers', 'guide', 'business-library'].includes(nextView) &&
       selectedProjectName === ALL_PROJECTS_OPTION
     ) {
       const restoreProjectName =
@@ -2937,6 +2941,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ![
               'weekly-overview',
               'weekly-overview-archive',
+              'statement-board',
               'user-management',
               'organization-chart',
               'messenger',
@@ -3157,7 +3162,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               onClick={() => afterEdits(() => handleSidebarViewChange('user-management'))}>회원 관리로 돌아가기</Button>
           </div>
         )}
-        {isWorkPage && !['user-management', 'approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
+        {isWorkPage && !['user-management', 'statement-board', 'approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
           !(activeProjectName && ['material-unit-price', 'material-takeoff', 'material-order', 'material-input-status', 'payment-claim'].includes(workspaceView)) &&
           !(workspaceView === 'labor-contract' && activeProjectName) &&
           !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
@@ -3294,6 +3299,24 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView === 'guide' && isSuperAdmin && (
             <Guide />
+          )}
+
+          {currentView === 'statement-board' && isManagementRole && (
+            <StatementBoard key={user?.id} sortProjects={sortProjectNames}
+              onSelectProject={name => handleSelectManagementProject(null, name)}
+              canAccess={canAccessView} activeProject={activeProjectName}
+              dashboardScale={dashboardScale} processOptions={activeProcessOptions}
+              laborProps={{
+                currentUserId: user?.id || userProfile?.auth_user_id || '',
+                currentUserName: activeUserProfile?.manager_name || '',
+                buildingConfigs, canManage: canWriteLabor,
+                canCloseMonth: canCloseLaborMonth(userRole,activeProjectName,canWriteLabor,runtimeAccess?.permissionOverrides),
+                canCreateBuildingSetup: buildingConfigsReady && Boolean(isSuperAdmin || hasPermission('construction.progress.view',activeProjectName) === true),
+                onBuildingSetupSaved: (projectName, configs) => {
+                  setBuildingConfigSnapshot(current => current?.projectName === projectName ? {projectName,configs} : current);
+                  setBuildingSetupVersion(version => version+1);
+                },
+              }} />
           )}
 
           {currentView === 'approval-inbox' &&

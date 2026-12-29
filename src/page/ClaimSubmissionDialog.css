@@ -1,0 +1,11 @@
+.sb-dialog .MuiDialogTitle-root {display:flex;align-items:center;justify-content:space-between}
+.sb-form,.sb-form fieldset,.sb-form label {display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;padding:0;border:0;color:#1a405d;font-size:13px}
+.sb-form .sb-contract {display:flex;flex-direction:column;gap:6px;border:1px solid #d1e1ed;background:#f4f8fc;padding:14px;border-radius:4px}
+.sb-contract strong {font-size:15px}
+.sb-form .sb-form-pair {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.sb-form label {gap:6px;font-weight:600}
+.sb-form :is(input,select){border:1px solid #b2c8da;border-radius:4px;padding:0 10px;height:36px;box-sizing:border-box;min-width:0;max-width:100%;background:white;font-size:13px;font-weight:400}
+.sb-form input[type=text]{text-align:right;font-variant-numeric:tabular-nums}
+.sb-form :disabled:is(input,select){background:#f5f8fa;opacity:1;color:#375777}
+.sb-form small,.sb-validation {display:block;font-size:12px;line-height:1.65;color:#506d85}
+.sb-validation {margin-top:8px;color:#a13228}

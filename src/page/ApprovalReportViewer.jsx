@@ -1,3 +1,4 @@
+import ClaimSnapshot from '../components/ApprovalReportSnapshot.jsx';
 import LaborApprovalSummary from '../components/LaborApprovalSummary';
 import { savedWeeklyHighlights, WEEKLY_SECTIONS } from '../utils/weeklyReportForm.js';
 import { getWeeklyProcesses } from '../utils/projectProcesses.js';
@@ -516,6 +517,16 @@ export default function ApprovalReportViewer({
     }
   };
 
+  if (request?.report_type === 'claim') {
+    return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="sm" onClose={onClose}>
+      <DialogTitle>기성 내역서 · 원청사 확정</DialogTitle>
+      <DialogContent dividers>
+        <Typography sx={{mb:2}}>{request.project_name} · {request.requester_name}</Typography>
+        <ClaimSnapshot request={request}/>
+      </DialogContent>
+      <DialogActions><Button variant="outlined" onClick={onClose}>닫기</Button></DialogActions>
+    </Dialog>;
+  }
   if (request?.report_type === 'expense') {
     return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="md" onClose={onClose}>
       <DialogTitle>지출결의서 · {request.payload?.month} · {request.payload?.round}차</DialogTitle>

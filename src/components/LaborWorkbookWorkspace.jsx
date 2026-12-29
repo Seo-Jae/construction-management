@@ -168,8 +168,8 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
   useEffect(()=>{mounted.current=true;let cancelled=false;async function load(){try{
     const [document,months,draftList]=await Promise.all([supabase.from('labor_workbooks').select('snapshot,revision').eq('project_name',projectName).maybeSingle(),supabase.from('labor_workbook_months').select('month,closed_at,payments:snapshot->payments').eq('project_name',projectName).order('month',{ascending:false}),supabase.from('labor_workbook_drafts').select('month').eq('project_name',projectName)]);
     if(document.error)throw document.error;if(months.error)throw months.error;if(draftList.error)throw draftList.error;if(cancelled)return;
-    if (reviewLink?.code === 'labor_workbook_months') {
-      const saved = await supabase.from('labor_workbook_months').select('snapshot')
+    if (reviewLink?.code === 'labor_workbook_months' || reviewLink?.code === 'labor_workbook_drafts') {
+      const saved = await supabase.from(reviewLink.code).select('snapshot')
         .eq('project_name',projectName).eq('month',reviewLink.period).single();
       if (saved.error) throw saved.error;
       if (cancelled) return;
@@ -178,7 +178,7 @@ function useLaborWorkbookSession({projectName,initialRows,versions,buildingConfi
       setHistory(upgradeWorkbookWorksheetLayouts(upgradeWorkbookProcessStandard(restoreExpenseCategories(snapshot))));
       setHistoryMonth(reviewLink.period);
     } else if (reviewLink?.code === 'labor_workbooks' && document.data?.snapshot?.month !== reviewLink.period) {
-      throw Error('노임 저장월이 달라졌습니다. 회원 관리에서 다시 점검해 주세요.');
+      throw Error('노임 저장월이 달라졌습니다. 목록을 새로고침한 뒤 다시 확인해 주세요.');
     }
     let next=await restoreWorkbookConstruction(document.data?.snapshot||syncBasis(blankWorkbook(),initialSource.rows,initialSource.version));
     if(cancelled)return;
@@ -217,7 +217,7 @@ function workbookViewWindow(popup,container,id,initial){
 export default function LaborWorkbookWorkspace(props){
   const session=useLaborWorkbookSession(props);
   const contract=useLaborContractDraft(props.initialRows,props.initialSnapshot);
-  const [views,setViews]=useState(()=>[workbookViewWindow(props.popup,props.container,1)]);
+  const [views,setViews]=useState(()=>[workbookViewWindow(props.popup,props.container,1,props.reviewLink?.fromBoard ? {tab:'ledger'} : undefined)]);
   const liveViews=useRef(views),nextId=useRef(2);
   function updateViews(next){
     liveViews.current=next;

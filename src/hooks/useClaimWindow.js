@@ -23,7 +23,7 @@ export function useClaimWindow(projectName, onError, onDetach, dashboardScale = 
   const current = useRef(null);
   const [sheet, setSheet] = useState(null);
 
-  const open = useCallback(() => {
+  const open = useCallback((reserved) => {
     const existing = current.current;
     if (existing && !existing.win.closed) {
       existing.win.focus();
@@ -35,13 +35,15 @@ export function useClaimWindow(projectName, onError, onDetach, dashboardScale = 
     const height = screen.availHeight > 48 ? screen.availHeight - 48 : 860;
     const left = (screen.availLeft || 0) + 8;
     const top = (screen.availTop || 0) + 4;
-    const win = window.open('', '_blank',
+    if (reserved?.closed) return false;
+    const win = reserved || window.open('', '_blank',
       `popup=yes,resizable=yes,scrollbars=yes,width=${width},height=${height},left=${left},top=${top}`);
     if (!win) {
       onError('기성 내역서 창을 열 수 없습니다. 팝업을 허용한 뒤 다시 눌러 주세요.');
       return false;
     }
     const doc = win.document;
+    if (reserved) doc.body.replaceChildren();
     doc.title = projectName + ' · 기성 내역서 작성';
     doc.documentElement.lang = 'ko';
     // Static app styles and dynamic MUI rules must both live in the child document.

@@ -139,7 +139,13 @@ export default function LaborStatementSettings({ projectName, canManage, canClos
     draftRevision.current=data.revision;
 
   };
-  const closeSheet = () => {if(popup)detachSheet(popup.window);};
+  const closeSheet = () => {
+    if(popup)detachSheet(popup.window);
+    launchRequest?.onEnd?.();
+  };
+  useEffect(() => {
+    if(error && launchRequest?.onEnd)launchRequest.onEnd(error);
+  },[error,launchRequest]);
   useEffect(()=>{
     if(!ready||loadingRows)return;
     const token=launchRequest||'initial';

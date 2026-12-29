@@ -1,3 +1,4 @@
+import { LEGACY_PROJECT_SCHEDULES } from '../utils/legacyProjectSchedules.js';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.8 현장 시작일·종료일 관리 + Dashboard/Main 연동
 // v52.48.5.44.2 현장삭제 비밀번호확인 + 층별 타입예외
@@ -33,20 +34,7 @@ import { countUniqueUnits } from '../utils/buildingUnits.js';
 
 const EMPTY_MESSAGE = null;
 
-const LEGACY_PROJECT_SCHEDULES = {
-  '한라건설 용인금어지구': {
-    startDate: '2025-06-30',
-    endDate: '2026-12-31',
-  },
-  '현대건설 용인마크밸리': {
-    startDate: '2025-10-31',
-    endDate: '2027-12-07',
-  },
-  '대우건설 용인현장': {
-    startDate: '2026-04-15',
-    endDate: '2028-02-29',
-  },
-};
+
 
 const normalizeProjectDate = (value) => {
   const text = String(value || '').trim();

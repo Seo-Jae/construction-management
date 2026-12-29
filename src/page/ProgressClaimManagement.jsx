@@ -21,6 +21,7 @@ import { createPortal } from 'react-dom';
 import { CacheProvider } from '@emotion/react';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useClaimWindow } from '../hooks/useClaimWindow.js';
+import ClaimSubmissionDialog from './ClaimSubmissionDialog.jsx';
 import ClaimImportDialog from './ClaimImportDialog.jsx';
 import { reviewClaimImport } from '../utils/claimImportReview.js';
 import ContractorClaimDialog from './ContractorClaimDialog.jsx';
@@ -882,8 +883,10 @@ const parseDirectCostWorksheet = (worksheet) => {
 export default function ProgressClaimManagement({
   projectName,
   dashboardScale = 1,
+  boardLaunch,
   processOptions = [],
 }) {
+  const [submissionOpen,setSubmissionOpen] = useState(false);
   const [contractorReview, setContractorReview] = useState(null);
   const fileInputRef = useRef(null);
   const historyToggle = useRef(null);
@@ -942,16 +945,21 @@ export default function ProgressClaimManagement({
   const [errorMessage, setErrorMessage] = useState('');
   const [uploadReview, setUploadReview] = useState(null);
   const onWorksheetClose = useCallback(() => {
+    boardLaunch?.onEnd();
+    setSubmissionOpen(false);
     setUploadReview(null);
     setContractorReview(null);
     setShowSettings(false);
     setUnmappedDialogOpen(false);
     setProcessPickerOpen(false);
-  }, []);
+  }, [boardLaunch]);
   const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose, dashboardScale);
   const excel = Boolean(sheet), detailed = !excel && view === 'detail';
   const editorWindow = sheet?.win ?? window;
   const openWorksheet = () => openWindow();
+  useEffect(() => {
+    if (boardLaunch && !openWindow(boardLaunch.window)) boardLaunch.onEnd('기성 내역서 창을 열지 못했습니다.');
+  }, [boardLaunch, openWindow]);
 
   const claimProcessOptions = useMemo(
     () => buildClaimProcessOptions(processOptions),
@@ -1088,6 +1096,38 @@ export default function ProgressClaimManagement({
     setOnlyUnmapped(false);
   }, [projectName]);
 
+  const applyClaimDetail = useCallback((data,claimId) => {
+      const claim = data?.claim;
+      if (!claim || claim.project_name !== projectName || claim.id !== claimId) throw Error('현장과 기성 회차를 확인하세요.');
+      const detailItems = normalizeContractItemIdentities(
+        (data?.items || []).map((item) => ({
+          ...item,
+          process_type: encodeProcessTypes(decodeProcessTypes(item.process_type)),
+          validation_errors: [],
+        })),
+      );
+
+      setActiveClaimId(claimId);
+      setActiveClaimStatus(['completed','confirmed'].includes(claim?.status) ? 'completed' : 'draft');
+      setHasUnsavedChanges(false);
+      setClaimNo(Number(claim?.claim_no) || 1);
+      setBaseMonth(String(claim?.base_month || '').slice(0, 7));
+      setContractVersionLabel(
+        claim?.contract_version_label || DEFAULT_CONTRACT_VERSION,
+      );
+      setSourceFileName(claim?.source_file_name || '');
+      setSourceProjectLabel(projectName);
+      setItems(detailItems);
+      setSelectedKeys(new Set());
+      setUnmappedSelectedKeys(new Set());
+      setSummaryView('contract');
+      setApplySameItem(false);
+      setKeyword('');
+      setMainTypeFilter('전체');
+      setOptionFilter('전체');
+      setOnlyUnmapped(false);
+  }, [projectName]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -1095,6 +1135,25 @@ export default function ProgressClaimManagement({
       const loadedClaims = await loadClaimList();
       if (cancelled) return;
 
+      const target = boardLaunch?.document;
+      if (target) {
+        try {
+          if (target.temporary) {
+            const draft = await loadWorkDraft(target.number);
+            if (!draft || String(draft.base_month).slice(0,7) !== target.month) throw Error('임시저장 자료가 변경됐습니다.');
+            if (!cancelled) applyWorkDraft(draft,target.id);
+          } else {
+            const {data,error} = await supabase.rpc('get_progress_claim_detail',{p_claim_id:target.id});
+            if (error) throw error;
+            if (Number(data?.claim?.claim_no)!==target.number || String(data?.claim?.base_month).slice(0,7)!==target.month)
+              throw Error('회차 정보가 변경됐습니다.');
+            if (!cancelled) applyClaimDetail(data,target.id);
+          }
+        } catch (err) {
+          if (!cancelled) boardLaunch.onEnd(err.message || '해당 회차를 불러오지 못했습니다.');
+        }
+        return;
+      }
       const nextDefaults = getNextClaimDefaults(loadedClaims);
 
       try {
@@ -1124,7 +1183,7 @@ export default function ProgressClaimManagement({
     return () => {
       cancelled = true;
     };
-  }, [projectName, loadClaimList, loadWorkDraft, applyWorkDraft]);
+  }, [projectName, loadClaimList, loadWorkDraft, applyWorkDraft, boardLaunch, applyClaimDetail]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2204,6 +2263,13 @@ export default function ProgressClaimManagement({
     save: handleDraftSave,
   });
 
+  useEffect(() => {
+    if (!boardLaunch || !sheet || !hasUnsavedChanges || draftIsCurrent || isClaimLocked) return;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    sheet.win.addEventListener('beforeunload',warn);
+    return () => sheet.win.removeEventListener('beforeunload',warn);
+  },[boardLaunch, sheet, hasUnsavedChanges, draftIsCurrent, isClaimLocked]);
+
   const handleSave = async () => {
     if (!projectName) {
       setErrorMessage('저장할 현장을 먼저 선택해주세요.');
@@ -2530,33 +2596,7 @@ export default function ProgressClaimManagement({
           return;
         }
       }
-      const detailItems = normalizeContractItemIdentities(
-        (data?.items || []).map((item) => ({
-          ...item,
-          process_type: encodeProcessTypes(decodeProcessTypes(item.process_type)),
-          validation_errors: [],
-        })),
-      );
-
-      setActiveClaimId(claimId);
-      setActiveClaimStatus(claim?.status === 'completed' ? 'completed' : 'draft');
-      setHasUnsavedChanges(false);
-      setClaimNo(Number(claim?.claim_no) || 1);
-      setBaseMonth(String(claim?.base_month || '').slice(0, 7));
-      setContractVersionLabel(
-        claim?.contract_version_label || DEFAULT_CONTRACT_VERSION,
-      );
-      setSourceFileName(claim?.source_file_name || '');
-      setSourceProjectLabel(projectName);
-      setItems(detailItems);
-      setSelectedKeys(new Set());
-      setUnmappedSelectedKeys(new Set());
-      setSummaryView('contract');
-      setApplySameItem(false);
-      setKeyword('');
-      setMainTypeFilter('전체');
-      setOptionFilter('전체');
-      setOnlyUnmapped(false);
+      applyClaimDetail(data, claimId);
     } catch (error) {
       console.error('기성 상세조회 오류:', error);
       setErrorMessage(`상세자료를 불러오지 못했습니다: ${error?.message || '알 수 없는 오류'}`);
@@ -3026,6 +3066,10 @@ export default function ProgressClaimManagement({
     <>
       {uploadReview && <ClaimImportDialog review={uploadReview} container={editorWindow.document.body}
         onClose={()=>setUploadReview(null)} onApply={applyUpload} busy={busy} />}
+      {submissionOpen && isClaimLocked && activeClaimId && <ClaimSubmissionDialog
+        claimId={activeClaimId} container={sheet?.win.document.body}
+        onClose={()=>setSubmissionOpen(false)}
+        onSaved={text=>{setSubmissionOpen(false);setMessage({severity:'success',text});}} />}
       {contractorReview && <ContractorClaimDialog
         site={projectName} initialShared={contractorReview.shared} initial={contractorReview.file || null}
         claims={claims} canApply={canImportClaim} onApply={importReviewedClaim}
@@ -3068,6 +3112,8 @@ export default function ProgressClaimManagement({
             {sourceProjectLabel && <span className="pcr-source" title={sourceFileName}>{sourceProjectLabel}</span>}
           </>}
           <div className="pcr-actions" inert={initializing || Boolean(deletingClaimId)}>
+            {isClaimLocked && activeClaimId && <Button size="small" variant="contained" disabled={busy}
+              onClick={()=>setSubmissionOpen(true)}>원청사 제출·결재</Button>}
             <Button size="small" variant="outlined" disabled={busy} onClick={openContractorReview}>
               원청 양식·검산
             </Button>

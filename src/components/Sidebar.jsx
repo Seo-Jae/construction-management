@@ -22,6 +22,7 @@ import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import BusinessCenterOutlinedIcon from '@mui/icons-material/BusinessCenterOutlined';
+import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import AssignmentIcon from '@mui/icons-material/AssignmentOutlined';
 import AssessmentIcon from '@mui/icons-material/AssessmentOutlined';
@@ -126,6 +127,7 @@ const shortcutMenus = [
   { value: 'project-management', label: '현장 관리', adminOnly: true },
   { value: 'user-management', label: '회원 관리', adminOnly: true },
   { value: 'attendance', label: '근태관리' },
+  { value: 'statement-board', label: '집계표' },
   { value: 'approval-inbox', label: '결재함' },
   { value: 'organization-chart', label: '조직도' },
   drawingQuantityMenu,
@@ -569,6 +571,9 @@ export default function Sidebar({
           </ListItemButton>
         </Tooltip>
       )}
+
+      {['관리자','최고관리자'].includes(userRole) && canAccessView('statement-board') &&
+        renderDashboardLink({value:'statement-board',label:'집계표'}, TableChartOutlinedIcon)}
 
       {canAccessView('approval-inbox') && (
       <Tooltip

@@ -41,7 +41,8 @@ export function isWeeklyOverviewHidden(role, view) {
 
 // Keep hidden views out of menus, shortcuts and session restore without changing stored grants.
 export function isDashboardViewHidden(role, view) {
-  return view === 'option-insulation-status'
+  return (view === 'statement-board' && !['관리자', '최고관리자'].includes(role))
+    || view === 'option-insulation-status'
     || (role === '담당자' && view === 'attendance')
     || isWeeklyOverviewHidden(role, view);
 }

@@ -1,3 +1,4 @@
+import { won } from "../utils/statementBoard.js";
 import LaborApprovalSummary from './LaborApprovalSummary';
 import ExpenseApprovalSummary from './ExpenseApprovalSummary';
 import { Box, Typography } from '@mui/material';
@@ -28,6 +29,13 @@ const extractWeeklyLines = (payload) => {
 
 export default function ReportSnapshot({ request }) {
   const payload = request?.payload || {};
+  if (request?.report_type === 'claim') return <Box sx={{display:'grid',gap:1}}>
+    {[['기성 회차',payload.month+' · '+payload.number+'회차'],['원청사 제출일',payload.submittedOn],
+      ['금회 기성',won(payload.amount)],['요청금액',won(payload.requested)],['확정 반영금액',won(payload.applied)]].map(([label,value]) =>
+        <Box key={label} sx={{display:'flex',justifyContent:'space-between',borderBottom:'1px solid #d6e3ee',py:1}}>
+          <span>{label}</span><strong>{value}</strong>
+        </Box>)}
+  </Box>;
   if (request?.report_type === 'expense') return <ExpenseApprovalSummary payload={payload} />;
 
   if (request?.report_type === 'labor') return <LaborApprovalSummary summary={payload.summary} />;

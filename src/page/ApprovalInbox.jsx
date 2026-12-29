@@ -230,11 +230,11 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const steps = stepsByRequest[active?.request_id] || [];
   const actionable = active && getInboxItemFilter(active) === 'approval-waiting';
   const expense = request?.report_type === 'expense';
-  const supported = expense || ['weekly', 'proposal', 'labor'].includes(request?.report_type);
+  const supported = expense || ['weekly', 'proposal', 'labor', 'claim'].includes(request?.report_type);
   const rejected = request?.status === 'rejected';
   const rejectedStep = rejected && steps.find(step => step.status === 'rejected');
   const busy = !!actingRequestId || !!deletingRequestId || loading || loadFailed;
-  const canDelete = userRole === '최고관리자' && !expense;
+  const canDelete = userRole === '최고관리자' && !expense && request?.report_type !== 'claim';
 
   useEffect(() => {
     if (selectedId != null) {
@@ -454,6 +454,10 @@ export default function ApprovalInbox({ title = '결재함' }) {
               <dl className="approval-meta">
                 <dt>현장명</dt><dd>{request.project_name || '-'}</dd>
                 <dt>요청자</dt><dd>{request.requester_name || '-'}</dd>
+                {request.report_type === 'claim' && <>
+                  <dt>요청금액</dt><dd>{request.payload?.requested?.toLocaleString('ko-KR')}원</dd>
+                  <dt>확정 반영금액</dt><dd>{request.payload?.applied?.toLocaleString('ko-KR')}원</dd>
+                </>}
                 {expense && <>
                   <dt>청구일</dt><dd>{request.payload?.claimDate}</dd>
                   <dt>영수자</dt><dd>{request.payload?.claimantName}</dd>
