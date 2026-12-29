@@ -1,4 +1,4 @@
-import { changeWorkerField } from './workerRowEditing.js';
+import { changeWorkerField, hasChosenProcess } from './workerRowEditing.js';
 import { completeFormula, evaluateExpression } from './workbookExpression.js';
 import { DAILY_FIRST_ROW } from './laborWorkbookLayout.js';
 
@@ -43,7 +43,7 @@ function shiftInput(input) {
   return value;
 }
 
-export function patchWorkerSheet(rows, changes) {
+export function patchWorkerSheet(rows, changes, source) {
   const edits = new Map();
   for (const { id, key, value } of changes) {
     if (!fields.includes(key)) throw Error('출력일보 입력 항목을 확인해 주세요.');
@@ -59,8 +59,18 @@ export function patchWorkerSheet(rows, changes) {
     if (!existing && !hasData(edit)) return remark === row.remark ? row : memoOnly();
     let result = existing ? row : { id: row.id, day: 1, night: 0 };
     if (remark !== undefined) result = { ...result, remark };
+    // A roster paste may include an empty/default process column. Never let
+    // that overwrite a worker's assignment. Direct C-only pastes still edit C.
+    const rosterPaste = source === 'paste' && ('job' in edit || 'name' in edit);
+    const keepProcess = rosterPaste && (hasChosenProcess(row) || (edits.size > 1 && filled(row.process)));
     for (const key of textFields) {
+      if (key === 'process' && rosterPaste && (keepProcess || !filled(edit.process))) continue;
       if (Object.hasOwn(edit, key)) result = changeWorkerField(result, key, edit[key]);
+    }
+    if (keepProcess && result.process !== row.process) {
+      result = changeWorkerField(result, 'process', row.process);
+    } else if (rosterPaste && !filled(result.process) && filled(result.job)) {
+      result = changeWorkerField(result, 'job', result.job);
     }
     // Clearing the last detail removes the worker, including shifts, references
     // and identity. A shift-only edit on a blank row still supports formulas.

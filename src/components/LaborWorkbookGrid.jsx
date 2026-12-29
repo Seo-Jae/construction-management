@@ -403,14 +403,14 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     });
     return onFormat([...updates.values()],nextExtras)!==false;
   }
-  function writeBaseAreas(ranges,nextExtras){
+  function writeBaseAreas(ranges,nextExtras,source){
     const changes=new Map(),styles=new Map();
     for(const {bounds,read} of ranges)eachBaseCell(bounds,(row,column,_edges,r,c)=>{
       const {value,format,link}=read(r,c),key=id+':'+row.id+':'+column.key;
       if(value!==undefined&&canEdit(row,column))changes.set(key,{id:row.id,key:column.key,value:converted(value,column,link)});
       if(format)styles.set(key,{key,value:{...(styles.get(key)?.value??formats[key]),...format}});
     });
-    return changes.size||styles.size?applyChanges([...changes.values()],nextExtras,[...styles.values()]):nextExtras!==extraCells&&onExtraCells?.(nextExtras)!==false;
+    return changes.size||styles.size?applyChanges([...changes.values()],nextExtras,[...styles.values()],source):nextExtras!==extraCells&&onExtraCells?.(nextExtras)!==false;
   }
   useLayoutEffect(()=>{const observer=new popup.ResizeObserver(([entry])=>{setHeight(entry.contentRect.height);setViewportWidth(entry.target.clientWidth);});if(container.current)observer.observe(container.current);return()=>observer.disconnect();},[popup]);
   useLayoutEffect(()=>{
@@ -609,11 +609,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     lastEnter.current=null;
     move(backwards?-1:1,0);
   }
-  function commit({key,step}={}){
+  function commit({key,step,picked}={}){
     if(!editing||committing.current||composing.current)return;
     try{
       const c=all.find(c=>c.key===editing.key);
-      const value=converted(editing.value,c);
+      const value=converted(picked??editing.value,c);
       const group=physical.find(item=>item.keys.includes(c.key));
       const sourceRow=sourceRowIndex.get(editing.id);
       const replacesPlaceholder=id==='split'&&editing.id.startsWith('__blank:');
@@ -622,7 +622,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         parseInsertAddress(worksheetCellAddress(layout,group,sourceRow,c.key));
       const destination=origin&&extras.navigation.step(origin,step);
       committing.current=true;
-      const unchanged=Object.is(value,rawValue(rowMap.get(editing.id),c.key));
+      const unchanged=!(c.choice&&c.key==='process'&&(picked!==undefined||editing.source==='input'))&&Object.is(value,rawValue(rowMap.get(editing.id),c.key));
       const applied=unchanged||onPatch([{id:editing.id,key:c.key,value}])!==false;
       if(applied){
         repeated.current={kind:'value',value,row:layout.firstRow+sourceRow*lineCount+group.keys.indexOf(c.key),column:group.index};
@@ -784,7 +784,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         styles.push({key,value:{...formats[key],...format}});
       }
     }));
-    if((!changes.length&&!styles.length)||applyChanges(changes,undefined,styles))pasteWidths(pastedColumnWidths([{block,addressAt}]));
+    if((!changes.length&&!styles.length)||applyChanges(changes,undefined,styles,'paste'))pasteWidths(pastedColumnWidths([{block,addressAt}]));
   }
   const {paste:pasteSelection,capture:pasteCapture,shortcut:pasteShortcut,nativePaste}=useWorkbookPaste(popup,applyPaste,setError,focusGridCell);
   function removeSelectedRow(){
@@ -811,7 +811,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return output.map(row=>row.join('\t')).join('\n');
     }
     const range=selection();if(!range.length)return '';const [r0,r1,c0,c1]=range;return filtered.slice(r0,r1+1).map(r=>all.slice(c0,c1+1).map(c=>'"'+String(value(r,c.key)).replaceAll('"','""')+'"').join('\t')).join('\n');}
-  function applyChanges(changes,nextExtras,styles){try{const applied=onPatch(changes,nextExtras,styles);setError('');return applied!==false;}catch(e){setError(e.message);return false;}}
+  function applyChanges(changes,nextExtras,styles,source){try{const applied=onPatch(changes,nextExtras,styles,id==='daily'?source:undefined);setError('');return applied!==false;}catch(e){setError(e.message);return false;}}
   function clear(){
     if(extras.active)return extras.clear();
     const bounds=pairedRange();
@@ -1230,7 +1230,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     const displayLabel=jobPosting?[label,jobPosting].filter(Boolean).join(' '):label;
     const claimDescription=id==='claim'&&(c.key==='item_name'||c.key==='specification');
     const compactLabel=costGroup||claimDescription;
-    const textWidth=physical[pi].width-14-(Number(style.indent)||0)*8;
+    const CellInput=c.InputComponent??WorkbookCellInput;
+    const textWidth=physical[pi].width-14-(c.choice&&isActive?22:0)-(Number(style.indent)||0)*8;
     const fitSize=style.wrap||style.shrink===false?size:fittedSize(displayLabel,textWidth-(paymentReview?18:0),size,font,popup);
     const displaySize=claimDescription?Math.max(Math.min(12,size),fitSize):fitSize;
     const laborAction=editable?LABOR_COST_ASSIGNMENT_LABEL:'노무 원가 확인';
@@ -1266,7 +1267,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onClick={event=>{if(!event.shiftKey)openTeamColor(row,event.currentTarget);}}
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
-      {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<WorkbookCellInput list={isEditing?c.suggestions:undefined} expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
+      {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<CellInput
+        {...(c.choice&&{choice:c.choice,row,field:c.key,onExpand:()=>startEdit(row,c),
+          onPick:(picked,key,step)=>{commit({picked,key,step});container.current?.focus({preventScroll:true});}})}
+        list={isEditing?c.suggestions:undefined} expanded={isEditing} scale={scale} style={{fontFamily:font,fontSize:size}} autoFocus={isEditing} lang="ko" autoComplete="off" spellCheck={false} className={isEditing?'lw-cell-input':'lw-cell-input lw-ime-ready'} aria-label={c.label} value={isEditing?editing.value:''} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;startEdit(row,c,e.currentTarget.value,'input');}} onChange={e=>startEdit(row,c,e.target.value,'input')} onBlur={()=>{composing.current=false;if(isEditing)commit();}} onKeyDown={isEditing?editKeyDown:e=>{if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||composing.current)e.stopPropagation();}}/>}
       {!teamColorCell&&!isEditing&&<div className={'lw-cell'+(laborControl?' lw-payroll-cost-cell':'')+(splitStatus?' lw-expense-ledger-cell':'')} style={cellContentStyle(style)}>
         {formulaAlert&&<WorkbookFormulaAlert address={noteAddress} value={label} detail={formulaDetail} style={{fontSize:displaySize}}
           onOpen={()=>setError(noteAddress+' · '+formulaDetail+'\n이 편집은 취소됐습니다. 수식을 수정해 주세요.')}/>}
@@ -1503,6 +1507,9 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       onMouseOver={e=>{if(!editing&&e.target.closest('td[data-extra-address]'))extras.extendDrag(e,baseAnchorAddress);}} className={'lw-grid-scroll'+(!gridlines?' lw-no-grid':'')+(extras.active?' lw-extra-active':'')} tabIndex={0} onScroll={scrollGrid} onKeyDown={e=>{
       if(!editing&&!extras.editing&&(e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&e.code==='Space'){
         e.preventDefault();selectAll();return;
+      }
+      if(!editing&&active&&col?.choice&&e.altKey&&e.key==='ArrowDown'){
+        e.preventDefault();startEdit(selected,col);return;
       }
       if(!editing&&extras.handleKey(e,getPrimaryBounds,()=>active?address:'',baseAnchorAddress))return;
       if(editing||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;

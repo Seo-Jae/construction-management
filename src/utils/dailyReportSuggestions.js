@@ -1,3 +1,25 @@
+import { normalizeDailyReportJob } from './dailyReportCalendar.js';
+
+const related = new Map([
+  ['먹매김', ['바닥먹', '허리먹']], ['단열', ['합지']],
+  ['몰딩', ['1차몰딩', '2차몰딩']], ['걸레받이', ['1차 걸레받이', '2차 걸레받이']],
+]);
+
+export function processChoices(job, options) {
+  const group = normalizeDailyReportJob(job);
+  const values = new Set([...options.process, ...options.job]);
+  const suggested = new Set([group, ...(related.get(group) ?? [])].filter(name => name && values.has(name)));
+  for (const name of values) if (group && normalizeDailyReportJob(name) === group) suggested.add(name);
+  return { values: [...suggested, ...[...values].filter(name => !suggested.has(name))], suggested };
+}
+
+const initials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+export function matchesDailyChoice(name, input) {
+  const clean = value => value.replace(/\s+/g, '').toLowerCase();
+  const query = clean(input), text = clean(name);
+  return text.includes(query) || text.replace(/[가-힣]/g, ch => initials[Math.floor((ch.charCodeAt(0) - 44032) / 588)]).includes(query);
+}
+
 // Previously used names come first; keep job categories separate from process names.
 export function dailyReportSuggestions(reports, field, defaults, normalize = value => String(value || '').trim()) {
   const names = Object.keys(reports).sort().flatMap(date =>

@@ -1171,8 +1171,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const needsReportHistory = currentView === 'daily' || currentView === 'daily-monthly-workers';
   const workerOptions = useMemo(() => ({
     job: dailyReportSuggestions(savedData, 'job', jobOptions, normalizeDailyReportJob),
-    process: dailyReportSuggestions(savedData, 'process', jobOptions),
-  }), [savedData]);
+    process: dailyReportSuggestions(savedData, 'process', [...jobOptions, ...activeProcessOptions.map(name => processLabels[name] || name)]),
+  }), [savedData, activeProcessOptions, processLabels]);
   const [manualStatus, setManualStatus] = useState({});
 
 

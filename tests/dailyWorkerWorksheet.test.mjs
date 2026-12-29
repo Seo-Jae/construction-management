@@ -2,10 +2,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blankWorkerRows, dailyWorkerColumns, patchWorkerSheet, worksheetWorkers } from '../src/utils/dailyWorkerWorksheet.js';
 import { workbookLayout } from '../src/utils/laborWorkbookLayout.js';
-import { prepareWorkersForSave } from '../src/utils/workerRowEditing.js';
+import { editableWorkers, prepareWorkersForSave } from '../src/utils/workerRowEditing.js';
 import { reportDay } from '../src/utils/dailyReportCalendar.js';
 
 const cells = (row, values) => Object.entries(values).map(([key, value]) => ({ id: row.id, key, value }));
+
+test('roster paste retains existing assignments and fills only missing processes from job', () => {
+  const rows = blankWorkerRows(4);
+  const source = patchWorkerSheet(rows, [
+    ...cells(rows[0], { job: '경량벽체', name: '가상1', process: '직영' }),
+    ...cells(rows[1], { job: '단열', name: '가상2' }),
+  ]);
+  const result = patchWorkerSheet(source, [
+    ...cells(rows[0], { job: '경량벽체', name: '가상1', process: '경량골조' }),
+    ...cells(rows[1], { job: '합지', name: '가상2', process: '' }),
+    ...cells(rows[2], { process: '직영', name: '가상3', job: '경량벽체' }),
+    ...cells(rows[3], { job: '먹매김', name: '가상4', process: '  ' }),
+  ], 'paste');
+  assert.deepEqual(result.map(r => r.process), ['직영', '단열', '직영', '먹매김']);
+  assert.equal(reportDay(new Date(2026,11,29), { '26.12.29': {workers:result} }).dayTotal, 4);
+  const edited = patchWorkerSheet(result, cells(rows[0], { process: '세대천정' }), 'paste');
+  assert.equal(edited[0].process, '세대천정');
+  const cleared = patchWorkerSheet(edited, cells(rows[0], { job: '', name: '', process: '' }));
+  assert.deepEqual(cleared[0], rows[0]);
+});
+
+test('explicit C survives a matching job change, saving, reopening and a later job change', () => {
+  const [row] = blankWorkerRows(1);
+  const edit = (source, data) => patchWorkerSheet([source], cells(row, data))[0];
+  const auto = edit(row, { job: '직영', name: '가상' });
+  assert.equal(edit(auto, { job: '경량벽체' }).process, '경량벽체');
+  for (const manual of [edit(auto, { process: '직영' }),
+    edit(edit(auto, { process: '단열' }), { job: '단열' })]) {
+    const saved = prepareWorkersForSave(worksheetWorkers([manual]));
+    const [reopened] = editableWorkers(JSON.parse(JSON.stringify(saved)));
+    assert.equal(edit(reopened, { job: '경량벽체' }).process, manual.process);
+  }
+});
 
 test('opening the daily sheet adds no workers and sparse rows retain their cell addresses', () => {
   const rows = blankWorkerRows(500);

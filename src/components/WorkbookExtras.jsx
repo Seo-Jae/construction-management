@@ -1094,7 +1094,7 @@ export function useWorksheetExtras({viewport,popup,geometry,visibleColumns,visib
       }
     }
     const nextExtras=changes.length?updateExtraCells(cells,changes):cells;
-    const applied=base.length?(onWriteRanges?onWriteRanges(base,nextExtras):onWriteRange(base[0].bounds,base[0].read,nextExtras)):
+    const applied=base.length?(onWriteRanges?onWriteRanges(base,nextExtras,'paste'):onWriteRange(base[0].bounds,base[0].read,nextExtras)):
       (!changes.length||accept(changes));
     if(applied!==false)onPasteWidths?.(pastedColumnWidths(targets));
     return applied;

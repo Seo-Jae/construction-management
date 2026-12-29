@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import LaborWorkbookGrid from './LaborWorkbookGrid.jsx';
+import DailyChoiceInput from './DailyChoiceInput.jsx';
 import { WorkbookViewProvider } from './WorkbookViewState.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
@@ -19,6 +20,24 @@ const css = editorCss + workbookCss + `
   .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
   @media print { .lw-selection-summary-host { display:none } }
   .lw-workspace .lw-template-daily .lw-header > th { height:28px; }
+  .lw-workspace .lw-template-daily td.active > button.daily-choice-arrow {
+    position:absolute; z-index:5; right:3px; top:50%; transform:translateY(-50%); padding:0;
+    border:1px solid #b6ccde; width:22px; height:24px; background:#f4f8fc; color:#195b8f; cursor:pointer;
+  }
+  .daily-choice-menu {
+    position:fixed; z-index:10000; overflow:auto; overscroll-behavior:contain; box-sizing:border-box;
+    font:13px/1.45 "맑은 고딕",sans-serif; background:white; color:#152e47; border:1px solid #93b2cc;
+    box-shadow:0 4px 12px #122c4624; border-radius:3px; padding:3px;
+  }
+  .daily-choice-menu > div {
+    box-sizing:border-box; height:28px; line-height:28px; padding:0 10px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .daily-choice-menu [role=option] { cursor:pointer; }
+  .daily-choice-menu [role=option][data-current=true] { font-weight:700; color:#175a91; }
+  .daily-choice-menu [role=option]:hover, .daily-choice-menu [aria-selected=true] { background:#dcecf9; }
+  .daily-choice-heading { background:#f1f5f9; font-size:12px; font-weight:600; color:#415e78; }
+  @media print { .daily-choice-menu, .daily-choice-arrow { display:none } }
   .lw-workspace .lw-template-daily :is(.lw-document-title,.daily-title-end) > td.lw-extra-cell {
     height:50px; position:relative; overflow:hidden;
   }
@@ -107,8 +126,8 @@ export default function DailyWorkerWorksheet({
   const popup = root?.ownerDocument.defaultView;
   const onSave = useRef(null);
   const invalid = useRef(false);
-  const columns = useMemo(() => dailyWorkerColumns.map(column => options[column.key]
-    ? { ...column, suggestions: 'daily-' + column.key } : column), [options]);
+  const columns = useMemo(() => dailyWorkerColumns.map(column => ['job', 'process'].includes(column.key)
+    ? { ...column, InputComponent: DailyChoiceInput, choice: options } : column), [options]);
   const matches = workers.map(worker => ({ worker, ...reportIdentity(directory, projectName, worker) }))
     .filter(match => match.needsChoice);
 
@@ -150,10 +169,10 @@ export default function DailyWorkerWorksheet({
     }
   }
 
-  function patch(changes, extras = sheet.extras, styles = []) {
+  function patch(changes, extras = sheet.extras, styles = [], source) {
     if (closed) return false;
     try {
-      const rows = changes.length ? patchWorkerSheet(sheet.rows, changes) : sheet.rows;
+      const rows = changes.length ? patchWorkerSheet(sheet.rows, changes, source) : sheet.rows;
       const formats = styles.length
         ? { ...sheet.formats, ...Object.fromEntries(styles.map(s => [s.key, s.value])) }
         : sheet.formats;
@@ -194,9 +213,6 @@ export default function DailyWorkerWorksheet({
       onLoad={event => setRoot(event.currentTarget.contentDocument.getElementById('sheet-root'))} />
     {popup && createPortal(<WorkbookViewProvider settings={dailyView}>
       <style>{css}</style>
-      {['job', 'process'].map(key => <datalist key={key} id={'daily-' + key}>
-        {options[key]?.map(item => <option key={item} value={item} />)}
-      </datalist>)}
       <div className="lw-workspace">
         <section className="lw-main">
           <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows} documentRows={documentRows}

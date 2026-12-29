@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dailyReportSuggestions, workerAutocompleteCommitValue } from '../src/utils/dailyReportSuggestions.js';
+import { dailyReportSuggestions, matchesDailyChoice, processChoices, workerAutocompleteCommitValue } from '../src/utils/dailyReportSuggestions.js';
+
+test('recommendations rank related processes without excluding other work or site names', () => {
+  const options = { job: ['경량벽체', '직영'], process: ['특별 작업', '경량골조', '경량석고', '직영'] };
+  const { values, suggested } = processChoices('경량벽체', options);
+  assert.deepEqual([...suggested], ['경량벽체', '경량골조', '경량석고']);
+  assert.deepEqual(values, [...suggested, '특별 작업', '직영']);
+  assert.equal(matchesDailyChoice('경량골조', 'ㄱㄹㄱ'), true);
+  assert.equal(matchesDailyChoice('특별 작업', '별작'), true);
+});
 
 test('historical and uploaded process names are suggested before defaults without duplicates', () => {
   const reports = {

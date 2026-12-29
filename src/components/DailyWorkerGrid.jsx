@@ -8,7 +8,7 @@ import KoreanDatePicker from './KoreanDatePicker.jsx';
 import WorkerBulkEditor from './WorkerBulkEditor.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
-import { workerAutocompleteCommitValue } from '../utils/dailyReportSuggestions.js';
+import { matchesDailyChoice, processChoices, workerAutocompleteCommitValue } from '../utils/dailyReportSuggestions.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
 import {
   applyWorkerBulkEdit, changeWorkerField, duplicateWorkerRows, editableWorkers, nextWorkerCell,
@@ -36,6 +36,7 @@ function focusCell(root, row, column) {
 // Only rerender the edited row, even when a full crew is registered.
 const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSelect, onChange, directory, projectName }) {
   const identity = reportIdentity(directory, projectName, row);
+  const processes = processChoices(row.job, options);
   return (
     <tr data-checked={selected}>
       <td><input type="checkbox" aria-label={`${index + 1}행 선택`} checked={selected}
@@ -51,7 +52,11 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
         return (
           <td key={field}>
             {options[field] ? (
-              <Autocomplete freeSolo disableClearable size="small" options={options[field]}
+              <Autocomplete freeSolo disableClearable openOnFocus size="small"
+                options={field === 'process' ? processes.values : options[field]}
+                groupBy={field === 'process' ? name => processes.suggested.has(name) ? '추천 공정' : '전체 공정' : undefined}
+                filterOptions={(values, { inputValue }) => values.includes(inputValue)
+                  ? values : values.filter(name => matchesDailyChoice(name, inputValue))}
                 slotProps={{ popper: { className: 'daily-options' } }}
                 value={row[field] || null} inputValue={row[field]}
                 onInputChange={(_, value, reason) => { if (reason === 'input') update(value); }}
