@@ -7,7 +7,6 @@ import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
-import Close from '@mui/icons-material/Close';
 import SaveOutlined from '@mui/icons-material/SaveOutlined';
 import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
 import ExpandMore from '@mui/icons-material/ExpandMore';
@@ -17,7 +16,6 @@ import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
-import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
 import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
@@ -132,41 +130,6 @@ function JobTotals({ rows, count }) {
   );
 }
 
-function AttendanceSummary({ rows }) {
-  const sum = field => format(rows.reduce((n, row) => n + row[field], 0));
-  const blocks = Math.max(2, Math.ceil(rows.length / 7));
-  return (
-    <details className="daily-attendance-summary" open>
-      <summary>
-        <strong><GroupOutlined />인원 출력현황</strong>
-        <span>금일 출력 <b>{sum('today')}명</b></span>
-        <span>전일 누계 <b>{sum('previous')}명</b></span>
-        <span>총 누계 <b>{sum('total')}명</b></span>
-        <ExpandMore />
-      </summary>
-      <div className="daily-attendance-blocks">
-        {Array.from({ length: blocks }, (_, block) => (
-          <table key={block} aria-label={`인원 출력현황 ${block + 1}`}>
-            <thead><tr><th>NO</th><th>구분</th><th>금일 출력</th><th>전일 누계</th><th>총 누계</th></tr></thead>
-            <tbody>{Array.from({ length: 7 }, (_, i) => {
-              const index = block * 7 + i;
-              const row = rows[index];
-              return (
-                <tr key={index} data-empty={!row}>
-                  <td>{index + 1}</td><td title={row?.job}>{row?.job}</td>
-                  {['today', 'previous', 'total'].map(field => (
-                    <td key={field}>{row && (row[field] ? format(row[field]) : '–')}</td>
-                  ))}
-                </tr>
-              );
-            })}</tbody>
-          </table>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 function ShiftTotals({ day }) {
   return (
     <div className="daily-totals">
@@ -177,7 +140,7 @@ function ShiftTotals({ day }) {
   );
 }
 
-function WorkerTable({ day, active, onSelect, preview = false }) {
+function WorkerTable({ day, active, onSelect }) {
   if (!day.rows.length) {
     return (
       <div className="daily-empty">
@@ -192,49 +155,22 @@ function WorkerTable({ day, active, onSelect, preview = false }) {
         <thead>
           <tr>
             <th>No.</th><th>구분</th><th>성명</th><th>공정</th><th>위치</th>
-            {preview && <th>작업내용</th>}<th>주간</th><th>야간</th><th>비고</th>
+            <th>주간</th><th>야간</th><th>비고</th>
           </tr>
         </thead>
         <tbody>
           {day.rows.map((row, i) => (
-            <tr key={i} data-selected={!preview && active === i}
-              onClick={preview ? undefined : () => onSelect(i)}>
+            <tr key={i} data-selected={active === i}
+              onClick={() => onSelect(i)}>
               <td>{i + 1}</td><td>{row.job}</td>
-              <td>{preview ? row.name : (
-                <button type="button" aria-pressed={active === i}>{row.name}</button>
-              )}</td>
+              <td><button type="button" aria-pressed={active === i}>{row.name}</button></td>
               <td>{row.process || '–'}</td><td>{row.location || '–'}</td>
-              {preview && <td className="daily-work">{row.workContent || '–'}</td>}
               <td>{format(row.day)}</td><td>{format(row.night)}</td><td>{row.remark}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-  );
-}
-
-function DailyPreview({ day, attendance, projectName, onClose, onDownload }) {
-  return (
-    <Dialog open fullWidth maxWidth="lg" className="erp-dialog daily-preview" onClose={onClose}
-      aria-labelledby="daily-preview-title">
-      <DialogTitle id="daily-preview-title">
-        출력 일보 미리보기
-        <IconButton size="small" aria-label="미리보기 닫기" onClick={onClose}><Close /></IconButton>
-      </DialogTitle>
-      <DialogContent>
-        <div className="daily-print-caption">
-          <strong>{projectName} · 내장공사</strong><span>{day.date} ({day.dayName})</span>
-        </div>
-        <AttendanceSummary rows={attendance} />
-        <WorkerTable day={day} preview />
-      </DialogContent>
-      <DialogActions>
-        <ShiftTotals day={day} />
-        <Button variant="outlined" onClick={onClose}>닫기</Button>
-        <Button variant="contained" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
-      </DialogActions>
-    </Dialog>
   );
 }
 
@@ -285,7 +221,6 @@ function DayRoster({
   dirty, saving, save, revert, sheets, attendance,
 }) {
   const [active, setActive] = useState(0);
-  const [preview, setPreview] = useState(false);
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
   const lockLabel = closed ? '마감 취소' : '마감 처리';
@@ -329,9 +264,6 @@ function DayRoster({
         </span>
         <ShiftTotals day={day} />
         <div className="daily-actions">
-          <Button variant="outlined" size="small" startIcon={<VisibilityOutlined />} onClick={() => setPreview(true)}>
-            미리보기
-          </Button>
           <Button variant="outlined" size="small" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
         </div>
       </header>
@@ -352,7 +284,6 @@ function DayRoster({
       ) : <DailyWorkerGrid key={revision} {...gridProps} actions={actions} save={save} closed={closed}
         attendance={attendance} />}
       {sheets}
-      {preview && <DailyPreview day={day} attendance={attendance} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth
           aria-labelledby="daily-confirm-title" onClose={pending ? undefined : () => setConfirm('')}>

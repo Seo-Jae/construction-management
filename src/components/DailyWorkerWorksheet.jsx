@@ -19,12 +19,13 @@ const css = editorCss + workbookCss + `
   .lw-workspace .lw-template-daily :is(.lw-document-title,.daily-title-end) > td.lw-extra-cell {
     height:50px; position:relative; overflow:hidden;
   }
+  .lw-workspace .lw-template-daily .lw-header > th.daily-section,
   .lw-workspace .lw-template-daily .lw-header:last-child > th:not(.lw-row-number),
   .lw-workspace .lw-template-daily .lw-header > th.daily-remark {
-    font-size:14px; text-align:center; font-weight:600;
+    background:#d0cece; color:#111; font-size:14px; text-align:center; font-weight:600;
   }
   .lw-workspace .lw-template-daily .lw-header > th.daily-section {
-    background:#dce6f2; color:#142e49; font-size:15px; letter-spacing:.5px; text-align:center;
+    font-size:15px; letter-spacing:.5px;
   }
   .lw-workspace .lw-template-daily .lw-header > th.daily-count {
     padding:0; background:#fff; color:#152d42; font-size:14px; font-weight:400; max-height:none;
@@ -55,8 +56,8 @@ const css = editorCss + workbookCss + `
   }
 `;
 
-// Merged A:G rows keep the two printed blocks independent of the widths of
-// the seven input columns. Extra trades extend the last band, never shifting formulas.
+// Merged A:H rows keep the two printed blocks independent of the widths of
+// the input columns. Extra trades extend the last band, never shifting formulas.
 function attendanceHeadings(rows) {
   const number = n => n ? n.toLocaleString('ko-KR') : '–';
   const fields = index => {
