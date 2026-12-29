@@ -22,6 +22,7 @@ const formatDate = (value) => {
 };
 
 export default function ReportDocumentList({
+  reviewLink,
   reportType,
   reportName,
   projectName,
@@ -101,7 +102,15 @@ export default function ReportDocumentList({
         }) : null,
       ]);
       if (id !== requestId.current) return;
-      setDocuments(archive ? mergeWeeklyReports(rows, archive, projectName) : rows);
+      if (reviewLink?.recordId && reportType === 'weekly') {
+        const source = archive.filter(row => row.id === reviewLink.recordId &&
+          row.week_start === reviewLink.period && row.project_name === projectName);
+        const original = mergeWeeklyReports([], source, projectName);
+        if (!original.length) setErrorMessage('해당 주차의 완료 보고서를 찾지 못했습니다. 회원 관리에서 다시 점검해 주세요.');
+        setDocuments(original);
+      } else {
+        setDocuments(archive ? mergeWeeklyReports(rows, archive, projectName) : rows);
+      }
     } catch (error) {
       if (id !== requestId.current) return;
       console.error(`${reportName} 목록 조회 실패:`, error);
@@ -111,7 +120,7 @@ export default function ReportDocumentList({
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [projectName, reportName, reportType]);
+  }, [projectName, reportName, reportType, reviewLink]);
 
   useEffect(() => {
     const initial = window.setTimeout(loadDocuments, 0);
@@ -167,6 +176,7 @@ export default function ReportDocumentList({
   return (
     <>
       <List
+        initialArchiveId={reviewLink?.recordId}
         documents={documents} currentUserId={currentUserId} currentUserRole={currentUserRole}
         loading={loading} errorMessage={errorMessage} downloadingId={downloadingId}
         onRefresh={loadDocuments} formatDate={formatDate} onCreate={onCreate}

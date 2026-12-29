@@ -1507,13 +1507,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const [laborSheetLaunch,setLaborSheetLaunch]=useState(null);
   const [memberReview, setMemberReview] = useState(null);
+  const reviewLink = isSuperAdmin && memberReview?.actor === user?.id && memberReview?.view === currentView &&
+    (!memberReview?.link?.project || memberReview.link.project === activeProjectName) ? memberReview.link : null;
   const openProgressGrid = canAccessView('progress-input', activeProjectName) ? process => {
     setSelectedProcess(process);
     setSelectedCells(new Set());
     handleSidebarViewChange('progress-input');
   } : undefined;
 
-  const handleSidebarViewChange = (nextView, reviewProject = '') => {
+  const handleSidebarViewChange = (nextView, review = null) => {
     if (
       ['user-management', 'project-management', 'guide'].includes(nextView) &&
       !(nextView === 'user-management' && hasSignupReview) &&
@@ -1522,8 +1524,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return;
     }
 
-    const reviewSite = typeof reviewProject === 'string' ? reviewProject : '';
-    if (reviewSite && !accessibleProjectNames.includes(reviewSite)) {
+    const reviewSite = review?.link?.project || '';
+    if (reviewSite && !(hasAllProjectAccess ? projectOptions : accessibleProjectNames).includes(reviewSite)) {
       showDashboardToast('연결된 현장의 접근 권한과 등록 상태를 확인해 주세요.', 'warning');
       return;
     }
@@ -1545,6 +1547,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return;
     }
 
+    setMemberReview(previous => review?.link ? review : previous?.view ? { actor: previous.actor, id: previous.id } : previous);
     let targetProjectName = reviewSite || activeProjectName;
     if (reviewSite) {
       setSelectedProjectName(reviewSite);
@@ -1567,7 +1570,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     if(nextView==='labor-statement-settings' && targetProjectName) {
       const win=window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
-      setLaborSheetLaunch({window:win,projectName:targetProjectName});
+      setLaborSheetLaunch({window:win,projectName:targetProjectName,review:review?.link});
     }
     setCurrentView(nextView);
   };
@@ -3098,7 +3101,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             key={user?.id || userProfile?.auth_user_id || ''}
             currentView={currentView}
             onViewChange={view => {
-              if (view === currentView && view !== 'labor-statement-settings') return;
+              if (view === currentView && view !== 'labor-statement-settings' && !reviewLink) return;
               afterEdits(() => handleSidebarViewChange(view));
             }}
             drawerOpen={open}
@@ -3146,6 +3149,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         }}
       >
         <Toolbar sx={{ minHeight: 'var(--erp-header-height) !important', flexShrink: 0 }} />
+        {reviewLink && (
+          <div style={{display:'flex',alignItems:'center',gap:12,padding:'5px 16px',background:'#eff5fa',color:'#16334d',fontSize:13}}>
+            <strong>회원 삭제 사전 점검</strong>
+            {[reviewLink.project, reviewLink.period].filter(Boolean).join(' · ')}
+            <Button size="small" variant="outlined" sx={{ml:'auto'}}
+              onClick={() => afterEdits(() => handleSidebarViewChange('user-management'))}>회원 관리로 돌아가기</Button>
+          </div>
+        )}
         {isWorkPage && !['user-management', 'approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
           !(activeProjectName && ['material-unit-price', 'material-takeoff', 'material-order', 'material-input-status', 'payment-claim'].includes(workspaceView)) &&
           !(workspaceView === 'labor-contract' && activeProjectName) &&
@@ -3234,10 +3245,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'user-management' && isSuperAdmin && (
             <UserManagementWithAccessHistory currentUserId={user?.id || ''}
               reviewId={memberReview?.actor === user?.id ? memberReview?.id : ''}
-              onReviewMenu={(view, id, project) => afterEdits(() => {
-                setMemberReview({ actor: user?.id, id });
-                handleSidebarViewChange(view, project);
-              })}
+              onReviewMenu={(view, id, project, link) => afterEdits(() =>
+                handleSidebarViewChange(view, { actor: user?.id, id, view, link: { ...link, project } }))}
             />
           )}
           {currentView === 'user-management' && hasSignupReview && (
@@ -3251,8 +3260,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'attendance' && activeProjectName &&
             canAccessView('attendance', activeProjectName) && (
               <AttendanceManagement
+                key={reviewLink?.code || 'normal'}
+                reviewLink={reviewLink}
                 projectName={activeProjectName}
-                canManage={canManageAttendance}
+                canManage={canManageAttendance && !reviewLink}
                 onLogout={onLogout}
               />
             )}
@@ -3293,6 +3304,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'weekly-overview' &&
             canAccessView('weekly-overview') && (
               <WeeklyOverview
+                key={reviewLink?.recordId || 'normal'}
+                readOnly={Boolean(reviewLink)}
+                weekStartOverride={reviewLink?.period || ''}
                 userProfile={activeUserProfile}
               />
             )}
@@ -3568,7 +3582,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 currentUserId={user?.id || userProfile?.auth_user_id || ''}
                 currentUserName={activeUserProfile?.manager_name || ''}
                 buildingConfigs={buildingConfigs}
-                key={activeProjectName + ':' + user?.id}
+                key={activeProjectName + ':' + user?.id + ':' + (reviewLink?.code || 'normal')}
                 projectName={activeProjectName}
                 launchRequest={laborSheetLaunch?.projectName === activeProjectName ? laborSheetLaunch : null}
                 canCreateBuildingSetup={buildingConfigsReady && Boolean(isSuperAdmin || hasPermission('construction.progress.view', activeProjectName) === true)}
@@ -3576,8 +3590,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   setBuildingConfigSnapshot(current => current?.projectName === projectName ? { projectName, configs } : current);
                   setBuildingSetupVersion(version => version + 1);
                 }}
-                canManage={canWriteLabor}
-                canCloseMonth={canCloseLaborMonth(userRole, activeProjectName, canWriteLabor, runtimeAccess?.permissionOverrides)}
+                canManage={canWriteLabor && !reviewLink}
+                canCloseMonth={!reviewLink && canCloseLaborMonth(userRole, activeProjectName, canWriteLabor, runtimeAccess?.permissionOverrides)}
               />
             )}
 
@@ -3615,7 +3629,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView === 'report-weekly' && activeProjectName && (
             <WeeklyReport
-              key={activeProjectName}
+              key={activeProjectName + ':' + (reviewLink?.recordId || 'normal')}
+              reviewLink={reviewLink}
               processOptions={activeProcessOptions}
               userProfile={activeUserProfile}
               buildingConfigs={buildingConfigs}

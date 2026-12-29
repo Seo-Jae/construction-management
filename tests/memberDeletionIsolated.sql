@@ -86,4 +86,64 @@ begin
     or (select count(*) from public.user_account_events)<>10
     then raise exception 'history or cleanup'; end if;
 end $test$;
+alter table public.weekly_reports add column week_start date, add column status text, add column id uuid default gen_random_uuid();
+alter table public.approval_approvers add column id uuid, add column position text, add column approval_order int, add column updated_at timestamptz;
+create table public.weekly_overviews(id uuid default gen_random_uuid(),week_start date,updated_by uuid not null references auth.users);
+create table public.labor_workbooks(project_name text,snapshot jsonb,updated_by uuid not null references auth.users);
+create table public.labor_workbook_months(project_name text,month text,closed_by uuid not null references auth.users);
+create table public.attendance_qr_tokens(project_name text,expires_at timestamptz,issued_by uuid not null references auth.users on delete cascade);
+create table public.attendance_qr_display_sessions(project_name text,expires_at timestamptz,revoked_at timestamptz,created_by uuid not null references auth.users on delete cascade);
+\ir ../supabase/migrations/20261229025701_member_history_and_review_links.sql
+\ir ../supabase/migrations/20261229025745_preserve_historical_member_keys.sql
+do $test$
+declare
+  su uuid:=gen_random_uuid(); member uuid:=gen_random_uuid(); directory uuid:=gen_random_uuid();
+  addr text:='review@example.invalid'; result jsonb;
+begin
+  insert into auth.users values(su,'operator@example.invalid'),(member,addr);
+  insert into public.user_profiles values(su,'Operator','최고관리자'),(member,'Member','담당자');
+  insert into public.approval_approvers(email,id,active) values(addr,directory,true);
+  insert into public.weekly_reports values('A',member,'2026-07-12','completed');
+  insert into public.weekly_overviews(week_start,updated_by) values('2026-08-23',member);
+  insert into public.labor_workbooks values('A','{"month":"2025-12"}',member);
+  insert into public.labor_workbook_months values('A','2025-11',member);
+  insert into public.attendance_qr_display_sessions values('A',now()-interval '1 day',null,member);
+  insert into public.attendance_qr_tokens values('A',now()+interval '1 day',member);
+  perform set_config('test.actor',member::text,true);
+  begin
+    perform public.admin_release_legacy_approver(su,directory);
+    raise exception 'release by staff';
+  exception when insufficient_privilege then null; end;
+  perform set_config('test.actor',su::text,true);
+  result:=public.admin_precheck_user_deletion_v2(member);
+  if not result @> '{"canDelete":false,"items":[{"code":"weekly_reports","kind":"retain","period":"2026-07-12"},{"code":"weekly_overviews","kind":"retain","period":"2026-08-23"},{"code":"approval_directory","kind":"action"},{"code":"attendance_qr_display_sessions","kind":"retain"},{"code":"attendance_qr_tokens","kind":"action"}]}' then raise exception 'review %',result; end if;
+  insert into public.report_documents values(18,'pending',su,1);
+  insert into public.report_document_approval_steps values(18,1,member,'waiting');
+  begin
+    perform public.admin_release_legacy_approver(member,directory);
+    raise exception 'pending released';
+  exception when raise_exception then if sqlerrm not like '진행 중인%' then raise; end if; end;
+  update public.report_documents set status='approved' where id=18;
+  perform public.admin_release_legacy_approver(member,directory);
+  if not exists(select from private.legacy_approver_changes where approver_id=directory and changed_by=su)
+    or exists(select from public.approval_approvers where id=directory and active) then raise exception 'missing release'; end if;
+  begin
+    perform public.admin_delete_user_account(member,addr);
+    raise exception 'active QR ignored';
+  exception when raise_exception then if sqlerrm not like '필수 업무%' then raise; end if; end;
+  update public.attendance_qr_tokens set expires_at=now() where issued_by=member;
+  if not public.admin_precheck_user_deletion(member) @> '{"canDelete":true}' then raise exception 'still blocked'; end if;
+  perform public.admin_delete_user_account(member,addr);
+  if not exists(select from public.weekly_reports where author_user_id=member and status='completed')
+    or not exists(select from public.weekly_overviews where updated_by=member)
+    or not exists(select from public.labor_workbooks where updated_by=member and snapshot='{"month":"2025-12"}')
+    or not exists(select from public.labor_workbook_months where closed_by=member)
+    or not exists(select from public.attendance_qr_tokens where issued_by=member)
+    or not exists(select from public.attendance_qr_display_sessions where created_by=member)
+    then raise exception 'history changed'; end if;
+  begin
+    insert into public.labor_workbooks values('B','{}',member);
+    raise exception 'deleted author reused';
+  exception when foreign_key_violation then null; end;
+end $test$;
 rollback;

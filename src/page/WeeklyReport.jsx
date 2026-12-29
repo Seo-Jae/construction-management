@@ -3,7 +3,7 @@ import WeeklyReportEditor from './WeeklyReportEditor.jsx';
 import ReportDocumentList from './ReportDocumentList.jsx';
 import './WeeklyReport.css';
 
-export default function WeeklyReport({ userProfile, buildingConfigs = {}, processOptions = [] }) {
+export default function WeeklyReport({ userProfile, buildingConfigs = {}, processOptions = [], reviewLink }) {
   const [writing, setWriting] = useState(false);
   const [editingDocument, setEditingDocument] = useState(null);
 
@@ -25,6 +25,7 @@ export default function WeeklyReport({ userProfile, buildingConfigs = {}, proces
   return (
     <ReportDocumentList
       reportType="weekly"
+      reviewLink={reviewLink}
       reportName="주간 업무 보고"
       projectName={userProfile?.project_name || ''}
       onCreate={() => {

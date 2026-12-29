@@ -58,7 +58,7 @@ const actions = {
   org_profile: ['조직도 프로필 연결', '조직도 편집에서 프로필 사진 연결 계정을 변경하거나 이름으로 자동 연결을 선택하세요.', 'organization-chart', '조직도'],
   approval_pending: ['진행 중인 결재', '현재 결재자와 다음 결재 순서를 확인하고 상신자에게 결재 완료 또는 회수 후 재상신을 요청하세요.', 'approval-inbox', '결재함'],
   approval_requests: ['결재 요청 원본', preserve, 'approval-inbox', '결재함'],
-  approval_directory: ['기존 결재자 등록', '관리자에게 기존 결재자 목록의 지정 해제를 요청하세요.'],
+  approval_directory: ['기존 결재자 등록', '결재자 관리에서 기존 지정을 확인하세요.', 'directory', '결재자 관리'],
   weekly_reports: ['주간 업무 보고 작성자', preserve, 'report-weekly', '주간 업무 보고'],
   weekly_overviews: ['주간 업무 총괄 작성자', preserve, 'weekly-overview', '주간 업무 작성'],
   labor_workbooks: ['노임 내역서 최종 저장자', preserve, 'labor-statement-settings', '노임 내역서'],
@@ -66,13 +66,23 @@ const actions = {
   labor_workbook_months: ['노임 월마감 처리자', preserve, 'labor-statement-settings', '노임 내역서'],
   attendance_notices: ['근태 공지 작성자', preserve, 'attendance', '근태관리'],
   attendance_risk_broadcasts: ['위험 알림 발송자', preserve, 'attendance', '근태관리'],
-  attendance_qr_display_sessions: ['근태 QR 표시 기록', preserve, 'attendance', '근태관리'],
-  attendance_qr_tokens: ['근태 QR 발급 기록', preserve, 'attendance', '근태관리'],
+  attendance_qr_display_sessions: ['사용 중인 근태 QR', '표시가 끝난 뒤 다시 점검하세요.', 'attendance', '근태관리'],
+  attendance_qr_tokens: ['유효한 근태 QR', 'QR 만료 후 다시 점검하세요.', 'attendance', '근태관리'],
+};
+
+const linkedHistory = {
+  weekly_reports: ['주간 업무 보고', '', 'report-weekly', '주간 업무 보고'],
+  weekly_overviews: ['주간 업무 총괄', '', 'weekly-overview', '주간 업무 작성'],
+  labor_workbooks: ['노임 내역서 최종 저장 기록', '', 'labor-statement-settings', '노임 내역서'],
+  labor_workbook_months: ['노임 월마감 기록', '', 'labor-statement-settings', '노임 내역서'],
+  attendance_qr_display_sessions: ['종료된 근태 QR 표시 기록', '', 'attendance', '근태관리'],
+  attendance_qr_tokens: ['만료된 근태 QR 발급 기록', '', 'attendance', '근태관리'],
 };
 
 function describe({ kind, code }) {
   if (kind === 'action') return actions[code] || ['추가 확인이 필요한 업무 연결', '자료를 삭제하지 말고 시스템 관리자에게 연결 관계 확인을 요청하세요.'];
   if (kind === 'cleanup') return [personal[code] || '계정 전용 설정'];
+  if (linkedHistory[code]) return linkedHistory[code];
   const label = history[code] || (code.startsWith('labor_') ? '노임·근로계약 기록' :
     code.startsWith('attendance_') ? '근태 기록' : '업무 변경 이력');
   if (code === 'user_access_sessions') return [label, '', 'history', '접속 기록'];
@@ -88,9 +98,9 @@ function groupItems(data, id) {
     if (!(groups[kind] instanceof Map) || !Number.isSafeInteger(count) || count < 1 || typeof code !== 'string') throw Error();
     const [title, hint, route, menu] = describe(item);
     const project = item.project?.trim() || '';
-    const label = project ? title + ' · ' + project : title;
+    const label = [title, project, item.period, code === 'approval_directory' && item.order + '순위'].filter(Boolean).join(' · ');
     const previous = groups[kind].get(label);
-    groups[kind].set(label, { label, hint, route, menu, project, count: count + (previous?.count || 0) });
+    groups[kind].set(label, { label, hint, route, menu, project, link: item, count: count + (previous?.count || 0) });
   }
   if (data.canDelete !== (groups.action.size === 0)) throw Error();
   return groups;
@@ -104,6 +114,8 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
   const [confirmation, setConfirmation] = useState(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const [directory, setDirectory] = useState(null);
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const canContinue = groups?.action.size === 0 && Boolean(email?.trim());
   const ready = canContinue && confirmation?.trim().toLowerCase() === email.trim().toLowerCase();
 
@@ -111,7 +123,7 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
     let current = true;
     async function check() {
       try {
-        const { data, error } = await supabase.rpc('admin_precheck_user_deletion', { p_user_id: id });
+        const { data, error } = await supabase.rpc('admin_precheck_user_deletion_v2', { p_user_id: id });
         if (error) throw error;
         const next = groupItems(data, id);
         if (current) setGroups(next);
@@ -124,12 +136,52 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
   }, [id, attempt]);
 
   function retry(message = '') {
+    setDirectory(null);
+    setConfirmRelease(false);
     setNotice(message);
     setConfirmation(null);
     setFailed(false);
     setGroups(null);
     setAttempt(value => value + 1);
   }
+  const pending = groups && [...groups.action.values()].some(row => row.link.code === 'approval_pending');
+  async function release() {
+    if (!directory?.recordId || !confirmRelease || pending || saving) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('admin_release_legacy_approver', {
+        p_user_id: id, p_approver_id: directory.recordId,
+      });
+      if (error) throw error;
+      retry('기존 결재자 지정을 해제했습니다. 회원 계정과 결재 이력은 유지됩니다.');
+    } catch {
+      retry('지정 해제를 확인할 수 없습니다. 진행 중인 결재와 최신 지정 상태를 확인하세요.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (directory) return (
+    <Dialog className="erp-dialog um-dialog" open maxWidth="sm" fullWidth onClose={saving ? undefined : () => retry()}>
+      <DialogTitle>결재자 관리</DialogTitle>
+      <DialogContent>
+        <div className="um-check-person"><strong>{name}</strong> {email}</div>
+        <section className="um-check-group">
+          <h3>기존 결재자 등록</h3>
+          <div><span>{directory.position || '직급 미등록'} · 결재 순서 {directory.order}번</span><b>지정 중</b></div>
+        </section>
+        <p>지정을 해제하면 기존 결재자 목록에서 제외됩니다. 회원 권한과 결재 문서, 처리 이력은 유지됩니다.</p>
+        {pending && <Alert severity="warning">진행 중인 결재를 먼저 처리해 주세요.</Alert>}
+        {confirmRelease && <Alert severity="warning">{name}님의 기존 결재자 지정을 해제하시겠습니까?</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={saving} onClick={() => retry()}>돌아가서 재점검</Button>
+        {confirmRelease ? <>
+          <Button disabled={saving} onClick={() => setConfirmRelease(false)}>취소</Button>
+          <Button color="error" variant="contained" disabled={saving || pending} onClick={release}>지정 해제 확정</Button>
+        </> : <Button variant="outlined" disabled={pending || !directory.recordId} onClick={() => setConfirmRelease(true)}>지정 해제</Button>}
+      </DialogActions>
+    </Dialog>
+  );
   async function remove() {
     if (!ready || saving) return;
     setSaving(true);
@@ -151,7 +203,7 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
       <DialogTitle>{confirmation === null ? '회원 삭제 사전 점검' : '회원 계정 영구삭제'}</DialogTitle>
       <DialogContent aria-live="polite">
         <div className="um-check-person"><strong>{name || '이름 미등록'}</strong> {email}</div>
-        {notice && <Alert severity="warning">{notice}</Alert>}
+        {notice && <Alert severity="info">{notice}</Alert>}
         {failed ? <Alert severity="error">연결 자료를 확인하지 못했습니다. 권한과 연결 상태를 확인한 뒤 다시 점검하세요.</Alert>
           : !groups ? <p>연결된 업무와 이력을 확인하고 있습니다.</p>
           : confirmation === null ? (
@@ -162,13 +214,14 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
               </Alert>
               {sections.map(([kind, title]) => (
                 <section key={kind} className="um-check-group">
-                  <h3>{title}</h3>
+                  <h3>{title} · {[...groups[kind].values()].reduce((sum, row) => sum + row.count, 0).toLocaleString()}건</h3>
                   {!groups[kind].size && <div>해당 없음</div>}
-                  {[...groups[kind].values()].map(({ label, hint, count, route, menu, project }) => (
+                  {[...groups[kind].values()].map(({ label, hint, count, route, menu, project, link }) => (
                     <div key={label}>
                       <span>{label}{hint && <small>{hint}</small>}</span>
                       <b>{count.toLocaleString()}건</b>
-                      {route && <Button size="small" variant="outlined" onClick={() => onNavigate(route, project)}>{menu} 이동</Button>}
+                      {route && <Button size="small" variant="outlined"
+                        onClick={() => route === 'directory' ? setDirectory(link) : onNavigate(route, project, link)}>{menu} 이동</Button>}
                     </div>
                   ))}
                 </section>

@@ -10,9 +10,9 @@ import WeeklyReportSummary from './WeeklyReportSummary.jsx';
 
 export default function WeeklyReportList({
   documents, currentUserId, loading, errorMessage, downloadingId, onRefresh,
-  onCreate, onEdit, onPreview, onDownload, formatDate,
+  onCreate, onEdit, onPreview, onDownload, formatDate, initialArchiveId,
 }) {
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialArchiveId ? 'archive:' + initialArchiveId : null);
   const [filter, setFilter] = useState('all');
   const rows = documents.filter(item => filter === 'all' || item.status === filter);
   const active = rows.find(item => item.id === selectedId);
@@ -39,8 +39,10 @@ export default function WeeklyReportList({
 
   return (
     <section className="wr-page">
-      <ReportListHeader title="주간 업무 보고" createLabel="새 보고 작성" loading={loading}
-        onRefresh={onRefresh} onCreate={onCreate} />
+      {initialArchiveId ? <div className="wr-panel-title"><h2>주간 업무 보고 · 원본 조회</h2>
+        <Button size="small" variant="outlined" disabled={loading} onClick={onRefresh}>새로고침</Button>
+      </div> : <ReportListHeader title="주간 업무 보고" createLabel="새 보고 작성" loading={loading}
+        onRefresh={onRefresh} onCreate={onCreate} />}
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
       <div className={'wr-list-layout' + (active ? ' has-detail' : '')}>
         <div className="wr-panel">

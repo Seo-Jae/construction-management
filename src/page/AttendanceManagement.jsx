@@ -392,8 +392,8 @@ const buildProgressPreviewBuildings = (preview) => {
     left.building.localeCompare(right.building, 'ko'));
 };
 
-export default function AttendanceManagement({ projectName, canManage = false, onLogout }) {
-  const [tab, setTab] = useState('approval');
+export default function AttendanceManagement({ projectName, canManage = false, onLogout, reviewLink }) {
+  const [tab, setTab] = useState(reviewLink ? 'qr' : 'approval');
   const [workDate, setWorkDate] = useState(getKoreaDateValue());
   const [dashboard, setDashboard] = useState({
     pending_workers: [],
@@ -1175,6 +1175,9 @@ export default function AttendanceManagement({ projectName, canManage = false, o
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(420px, 1fr) minmax(360px, 0.8fr)' }, gap: 2 }}>
             <Paper variant="outlined" sx={{ p: 2.5, textAlign: 'center', borderColor: '#cbd5e1' }}>
               <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'var(--erp-navy)' }}>출·퇴근 QR 전용 창</Typography>
+              {reviewLink && <Alert severity="info" sx={{mt:1}}>
+                {reviewLink.kind === 'retain' ? '종료된 QR 기록' : '유효한 QR 기록'} {reviewLink.count}건 · 조회 전용
+              </Alert>}
               <Typography sx={{ mt: 0.5, color: '#64748b', fontSize: '0.76rem' }}>{projectName}</Typography>
               {!canManage ? (
                 <Alert severity="warning" sx={{ mt: 3, textAlign: 'left' }}>

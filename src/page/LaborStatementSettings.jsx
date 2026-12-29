@@ -156,6 +156,7 @@ export default function LaborStatementSettings({ projectName, canManage, canClos
       <Button variant="contained" disabled={!ready||loadingRows||busy} onClick={()=>openSheet() }>{popup?'작성 창으로 이동':'내역서작성 ↗'}</Button>
     </Box>
     {popup&&<LaborWorkbookWorkspace container={popup.container} focusRef={focusWorkbook} currentUserId={currentUserId} currentUserName={currentUserName} buildingConfigs={buildingConfigs} popup={popup.window} projectName={projectName} initialRows={popup.rows} initialSnapshot={popup.snapshot} onSave={saveSheet} canManage={canManage} canCloseMonth={canCloseMonth}
+      reviewLink={launchRequest?.review}
       versions={versions} onReadVersion={readVersion} onAccept={apply} onClose={closeSheet}
       canCreateBuildingSetup={canCreateBuildingSetup} onBuildingSetupSaved={onBuildingSetupSaved}/>}
   </Box>;

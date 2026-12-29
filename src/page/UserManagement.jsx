@@ -2212,11 +2212,11 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
       {deleteRequest && (
         <MemberDeletionDialog key={deleteRequest.auth_user_id} account={deleteRequest}
           onClose={() => setDeleteRequest(null)}
-          onNavigate={(view, project) => {
+          onNavigate={(view, project, link) => {
             setDeleteRequest(null);
             if (view === 'history') switchMode('history');
             else if (view === 'audit') setPage('변경이력');
-            else onReviewMenu(view, deleteRequest.auth_user_id, project);
+            else onReviewMenu(view, deleteRequest.auth_user_id, project, link);
           }}
           onDeleted={() => {
             setDeleteRequest(null);

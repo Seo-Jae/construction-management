@@ -482,6 +482,12 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.um-check-group > div > span {
+  min-width: 0;
+}
+.um-check-group > div > .MuiButton-root {
+  flex: 0 0 auto;
+}
 .um-check-group small, .um-check-note {
   display: block;
   color: #4e667f;
