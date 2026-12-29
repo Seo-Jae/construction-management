@@ -2,17 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contractMappingMenu, dashboardNavigation, drawingQuantityMenu, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, managementAreas, materialMenus, resolveManagementArea } from '../src/utils/dashboardNavigation.js';
 
-test('상단 공사 관리만 열리고 안전·자재 관리는 준비중으로 표시해 저장된 영역과 직접 진입도 차단한다', () => {
-  assert.deepEqual(managementAreas.map(area => [area.label, area.statusLabel]), [
-    ['공사 관리', undefined], ['안전 관리', '준비중'], ['자재 관리', '준비중'],
+test('상단 자재 마스터와 공사 관리는 열리고 안전 관리만 준비중으로 유지한다', () => {
+  assert.deepEqual(managementAreas.map(area => [area.label, Boolean(area.statusLabel)]), [
+    ['공사 관리', false], ['안전 관리', true], ['자재 관리', false],
   ]);
-  for (const area of ['construction', 'safety', 'material', null, 'unknown']) {
+  for (const area of ['construction', 'safety', null, 'unknown']) {
     assert.equal(resolveManagementArea(area), 'construction');
   }
-  for (const view of ['safety', 'material', 'material-master']) {
-    assert.equal(isDashboardViewPaused(view), true);
+  assert.equal(resolveManagementArea('material'), 'material');
+  assert.equal(isDashboardViewPaused('safety'), true);
+  for (const view of ['construction', 'material', 'material-master']) {
+    assert.equal(isDashboardViewPaused(view), false);
   }
-  assert.equal(isDashboardViewPaused('construction'), false);
+});
+
+test('상단 자재 관리 전환과 화면 복원은 자재 마스터 조회 권한을 따른다', () => {
+  assert.equal(resolveManagementArea('material', view => view === 'material-master'), 'material');
+  assert.equal(resolveManagementArea('material', view => view === 'material-order'), 'construction');
+  assert.equal(resolveManagementArea('material', () => false), 'construction');
+  assert.equal(resolveManagementArea('safety', () => true), 'construction');
 });
 
 test('공무 관리의 타입별 도면 분석은 준비중으로 표시하고 모든 역할의 직접 진입과 복원을 막는다', () => {
@@ -35,14 +43,14 @@ test('계약 품목 공정 연결은 준비중이고 기성 내역서는 계속 
   assert.equal(isDashboardViewPaused('payment-claim'), false);
 });
 
-test('자재 관리 소메뉴는 준비중으로 표시하고 바로가기와 화면 복원에서도 열지 않는다', () => {
+test('자재 관리 4개 소메뉴의 준비중 표시와 잠금을 해제하고 바로가기와 화면 복원을 허용한다', () => {
   assert.deepEqual(materialMenus.map(item => item.value), [
     'material-unit-price', 'material-takeoff', 'material-order', 'material-input-status',
   ]);
   for (const item of materialMenus) {
-    assert.equal(item.statusLabel, '준비중');
-    assert.equal(item.disabled, true);
-    assert.equal(isDashboardViewPaused(item.value), true);
+    assert.equal(Boolean(item.statusLabel), false);
+    assert.equal(item.disabled, false);
+    assert.equal(isDashboardViewPaused(item.value), false);
     for (const role of ['담당자', '관리자', '최고관리자']) {
       assert.equal(isDashboardViewHidden(role, item.value), false);
     }

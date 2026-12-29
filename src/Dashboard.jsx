@@ -1160,7 +1160,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     return readDashboardSessionValue('managementArea');
   });
-  const managementArea = resolveManagementArea(selectedArea);
+  const availableArea = area => resolveManagementArea(area, view =>
+    runtimeAccessReady && canAccessView(view, activeProjectName));
+  // Restoring one of the four site tools must never leave the master workspace open.
+  const managementArea = selectedArea === MANAGEMENT_AREA_MATERIAL && currentView !== 'material-master'
+    ? MANAGEMENT_AREA_CONSTRUCTION
+    : availableArea(selectedArea);
 
   const workAlertTodayKey = [
     koreaNow.year,
@@ -1394,6 +1399,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       requestedView !== 'messenger' &&
       canAccessView(requestedView, activeProjectName)
     ) {
+      if (requestedView === 'material-master') setManagementArea(MANAGEMENT_AREA_MATERIAL);
       setCurrentView(requestedView);
       navigationAccessInitializedRef.current = true;
       return;
@@ -1935,7 +1941,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const handleSelectManagementArea = (area) => {
     handleCloseManagementMenu();
-    if (resolveManagementArea(area) !== area) return;
+    if (availableArea(area) !== area) return;
     if (area !== managementArea) afterEdits(() => switchManagementArea(area));
   };
 
@@ -2921,7 +2927,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               <MenuItem
                 key={value}
                 selected={managementArea === value}
-                disabled={Boolean(statusLabel)}
+                disabled={availableArea(value) !== value}
                 onClick={() => handleSelectManagementArea(value)}
                 sx={{ fontSize: '0.82rem', fontWeight: 700, justifyContent: 'space-between',
                   '&.Mui-disabled': { opacity: 1, color: 'var(--erp-muted)' } }}
@@ -2932,7 +2938,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ))}
           </Menu>
 
-          {managementArea === MANAGEMENT_AREA_CONSTRUCTION &&
+          {managementArea !== MANAGEMENT_AREA_SAFETY &&
             (
               hasAllProjectAccess ||
               projectOptions.length > 1 ||
@@ -3201,9 +3207,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <Messenger
               currentUserId={user?.id || userProfile?.auth_user_id || ''}
             />
+          ) : currentView.startsWith('material-') && (!runtimeAccessReady || !canAccessView(currentView, activeProjectName)) ? (
+            <Typography sx={{ p: 3, textAlign: 'center', color: 'var(--erp-muted)' }} role="status">
+              {runtimeAccessReady ? '이 현장의 자재 조회 권한이 없습니다.' : '자재 조회 권한을 확인하고 있습니다.'}
+            </Typography>
           ) : managementArea === MANAGEMENT_AREA_MATERIAL ? (
             <MaterialOrderUpload
-              key="material-master"
+              key={'material-master:' + activeProjectName}
               pageMode="master"
               projectName={activeProjectName}
               userProfile={activeUserProfile}

@@ -1,5 +1,5 @@
-// Clear the temporary status to re-enable the four site tools together.
-export const MATERIAL_MENU_STATUS = '준비중';
+// Shared availability for the material master and the four site tools.
+export const MATERIAL_MENU_STATUS = '';
 export const managementAreas = [
   { value: 'construction', label: '공사 관리' },
   { value: 'safety', label: '안전 관리', statusLabel: '준비중' },
@@ -7,8 +7,10 @@ export const managementAreas = [
 ];
 
 // A stored area can predate the pause, even if the current view itself is allowed.
-export function resolveManagementArea(value) {
-  return managementAreas.find(area => area.value === value && !area.statusLabel)?.value ?? 'construction';
+export function resolveManagementArea(value, canView = () => true) {
+  const area = managementAreas.find(item => item.value === value);
+  if (!area || area.statusLabel || (area.view && !canView(area.view))) return 'construction';
+  return area.value;
 }
 
 export const materialMenus = [

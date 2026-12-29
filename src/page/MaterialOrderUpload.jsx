@@ -675,7 +675,8 @@ export default function MaterialOrderUpload({
   );
 
   const loadCategories = useCallback(async () => {
-    if (!projectName) return;
+    // The shared catalog is available before a site has been selected.
+    if (!projectName && pageMode !== 'master') return;
     const { data, error } = await supabase
       .from('material_supply_categories')
       .select('id, name, sort_order, is_active')
@@ -986,7 +987,7 @@ export default function MaterialOrderUpload({
   ]);
 
   const loadMasterRows = useCallback(async () => {
-    if (!projectName) return;
+    if (!projectName && pageMode !== 'master') return;
     setMasterLoading(true);
     try {
       const keyword = normalizeText(masterSearch);
@@ -1035,6 +1036,7 @@ export default function MaterialOrderUpload({
     masterCategoryId,
     masterSearch,
     notify,
+    pageMode,
     projectName,
   ]);
 
@@ -1334,6 +1336,7 @@ export default function MaterialOrderUpload({
   useEffect(() => {
     setSchemaMissing(false);
     loadCategories();
+    if (pageMode === 'master') return;
     loadOrders();
     // 자재 마스터 등록 중 기본항목이 추가되더라도 기본설정 팝업으로
     // 작업을 가로채지 않는다. 설정 필요 상태만 갱신하고, 실제 발주
@@ -1343,6 +1346,7 @@ export default function MaterialOrderUpload({
     loadCategories,
     loadOrders,
     loadProjectSettings,
+    pageMode,
     projectName,
   ]);
 
@@ -3470,8 +3474,8 @@ export default function MaterialOrderUpload({
             {canManageMaster && (
               <>
                 <Button variant="outlined" onClick={() => setCategoryDialogOpen(true)} startIcon={<CategoryRoundedIcon />}>분류 관리</Button>
-                <Button variant="outlined" onClick={() => { setMaterialRequestsOpen(true); setReviewRequest(null); loadMaterialRequests(); }}>등록 요청 검토</Button>
-                <Button variant="outlined" onClick={() => setMaterialAliasReviewOpen(true)}>공동 검색어 검토</Button>
+                <Button variant="outlined" disabled={!projectName} onClick={() => { setMaterialRequestsOpen(true); setReviewRequest(null); loadMaterialRequests(); }}>등록 요청 검토</Button>
+                <Button variant="outlined" disabled={!projectName} onClick={() => setMaterialAliasReviewOpen(true)}>공동 검색어 검토</Button>
               </>
             )}
             {canManageMaster && (
