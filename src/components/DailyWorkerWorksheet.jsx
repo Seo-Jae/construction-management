@@ -14,11 +14,73 @@ const frameDocument = '<!doctype html><html lang="ko"><head><title>출력 일보
 const css = editorCss + workbookCss + `
   .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
   @media print { .lw-selection-summary-host { display:none } }
+  .lw-workspace .lw-template-daily .lw-header > th { height:28px; }
+  .lw-workspace .lw-template-daily .lw-header > th.daily-section {
+    background:#dce6f2; color:#142e49; font-size:15px; letter-spacing:.5px; text-align:center;
+  }
+  .lw-workspace .lw-template-daily .lw-header > th.daily-count {
+    padding:0; background:#fff; color:#152d42; font-size:14px; font-weight:400; max-height:none;
+  }
+  .lw-template-daily .daily-count-line {
+    display:grid; grid-template-columns:repeat(2, 5% 15% 10% 10% 10%);
+    text-align:center; line-height:27px; font-variant-numeric:tabular-nums;
+  }
+  .daily-count-line:only-child { height:100%; }
+  .daily-count-line + .daily-count-line { border-top:var(--lw-grid-line); }
+  .daily-count-line span { padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .daily-count-line span + span { border-left:var(--lw-grid-line); }
+  .daily-count-line span:nth-child(6) { border-left:3px double #617284; }
+  .daily-count-labels .daily-count-line { background:#f0f4f8; font-weight:600; }
+  .daily-count-values span:nth-child(5n+2) { font-weight:600; color:#174b78; }
+  .daily-count-values span:nth-child(5n+3) { background:#f4f9ff; }
+  .daily-count-values span:nth-child(5n+5) { font-weight:600; }
+  .daily-count-line span:is(:nth-child(5n+3),:nth-child(5n+4),:nth-child(5n+5)) { padding-inline:9px; }
+  .daily-count-values span:not(:nth-child(5n+1),:nth-child(5n+2)) { text-align:right; }
+  .daily-section-line { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
+  .daily-section-line small { text-align:right; font-size:13px; font-weight:500; letter-spacing:0; }
+  @media screen {
+    .lw-workspace .lw-template-daily.lw-grid-frozen > thead { position:static; }
+    .lw-template-daily.lw-grid-frozen > thead > .lw-letters,
+    .lw-template-daily.lw-grid-frozen > thead > tr:last-child { position:sticky; top:0; z-index:8; }
+    .lw-template-daily.lw-grid-frozen > thead > tr:last-child { top:24px; z-index:7; }
+  }
 `;
 
+// Merged A:G rows keep the two printed blocks independent of the widths of
+// the seven input columns. Extra trades extend the last band, never shifting formulas.
+function attendanceHeadings(rows) {
+  const number = n => n ? n.toLocaleString('ko-KR') : '–';
+  const fields = index => {
+    const row = rows[index];
+    return row ? [index + 1, row.job, number(row.today), number(row.previous), number(row.total)]
+      : [index + 1, '', '', '', ''];
+  };
+  const band = (lines, tone) => ({
+    tone: 'daily-count ' + tone,
+    extraLines: lines.length - 1,
+    label: lines.map(line => line.join(' ')).join('\n'),
+    content: lines.map((line, i) => <div className="daily-count-line" key={i}>
+      {line.map((value, j) => <span key={j} title={String(value)}>{value}</span>)}
+    </div>),
+  });
+  const labels = ['NO', '구분', '금일 출력', '전일 누계', '총 누계'];
+  const lines = Array.from({ length: 7 }, (_, i) => [[...fields(i), ...fields(i + 7)]]);
+  for (let i = 14; i < rows.length; i += 2) lines[6].push([...fields(i), ...fields(i + 1)]);
+  const sum = field => rows.reduce((total, row) => total + row[field], 0).toLocaleString('ko-KR');
+  const totals = `금일 ${sum('today')}명 · 전일 누계 ${sum('previous')}명 · 총 누계 ${sum('total')}명`;
+  return [
+    { tone: 'daily-section', label: '인원 출력현황 ' + totals,
+      content: <div className="daily-section-line"><span />인원 출력현황<small>{totals}</small></div> },
+    band([[...labels, ...labels]], 'daily-count-labels'),
+    ...lines.map(line => band(line, 'daily-count-values')),
+    { tone: 'daily-section', label: '금일 출력 및 작업현황' },
+  ];
+}
+
 export default function DailyWorkerWorksheet({
-  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom,
+  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance,
 }) {
+  const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
   const [root, setRoot] = useState(null);
   const [selectionTarget, setSelectionTarget] = useState(null);
@@ -120,7 +182,7 @@ export default function DailyWorkerWorksheet({
       </datalist>)}
       <div className="lw-workspace">
         <section className="lw-main">
-          <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows}
+          <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows} documentRows={documentRows}
             month={'20' + formatYYMMDD(reportDate).replaceAll('.', '-')} projectName={projectName}
             documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom}
             onPatch={patch} formats={sheet.formats} onFormat={styles => patch([], null, styles)}

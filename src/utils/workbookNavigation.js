@@ -48,7 +48,13 @@ export function worksheetPageViewport(view,table){
   const style=node=>view.ownerDocument.defaultView.getComputedStyle(node);
   const heading=table.tHead;
   const gutter=table.querySelector('.lw-grid-corner,.lw-contract-corner,.lw-construction-row-index');
-  const top=heading&&style(heading).position==='sticky'?heading.getBoundingClientRect().height:0;
+  let top=heading&&style(heading).position==='sticky'?heading.getBoundingClientRect().height:0;
+  // On daily sheets the summary scrolls away between the letters and the roster headings.
+  if(!top&&heading&&table.classList?.contains('lw-template-daily')){
+    for(const row of [heading.rows[0],heading.rows[heading.rows.length-1]]){
+      if(row&&style(row).position==='sticky')top+=row.getBoundingClientRect().height;
+    }
+  }
   const left=gutter&&style(gutter).position==='sticky'?gutter.getBoundingClientRect().width:0;
   return {top,left,width:Math.max(1,view.clientWidth-left),height:Math.max(1,view.clientHeight-top)};
 }

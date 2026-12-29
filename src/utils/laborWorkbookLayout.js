@@ -7,6 +7,8 @@ export function worksheetColumnGroup(id){
   return null;
 }
 export const CLAIM_FIRST_ROW=6;
+// Two title lines, ten merged summary/section rows and the worker field names.
+export const DAILY_FIRST_ROW=14;
 export const PAYROLL_ASSIGNMENT_COLUMN={key:'laborAssignment',label:'노무 원가 지정',width:148,readonly:true};
 export const PAYROLL_LAYOUT_VERSION=4;
 export const PAYROLL_DEDUCTION_COLUMN_INDEX=41;
@@ -77,7 +79,7 @@ export function dayTone(month,day) {
   const weekday=new Date(year,m-1,day).getDay();
   return weekday===0?'day-sunday':weekday===6?'day-saturday':'';
 }
-export function workbookLayout(id, columns, month, collapsed=worksheetColumnGroup(id)?.collapsed) {
+export function workbookLayout(id, columns, month, collapsed=worksheetColumnGroup(id)?.collapsed, documentRows=[]) {
   const byKey=new Map(columns.map(c=>[c.key,c]));
   const physical=(keys,width)=>({keys:Array.isArray(keys)?keys:[keys],width});
   const h=(label,span=1,rows=1,tone='')=>({label,span,rows,tone});
@@ -93,7 +95,9 @@ export function workbookLayout(id, columns, month, collapsed=worksheetColumnGrou
         h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),
         h('금액',1,1,'yellow lw-current-currentAmount'),h('수량'),h('금액'),h('수량'),h('금액')]];
   }else if(id==='daily'){
-    title='출 력 일 보';rowHeight=32;
+    title='출 력 일 보';rowHeight=32;firstRow=DAILY_FIRST_ROW;
+    headers=Array.from({length:firstRow-4},(_,i)=>[{...h('',columns.length),...documentRows[i]}]);
+    headers.push(columns.map(column=>h(column.label)));
   }else if(id==='quantity'){
     title='세 대 물 량 D B';rowHeight=26;
   }else if(id==='ledger'){

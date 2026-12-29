@@ -1,12 +1,12 @@
 import { changeWorkerField } from './workerRowEditing.js';
 import { completeFormula, evaluateExpression } from './workbookExpression.js';
+import { DAILY_FIRST_ROW } from './laborWorkbookLayout.js';
 
 const shifts = ['day', 'night'];
 const textFields = ['job', 'name', 'process', 'location', 'workContent'];
 const fields = [...textFields, ...shifts];
 const filled = value => String(value ?? '').trim() !== '';
 const hasData = row => fields.some(key => filled(row[key]));
-const firstRow = 4;
 
 export const dailyWorkerColumns = [
   ['job', '구분', 130], ['name', '성명', 126], ['process', '공정', 146],
@@ -59,6 +59,11 @@ export function patchWorkerSheet(rows, changes) {
     for (const key of textFields) {
       if (Object.hasOwn(edit, key)) result = changeWorkerField(result, key, edit[key]);
     }
+    // Clearing the last detail removes the worker, including shifts, references
+    // and identity. A shift-only edit on a blank row still supports formulas.
+    if (textFields.some(key => Object.hasOwn(edit, key)) &&
+        !textFields.some(key => filled(result[key])) &&
+        !shifts.some(key => filled(edit[key]))) return { id: row.id };
     const formulas = { ...row._formulas };
     for (const key of shifts) {
       if (!Object.hasOwn(edit, key)) continue;
@@ -88,7 +93,7 @@ export function patchWorkerSheet(rows, changes) {
     const value = evaluateExpression(expression, (address, sheet) => {
       const match = /^([A-G])(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
       if (!match || sheet) throw Error('같은 출력일보의 A~G열을 참조해 주세요.');
-      return resolve(Number(match[2]) - firstRow, fields[match[1].charCodeAt(0) - 65]);
+      return resolve(Number(match[2]) - DAILY_FIRST_ROW, fields[match[1].charCodeAt(0) - 65]);
     }, { scalar: true });
     if (!Number.isFinite(value) || value < 0) throw Error('주간·야간 공수 계산 결과를 확인해 주세요.');
     next[index] = { ...next[index], [key]: value };

@@ -83,7 +83,7 @@ function wrappedHeight(value,width,style,defaultFont,popup){
   }
   return Math.ceil(lines*size*1.3)+6;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',documentLabel, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',documentLabel,documentRows, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
   // Household quantities are edited against live records outside the formula snapshot.
@@ -127,7 +127,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const [analysisValues,setAnalysisValues]=useState(null);
   const printOptions=useMemo(()=>({fixedRows:Boolean(guides.breakPositions?.rows)}),[guides.breakPositions]);
   const page=useWorksheetPageSettings({sheet:id,popup,viewport:container,root:sheetRoot,storageKey:'labor-page:'+projectName+':'+id,printing,printOptions});
-  const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed),[id,columns,month,collapsed]);
+  const layout=useMemo(()=>workbookLayout(id,columns,month,collapsed,documentRows),[id,columns,month,collapsed,documentRows]);
   const [dimension,setDimension]=useState(null),[formulaBar,setFormulaBar]=useWorksheetSetting(id,'formulaBar',true);
   const {settings,setSize,setSizes}=useWorkbookDimensions(popup,projectName,id);
   const columnKey=index=>layout.allPhysicalColumns[index]?.keys[0];
@@ -231,7 +231,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     return column.defaultFormat?{...column.defaultFormat,...stored}:stored;
   }
   const rowHeight=layout.rowHeight*(layout.pair?2:1);
-  const headerHeight=teamManager?30:id==='claim'?114+layout.headers.length*28:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
+  const headerHeight=teamManager?30:id==='daily'?124+28*layout.headers.reduce((sum,line)=>sum+1+(line[0]?.extraLines??0),0)
+    :id==='claim'?114+layout.headers.length*28:170+(attendanceColumns.length?PAYROLL_ATTENDANCE_HEIGHT:0);
   const offsets=useMemo(()=>{
     const fit=physical.filter(p=>p.columns[0].autoHeight);
     return rowOffsets(filtered,row=>{
@@ -1622,7 +1623,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
             {teamManager?<div className="lw-team-column-heading"><span>{c.label}</span><button type="button" className="lw-team-filter-button"
             aria-label={c.label+' 필터'} aria-expanded={filterMenu?.column.key===physical[j].keys[0]}
             data-filtered={Boolean(columnFilters[physical[j].keys[0]])}
-            onClick={event=>openFilter(event,physical[j].columns[0])}>▾</button></div>:c.label}
+            onClick={event=>openFilter(event,physical[j].columns[0])}>▾</button></div>:(c.content??c.label)}
           </th>)}{extras.headerCells}</tr>)}
         </thead>
         <tbody ref={body}>

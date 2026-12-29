@@ -85,7 +85,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 
 export default function DailyWorkerGrid({
   workers, updateWorkers, reportDate, savedData, options, actions, directory, projectName, save,
-  excel, openExcel, closed, zoom, setZoom, summary,
+  excel, openExcel, closed, zoom, setZoom, attendance,
 }) {
   const toast = useDashboardToast();
   const root = useRef(null);
@@ -197,7 +197,6 @@ export default function DailyWorkerGrid({
           {actions}
         </div>
       </div>
-      {summary}
       {!excel && bulk && selected.length > 0 && <WorkerBulkEditor count={selected.length} processOptions={options.process}
         onClose={() => setBulk(false)} onApply={values => {
           updateWorkers(prev => applyWorkerBulkEdit(prev, selected, values));
@@ -206,7 +205,7 @@ export default function DailyWorkerGrid({
       {excel ? (
         <Suspense fallback={<div className="daily-empty" role="status">엑셀 편집기를 여는 중입니다.</div>}>
           <DailyWorkerWorksheet key={sheetRevision} ref={setSheet}
-            {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom }} />
+            {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance }} />
         </Suspense>
       ) : !count ? (
         <div className="daily-empty">

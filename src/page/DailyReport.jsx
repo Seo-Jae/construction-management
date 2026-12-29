@@ -338,7 +338,6 @@ function DayRoster({
       {closed && !gridProps.excel ? (
         <>
           <div className="daily-tools"><div className="daily-save-actions">{actions}</div></div>
-          <AttendanceSummary rows={attendance} />
           <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
           {selected && (
             <div className="daily-detail" aria-live="polite">
@@ -351,7 +350,7 @@ function DayRoster({
           )}
         </>
       ) : <DailyWorkerGrid key={revision} {...gridProps} actions={actions} save={save} closed={closed}
-        summary={<AttendanceSummary rows={attendance} />} />}
+        attendance={attendance} />}
       {sheets}
       {preview && <DailyPreview day={day} attendance={attendance} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
       {confirm && (
