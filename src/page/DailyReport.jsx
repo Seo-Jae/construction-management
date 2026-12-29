@@ -13,6 +13,7 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
+import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
@@ -20,6 +21,7 @@ import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
 import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
 import DailyReportHistory from '../components/DailyReportHistory.jsx';
+import DailyReportSummary from '../components/DailyReportSummary.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { editableWorkers, prepareWorkersForSave } from '../utils/workerRowEditing.js';
 import { isDailyReportJob } from '../utils/dailyReportSuggestions.js';
@@ -55,7 +57,7 @@ function MonthlyActions({ onDownload, onUpload }) {
 }
 
 function ReportCalendar({
-  date, month, today, onSelect, onPrevious, onNext, onMonth,
+  date, month, today, onSelect, onPrevious, onNext, onMonth, summaryButton, summaryOpen, toggleSummary,
 }) {
   const [anchor, setAnchor] = useState(null);
   const [pickerYear, setPickerYear] = useState(date.getFullYear());
@@ -111,6 +113,9 @@ function ReportCalendar({
       </div>
       <footer>
         <EventAvailableOutlined />월 누계 <strong>{format(month.total)}명</strong>
+        <Button ref={summaryButton} size="small" variant={summaryOpen ? 'contained' : 'outlined'}
+          aria-expanded={summaryOpen} aria-controls={summaryOpen ? 'daily-month-summary' : undefined}
+          startIcon={<BarChartOutlined />} onClick={toggleSummary}>월 집계</Button>
         <Button variant="outlined" size="small" onClick={() => onSelect(today)}>오늘</Button>
       </footer>
     </section>
@@ -327,12 +332,14 @@ export default function DailyReport({ ref, ...props }) {
   const [excel, setExcel] = useState(false);
   const [fitZoom, setFitZoom] = useState(85);
   const [manualZoom, setZoom] = useState(null);
+  const [summary, setSummary] = useState(null);
   return <DailyReportDate key={formatYYMMDD(props.reportDate)} {...props} ref={ref}
+    summary={summary} setSummary={setSummary}
     excel={excel} openExcel={() => setExcel(true)} zoom={manualZoom ?? fitZoom} setZoom={setZoom} setFitZoom={setFitZoom} />;
 }
 
 function DailyReportDate({
-  excel, openExcel, zoom, setZoom, setFitZoom,
+  excel, openExcel, zoom, setZoom, setFitZoom, summary, setSummary,
   reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
   ref, onSaveWorkers, workerOptions, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
   todayMidnight, userProfile, onHistoricalUploadComplete, canViewHistory,
@@ -344,6 +351,11 @@ function DailyReportDate({
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const [destination, setDestination] = useState(null);
+  const summaryButton = useRef(null);
+  const closeSummary = () => {
+    setSummary(null);
+    summaryButton.current?.focus({ preventScroll: true });
+  };
   const toast = useDashboardToast();
   const key = formatYYMMDD(reportDate);
   const saved = savedData[key];
@@ -463,14 +475,17 @@ function DailyReportDate({
           renderTrigger={open => <MonthlyActions onDownload={requireSaved(handleDownloadMonthlyExcel)} onUpload={requireSaved(open)} />}
         />
       </header>
-      <div className="daily-split">
+      <div className="daily-split" data-summary={summary?.mode}>
         <div className="daily-side">
           <ReportCalendar date={reportDate} month={month} today={todayMidnight}
+            summaryButton={summaryButton} summaryOpen={!!summary}
+            toggleSummary={() => summary ? closeSummary() : setSummary({ mode: 'summary', basis: 'process' })}
             onSelect={selectDate}
             onPrevious={() => navigate(handlePrevMonth)} onNext={() => navigate(handleNextMonth)}
             onMonth={(y, m) => { if (year !== y || monthIndex !== m) navigate(() => handleGoToMonth(y, m)); }} />
           <JobTotals rows={attendance} count={day.rows.length} />
         </div>
+        {/* Keep the sheet, its selection and undo history mounted while viewing the matrices. */}
         <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed} canViewHistory={canViewHistory}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
@@ -480,6 +495,8 @@ function DailyReportDate({
           dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}
           onDownload={requireSaved(() => handleDownloadExcel(day))}
           onDeadline={handleToggleDeadline} onNoTask={handleSetNoTask} />
+        {summary && <DailyReportSummary month={month} reports={display} date={reportDate}
+          onSelectDate={selectDate} view={summary} setView={setSummary} onClose={closeSummary} dirty={dirty} />}
       </div>
       {destination && (
         <Dialog open fullWidth maxWidth="xs" className="erp-dialog daily-confirm"

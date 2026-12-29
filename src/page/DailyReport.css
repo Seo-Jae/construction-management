@@ -126,8 +126,17 @@
   color: var(--erp-muted);
   gap: 6px;
 }
-.daily-calendar footer strong { color: var(--erp-ink); font-size: 14px; }
-.daily-calendar footer .MuiButton-root { margin-left: auto; min-width: 58px; }
+.daily-calendar { container-type: inline-size; }
+.daily-calendar footer strong { color: var(--erp-ink); font-size: 14px; margin-right: auto; }
+.daily-calendar footer .MuiButton-root { min-width: 50px; }
+@container (max-width: 325px) {
+  .daily-calendar footer { padding-inline: 8px; gap: 4px; }
+  .daily-calendar footer .MuiButton-root { min-width: 43px; padding-inline: 7px; }
+  .daily-calendar footer > svg { display: none; }
+}
+@container (max-width: 275px) {
+  .daily-calendar footer .MuiButton-startIcon { display: none; }
+}
 .daily-jobs .daily-head strong { margin-left: auto; color: var(--erp-blue); }
 .daily-jobs dl {
   margin: 0;

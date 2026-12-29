@@ -36,6 +36,8 @@ export function reportSheetDates(selected, today) {
 
 const roster = report => Array.isArray(report?.workers) ? report.workers : [];
 const isNoWork = report => !roster(report).length && String(report?.todayTask ?? '').trim() === '작업없음';
+// Reports saved before column C was added display the original trade as the process.
+export const reportProcess = worker => worker?.process || worker?.job || '';
 
 export function reportMonth(year, month, savedData) {
   const offset = new Date(year, month, 1).getDay();
@@ -69,7 +71,7 @@ export function reportDay(date, savedData) {
     nightTotal += night;
     return {
       job, day, night, name: worker?.name || '미등록',
-      process: worker?.process || worker?.job || '',
+      process: reportProcess(worker),
       location: worker?.location || '',
       workContent: worker?.workContent ?? worker?.work_content ?? '',
       remark: worker?.remark ?? '',
