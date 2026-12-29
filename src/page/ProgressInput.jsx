@@ -10,6 +10,7 @@ import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1018,6 +1019,44 @@ const buildProgressDataByProcess =
       {},
     );
 
+
+function SelectedUnitsSummary({ cells }) {
+  const line = useRef(null);
+  const total = `${cells.size.toLocaleString()}세대 선택`;
+  const [summary, setSummary] = useState(total);
+
+  useLayoutEffect(() => {
+    const node = line.current;
+    const fit = () => {
+      const width = node.getBoundingClientRect().width;
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position:absolute;visibility:hidden;width:max-content;white-space:nowrap';
+      node.appendChild(probe);
+      let best = total;
+      let prefix = total;
+      let remaining = cells.size;
+      for (const key of cells) {
+        prefix += (remaining === cells.size ? ' · ' : ', ') + key.replace(/-(\d+)$/, ' $1호');
+        remaining -= 1;
+        probe.textContent = prefix + (remaining ? ` 외 ${remaining.toLocaleString()}세대` : '');
+        if (probe.getBoundingClientRect().width > width) break;
+        best = probe.textContent;
+      }
+      probe.remove();
+      setSummary(best);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    document.fonts?.addEventListener('loadingdone', fit);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener('loadingdone', fit);
+    };
+  }, [cells, total]);
+
+  return <strong ref={line} aria-live="polite">{summary}</strong>;
+}
 
 export default function ProgressInput({
   projectName = '',
@@ -2735,7 +2774,7 @@ export default function ProgressInput({
     <div role="group" aria-label="선택 세대 반영" className="pc-selection">
       <div className="pc-selection-scope">
         <span>{projectName} · {processLabel(selectedProcess)} · {progressDate}</span>
-        <strong aria-live="polite">{selectionCount.toLocaleString()}세대 선택 · {Array.from(selectedCells).map(key => key.replace(/-(\d+)$/, ' $1호')).join(', ')}</strong>
+        <SelectedUnitsSummary cells={selectedCells} />
       </div>
       <span>{STATUS_LABELS[selectedStatusAction]}{selectedStatusAction === '작업완료' ? '로' : '으로'} 변경</span>
       {gridReady && <span className="pc-projected">반영 후 완료 {projected.toLocaleString()}세대</span>}
