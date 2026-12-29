@@ -1,19 +1,4 @@
-export function dailyWriter(profile) {
-  const name = String(profile?.manager_name ?? '').trim();
-  return name ? { name, position: String(profile.position_title ?? '').trim() || '담당' } : null;
-}
-
-export function dailyApprovalTitles(writer) {
-  return [writer?.position || '담당', '이사', '실장', '대표이사'];
-}
-
-// The original print template has merged headings and a four-row signature area.
-export function dailyApprovalCells(writer) {
-  const [G1, I1, K1, L1] = dailyApprovalTitles(writer);
-  return { G1, I1, K1, L1, G2: writer?.name || '' };
-}
-
-// The worker list remains the source for attendance. Notes, writer and layout
+// The worker list remains the source for attendance. Only notes and layout
 // belong to the protected sheet payload, never synthetic worker/task rows.
 export function splitReportNotes(workers, sheet = {}) {
   const remarks = [];

@@ -8,7 +8,7 @@ import { DashboardToastContext } from './contexts/DashboardToast.js';
 import { ProcessLabelsContext } from './contexts/ProcessLabels.jsx';
 import { buildMonthlyDailyReport } from './utils/monthlyDailyReportExcel.js';
 import { attendanceCells, reportAttendance } from './utils/dailyReportAttendance.js';
-import { dailyApprovalCells, dailyWriter, splitReportNotes, withReportNotes } from './utils/dailyReportNotes.js';
+import { splitReportNotes, withReportNotes } from './utils/dailyReportNotes.js';
 import { dailyWorkerOptions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.139 자재관리 상단 관리영역·자재마스터 분리
 // v52.48.5.44.118 좌측메뉴 스크롤 발생시 폭 고정
@@ -216,20 +216,6 @@ const fetchAllProgressRows = async ({
   return allRows;
 };
 
-// Older reports may only have an author email. Respect profile visibility and
-// keep the report readable even if that account is no longer available.
-async function lookupDailyWriters(rows) {
-  const emails = [...new Set(rows.map(row => row.author_email).filter(Boolean))];
-  if (!emails.length) return new Map();
-  try {
-    const { data } = await supabase.from('user_profiles')
-      .select('email,manager_name,position_title').in('email', emails);
-    return new Map((data ?? []).map(profile => [profile.email, dailyWriter(profile)]));
-  } catch {
-    return new Map();
-  }
-}
-
 const fetchAllDailyReportRows = async (projectName) => {
   const allRows = [];
   let from = 0;
@@ -237,7 +223,7 @@ const fetchAllDailyReportRows = async (projectName) => {
   while (true) {
     const { data, error } = await dashboardRead(() => supabase
       .from('daily_reports')
-      .select('id,date,status,workers,tasks,today_task,tomorrow_task,author_email,daily_report_sheet_notes(payload)')
+      .select('id,date,status,workers,tasks,today_task,tomorrow_task,daily_report_sheet_notes(payload)')
       .eq('project_name', projectName)
       .order('date', { ascending: true })
       .range(from, from + SUPABASE_PAGE_SIZE - 1));
@@ -1523,7 +1509,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           activeProjectName,
         );
 
-        const writers = await lookupDailyWriters(data);
         const newData = {};
         const newStatus = {};
         const baselines = new Map();
@@ -1536,7 +1521,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             today_task: row.today_task, tomorrow_task: row.tomorrow_task, notes: sheetNotes ?? null,
           });
           newData[row.date] = {
-            writer: (row.today_task === '작업없음' ? null : sheetNotes?.writer) ?? writers.get(row.author_email) ?? null,
             workers: withReportNotes(row.workers || [], sheetNotes),
             sheetNotes,
             tasks: row.tasks || [],
@@ -1964,9 +1948,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       activeProjectName || '현장명 미지정';
     worksheet.getCell('C4').value = '(주)욱림건설';
     worksheet.getCell('C5').value = formattedDateForExcel;
-    for (const [address, value] of Object.entries(dailyApprovalCells(savedData[dateStr]?.writer))) {
-      worksheet.getCell(address).value = value || null;
-    }
 
     clearDailyWorkerRows(worksheet);
 
@@ -2136,7 +2117,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     if (isClosed(dateKey)) return;
 
     const overrides = {
-      writer: dailyWriter(activeUserProfile),
       workers: [],
       tasks: [],
       todayTask: '작업없음',
@@ -2173,10 +2153,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     }
     const previous = savedData[dateKey];
     const { roster, payload } = splitReportNotes(workers, sheetNotes ?? previous?.sheetNotes);
-    const writer = dailyWriter(activeUserProfile);
-    if (writer) payload.writer = writer;
-    else delete payload.writer;
-    const overrides = { workers, sheetNotes: payload, writer };
+    const overrides = { workers, sheetNotes: payload };
     if (workers.length && !previous?.workers?.length && previous?.todayTask === '작업없음') {
       overrides.todayTask = '';
       if (previous.tomorrowTask === '작업없음') overrides.tomorrowTask = '';

@@ -1,6 +1,3 @@
-import DailyApproval from '../components/DailyApproval.jsx';
-import '../components/dailyApproval.css';
-import { dailyWriter } from '../utils/dailyReportNotes.js';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Button, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -278,7 +275,7 @@ function DayRoster({
     }
   };
 
-  const renderHeader = importControls => (<>
+  const renderHeader = importControls => (
     <header className="daily-head">
       <div className="daily-overview">
         <div className="daily-date">
@@ -305,8 +302,7 @@ function DayRoster({
         </div>
       </div>
     </header>
-    {!gridProps.excel && <DailyApproval writer={gridProps.writer} />}
-  </>);
+  );
 
   return (
     <section className="daily-card daily-roster" inert={saving || undefined} aria-busy={saving} aria-label="선택한 날의 출력 명단">
@@ -516,7 +512,6 @@ function DailyReportDate({
         <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed} canViewHistory={canViewHistory}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
-            writer: dirty || !saved ? dailyWriter(userProfile) : saved.writer,
             projectName, excel, openExcel, zoom, setZoom, setFitZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
           sheets={<DateSheets date={reportDate} today={todayMidnight} onSelect={date => selectDate(date, true)}
             excel={excel} zoom={zoom} setZoom={setZoom} />}

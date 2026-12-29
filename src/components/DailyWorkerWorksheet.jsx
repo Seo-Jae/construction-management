@@ -9,8 +9,6 @@ import { reportIdentity } from '../utils/workforceAttendance.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
 import { collectSheetNotes, restoreSheetRows } from '../utils/dailyReportNotes.js';
 import { blankWorkerRows, dailyWorkerColumns, numberedWorkerRows, patchWorkerSheet, worksheetWorkers } from '../utils/dailyWorkerWorksheet.js';
-import DailyApproval from './DailyApproval.jsx';
-import approvalCss from './dailyApproval.css?inline';
 import editorCss from './laborSheetEditor.css?inline';
 import workbookCss from './laborWorkbook.css?inline';
 
@@ -19,7 +17,7 @@ const frameDocument = '<!doctype html><html lang="ko"><head><title>출력 일보
 const dailyView = {
   daily: { mode: 'breaks', printArea: { columns: dailyWorkerColumns.map(column => column.key) } },
 };
-const css = editorCss + workbookCss + approvalCss + `
+const css = editorCss + workbookCss + `
   .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
   @media print { .lw-selection-summary-host { display:none } }
   .lw-workspace .lw-template-daily .lw-header > th { height:28px; }
@@ -124,7 +122,7 @@ function attendanceHeadings(rows) {
 }
 
 export default function DailyWorkerWorksheet({
-  workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft, writer,
+  workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
@@ -225,7 +223,7 @@ export default function DailyWorkerWorksheet({
       <style>{css}</style>
       <div className="lw-workspace">
         <section className="lw-main">
-          <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={numberedRows} documentRows={documentRows} titleAside={<DailyApproval writer={writer} />}
+          <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={numberedRows} documentRows={documentRows}
             month={'20' + formatYYMMDD(reportDate).replaceAll('.', '-')} projectName={projectName}
             documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom} onFitZoom={setFitZoom}
             onPatch={patch} formats={sheet.formats} onFormat={(styles, extras) => patch([], extras, styles)}

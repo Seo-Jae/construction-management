@@ -8,7 +8,7 @@ import { buildMonthlyDailyReport } from '../src/utils/monthlyDailyReportExcel.js
 const template = fs.readFileSync(new URL('../public/templates/daily-report-monthly.xlsm', import.meta.url));
 const options = {
   projectName: '테스트 현장 & A', year: 2026, month: 9, lastDay: 30,
-  reports: { '26.09.01': { writer: { name: '작성자', position: '과장' }, workers: [{ name: '검증 근로자', job: '직영', workContent: 'A < B' }] } },
+  reports: { '26.09.01': { workers: [{ name: '검증 근로자', job: '직영', workContent: 'A < B' }] } },
 };
 
 test('download restores original NO order across both blocks for previously interleaved uploads', async () => {
@@ -40,10 +40,6 @@ test('monthly macro workbook preserves controls and VBA, stamps site, dates, ros
   assert.equal(book.worksheets[0].getCell('D2').value, options.projectName);
   for (const sheet of book.worksheets.slice(1)) assert.equal(sheet.getCell('C3').value, options.projectName);
   assert.equal(book.worksheets[1].name, '260901');
-  assert.deepEqual(['G1','I1','K1','L1','G2'].map(key => book.worksheets[1].getCell(key).value),
-    ['과장','이사','실장','대표이사','작성자']);
-  assert.equal(book.worksheets[2].getCell('G1').value, '담당');
-  assert.equal(book.worksheets[2].getCell('G2').value, null);
   assert.equal(book.worksheets[30].name, '260930');
   assert.equal(book.worksheets[1].getCell('C18').value, '검증 근로자');
   assert.equal(book.worksheets[1].getCell('F18').value, 'A < B');
