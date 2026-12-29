@@ -262,6 +262,12 @@
 }
 .daily-empty .daily-empty-add:hover { background: var(--erp-selected); border-color: var(--erp-blue); }
 .daily-empty .daily-empty-add svg { color: inherit; font-size: 30px; }
+.daily-worksheet { flex: 1 1 0; width: 100%; min-height: 0; border: 0; }
+.daily-sheet-identities {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 90px; overflow: auto;
+  padding: 6px 12px; background: #fff8e9; border-bottom: 1px solid var(--erp-line); font-size: 13px;
+}
+.daily-sheet-identities select { font: inherit; margin-left: 8px; padding: 4px; border: 1px solid var(--erp-line); }
 .daily-grid {
   flex: 1;
   min-height: 0;
@@ -371,6 +377,7 @@
   .daily-side { height: 500px; flex: none; }
   .daily-roster .daily-table-scroll, .daily-grid { flex: auto; max-height: 480px; }
   .daily-empty { min-height: 180px; }
+  .daily-worksheet { flex: none; height: 480px; }
   .daily-title .daily-project { display: none; }
 }
 @container (max-width: 500px) {

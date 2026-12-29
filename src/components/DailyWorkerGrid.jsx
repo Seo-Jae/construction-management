@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useRef, useState } from 'react';
 import {
   Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip,
 } from '@mui/material';
@@ -14,6 +14,7 @@ import {
   applyWorkerBulkEdit, changeWorkerField, duplicateWorkerRows, editableWorkers, nextWorkerCell,
 } from '../utils/workerRowEditing.js';
 
+const DailyWorkerWorksheet = lazy(() => import('./DailyWorkerWorksheet.jsx'));
 const columns = [
   ['job', '구분'], ['name', '성명'], ['process', '공정'], ['location', '위치'],
   ['workContent', '작업내용'], ['day', '주간'], ['night', '야간'],
@@ -83,7 +84,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 });
 
 export default function DailyWorkerGrid({
-  workers, updateWorkers, reportDate, savedData, options, footer, directory, projectName,
+  workers, updateWorkers, reportDate, savedData, options, footer, directory, projectName, save,
 }) {
   const toast = useDashboardToast();
   const root = useRef(null);
@@ -91,7 +92,14 @@ export default function DailyWorkerGrid({
   const [incoming, setIncoming] = useState(null);
   const [selected, setSelected] = useState([]);
   const [bulk, setBulk] = useState(false);
+  const [excel, setExcel] = useState(false);
   const count = workers.length;
+
+  function switchEditor(open) {
+    setSelected([]);
+    setBulk(false);
+    setExcel(open);
+  }
 
   const select = useCallback(id => {
     setSelected(prev => prev.includes(id) ? prev.filter(key => key !== id) : [...prev, id]);
@@ -147,6 +155,7 @@ export default function DailyWorkerGrid({
 
   function replace(rows) {
     updateWorkers(() => rows);
+    setExcel(false);
     setBulk(false);
     setSelected([]);
     setIncoming(null);
@@ -169,6 +178,10 @@ export default function DailyWorkerGrid({
           <Button variant="outlined" size="small" onClick={fetchWorkers}>명단 가져오기</Button>
         </div>
         <div>
+          {(count > 0 || excel) && <Button variant="outlined" size="small" onClick={() => switchEditor(!excel)}>
+            {excel ? '명단 보기' : '엑셀 작성'}
+          </Button>}
+          {!excel && <>
           {selected.length > 0 && <strong>{selected.length}명 선택</strong>}
           <Button variant="outlined" size="small" disabled={!selected.length} onClick={duplicate}>선택 행 복사</Button>
           <Button variant={bulk && selected.length ? 'contained' : 'outlined'} size="small"
@@ -181,6 +194,7 @@ export default function DailyWorkerGrid({
           </>}>
             <IconButton aria-label="입력 단축키" size="small"><KeyboardOutlined fontSize="small" /></IconButton>
           </Tooltip>
+          </>}
         </div>
       </div>
       {bulk && selected.length > 0 && <WorkerBulkEditor count={selected.length} processOptions={options.process}
@@ -188,9 +202,13 @@ export default function DailyWorkerGrid({
           updateWorkers(prev => applyWorkerBulkEdit(prev, selected, values));
           setBulk(false);
         }} />}
-      {!count ? (
+      {excel ? (
+        <Suspense fallback={<div className="daily-empty" role="status">엑셀 편집기를 여는 중입니다.</div>}>
+          <DailyWorkerWorksheet {...{ workers, updateWorkers, reportDate, projectName, options, directory, save }} />
+        </Suspense>
+      ) : !count ? (
         <div className="daily-empty">
-          <button type="button" className="daily-empty-add" aria-label="첫 근로자 추가" onClick={add}>
+          <button type="button" className="daily-empty-add" aria-label="엑셀로 근로자 추가" title="엑셀 작성" onClick={() => switchEditor(true)}>
             <AddOutlined />
           </button>
           <span>등록된 근로자가 없습니다.</span>
@@ -214,7 +232,7 @@ export default function DailyWorkerGrid({
           </table>
         </div>
       )}
-      {footer(<Button size="small" variant="outlined" startIcon={<AddOutlined />} onClick={add}>근로자 추가</Button>)}
+      {footer(!excel && <Button size="small" variant="outlined" startIcon={<AddOutlined />} onClick={add}>근로자 추가</Button>)}
       {incoming && (
         <Dialog className="erp-dialog daily-confirm" open fullWidth maxWidth="xs"
           onClose={() => setIncoming(null)} aria-labelledby="daily-import-title">

@@ -92,6 +92,8 @@ export function workbookLayout(id, columns, month, collapsed=worksheetColumnGrou
       [h('단가'),h('금액'),h('단가'),h('금액'),h('단가'),h('금액'),h('단가'),h('금액'),
         h('수량'),h('금액'),h('수량',1,1,'yellow lw-current-current'),
         h('금액',1,1,'yellow lw-current-currentAmount'),h('수량'),h('금액'),h('수량'),h('금액')]];
+  }else if(id==='daily'){
+    title='출 력 일 보';rowHeight=32;
   }else if(id==='quantity'){
     title='세 대 물 량 D B';rowHeight=26;
   }else if(id==='ledger'){

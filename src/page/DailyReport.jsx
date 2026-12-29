@@ -273,7 +273,7 @@ function DayRoster({
           )}
           {footer(null)}
         </>
-      ) : <DailyWorkerGrid key={revision} {...gridProps} footer={footer} />}
+      ) : <DailyWorkerGrid key={revision} {...gridProps} footer={footer} save={save} />}
       {preview && <DailyPreview day={day} projectName={projectName} onClose={() => setPreview(false)} onDownload={onDownload} />}
       {confirm && (
         <Dialog open className="erp-dialog daily-confirm" maxWidth="xs" fullWidth

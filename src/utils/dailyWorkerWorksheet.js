@@ -1,0 +1,103 @@
+import { changeWorkerField } from './workerRowEditing.js';
+import { completeFormula, evaluateExpression } from './workbookExpression.js';
+
+const shifts = ['day', 'night'];
+const textFields = ['job', 'name', 'process', 'location', 'workContent'];
+const fields = [...textFields, ...shifts];
+const filled = value => String(value ?? '').trim() !== '';
+const hasData = row => fields.some(key => filled(row[key]));
+const firstRow = 4;
+
+export const dailyWorkerColumns = [
+  ['job', '구분', 130], ['name', '성명', 126], ['process', '공정', 146],
+  ['location', '위치', 185], ['workContent', '작업내용', 400],
+  ['day', '주간', 86], ['night', '야간', 86],
+].map(([key, label, width]) => ({
+  key, label, width, numeric: shifts.includes(key),
+  defaultFormat: { align: key === 'workContent' ? 'left' : 'center', shrink: true,
+    ...(shifts.includes(key) && { fill: '#fff5cf' }) },
+  // Validate the complete change set before publishing a paste or fill.
+  convertInput: value => String(value ?? ''),
+}));
+
+export function blankWorkerRows(count) {
+  return Array.from({ length: count }, () => ({ id: crypto.randomUUID() }));
+}
+
+// The report stores ordinary worker records. Keep cell addresses and formulas local to this editor.
+export function worksheetWorkers(rows) {
+  return rows.filter(hasData).map(row => {
+    const worker = { ...row };
+    delete worker._formulas;
+    for (const key of textFields) worker[key] ??= '';
+    return worker;
+  });
+}
+
+function shiftInput(input) {
+  const text = String(input).trim();
+  if (!text) return '';
+  if (text.startsWith('=')) return completeFormula(text);
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) throw Error('주간·야간 공수는 0 이상의 숫자로 입력해 주세요.');
+  return value;
+}
+
+export function patchWorkerSheet(rows, changes) {
+  const edits = new Map();
+  for (const { id, key, value } of changes) {
+    if (!fields.includes(key)) throw Error('출력일보의 A~G열에 입력해 주세요.');
+    if (!edits.has(id)) edits.set(id, {});
+    edits.get(id)[key] = shifts.includes(key) ? shiftInput(value) : String(value ?? '');
+  }
+  const next = rows.map(row => {
+    const edit = edits.get(row.id);
+    if (!edit) return row;
+    const existing = hasData(row);
+    if (!existing && !Object.values(edit).some(filled)) return row;
+    let result = existing ? row : { id: row.id, day: 1, night: 0 };
+    for (const key of textFields) {
+      if (Object.hasOwn(edit, key)) result = changeWorkerField(result, key, edit[key]);
+    }
+    const formulas = { ...row._formulas };
+    for (const key of shifts) {
+      if (!Object.hasOwn(edit, key)) continue;
+      const value = edit[key];
+      if (typeof value === 'string' && value.startsWith('=')) formulas[key] = value;
+      else {
+        delete formulas[key];
+        result = { ...result, [key]: !existing && value === '' ? result[key] : value };
+      }
+    }
+    if (Object.keys(formulas).length) return { ...result, _formulas: formulas };
+    if (!hasData(result)) return { id: row.id };
+    if (!row._formulas) return result;
+    result = { ...result };
+    delete result._formulas;
+    return result;
+  });
+  const pending = new Set(), done = new Set();
+  function resolve(index, key) {
+    const row = next[index];
+    if (!row || !key) throw Error('출력일보의 셀 주소를 확인해 주세요.');
+    const expression = row._formulas?.[key];
+    const cell = index + ':' + key;
+    if (!expression || done.has(cell)) return row[key] ?? '';
+    if (pending.has(cell)) throw Error('공수 수식이 순환 참조합니다.');
+    pending.add(cell);
+    const value = evaluateExpression(expression, (address, sheet) => {
+      const match = /^([A-G])(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
+      if (!match || sheet) throw Error('같은 출력일보의 A~G열을 참조해 주세요.');
+      return resolve(Number(match[2]) - firstRow, fields[match[1].charCodeAt(0) - 65]);
+    }, { scalar: true });
+    if (!Number.isFinite(value) || value < 0) throw Error('주간·야간 공수 계산 결과를 확인해 주세요.');
+    next[index] = { ...next[index], [key]: value };
+    pending.delete(cell);
+    done.add(cell);
+    return value;
+  }
+  next.forEach((row, index) => {
+    if (row._formulas) for (const key of shifts) resolve(index, key);
+  });
+  return next;
+}
