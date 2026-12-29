@@ -43,13 +43,13 @@
   border-bottom: 1px solid var(--erp-line);
 }
 .daily-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.2px; color: var(--erp-navy); }
-.daily-head > .MuiSvgIcon-root, .daily-detail > .MuiSvgIcon-root, .daily-card footer > .MuiSvgIcon-root {
+.daily-head > .MuiSvgIcon-root, .daily-date > .MuiSvgIcon-root, .daily-detail > .MuiSvgIcon-root, .daily-card footer > .MuiSvgIcon-root {
   font-size: 18px;
   color: var(--erp-blue);
 }
 .daily-calendar, .daily-jobs { min-height: 0; }
 .daily-calendar .daily-head,.daily-picker .daily-head { justify-content: space-between; }
-.daily-head .MuiIconButton-root {
+.daily-head > .MuiIconButton-root {
   color: var(--erp-blue);
   background: white;
   border: 1px solid #b6c9db;
@@ -112,7 +112,7 @@
 .daily-days button small { font-size: 12px; color: var(--erp-blue); font-weight: 500; min-height: 1.25em; white-space: nowrap; }
 .daily-card .daily-days button[data-filled="true"] { background: #f0f5f9; }
 .daily-card .daily-days button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--erp-blue); }
-.daily-card .daily-days button:hover, .daily-head .MuiIconButton-root:hover, .daily-card .daily-month:hover {
+.daily-card .daily-days button:hover, .daily-head > .MuiIconButton-root:hover, .daily-card .daily-month:hover {
   background: var(--erp-selected);
 }
 .daily-card .daily-days button[aria-pressed="true"] { color: white; background: var(--erp-blue); font-weight: 700; }
@@ -146,6 +146,8 @@
 
 .daily-roster { min-height: 0; }
 .daily-roster .daily-head { flex-wrap: wrap; }
+.daily-overview { display: flex; align-items: center; flex: 1 1 180px; flex-wrap: wrap; column-gap: 20px; }
+.daily-date { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .daily-status {
   display: inline-flex;
   align-items: center;
@@ -160,7 +162,11 @@
 .daily-status[data-empty="true"] { color: var(--erp-muted); background: #e4ebf1; }
 .daily-status[data-closed="true"] { color: #176355; background: #deefe9; }
 .daily-status .MuiSvgIcon-root { font-size: 14px; }
-.daily-actions { margin-left: auto; gap: 6px; flex-wrap: wrap; }
+.daily-actions { margin-left: auto; max-width: 100%; gap: 6px 16px; flex-wrap: wrap; justify-content: flex-end; }
+.daily-import, .daily-report-actions { display: flex; align-items: center; gap: 6px; }
+.daily-report-actions { flex-wrap: wrap; justify-content: flex-end; }
+.daily-import .MuiInputBase-root { height: 32px; background: white; }
+.daily-actions .MuiButton-root { min-width: 48px; }
 .daily-actions .MuiButton-outlined, .daily-detail .MuiButton-outlined { background: white; }
 .daily-table-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 .daily-table-scroll table {
@@ -214,9 +220,6 @@
 .daily-detail > div { min-width: 0; overflow-wrap: anywhere; }
 .daily-detail p { margin: 4px 0 0; white-space: pre-wrap; max-height: 6em; overflow: auto; color: var(--erp-muted); }
 .daily-detail .MuiButton-root { margin-left: auto; flex: none; }
-.daily-roster .daily-head .daily-totals {
-  padding-left: 14px; margin-left: 6px; border-left: 1px solid var(--erp-line);
-}
 .daily-sheets {
   display: flex; align-items: center; min-width: 0; flex: none;
   padding: 0 8px; border-top: 1px solid var(--erp-line); background: #f1f5fa;
@@ -251,23 +254,19 @@
 .daily-totals b { color: var(--erp-navy); font-size: 14px; }
 .daily-confirm .MuiDialogContent-root.MuiDialogContent-root { padding: 18px; font-size: 14px; }
 .daily-confirm p { margin: 12px 0 18px; }
-.daily-tools, .daily-tools > div {
+.daily-tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-}
-.daily-tools {
   flex: none;
   justify-content: flex-start;
   padding: 8px 12px;
   border-bottom: 1px solid var(--erp-line);
 }
 .daily-tools strong { color: var(--erp-blue); margin-inline: 6px; font-size: 13px; }
-.daily-tools .MuiInputBase-root { height: 32px; }
 .daily-tools .MuiButton-root { min-width: 48px; }
 .daily-tools .MuiIconButton-root { border-radius: 3px; color: var(--erp-blue); }
-.daily-tools .daily-save-actions { margin-left: auto; justify-content: flex-end; }
 .daily-empty .daily-empty-add {
   display: grid;
   place-items: center;
@@ -382,6 +381,16 @@
 }
 .daily-status[data-dirty=true] { color: #80500b; background: #fff2d8; }
 
+@container (max-width: 1360px) {
+  .daily-roster .daily-head { padding: 4px 9px; gap: 6px; }
+  .daily-overview { column-gap: 12px; }
+  .daily-overview .daily-totals { gap: 8px; }
+  .daily-actions { column-gap: 10px; }
+  .daily-actions .MuiButton-root { padding-inline: 7px; }
+}
+@container (max-width: 1060px) {
+  .daily-actions .MuiButton-startIcon { display: none; }
+}
 @container (max-width: 990px) {
   .daily-split { grid-template-columns: minmax(252px, 31%) minmax(0, 1fr); gap: 10px; }
   .daily-side { gap: 10px; }
@@ -405,8 +414,7 @@
   .daily-jobs dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .daily-title > span { display: none; }
   .daily-head h2 { font-size: 14px; }
-  .daily-roster .daily-head svg { display: none; }
-  .daily-actions { flex-wrap: wrap; }
+  .daily-date > svg { display: none; }
 }
 @media screen and (max-height: 800px) {
   .daily-days { padding-block: 5px; gap: 3px; grid-template-rows: 22px; }

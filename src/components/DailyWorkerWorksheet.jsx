@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import LaborWorkbookGrid from './LaborWorkbookGrid.jsx';
 import DailyChoiceInput from './DailyChoiceInput.jsx';
@@ -113,7 +113,7 @@ function attendanceHeadings(rows) {
 }
 
 export default function DailyWorkerWorksheet({
-  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
+  workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
@@ -131,12 +131,6 @@ export default function DailyWorkerWorksheet({
   const matches = workers.map(worker => ({ worker, ...reportIdentity(directory, projectName, worker) }))
     .filter(match => match.needsChoice);
 
-  useImperativeHandle(ref, () => closed ? null : ({
-    appendRows() {
-      const extra = blankWorkerRows(100);
-      setSheet(current => ({ ...current, rows: [...current.rows, ...extra] }));
-    },
-  }), [closed]);
   useLayoutEffect(() => { onSave.current = closed ? null : save; return () => { onSave.current = null; }; }, [save, closed]);
   useEffect(() => {
     if (!popup) return;

@@ -89,7 +89,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 });
 
 export default function DailyWorkerGrid({
-  workers, updateWorkers, reportDate, savedData, options, actions, directory, projectName, save,
+  workers, updateWorkers, reportDate, savedData, options, renderHeader, directory, projectName, save,
   excel, openExcel, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const toast = useDashboardToast();
@@ -99,7 +99,6 @@ export default function DailyWorkerGrid({
   const [selected, setSelected] = useState([]);
   const [bulk, setBulk] = useState(false);
   const [sheetRevision, setSheetRevision] = useState(0);
-  const [sheet, setSheet] = useState(null);
   const count = workers.length;
 
   const select = useCallback(id => {
@@ -172,13 +171,15 @@ export default function DailyWorkerGrid({
 
   return (
     <>
-      <div className="daily-tools">
-        {!closed && <div>
+      {renderHeader(!closed && (
+        <div className="daily-import">
           <KoreanDatePicker size="small" value={fetchDate} onChange={setFetchDate}
             ariaLabel="불러올 근로자 날짜" sx={{ width: 124 }} inputSx={{ py: 0.5, fontSize: 13 }} />
           <Button variant="outlined" size="small" onClick={fetchWorkers}>명단 가져오기</Button>
-        </div>}
-        {!excel && <div>
+        </div>
+      ))}
+      {!excel && (
+        <div className="daily-tools">
           {count > 0 && <Button variant="outlined" size="small" onClick={openExcel}>엑셀 작성</Button>}
           <Button size="small" variant="outlined" startIcon={<AddOutlined />} onClick={add}>근로자 추가</Button>
           {count > 0 && <>
@@ -195,13 +196,8 @@ export default function DailyWorkerGrid({
             <IconButton aria-label="입력 단축키" size="small"><KeyboardOutlined fontSize="small" /></IconButton>
           </Tooltip>
           </>}
-        </div>}
-        <div className="daily-save-actions">
-          {excel && !closed && <Button size="small" variant="outlined" startIcon={<AddOutlined />}
-            disabled={!sheet} onClick={() => sheet.appendRows()}>100행</Button>}
-          {actions}
         </div>
-      </div>
+      )}
       {!excel && bulk && selected.length > 0 && <WorkerBulkEditor count={selected.length} processOptions={options.process}
         onClose={() => setBulk(false)} onApply={values => {
           updateWorkers(prev => applyWorkerBulkEdit(prev, selected, values));
@@ -209,7 +205,7 @@ export default function DailyWorkerGrid({
         }} />}
       {excel ? (
         <Suspense fallback={<div className="daily-empty" role="status">엑셀 편집기를 여는 중입니다.</div>}>
-          <DailyWorkerWorksheet key={sheetRevision} ref={setSheet}
+          <DailyWorkerWorksheet key={sheetRevision}
             {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft }} />
         </Suspense>
       ) : !count ? (

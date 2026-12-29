@@ -224,16 +224,6 @@ function DayRoster({
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
   const lockLabel = closed ? '마감 취소' : '마감 처리';
-  const actions = (
-      <>
-        {dirty && <Button size="small" variant="outlined" onClick={revert}>변경 취소</Button>}
-        {!closed && !dirty && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
-        {!dirty && <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
-          onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>}
-        {!closed && <Button size="small" variant="contained" startIcon={<SaveOutlined />} disabled={!dirty || saving}
-          onClick={save}>{saving ? '저장 중' : '저장'}</Button>}
-      </>
-  );
   const selected = day.rows[active];
   const status = dirty ? '저장 전' : closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
   const clearing = confirm === 'clear';
@@ -254,22 +244,38 @@ function DayRoster({
     }
   };
 
-  return (
-    <section className="daily-card daily-roster" inert={saving || undefined} aria-busy={saving} aria-label="선택한 날의 출력 명단">
-      <header className="daily-head">
-        <CalendarMonthOutlined />
-        <h2 aria-live="polite">{label}</h2>
-        <span className="daily-status" data-closed={closed} data-empty={!day.rows.length} data-dirty={dirty}>
-          {closed && <LockOutlined />}{status}
-        </span>
+  const renderHeader = importControls => (
+    <header className="daily-head">
+      <div className="daily-overview">
+        <div className="daily-date">
+          <CalendarMonthOutlined />
+          <h2 aria-live="polite">{label}</h2>
+          <span className="daily-status" data-closed={closed} data-empty={!day.rows.length} data-dirty={dirty}>
+            {closed && <LockOutlined />}{status}
+          </span>
+        </div>
         <ShiftTotals day={day} />
-        <div className="daily-actions">
+      </div>
+      <div className="daily-actions">
+        {importControls}
+        <div className="daily-report-actions">
+          {dirty && <Button size="small" variant="outlined" onClick={revert}>변경 취소</Button>}
+          {!closed && !dirty && <Button size="small" variant="outlined" onClick={() => setConfirm('clear')}>작업 없음</Button>}
+          {!dirty && <Button size="small" variant="outlined" startIcon={closed ? <LockOpenOutlined /> : <LockOutlined />}
+            onClick={() => setConfirm(closed ? 'reopen' : 'lock')}>{lockLabel}</Button>}
+          {!closed && <Button size="small" variant="contained" startIcon={<SaveOutlined />} disabled={!dirty || saving}
+            onClick={save}>{saving ? '저장 중' : '저장'}</Button>}
           <Button variant="outlined" size="small" startIcon={<FileDownloadOutlined />} onClick={onDownload}>XLS</Button>
         </div>
-      </header>
+      </div>
+    </header>
+  );
+
+  return (
+    <section className="daily-card daily-roster" inert={saving || undefined} aria-busy={saving} aria-label="선택한 날의 출력 명단">
       {closed && !gridProps.excel ? (
         <>
-          <div className="daily-tools"><div className="daily-save-actions">{actions}</div></div>
+          {renderHeader()}
           <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
           {selected && (
             <div className="daily-detail" aria-live="polite">
@@ -281,7 +287,7 @@ function DayRoster({
             </div>
           )}
         </>
-      ) : <DailyWorkerGrid key={revision} {...gridProps} actions={actions} save={save} closed={closed}
+      ) : <DailyWorkerGrid key={revision} {...gridProps} renderHeader={renderHeader} save={save} closed={closed}
         attendance={attendance} />}
       {sheets}
       {confirm && (
