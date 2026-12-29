@@ -7,7 +7,7 @@ import { reportDateFromKey } from '../utils/dailyReportCalendar.js';
 import './DailyReportSummary.css';
 
 const views = [['summary', '공정 요약'], ['weekly', '주차별 비교'], ['cross', '교차표']];
-const bases = [['process', '공정별', 'C열'], ['job', '구분별', 'A열']];
+const bases = [['process', '공정별', 'D열'], ['job', '구분별', 'B열']];
 const number = value => value.toLocaleString('ko-KR');
 const share = (value, total) => (100 * value / total).toFixed(1) + '%';
 const display = value => value ? number(value) : <span className="drm-zero">–</span>;
@@ -164,7 +164,7 @@ export default function DailyReportSummary({ month, reports, date, onSelectDate,
       </div>
       <div className="drm-body">
         <div className="drm-tools">
-          {view.mode === 'cross' ? <b>구분 (A열) → 공정 (C열)</b> :
+          {view.mode === 'cross' ? <b>구분 (B열) → 공정 (D열)</b> :
             <div className="drm-bases" role="group" aria-label="집계 기준">
               {bases.map(([key, label, column]) => <button type="button" key={key} aria-pressed={view.basis === key}
                 onClick={() => update({ basis: key })}>{label} <small>{column}</small></button>)}

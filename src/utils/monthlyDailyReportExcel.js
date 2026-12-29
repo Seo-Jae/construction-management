@@ -1,3 +1,4 @@
+import { dailyApprovalCells } from './dailyReportNotes.js';
 import JSZip from 'jszip';
 import { orderDailyReportWorkers } from './dailyReportWorkerOrder.js';
 import { normalizeDailyReportJob as normalizeJob } from './dailyReportCalendar.js';
@@ -69,7 +70,7 @@ export async function buildMonthlyDailyReport(template, { projectName, year, mon
       workbook = workbook.replace(new RegExp('(<definedName name="_xlnm.Print_Area" localSheetId="' + day + '">[^<]+)47<'), '$1' + end + '<');
       titles.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${day}">'${name}'!$1:$17</definedName>`);
     }
-    const values = { C3: projectName, C4: '(주)욱림건설', C5: excelDate(year, month, day) };
+    const values = { ...dailyApprovalCells(reports[key]?.writer), C3: projectName, C4: '(주)욱림건설', C5: excelDate(year, month, day) };
     values.N7 = { formula: `COUNTA(C18:C${end},I18:I${end})`, result: workers.filter(worker => worker.name).length };
     for (let index = 0; index < 60 * pages; index += 1) {
       const worker = workers[index];

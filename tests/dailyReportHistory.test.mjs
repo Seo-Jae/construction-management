@@ -55,7 +55,7 @@ test('separate IDs, name changes, linked workers, row moves and unassigned notes
   });
   const { changes } = dailyHistoryDiff(before, after);
   assert.deepEqual(changes.map(row => row.field), ['행 위치', '성명', '근로자DB', '비고', '추가 셀', '추가 셀']);
-  assert.deepEqual(changes.slice(3).map(row => row.subject), ['H17', 'I8', 'B514']);
+  assert.deepEqual(changes.slice(3).map(row => row.subject), ['I17', 'J8', 'B514']);
   assert.doesNotMatch(JSON.stringify(changes), /reference-/);
 });
 

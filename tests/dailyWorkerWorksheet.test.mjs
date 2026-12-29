@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankWorkerRows, dailyWorkerColumns, patchWorkerSheet, worksheetWorkers } from '../src/utils/dailyWorkerWorksheet.js';
+import { blankWorkerRows, dailyWorkerColumns, numberedWorkerRows, patchWorkerSheet, worksheetWorkers } from '../src/utils/dailyWorkerWorksheet.js';
 import { workbookLayout } from '../src/utils/laborWorkbookLayout.js';
 import { editableWorkers, prepareWorkersForSave } from '../src/utils/workerRowEditing.js';
 import { reportDay } from '../src/utils/dailyReportCalendar.js';
@@ -30,7 +30,7 @@ for (const job of ['CRC', '아트월']) {
   });
 }
 
-test('A accepts only company categories across direct input, fill and atomic pastes, while C stays free', () => {
+test('B accepts only company categories across direct input, fill and atomic pastes, while D stays free', () => {
   const rows = blankWorkerRows(3);
   const before = patchWorkerSheet(rows, cells(rows[0], { job: ' 경량벽체 ', name: '가상', process: '직영' }));
   assert.equal(before[0].job, '경량벽체');
@@ -39,7 +39,7 @@ test('A accepts only company categories across direct input, fill and atomic pas
       assert.throws(() => patchWorkerSheet(before, [
         ...cells(before[0], { job: '단열', name: '덮어쓰기' }),
         ...cells(before[2], { job: value, process: '수동 공정' }),
-      ], source), /A16의 구분/);
+      ], source), /B16의 구분/);
     }
   }
   assert.equal(before[0].name, '가상');
@@ -51,7 +51,7 @@ test('A accepts only company categories across direct input, fill and atomic pas
   assert.equal(patchWorkerSheet(changed, cells(changed[0], { job: ' ' }))[0].job, '');
 });
 
-test('D and E hints exist only on column definitions and never create attendance or saved text', () => {
+test('E and F hints exist only on column definitions and never create attendance or saved text', () => {
   assert.deepEqual(dailyWorkerColumns.filter(c => c.placeholder).map(c => [c.key, c.placeholder]),
     [['location', '00동 00호'], ['workContent', '경량골조 작업, 경량천정틀 설치, 1차 몰딩 등']]);
   const rows = blankWorkerRows(100);
@@ -83,7 +83,7 @@ test('roster paste retains existing assignments and fills only missing processes
   assert.deepEqual(cleared[0], rows[0]);
 });
 
-test('explicit C survives a matching job change, saving, reopening and a later job change', () => {
+test('explicit D survives a matching job change, saving, reopening and a later job change', () => {
   const [row] = blankWorkerRows(1);
   const edit = (source, data) => patchWorkerSheet([source], cells(row, data))[0];
   const auto = edit(row, { job: '직영', name: '가상' });
@@ -97,7 +97,7 @@ test('explicit C survives a matching job change, saving, reopening and a later j
   }
 });
 
-test('new broad jobs await a choice, free text survives save and reopening, attendance counts A only', () => {
+test('new broad jobs await a choice, free text survives save and reopening, attendance counts B only', () => {
   const jobs = ['먹매김', '경량벽체', '몰딩', '걸레받이'];
   const rows = blankWorkerRows(jobs.length);
   const roster = rows.flatMap((row, i) => cells(row, { job: jobs[i], name: '가상' + i }));
@@ -114,7 +114,7 @@ test('new broad jobs await a choice, free text survives save and reopening, atte
   assert.deepEqual(dailyWorkerOptions(reports).process, dailyWorkerOptions({}).process);
 });
 
-test('legacy C assignments matching broad labels survive copies, roster pastes and job edits', () => {
+test('legacy D assignments matching broad labels survive copies, roster pastes and job edits', () => {
   for (const job of ['먹매김', '경량벽체', '몰딩', '걸레받이']) {
     const original = { id: job, job, name: '가상', process: job, day: 1, night: 0 };
     for (const copy of [false, true]) {
@@ -128,12 +128,27 @@ test('legacy C assignments matching broad labels survive copies, roster pastes a
   }
 });
 
+test('No. is read-only, formula-addressable and never counts or saves blank lines', () => {
+  const rows = numberedWorkerRows(blankWorkerRows(500));
+  assert.equal(dailyWorkerColumns[0].readonly, true);
+  assert.deepEqual([rows[0]._number, rows.at(-1)._number], [1, 500]);
+  assert.deepEqual(worksheetWorkers(rows), []);
+  const pasted = patchWorkerSheet(rows, cells(rows[0], {
+    _number: '22', job: '직영', name: '검증', day: '=A14', night: '=G14/2', remark: '확인',
+  }), 'paste');
+  const roster = worksheetWorkers(pasted);
+  assert.equal(roster.length, 1);
+  assert.equal(numberedWorkerRows(pasted)[0]._number, 1);
+  assert.equal('_number' in roster[0], false);
+  assert.deepEqual([roster[0].day, roster[0].night, roster[0].remark], [1, 0.5, '확인']);
+});
+
 test('opening the daily sheet adds no workers and sparse rows retain their cell addresses', () => {
   const rows = blankWorkerRows(500);
   const layout = workbookLayout('daily', dailyWorkerColumns);
   assert.equal(layout.firstRow, 14);
   assert.equal(layout.headers.length, 11);
-  assert.equal(layout.headers.at(-1)[5].label, '주간');
+  assert.equal(layout.headers.at(-1)[6].label, '주간');
   assert.deepEqual(worksheetWorkers(rows), []);
   const next = patchWorkerSheet(rows, [
     ...cells(rows[0], { job: '단열', name: '가상1', process: '합지', night: 0.5 }),
@@ -151,14 +166,14 @@ test('opening the daily sheet adds no workers and sparse rows retain their cell 
   assert.deepEqual(worksheetWorkers(cleared), [workers[1]]);
 });
 
-test('clearing A:E removes both shifts, formulas and the worker without moving adjacent records', () => {
+test('clearing B:F removes both shifts, formulas and the worker without moving adjacent records', () => {
   const rows = blankWorkerRows(3);
   const details = { job: '직영', name: '가상', process: '보수', location: '101동', workContent: '점검' };
-  const added = patchWorkerSheet(rows, [...cells(rows[0], details), ...cells(rows[1], { ...details, night: '=F15/2' }),
+  const added = patchWorkerSheet(rows, [...cells(rows[0], details), ...cells(rows[1], { ...details, night: '=G15/2' }),
     ...cells(rows[2], { ...details, name: '유지' })]);
   assert.equal(added[0].day, 1);
   assert.equal(added[1].night, 0.5);
-  const clear = row => dailyWorkerColumns.slice(0, 5).map(({ key }) => ({ id: row.id, key, value: '' }));
+  const clear = row => dailyWorkerColumns.slice(1, 6).map(({ key }) => ({ id: row.id, key, value: '' }));
   const removed = patchWorkerSheet(added, [...clear(rows[0]), ...clear(rows[1])]);
   assert.deepEqual(removed.slice(0, 2), rows.slice(0, 2));
   assert.deepEqual(worksheetWorkers(removed), [added[2]]);
@@ -180,21 +195,21 @@ test('shift formulas recalculate and the saved roster contains only values', () 
   const rows = blankWorkerRows(3);
   const first = patchWorkerSheet(rows, [
     ...cells(rows[0], { day: 1, night: 0.5 }),
-    ...cells(rows[2], { day: '=SUM(F14:G14)', night: '=F16/2' }),
+    ...cells(rows[2], { day: '=SUM(G14:H14)', night: '=G16/2' }),
   ]);
   const next = patchWorkerSheet(first, cells(rows[0], { day: 0.5 }));
   assert.equal(first[2].day, 1.5);
   assert.equal(next[2].day, 1);
   assert.equal(next[2].night, 0.5);
   assert.equal(worksheetWorkers(next)[1]._formulas, undefined);
-  assert.equal(next[2]._formulas.day, '=SUM(F14:G14)');
+  assert.equal(next[2]._formulas.day, '=SUM(G14:H14)');
 });
 
 test('invalid shift values and cycles reject an entire paste', () => {
   const rows = blankWorkerRows(2);
-  for (const day of ['잘못된 값', -1, '=F14', '=F15', '=F4', '=1/0', '=F999']) {
+  for (const day of ['잘못된 값', -1, '=G14', '=G15', '=G4', '=1/0', '=G999']) {
     assert.throws(() => patchWorkerSheet(rows, [
-      ...cells(rows[0], { day }), ...cells(rows[1], { name: '가상', day: '=F14' }),
+      ...cells(rows[0], { day }), ...cells(rows[1], { name: '가상', day: '=G14' }),
     ]));
   }
   assert.deepEqual(worksheetWorkers(rows), []);

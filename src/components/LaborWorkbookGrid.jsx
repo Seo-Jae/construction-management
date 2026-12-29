@@ -83,7 +83,7 @@ function wrappedHeight(value,width,style,defaultFont,popup){
   }
   return Math.ceil(lines*size*1.3)+6;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,onFitZoom,popup,month='',projectName='',author='',documentLabel,documentRows, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,onFitZoom,popup,month='',projectName='',author='',documentLabel,documentRows,titleAside, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
   // Household quantities are edited against live records outside the formula snapshot.
@@ -753,7 +753,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   function applyPaste(source,mode){
     const bounds=pairedRange()??selection();
     if(!editable||!bounds.length)return;
-    const [top,bottom,left,right]=bounds;
+    const [top,bottom,start,right]=bounds;
+    let left=start;
     const rowCount=filtered.length*lineCount;
     const columnCount=layout.pair?physical.length:all.length;
     const addressAt=(r,c)=>{
@@ -764,7 +765,13 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         column:column<columnCount?base.column:layout.allPhysicalColumns.length+column-columnCount,
       };
     };
-    const block=pasteGrid(source,mode,bottom-top+1,right-left+1,addressAt,container.current,{readDestination:extras.readPasteCell,worksheet});
+    const readBlock=()=>pasteGrid(source,mode,bottom-top+1,right-start+1,addressAt,container.current,{readDestination:extras.readPasteCell,worksheet});
+    let block=readBlock();
+    // Old rosters begin with a trade, whereas numbered rosters include the protected A column.
+    if(id==='daily'&&start===0&&block.some(line=>line[0]?.value!=null&&!/^\d*$/.test(String(line[0].value).trim()))){
+      left=1;
+      block=readBlock();
+    }
     if(id==='claim'){
       const {row,column}=fillCell(top,left);
       if(!canEdit(row,column)||top+block.length>rowCount||block.some(line=>line.length!==1))
@@ -1631,7 +1638,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
             data-heading-selected={(extras.multiActive?extras.pickedHeader('columns',p.index):p.keys.some(key=>columnIndex.get(key)>=range[2]&&columnIndex.get(key)<=range[3]))||undefined} onClick={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)} onContextMenu={event=>selectHeader(event,'columns',p.keys[0],excelColumn(p.index)+'열',p.width)}>{excelColumn(p.index)}<SizeHandle axis="columns" label={excelColumn(p.index)+'열'} size={p.width} scale={scale} onSize={value=>setSize('columns',[p.keys[0]],value)}/></th>)}{extras.extrasFor(0,'letters')}</tr>}
           {!teamManager&&<tr className="lw-document-title"><th rowSpan={layout.freeColumns?2:1} className="lw-row-number lw-title-numbers">{Array.from({length:firstHeaderRow-1},(_,i)=><div key={i}>{i+1}</div>)}</th><td rowSpan={layout.freeColumns?2:1} colSpan={physical.length} {...extras.headingProps(titleCell)}><div className="lw-sheet-title-content"><h2>{titleCell.label}</h2><div><span>현장명 : {projectName}</span>
             {payrollTotals&&<span className="lw-payroll-document-totals"><span>총 공수 <b>{formatPayrollTotal(payrollTotals.workDays)}</b></span><span>총액 <b>{formatPayrollTotal(payrollTotals.statementTotal)}원</b></span></span>}
-            <span>{month} · {documentLabel??workbookSignatureLabel({author})}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div></td>{layout.freeColumns?extras.extrasFor(1):extras.headerCells}</tr>}
+            <span>{month} · {documentLabel??workbookSignatureLabel({author})}</span></div>{['split','expenses','adjustments'].includes(id)&&<div>■ 공 종 명 : 내장공사  ■ 업 체 명 : ㈜욱림건설</div>}</div>{titleAside}</td>{layout.freeColumns?extras.extrasFor(1):extras.headerCells}</tr>}
           {layout.freeColumns&&<tr className="daily-title-end">{extras.extrasFor(2)}</tr>}
           {headingRows.map((cells,i)=><tr key={i} className="lw-header">{!teamManager&&<th className="lw-row-number">{firstHeaderRow+i}</th>}{cells.map((c,j)=><th key={j} rowSpan={c.rows} colSpan={c.span} className={c.tone} {...extras.headingProps(c)}>
             {teamManager?<div className="lw-team-column-heading"><span>{c.label}</span><button type="button" className="lw-team-filter-button"

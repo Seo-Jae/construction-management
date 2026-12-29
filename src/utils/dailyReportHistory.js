@@ -43,7 +43,7 @@ function workerSummary(row) {
 function sheetCells(sheet) {
   const cells = new Map();
   for (const [slot, remark] of pairs(sheet?.loose)) {
-    if (Number.isInteger(slot) && slot >= 0) cells.set('H' + (DAILY_FIRST_ROW + slot), { value: remark });
+    if (Number.isInteger(slot) && slot >= 0) cells.set('I' + (DAILY_FIRST_ROW + slot), { value: remark });
   }
   for (const [key, entry] of Object.entries(sheet?.extras ?? {})) {
     let parts;
@@ -52,7 +52,7 @@ function sheetCells(sheet) {
     const [side, offset, col] = parts;
     if (!Number.isInteger(col) || col < 0 || col > 16383) continue;
     if (side === 'right' && typeof offset === 'string' && /^daily:\d+$/.test(offset)) {
-      cells.set(excelColumn(fields.length + col) + offset.slice(6), entry);
+      cells.set(excelColumn(fields.length + 1 + col) + offset.slice(6), entry);
     } else if (side === 'bottom' && Number.isInteger(offset)) {
       cells.set(excelColumn(col) + (DAILY_FIRST_ROW + Math.max(500, Number(sheet.length) || 0) + offset), entry);
     }
@@ -103,7 +103,7 @@ export function dailyHistoryDiff(before, after) {
   const oldCells = sheetCells(before?.sheet), newCells = sheetCells(after?.sheet);
   for (const address of new Set([...oldCells.keys(), ...newCells.keys()])) {
     const a = oldCells.get(address), b = newCells.get(address);
-    compare(address, /^H\d+$/.test(address) ? '비고' : '추가 셀', a?.value, b?.value);
+    compare(address, /^I\d+$/.test(address) ? '비고' : '추가 셀', a?.value, b?.value);
     if (JSON.stringify(a?.format ?? {}) !== JSON.stringify(b?.format ?? {})) {
       changes.push({ subject: address, field: '서식', before: a?.format ? '기존 서식' : '기본', after: b?.format ? '변경 서식' : '기본' });
     }

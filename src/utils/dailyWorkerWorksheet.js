@@ -10,16 +10,21 @@ const filled = value => String(value ?? '').trim() !== '';
 const hasData = row => fields.some(key => key !== 'remark' && filled(row[key]));
 
 export const dailyWorkerColumns = [
+  ['_number', 'No.', 56],
   ['job', '구분', 130], ['name', '성명', 126], ['process', '공정', 146],
   ['location', '위치', 185], ['workContent', '작업내용', 400],
   ['day', '주간', 86], ['night', '야간', 86], ['remark', '비고', 165],
 ].map(([key, label, width]) => ({
-  key, label, width, numeric: shifts.includes(key), placeholder: dailyWorkerHints[key],
+  key, label, width, readonly: key === '_number', numeric: shifts.includes(key), placeholder: dailyWorkerHints[key],
   defaultFormat: { align: ['workContent', 'remark'].includes(key) ? 'left' : 'center', shrink: true,
     ...(shifts.includes(key) && { fill: '#fff5cf' }) },
   // Validate the complete change set before publishing a paste or fill.
   convertInput: value => String(value ?? ''),
 }));
+
+export function numberedWorkerRows(rows) {
+  return rows.map((row, index) => ({ ...row, _number: index + 1 }));
+}
 
 export function blankWorkerRows(count) {
   return Array.from({ length: count }, () => ({ id: crypto.randomUUID() }));
@@ -30,6 +35,7 @@ export function worksheetWorkers(rows) {
   return rows.filter(hasData).map(row => {
     const worker = { ...row };
     delete worker._formulas;
+    delete worker._number;
     for (const key of textFields) worker[key] ??= '';
     return worker;
   });
@@ -47,6 +53,7 @@ function shiftInput(input) {
 export function patchWorkerSheet(rows, changes, source) {
   const edits = new Map();
   for (const { id, key, value } of changes) {
+    if (key === '_number') continue;
     if (!fields.includes(key)) throw Error('출력일보 입력 항목을 확인해 주세요.');
     if (!edits.has(id)) edits.set(id, {});
     edits.get(id)[key] = shifts.includes(key) ? shiftInput(value) : String(value ?? '');
@@ -58,7 +65,7 @@ export function patchWorkerSheet(rows, changes, source) {
       edit.job = edit.job.trim();
       if (edit.job && !isDailyReportJob(edit.job)) {
         const action = source === 'paste' ? '붙여넣기를 취소했습니다. ' : '';
-        throw Error(action + 'A' + (DAILY_FIRST_ROW + index) + '의 구분이 목록에 없습니다. 회사에서 제공한 구분을 선택해 주세요.');
+        throw Error(action + 'B' + (DAILY_FIRST_ROW + index) + '의 구분이 목록에 없습니다. 회사에서 제공한 구분을 선택해 주세요.');
       }
     }
     const existing = hasData(row);
@@ -68,7 +75,7 @@ export function patchWorkerSheet(rows, changes, source) {
     let result = existing ? row : { id: row.id, day: 1, night: 0 };
     if (remark !== undefined) result = { ...result, remark };
     // A roster paste may include an empty/default process column. Never let
-    // that overwrite a worker's assignment. Direct C-only pastes still edit C.
+    // that overwrite a worker's assignment. Direct D-only pastes still edit D.
     const rosterPaste = source === 'paste' && ('job' in edit || 'name' in edit);
     const keepProcess = rosterPaste && (hasChosenProcess(row) || (edits.size > 1 && filled(row.process)));
     for (const key of textFields) {
@@ -112,9 +119,11 @@ export function patchWorkerSheet(rows, changes, source) {
     if (pending.has(cell)) throw Error('공수 수식이 순환 참조합니다.');
     pending.add(cell);
     const value = evaluateExpression(expression, (address, sheet) => {
-      const match = /^([A-H])(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
-      if (!match || sheet) throw Error('같은 출력일보의 A~H열을 참조해 주세요.');
-      return resolve(Number(match[2]) - DAILY_FIRST_ROW, fields[match[1].charCodeAt(0) - 65]);
+      const match = /^([A-I])(\d+)$/.exec(address.replaceAll('$', '').toUpperCase());
+      if (!match || sheet) throw Error('같은 출력일보의 A~I열을 참조해 주세요.');
+      const target = Number(match[2]) - DAILY_FIRST_ROW;
+      if (match[1] === 'A' && next[target]) return target + 1;
+      return resolve(target, dailyWorkerColumns[match[1].charCodeAt(0) - 65].key);
     }, { scalar: true });
     if (!Number.isFinite(value) || value < 0) throw Error('주간·야간 공수 계산 결과를 확인해 주세요.');
     next[index] = { ...next[index], [key]: value };

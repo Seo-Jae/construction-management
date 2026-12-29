@@ -8,7 +8,9 @@ import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { reportIdentity } from '../utils/workforceAttendance.js';
 import { formatYYMMDD } from '../utils/dailyReportCalendar.js';
 import { collectSheetNotes, restoreSheetRows } from '../utils/dailyReportNotes.js';
-import { blankWorkerRows, dailyWorkerColumns, patchWorkerSheet, worksheetWorkers } from '../utils/dailyWorkerWorksheet.js';
+import { blankWorkerRows, dailyWorkerColumns, numberedWorkerRows, patchWorkerSheet, worksheetWorkers } from '../utils/dailyWorkerWorksheet.js';
+import DailyApproval from './DailyApproval.jsx';
+import approvalCss from './dailyApproval.css?inline';
 import editorCss from './laborSheetEditor.css?inline';
 import workbookCss from './laborWorkbook.css?inline';
 
@@ -17,7 +19,7 @@ const frameDocument = '<!doctype html><html lang="ko"><head><title>출력 일보
 const dailyView = {
   daily: { mode: 'breaks', printArea: { columns: dailyWorkerColumns.map(column => column.key) } },
 };
-const css = editorCss + workbookCss + `
+const css = editorCss + workbookCss + approvalCss + `
   .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
   @media print { .lw-selection-summary-host { display:none } }
   .lw-workspace .lw-template-daily .lw-header > th { height:28px; }
@@ -90,7 +92,7 @@ const css = editorCss + workbookCss + `
   @media print { .lw-template-daily .lw-cell-input::placeholder { color:transparent } }
 `;
 
-// Merged A:H rows keep the two printed blocks independent of the widths of
+// Merged A:I rows keep the two printed blocks independent of the widths of
 // the input columns. Extra trades extend the last band, never shifting formulas.
 function attendanceHeadings(rows) {
   const number = n => n ? n.toLocaleString('ko-KR') : '–';
@@ -122,7 +124,7 @@ function attendanceHeadings(rows) {
 }
 
 export default function DailyWorkerWorksheet({
-  workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
+  workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft, writer,
 }) {
   const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
@@ -135,6 +137,7 @@ export default function DailyWorkerWorksheet({
   const [sheet, setSheet] = useState(() => ({
     rows: restoreSheetRows(workers, sheetNotes, blankWorkerRows), formats: {}, extras: sheetNotes?.extras ?? {},
   }));
+  const numberedRows = useMemo(() => numberedWorkerRows(sheet.rows), [sheet.rows]);
   const history = useRef({ undo: [], redo: [] });
   const popup = root?.ownerDocument.defaultView;
   const onSave = useRef(null);
@@ -222,7 +225,7 @@ export default function DailyWorkerWorksheet({
       <style>{css}</style>
       <div className="lw-workspace">
         <section className="lw-main">
-          <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows} documentRows={documentRows}
+          <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={numberedRows} documentRows={documentRows} titleAside={<DailyApproval writer={writer} />}
             month={'20' + formatYYMMDD(reportDate).replaceAll('.', '-')} projectName={projectName}
             documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom} onFitZoom={setFitZoom}
             onPatch={patch} formats={sheet.formats} onFormat={(styles, extras) => patch([], extras, styles)}
