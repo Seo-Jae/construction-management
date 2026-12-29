@@ -1,3 +1,4 @@
+import DialogCloseButton from './DialogCloseButton.jsx';
 import React, {
   useEffect,
   useMemo,
@@ -357,6 +358,7 @@ export default function LaborDownloadAuthDialog({
         sx={{ fontWeight: 900 }}
       >
         노임 다운로드 인증 준비
+        <DialogCloseButton onClick={() => onClose?.()} disabled={preflightLoading || requestLoading || verifyLoading} />
       </DialogTitle>
 
       <DialogContent dividers>

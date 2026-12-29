@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { confirmIn } from '../utils/erpFeedback.js';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.7.6.3 기성삭제 후 계약마스터 강제동기화 보완
@@ -3888,6 +3889,7 @@ export default function ProgressClaimManagement({
           <Typography sx={{ mt: 0.25, color: '#64748b', fontSize: '0.7rem' }}>
             타입을 먼저 고른 뒤 품명 또는 규격을 검색해 필요한 행을 한 번에 연결합니다.
           </Typography>
+          <DialogCloseButton onClick={() => setUnmappedDialogOpen(false)} />
         </DialogTitle>
         <DialogContent
           dividers

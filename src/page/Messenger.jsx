@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import React, {
@@ -3030,7 +3031,10 @@ export default function Messenger({ currentUserId, standalone = false }) {
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle sx={{ pb: 1, fontWeight: 900 }}>새 대화</DialogTitle>
+        <DialogTitle sx={{ pb: 1, fontWeight: 900 }}>
+          새 대화
+          <DialogCloseButton onClick={() => setNewChatOpen(false)} disabled={newChatCreating} />
+        </DialogTitle>
         <DialogContent dividers sx={{ p: 0 }}>
           <Tabs
             value={newChatMode}
@@ -3405,13 +3409,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
           <Typography sx={{ flexGrow: 1, fontSize: '0.92rem', fontWeight: 900 }}>
             공지사항
           </Typography>
-          <IconButton
-            size="small"
-            disabled={announcementSaving}
-            onClick={() => setAnnouncementDialogOpen(false)}
-          >
-            <CloseRoundedIcon fontSize="small" />
-          </IconButton>
+          <DialogCloseButton disabled={announcementSaving} onClick={() => setAnnouncementDialogOpen(false)} />
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0 }}>
           <Box
@@ -3531,7 +3529,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
                     disabled={announcementSaving}
                     sx={{ flexGrow: 1 }}
                   />
-                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.8 }}>
+                  <DialogActions>
                     <Button
                       variant="outlined"
                       disabled={announcementSaving}
@@ -3550,7 +3548,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
                     >
                       {announcementSaving ? <CircularProgress size={18} color="inherit" /> : '공지 등록'}
                     </Button>
-                  </Box>
+                  </DialogActions>
                 </Box>
               ) : selectedAnnouncement ? (
                 <Box>

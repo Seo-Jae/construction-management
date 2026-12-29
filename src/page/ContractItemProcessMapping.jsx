@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 // v52.48.5.44.8.3 서로 다른 source_key의 완전중복 정리·동기화 교체방식 보강
@@ -1448,6 +1449,7 @@ function ContractItemProcessMapping({
             구분을 고르고 품명 또는 규격을 검색한 뒤, 필요한 계약 품목을
             선택해 공정을 한 번에 연결합니다.
           </Typography>
+          <DialogCloseButton onClick={() => setProcessDialogOpen(false)} />
         </DialogTitle>
 
         <DialogContent

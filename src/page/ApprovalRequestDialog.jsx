@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert, Autocomplete, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField,
@@ -128,7 +129,10 @@ export default function ApprovalRequestDialog({
 
   return (
     <Dialog open className="erp-dialog pr-dialog" fullWidth maxWidth="sm" onClose={submitting ? undefined : onClose}>
-      <DialogTitle>{chooseOnly ? '결재 순서 지정' : '결재 요청'}</DialogTitle>
+      <DialogTitle>
+        {chooseOnly ? '결재 순서 지정' : '결재 요청'}
+        <DialogCloseButton onClick={onClose} disabled={submitting} />
+      </DialogTitle>
       <DialogContent dividers>
         <div className="pr-reason">
           <strong>{reportTitle}</strong>

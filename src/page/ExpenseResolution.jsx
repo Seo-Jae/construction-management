@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useDraftGuard, useDraftState, useSavedSnapshot } from '../hooks/useDraftNavigation.jsx';
 import {
@@ -1112,6 +1113,7 @@ function TollPdfImportDialog({
     <Dialog className="erp-dialog exp-dialog" open={open} onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle sx={{ fontSize: '1rem', fontWeight: 900 }}>
         통행료 PDF 가져오기
+        <DialogCloseButton onClick={onClose} />
       </DialogTitle>
       <DialogContent dividers sx={{ p: 1.5 }}>
         <Stack spacing={1.1}>
@@ -1134,7 +1136,7 @@ function TollPdfImportDialog({
             />
           )}
           <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f8fafc', boxShadow: 'none' }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={0.8} alignItems={{ md: 'center' }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={0.8} sx={{ alignItems: { md: 'flex-end' } }}>
               <TextField
                 label="출발지 일괄 입력"
                 size="small"
@@ -1269,14 +1271,14 @@ function TollPdfImportDialog({
               </TableBody>
             </Table>
           </TableContainer>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px 24px' }}>
             <Typography sx={{ fontSize: '0.74rem', color: '#64748b' }}>
               선택 {selectedRows.length}건 / 추가 가능 {availableRows.length}건
             </Typography>
-            <Typography sx={{ fontSize: '0.82rem', fontWeight: 900 }}>
+            <Typography sx={{ fontSize: '0.82rem', fontWeight: 900, wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>
               유류비 {formatMoney(selectedFuelTotal)}원 · 통행료 {formatMoney(selectedTollTotal)}원 · 합계 {formatMoney(selectedFuelTotal + selectedTollTotal)}원
             </Typography>
-          </Stack>
+          </Box>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 2, py: 1.2 }}>

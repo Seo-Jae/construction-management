@@ -5,6 +5,10 @@ import ApprovalRequestDialog from '../../src/page/ApprovalRequestDialog.jsx';
 import FeedbackSubmitDialog from '../../src/components/FeedbackSubmitDialog.jsx';
 import { appTheme } from '../../src/theme.js';
 import OrganizationChart from '../../src/page/OrganizationChart.jsx';
+import BusinessLibrary from '../../src/page/BusinessLibrary.jsx';
+import MaterialAliasDialog from '../../src/components/MaterialAliasDialog.jsx';
+import { NoticeManageDialog } from '../../src/page/MainDashboard.jsx';
+import { TollPdfImportDialog } from '../../src/page/ExpenseResolution.jsx';
 import { requestReason, showNotice, confirmAction } from '../../src/utils/erpFeedback.js';
 import { writes } from './fixtures.js';
 import '../../src/steelBlue.css';
@@ -35,6 +39,11 @@ async function checkForm(name) {
   const paper = one('.MuiDialog-paper');
   const heading = one('.MuiDialogTitle-root');
   check(getComputedStyle(heading).backgroundColor === 'rgb(23, 56, 84)', name + ' title color');
+  const close = heading.querySelectorAll('button[aria-label="닫기"]');
+  check(close.length === 1 && close[0].type === 'button', name + ' missing or duplicate close');
+  const cr = close[0].getBoundingClientRect();
+  const hr = heading.getBoundingClientRect();
+  check(cr.right < hr.right && cr.top >= hr.top && cr.bottom <= hr.bottom, name + ' close outside header');
   check(paper.scrollWidth <= paper.clientWidth + 1 && paper.getBoundingClientRect().bottom <= innerHeight, name + ' overflow');
   const fields = paper.querySelectorAll('.MuiTextField-root');
   check(fields.length > 0, name + ' missing fields');
@@ -50,7 +59,12 @@ async function checkForm(name) {
     check(label.getBoundingClientRect().bottom <= box.getBoundingClientRect().top, name + ' overlapping label');
     check(label.scrollWidth <= label.clientWidth + 1, name + ' clipped label');
   }
-  check(one('.MuiDialogActions-root').getBoundingClientRect().bottom <= paper.getBoundingClientRect().bottom + 1, name + ' footer');
+  const footer = paper.querySelector('.MuiDialogActions-root').getBoundingClientRect();
+  check(footer.bottom <= paper.getBoundingClientRect().bottom + 1, name + ' footer');
+  for (const button of paper.querySelectorAll('.MuiDialogActions-root button')) {
+    const bounds = button.getBoundingClientRect();
+    check(bounds.left >= footer.left && bounds.right <= footer.right && bounds.bottom <= footer.bottom, name + ' clipped action');
+  }
   if (window.captureTests) {
     window.pendingFrame = {name, rect: paper.getBoundingClientRect().toJSON()};
     await waitFor(() => !window.pendingFrame, 'capture');
@@ -139,11 +153,43 @@ async function run() {
   check(!(await nested) && dialog.open, 'nested cancellation');
   dialog.close();
   dialog.remove();
-  render(<FeedbackSubmitDialog open sourceLabel="조직도" />);
+  let closed = 0;
+  const cancel = () => { closed++; };
+  const closeAndCheck = async () => {
+    const before = closed;
+    await click('.erp-dialog-close');
+    check(closed === before + 1, 'close did not cancel exactly once');
+  };
+  render(<FeedbackSubmitDialog open sourceLabel="조직도" onClose={cancel} />);
   await checkForm('feedback');
-  render(<ApprovalRequestDialog chooseOnly approvers={[]} reportTitle="품의 보고" projectName="예시 현장" requesterName="시험 직원"/>);
+  await closeAndCheck();
+  render(<ApprovalRequestDialog chooseOnly approvers={[]} reportTitle="품의 보고" projectName="예시 현장" requesterName="시험 직원" onClose={cancel}/>);
   await waitFor(() => one('.MuiAutocomplete-root'), 'approvers');
   await checkForm('approval');
+  window.captureTests = false;
+  await closeAndCheck();
+  render(<BusinessLibrary userProfile={{role:'최고관리자'}} />);
+  await click('button','자료 등록');
+  await checkForm('library');
+  await click('.erp-dialog-close');
+  await sleep(350);
+  check(!one('.MuiDialog-paper'), 'library still open');
+  const noticeDraft = {category:'공지', title:'기존 공지', summary:'요약', content:'안내', display_target:'dashboard'};
+  const renderNotice = saving => render(<NoticeManageDialog open draft={noticeDraft} notices={[]} imageFiles={[]}
+    saving={saving} onClose={cancel} onSave={() => { throw Error('unintended save'); }} />);
+  renderNotice(true);
+  await checkForm('notice');
+  check(one('.erp-dialog-close').disabled, 'notice closed while saving');
+  renderNotice(false);
+  await waitFor(() => one('.erp-dialog-close:not(:disabled)'), 'idle close button');
+  await closeAndCheck();
+  render(<MaterialAliasDialog review projectName="테스트" onClose={cancel}/>);
+  await checkForm('alias');
+  await closeAndCheck();
+  render(<TollPdfImportDialog open rows={[]} warnings={[]} fileName="시험.pdf" onClose={cancel}/>);
+  await checkForm('toll');
+  await closeAndCheck();
+  check(writes === 1, 'form checks mutated fixture');
   render(<div className="main-workspace"><header className="erp-heading">
     <div className="erp-actions" style={{position:'fixed',top:70,left:'55%',width:320,height:32}}>출력 일보 작성</div>
   </header></div>);

@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import { useDraftGuard, useDraftState } from '../hooks/useDraftNavigation.jsx';
@@ -4067,7 +4068,10 @@ export default function UnitPriceAnalysis({
       </Dialog>
 
       <Dialog open={priceDialog.open} onClose={() => setPriceDialog((previous) => ({ ...previous, open: false }))} fullWidth maxWidth="md">
-        <DialogTitle>자재 단가 변경 및 이력</DialogTitle>
+        <DialogTitle>
+          자재 단가 변경 및 이력
+          <DialogCloseButton onClick={() => setPriceDialog((previous) => ({ ...previous, open: false }))} />
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={1.5} sx={{ mt: 1 }}>
             <Alert severity="info">{priceDialog.material?.item_name} / {priceDialog.material?.specification || '규격 없음'} / {priceDialog.material?.unit}</Alert>
@@ -4085,11 +4089,14 @@ export default function UnitPriceAnalysis({
       </Dialog>
 
       <Dialog open={newMaterialDialog.open} onClose={() => setNewMaterialDialog((previous) => ({ ...previous, open: false }))} fullWidth maxWidth="sm">
-        <DialogTitle>새 자재 등록</DialogTitle>
+        <DialogTitle>
+          새 자재 등록
+          <DialogCloseButton onClick={() => setNewMaterialDialog((previous) => ({ ...previous, open: false }))} />
+        </DialogTitle>
         <DialogContent><Stack spacing={1.5} sx={{ mt: 1 }}>
           <TextField label="품명" value={newMaterialDialog.itemName} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, itemName: event.target.value }))} />
           <TextField label="규격" value={newMaterialDialog.specification} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, specification: event.target.value }))} />
-          <Stack direction="row" spacing={1}><TextField label="단위" value={newMaterialDialog.unit} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, unit: event.target.value }))} /><TextField type="number" label="현재 단가" value={newMaterialDialog.price} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, price: event.target.value }))} /><TextField type="date" label="적용일" value={newMaterialDialog.effectiveDate} InputLabelProps={{ shrink: true }} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, effectiveDate: event.target.value }))} /></Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}><TextField label="단위" value={newMaterialDialog.unit} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, unit: event.target.value }))} /><TextField type="number" label="현재 단가" value={newMaterialDialog.price} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, price: event.target.value }))} /><TextField type="date" label="적용일" value={newMaterialDialog.effectiveDate} InputLabelProps={{ shrink: true }} onChange={(event) => setNewMaterialDialog((previous) => ({ ...previous, effectiveDate: event.target.value }))} /></Stack>
         </Stack></DialogContent>
         <DialogActions><Button onClick={() => setNewMaterialDialog((previous) => ({ ...previous, open: false }))}>취소</Button><Button variant="contained" disabled={saving} onClick={addNewMaterial}>등록</Button></DialogActions>
       </Dialog>

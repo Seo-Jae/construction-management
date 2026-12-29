@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.11 세대별 물량 엑셀 운영전환·현장관리 타입 자동연결
 // v52.48.5.44.10 복합공정 계약품목 노무비 단가 배분
@@ -5894,6 +5895,7 @@ export default function LaborCostManagement({
       >
         <DialogTitle sx={{ fontWeight: 900 }}>
           복합공정 노무비 단가 배분
+          <DialogCloseButton onClick={() => setContractAllocationDialogOpen(false)} disabled={contractAllocationSaving} />
         </DialogTitle>
         <DialogContent dividers sx={{ p: 1.5 }}>
           <Alert severity="info" sx={{ mb: 1.2 }}>
@@ -5968,7 +5970,8 @@ export default function LaborCostManagement({
                   <Stack
                     direction={{ xs: 'column', sm: 'row' }}
                     spacing={0.8}
-                    alignItems={{ xs: 'stretch', sm: 'flex-start' }}
+                    useFlexGap flexWrap="wrap"
+                    alignItems={{ xs: 'stretch', sm: 'flex-end' }}
                   >
                     {group.processTypes.map((processType) => (
                       <TextField

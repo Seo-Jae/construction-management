@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 // v52.48.5.44.45 골구도 출력 여백 자동확대·화면 줌 선명도 개선
@@ -1493,6 +1494,7 @@ export default function HouseholdQuantityManagement({
           {configurationDialogMode === 'connections'
             ? '공정별 옵션 연결'
             : '세대물량 Excel 설정'}
+          <DialogCloseButton onClick={() => setDownloadDialogOpen(false)} disabled={excelLoading || saving} />
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, minHeight: 0 }}>
           <Alert severity="info" sx={{ m: 1.25 }}>

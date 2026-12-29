@@ -1,3 +1,4 @@
+import DialogCloseButton from './DialogCloseButton.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -240,7 +241,10 @@ export default function FeedbackSubmitDialog({
     >
       {saving && <LinearProgress />}
 
-      <DialogTitle>건의·오류 제보</DialogTitle>
+      <DialogTitle>
+        건의·오류 제보
+        <DialogCloseButton onClick={onClose} disabled={saving} />
+      </DialogTitle>
 
       <DialogContent dividers>
         <Stack spacing={1.3}>
@@ -328,7 +332,7 @@ export default function FeedbackSubmitDialog({
               />
             </Button>
 
-            <Typography sx={{ mt: 0.5, color: '#94a3b8', fontSize: '0.72rem' }}>
+            <Typography className="erp-dialog-hint" sx={{ mt: 0.75 }}>
               최대 5개 · 파일당 10MB
             </Typography>
 

@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -723,6 +724,7 @@ export default function RiskBroadcastManagement({
       >
         <DialogTitle sx={{ fontWeight: 900 }}>
           중점위험요인 등록
+          <DialogCloseButton onClick={() => setEditorOpen(false)} disabled={saving} />
         </DialogTitle>
 
         <DialogContent dividers>

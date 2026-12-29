@@ -1,3 +1,4 @@
+import DialogCloseButton from './DialogCloseButton.jsx';
 import React, {
   useCallback,
   useEffect,
@@ -972,6 +973,7 @@ export default function LaborPeriodStructureDialog({
             </>
           )}
         </Stack>
+        <DialogCloseButton onClick={handleClose} disabled={saving} />
       </DialogTitle>
 
       <Divider />

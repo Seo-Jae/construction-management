@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 // v52.48.5.44.172 품명 자재마스터 고정·규격2 현장이력 분리
@@ -4800,7 +4801,10 @@ export default function MaterialOrderUpload({
       </Dialog>
 
       <Dialog open={materialRequestsOpen} onClose={() => !saving && setMaterialRequestsOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle sx={{ fontSize: '1.05rem', fontWeight: 900 }}>자재 등록 요청 검토 · {projectName}</DialogTitle>
+        <DialogTitle sx={{ fontSize: '1.05rem', fontWeight: 900 }}>
+          자재 등록 요청 검토 · {projectName}
+          <DialogCloseButton onClick={() => setMaterialRequestsOpen(false)} disabled={saving} />
+        </DialogTitle>
         <DialogContent dividers>
           {reviewRequest ? (
             <Stack spacing={2}>
@@ -5752,7 +5756,10 @@ export default function MaterialOrderUpload({
       </Dialog>
 
       <Dialog open={masterDialogOpen} onClose={() => !saving && setMasterDialogOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle sx={{ fontSize: '1rem', fontWeight: 900 }}>{masterForm.id ? '자재 마스터 수정' : '자재 마스터 등록'}</DialogTitle>
+        <DialogTitle sx={{ fontSize: '1rem', fontWeight: 900 }}>
+          {masterForm.id ? '자재 마스터 수정' : '자재 마스터 등록'}
+          <DialogCloseButton onClick={() => setMasterDialogOpen(false)} disabled={saving} />
+        </DialogTitle>
         <DialogContent dividers sx={{ p: 1.5 }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
             <TextField select size="small" label="자재분류" value={masterForm.categoryId} onChange={(e) => setMasterForm((current) => ({ ...current, categoryId: e.target.value }))}>

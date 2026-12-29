@@ -1,3 +1,4 @@
+import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import React, {
@@ -2787,6 +2788,7 @@ export default function MonthlyLaborManagement({
           sx={{ fontWeight: 900 }}
         >
           신규 근로자 등록
+          <DialogCloseButton onClick={() => setNewWorkerOpen(false)} disabled={newWorkerSaving} />
         </DialogTitle>
 
         <DialogContent dividers>
