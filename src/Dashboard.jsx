@@ -62,7 +62,11 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
-import { dashboardNavigation, isDashboardViewHidden, isDashboardViewPaused, managementAreas, resolveManagementArea } from './utils/dashboardNavigation.js';
+import { dashboardNavigation, managementAreas, resolveManagementArea } from './utils/dashboardNavigation.js';
+import { viewTitles, GLOBAL_PERMISSION_VIEWS, normalizeRuntimeAccess, makePermissionCheck, makeViewPermission } from './utils/menuAccess.js';
+import { menuLeaves, menuByKey, effectiveState, isViewPublished } from './utils/menuPublication.js';
+import useMenuPublication from './hooks/useMenuPublication.js';
+import MenuManagement from './page/MenuManagement.jsx';
 import { StaffAlertsProvider } from './page/MainWorkAlertDialog.jsx';
 import MainDashboard from './page/MainDashboard.jsx';
 import './steelBlue.css';
@@ -140,6 +144,7 @@ const PROJECT_DISPLAY_ORDER = [
 ];
 
 const PROJECT_FREE_VIEWS = [
+  'menu-management',
   'admin-dashboard',
   'user-management',
   'project-management',
@@ -299,123 +304,6 @@ const jobOptions = ['소장', '관리자', '직영', '먹매김', '단열', '합
 const processOptions = DEFAULT_PROJECT_PROCESSES;
 
 
-const viewTitles = {
-  main: '현장별 업무',
-  'admin-dashboard': '전체 현장 Dashboard',
-  'user-management': '회원 관리',
-  'project-management': '현장 관리',
-  'organization-chart': '조직도',
-  messenger: '메신저',
-  daily: '출력 일보 작성',
-  'daily-monthly-workers': '금월 투입 현황',
-  'daily-cumulative-workers': '누계 투입 조회',
-  'progress-input': '공종별 현황 입력',
-  'progress-multi': '다중 공종 진척 현황',
-  'progress-daily': '일별 완료 집계',
-  'progress-weekly': '주별 완료 집계',
-  'progress-monthly': '월별 완료 집계',
-  'option-insulation-status': '옵션현황(단열)',
-  'option-selection-status': '옵션현황(선택)',
-  'option-comparison': '옵션별 비교',
-  'material-order': '자재 발주 작성',
-  'material-master': '자재 마스터 관리',
-  'material-input-status': '자재 투입 현황',
-  'material-unit-price': '일위대가 작성',
-  'material-takeoff': '자재 실행물량 산출',
-  'drawing-quantity': '타입별 도면 분석',
-  'payment-claim': '기성 내역서 작성',
-  'payment-contract-mapping': '계약 품목 공정 연결',
-  'payment-sales-status': '매입·매출 현황',
-  'labor-statement-settings': '계약·실행내역',
-  'labor-contract': '근로계약서 작성',
-  'report-weekly': '주간 업무 보고',
-  'report-expense-resolution': '지출결의서 작성',
-  'report-approval': '품의 보고',
-  'report-outsourcing-approval': '외주 품의 보고',
-  'report-accident': '사고 경위 보고',
-  'statement-board': '집계표',
-  'approval-inbox': '결재함',
-  'weekly-overview': '주간 업무 작성',
-  'weekly-overview-archive': '주간 업무 보관',
-  attendance: '근태관리',
-  'business-library': '업무자료실',
-  feedback: '건의·오류 제보',
-  guide: '가이드 설정',
-};
-
-const VIEW_PERMISSION_KEYS = {
-  'labor-statement-settings': 'labor.cost.view',
-  'admin-dashboard': 'construction.dashboard.view',
-  main: 'common.main.view',
-  'organization-chart': 'common.organization.view',
-  'approval-inbox': 'approval.inbox.view',
-  'weekly-overview': 'construction.weekly_overview.view',
-  'weekly-overview-archive': 'construction.weekly_archive.view',
-  daily: 'construction.daily_report.view',
-  'daily-monthly-workers': 'construction.daily_monthly_workers.view',
-  'daily-cumulative-workers': 'construction.daily_cumulative_workers.view',
-  'progress-input': 'construction.progress.view',
-  'progress-multi': 'construction.progress_multi.view',
-  'progress-daily': 'construction.progress_daily.view',
-  'progress-weekly': 'construction.progress_weekly.view',
-  'progress-monthly': 'construction.progress_monthly.view',
-  'option-insulation-status': 'construction.progress.view',
-  'option-selection-status': 'construction.progress.view',
-  'option-comparison': 'construction.progress.view',
-  'drawing-quantity': 'construction.drawing.view',
-  'material-order': 'material.order.view',
-  'material-master': 'material.input.view',
-  'material-input-status': 'material.input.view',
-  'material-unit-price': 'material.input.view',
-  'material-takeoff': 'material.input.view',
-  'payment-claim': 'claim.statement.view',
-  'payment-contract-mapping': 'claim.process_link.view',
-  'payment-sales-status': 'claim.sales.view',
-  'labor-contract': 'labor.contract.view',
-  'report-weekly': 'report.weekly.view',
-  'report-expense-resolution': 'report.expense.view',
-  'report-approval': 'report.proposal.view',
-  'report-outsourcing-approval': 'report.outsourcing.view',
-  'report-accident': 'safety.incident.view',
-  attendance: 'attendance.management.view',
-};
-
-const GLOBAL_PERMISSION_VIEWS = new Set([
-  'statement-board',
-  'approval-inbox',
-  'weekly-overview',
-  'weekly-overview-archive',
-  'organization-chart',
-  'labor-worker-master',
-]);
-
-const normalizeRuntimeAccess = (value) => {
-  if (!value || typeof value !== 'object') return null;
-
-  return {
-    accessScope: String(value.access_scope || '').trim(),
-    projectNames: Array.isArray(value.project_names)
-      ? value.project_names.map((item) => String(item || '').trim()).filter(Boolean)
-      : [],
-    templatePermissions: Array.isArray(value.template_permissions)
-      ? value.template_permissions.map((item) => String(item || '').trim()).filter(Boolean)
-      : [],
-    permissionOverrides: Array.isArray(value.permission_overrides)
-      ? value.permission_overrides
-          .map((item) => ({
-            scopeKey: String(item?.scope_key || '').trim(),
-            permissionKey: String(item?.permission_key || '').trim(),
-            effect: String(item?.effect || '').trim(),
-          }))
-          .filter((item) => item.scopeKey && item.permissionKey && ['allow', 'deny'].includes(item.effect))
-      : [],
-    specialPermissions: Array.isArray(value.special_permissions)
-      ? value.special_permissions.map((item) => String(item || '').trim()).filter(Boolean)
-      : [],
-    permissionTemplateCode: String(value.permission_template_code || '').trim(),
-    runtimeSource: String(value.runtime_source || '').trim(),
-  };
-};
 
 function ReportPlaceholder({ title }) {
   return (
@@ -533,7 +421,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const profileUserRole = resolveUserRole(userProfile);
   const [authenticatedUserRole, setAuthenticatedUserRole] =
     useState('');
-  const userRole = authenticatedUserRole || profileUserRole;
+  const publication = useMenuPublication(user?.id);
+  const menuRules = publication.current?.rules;
+  const userRole = publication.current?.role || authenticatedUserRole || profileUserRole;
   const isSuperAdmin = userRole === '최고관리자';
   const [reviewerId, setReviewerId] = useState('');
   const hasSignupReview = userRole === '관리자' && Boolean(user?.id) && reviewerId === user.id;
@@ -856,133 +746,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           : []
       );
 
-  const permissionTemplateSet = new Set(
-    runtimeAccess?.templatePermissions || [],
-  );
-  const specialPermissionSet = new Set(
-    runtimeAccess?.specialPermissions || [],
-  );
-  const permissionOverrideMap = new Map(
-    (runtimeAccess?.permissionOverrides || []).map((item) => [
-      `${item.scopeKey}:${item.permissionKey}`,
-      item.effect,
-    ]),
-  );
-
-  const hasPermission = (
-    permissionKey,
-    projectName = '',
-  ) => {
-    if (!permissionKey) return true;
-    if (isSuperAdmin) return true;
-
-    if (!runtimeAccessReady || !runtimeAccess) {
-      return null;
-    }
-
-    let granted =
-      permissionTemplateSet.has(permissionKey) ||
-      specialPermissionSet.has(permissionKey);
-
-    const commonEffect = permissionOverrideMap.get(
-      `*:${permissionKey}`,
-    );
-    if (commonEffect) {
-      granted = commonEffect === 'allow';
-    }
-
-    const normalizedProjectName = String(
-      projectName || '',
-    ).trim();
-
-    if (normalizedProjectName) {
-      const projectEffect = permissionOverrideMap.get(
-        `${normalizedProjectName}:${permissionKey}`,
-      );
-      if (projectEffect) {
-        granted = projectEffect === 'allow';
-      }
-    }
-
-    return granted;
-  };
-
-  const legacyCanAccessView = (view) => {
-    if (['user-management', 'project-management', 'guide'].includes(view)) return isSuperAdmin;
-    if (
-      [
-        'admin-dashboard',
-        'weekly-overview',
-        'weekly-overview-archive',
-      ].includes(view)
-    ) {
-      return isManagementRole;
-    }
-    return true;
-  };
-
-  const canShowMenu = (
-    view,
-    projectName = '',
-  ) => {
-    if (isDashboardViewHidden(userRole, view)) return false;
-    if (view === 'user-management') return isSuperAdmin || hasSignupReview;
-    if (['messenger', 'feedback', 'business-library'].includes(view)) return true;
-    if (['project-management', 'guide'].includes(view)) return isSuperAdmin;
-
-    // v52.48.5.44.69
-    // 지출결의서는 현장 담당자/현장 관리자가 자기 소속현장에서는
-    // 별도 ACL 설정이 없어도 기본적으로 조회·작성·수정·삭제 화면에 접근할 수 있습니다.
-    // 다른 현장은 기존 report.expense.view 권한 판정을 그대로 사용합니다.
-    const normalizedExpenseProjectName = String(
-      projectName || '',
-    ).trim();
-    const hasOwnExpenseProjectAccess =
-      view === 'report-expense-resolution' &&
-      ['담당자', '관리자'].includes(userRole) &&
-      normalizedExpenseProjectName &&
-      fallbackProjectName &&
-      normalizedExpenseProjectName === fallbackProjectName;
-
-    if (hasOwnExpenseProjectAccess) return true;
-
-    if (
-      view === 'admin-dashboard' &&
-      runtimeAccessReady &&
-      runtimeAccess &&
-      !isSuperAdmin
-    ) {
-      if (hasAllProjectAccess) {
-        return Boolean(
-          hasPermission('construction.dashboard.view', ''),
-        );
-      }
-
-      return accessibleProjectNames.some((project) =>
-        hasPermission('construction.dashboard.view', project),
-      );
-    }
-
-    const permissionKey = VIEW_PERMISSION_KEYS[view];
-    if (!permissionKey) return true;
-
-    const scopeProjectName = GLOBAL_PERMISSION_VIEWS.has(view)
-      ? ''
-      : projectName;
-
-    const permissionResult = hasPermission(
-      permissionKey,
-      scopeProjectName,
-    );
-
-    return permissionResult === null
-      ? legacyCanAccessView(view)
-      : permissionResult;
-  };
-
-  // A paused menu still appears in its folder but cannot open from a link or a restored session.
-  const canAccessView = (view, projectName) =>
-    !isDashboardViewPaused(view) && canShowMenu(view, projectName);
+  const access = runtimeAccessReady ? runtimeAccess : null;
+  const hasPermission = makePermissionCheck(access, isSuperAdmin);
+  const hasViewPermission = makeViewPermission({
+    userRole, hasSignupReview, hasAllProjectAccess, accessibleProjectNames,
+    fallbackProjectName, runtimeAccess: access, hasPermission,
+  });
+  const canAccessView = (view, projectName) => publication.ready && runtimeAccessReady &&
+    isViewPublished(menuRules, userRole, view) && hasViewPermission(view, projectName);
 
   const dashboardAllowedProjectNames =
     hasAllProjectAccess
@@ -1116,8 +887,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     if (
       storedView &&
-      !isDashboardViewPaused(storedView) &&
-      !isDashboardViewHidden(userRole, storedView) &&
+      // The server settings and member permissions are checked before mounting.
       !(userRole === '담당자' && storedView === 'admin-dashboard') &&
       storedView !== 'messenger' &&
       Object.prototype.hasOwnProperty.call(
@@ -1177,7 +947,18 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [savedDataProject, setSavedDataProject] = useState('');
   const [reportLoadError, setReportLoadError] = useState('');
   const [reportRetry, setReportRetry] = useState(0);
-  const needsReportHistory = currentView === 'daily' || currentView === 'daily-monthly-workers';
+  const [testView, setTestView] = useState('');
+  const testing = isSuperAdmin && currentView === testView && !menuByKey[currentView]?.unfinished;
+  const allowed = canAccessView(currentView, activeProjectName) || testing;
+  // Do not discard a live form when another administrator pauses it. This exemption
+  // cannot be restored by URL, reload, a project switch or returning to the page.
+  const pageKey = JSON.stringify([user?.id,userRole,currentView,activeProjectName]);
+  const [entered, setEntered] = useState('');
+  if (entered !== pageKey && (allowed || entered)) setEntered(allowed ? pageKey : '');
+  const finishing = !allowed && entered === pageKey && hasViewPermission(currentView,activeProjectName)
+    && ['daily','labor-contract','report-weekly','report-expense-resolution','report-approval',
+      'labor-statement-settings','payment-claim','progress-input','material-order','material-unit-price'].includes(currentView);
+  const needsReportHistory = (allowed || finishing) && (currentView === 'daily' || currentView === 'daily-monthly-workers');
   const workerOptions = useMemo(() => ({
     job: dailyReportSuggestions(savedData, 'job', jobOptions, normalizeDailyReportJob),
     process: dailyReportSuggestions(savedData, 'process', [...jobOptions, ...activeProcessOptions.map(name => processLabels[name] || name)]),
@@ -1216,6 +997,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   }, []);
 
   useEffect(() => {
+    if (!publication.ready || !runtimeAccessReady) return;
     try {
       window.sessionStorage.setItem(
         `${dashboardStorageBase}:currentView`,
@@ -1245,6 +1027,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     dashboardStorageBase,
     lastSelectedProjectName,
     managementArea,
+    publication.ready,
+    runtimeAccessReady,
     selectedProcess,
     selectedProjectName,
   ]);
@@ -1387,7 +1171,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       이후 focus/visibility/주기 갱신은 현재 currentView를 건드리지 않습니다.
     */
     if (
-      !runtimeAccessReady ||
+      !runtimeAccessReady || !publication.ready ||
       navigationAccessInitializedRef.current
     ) {
       return;
@@ -1418,6 +1202,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         'organization-chart',
         'daily',
         'progress-input',
+        ...menuLeaves.map(item => item.key).filter(key => key !== 'material-master'),
       ];
 
       const allowedView = candidates.find(
@@ -1438,6 +1223,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     fallbackProjectName,
     hasAllProjectAccess,
     isManagementRole,
+    publication.ready,
     runtimeAccess,
     runtimeAccessReady,
     selectedProjectIsAccessible,
@@ -1527,7 +1313,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   const handleSidebarViewChange = (nextView, review = null) => {
     if (
-      ['user-management', 'project-management', 'guide'].includes(nextView) &&
+      ['user-management', 'project-management', 'guide', 'menu-management'].includes(nextView) &&
       !(nextView === 'user-management' && hasSignupReview) &&
       !isSuperAdmin
     ) {
@@ -1551,7 +1337,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       )
     ) {
       showDashboardToast(
-        '이 메뉴에 대한 조회 권한이 없습니다.',
+        effectiveState(menuRules,userRole,nextView) === 'preparing'
+          ? '준비중인 메뉴입니다.' : '이 메뉴에 대한 조회 권한이 없습니다.',
         'warning',
       );
       return;
@@ -1563,7 +1350,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       setSelectedProjectName(reviewSite);
       setLastSelectedProjectName(reviewSite);
     } else if (
-      !['statement-board', 'daily-cumulative-workers', 'guide', 'business-library'].includes(nextView) &&
+      !['statement-board', 'daily-cumulative-workers', 'guide', 'business-library','menu-management'].includes(nextView) &&
       selectedProjectName === ALL_PROJECTS_OPTION
     ) {
       const restoreProjectName =
@@ -1582,6 +1369,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       const win=window.open('', 'laborStatementSheet', 'popup=yes,width=1480,height=860,resizable=yes,scrollbars=yes');
       setLaborSheetLaunch({window:win,projectName:targetProjectName,review:review?.link});
     }
+    setTestView('');
     setCurrentView(nextView);
   };
 
@@ -1653,7 +1441,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   }, [activeProjectName, buildingSetupVersion]);
 
   // The dashboard uses a summary. Per-unit worker details belong only to the input grid.
-  const progressInputProject = currentView === 'progress-input' ? activeProjectName : '';
+  const progressInputProject = (allowed || finishing) && currentView === 'progress-input' ? activeProjectName : '';
   useEffect(() => {
     if (!progressInputProject || !selectedProcess) return;
     let active = true;
@@ -2816,6 +2604,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       : ((completedUnits / totalUnits) * 100).toFixed(2);
 
 
+  const masterState = effectiveState(menuRules,userRole,'material-master');
   const managementAreaLabel = managementAreas.find(area => area.value === managementArea).label;
 
   const workspaceView = managementArea === MANAGEMENT_AREA_SAFETY
@@ -2825,6 +2614,16 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const isWorkPage = !isDashboard && workspaceView !== 'labor-statement-settings';
   const viewTitle = (view) => view === 'feedback' && isSuperAdmin ? '건의·오류 관리' : viewTitles[view];
   const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitle(workspaceView);
+
+  if (!publication.ready) {
+    return <Box role="status" sx={{minHeight:'70vh',display:'grid',placeContent:'center',textAlign:'center',gap:1.5}}>
+      {publication.failed ? <>
+        메뉴 설정을 불러오지 못했습니다.
+        <Button variant="outlined" onClick={publication.reload}>다시 불러오기</Button>
+        <Button onClick={onLogout}>로그아웃</Button>
+      </> : '메뉴 설정 확인 중…'}
+    </Box>;
+  }
 
   // Resolve once per login. Later site switches and background refreshes must
   // never unmount a working document, even if a read temporarily fails.
@@ -2923,7 +2722,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             slotProps={{ list: { 'aria-labelledby': 'management-area-button', dense: true } }}
           >
-            {managementAreas.map(({ value, label, statusLabel }) => (
+            {managementAreas.filter(area => area.value !== MANAGEMENT_AREA_MATERIAL || masterState !== 'hidden')
+              .map(({ value, label, statusLabel = '' }) => (
               <MenuItem
                 key={value}
                 selected={managementArea === value}
@@ -2933,7 +2733,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   '&.Mui-disabled': { opacity: 1, color: 'var(--erp-muted)' } }}
               >
                 {label}
-                {statusLabel && <span className="erp-menu-status">{statusLabel}</span>}
+                {(statusLabel || (value === MANAGEMENT_AREA_MATERIAL && masterState === 'preparing')) &&
+                  <span className="erp-menu-status">준비중</span>}
               </MenuItem>
             ))}
           </Menu>
@@ -2949,6 +2750,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               'weekly-overview-archive',
               'statement-board',
               'user-management',
+              'menu-management',
               'organization-chart',
               'messenger',
               'labor-worker-master',
@@ -3048,13 +2850,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               ))}
             </Menu>
 
-            <FeedbackButton
+            {canAccessView('feedback', activeProjectName) && <FeedbackButton
               userId={user?.id || userProfile?.auth_user_id || ''}
               userProfile={activeUserProfile}
               currentView={currentView}
               currentViewLabel={viewTitle(currentView) || currentView}
               dashboardScale={dashboardScale}
-            />
+            />}
 
             <MessengerButton
               userId={user?.id || userProfile?.auth_user_id || ''}
@@ -3119,14 +2921,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             onExpandDrawer={() => setOpen(true)}
             userId={user?.id || ''}
             userRole={userRole}
-            canView={(view) =>
-              canShowMenu(
-                view,
-                GLOBAL_PERMISSION_VIEWS.has(view)
-                  ? ''
-                  : activeProjectName,
-              )
-            }
+            rules={menuRules}
+            canView={view => runtimeAccessReady && hasViewPermission(view, activeProjectName)}
           />
         ) : (
           <Tooltip title={open ? '' : managementAreaLabel} placement="right">
@@ -3168,7 +2964,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               onClick={() => afterEdits(() => handleSidebarViewChange('user-management'))}>회원 관리로 돌아가기</Button>
           </div>
         )}
-        {isWorkPage && !['user-management', 'statement-board', 'approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
+        {finishing && <div role="status" style={{padding:'7px 16px',background:'#fff5d6',fontSize:13}}>
+          공개 설정이 변경되었습니다. 작성 중인 내용을 저장한 후 이동해 주세요. 이동 후에는 다시 열 수 없습니다.
+        </div>}
+        {testing && <div style={{padding:'5px 16px',background:'#eff5fa',fontSize:13}}>
+          최고관리자 화면 확인 · 실제 업무 자료가 표시됩니다.
+          <Button size="small" onClick={() => afterEdits(() => handleSidebarViewChange('menu-management'))}>메뉴 관리로 돌아가기</Button>
+        </div>}
+        {allowed && isWorkPage && !['menu-management', 'user-management', 'statement-board', 'approval-inbox', 'daily-cumulative-workers', 'report-weekly', 'report-expense-resolution', 'report-approval'].includes(workspaceView) &&
           !(activeProjectName && ['material-unit-price', 'material-takeoff', 'material-order', 'material-input-status', 'payment-claim'].includes(workspaceView)) &&
           !(workspaceView === 'labor-contract' && activeProjectName) &&
           !(['daily', 'daily-monthly-workers'].includes(workspaceView) && activeProjectName && savedDataProject === activeProjectName) && (
@@ -3203,14 +3006,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 : 'hidden',
           }}
         >
-          {currentView === 'messenger' ? (
-            <Messenger
-              currentUserId={user?.id || userProfile?.auth_user_id || ''}
-            />
-          ) : currentView.startsWith('material-') && (!runtimeAccessReady || !canAccessView(currentView, activeProjectName)) ? (
-            <Typography sx={{ p: 3, textAlign: 'center', color: 'var(--erp-muted)' }} role="status">
-              {runtimeAccessReady ? '이 현장의 자재 조회 권한이 없습니다.' : '자재 조회 권한을 확인하고 있습니다.'}
+          {!allowed && !finishing ? (
+            <Typography sx={{p:3,textAlign:'center',color:'var(--erp-muted)'}} role="status">
+              {!runtimeAccessReady ? '접근 권한을 확인하고 있습니다.' : '현재 열 수 없는 메뉴입니다. 왼쪽에서 다른 메뉴를 선택해 주세요.'}
             </Typography>
+          ) : currentView === 'messenger' ? (
+            <Messenger currentUserId={user?.id || userProfile?.auth_user_id || ''} />
           ) : managementArea === MANAGEMENT_AREA_MATERIAL ? (
             <MaterialOrderUpload
               key={'material-master:' + activeProjectName}
@@ -3255,6 +3056,19 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               allowedProjectNames={dashboardAllowedProjectNames}
               canEdit={canEditAdminDashboard}
             />
+          )}
+
+          {currentView === 'menu-management' && isSuperAdmin && (
+            <MenuManagement publication={publication} activeProjectName={activeProjectName} projects={projectOptions}
+              onInspect={(key,project) => {
+                if (!isSuperAdmin || !project || !projectOptions.includes(project) || !menuByKey[key] || menuByKey[key].unfinished ||
+                    !['option-insulation-status','drawing-quantity','payment-contract-mapping'].includes(key)) return;
+                afterEdits(() => {
+                  handleSelectManagementProject(null,project);
+                  setTestView(key);
+                  setCurrentView(key);
+                });
+              }}/>
           )}
 
           {currentView === 'user-management' && isSuperAdmin && (
@@ -3363,7 +3177,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               canViewWorkforce={canAccessView('daily-monthly-workers', activeProjectName) || canAccessView('daily-cumulative-workers', activeProjectName)}
               canViewProgress={canAccessView('progress-input', activeProjectName)}
               canViewContract={canAccessView('labor-contract', activeProjectName)}
-              canViewProposal={canAccessView('report-approval')}
+              canViewProposal={canAccessView('report-approval', activeProjectName)}
               canViewApprovals={canAccessView('approval-inbox')}
               userId={user?.id || activeUserProfile?.auth_user_id || ''}
               userPosition={activeUserProfile?.position_title || ''}
@@ -3542,7 +3356,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               />
             )}
 
-          {currentView === 'drawing-quantity' && activeProjectName && canAccessView(currentView, activeProjectName) && (
+          {currentView === 'drawing-quantity' && activeProjectName && (
             <DrawingQuantityAnalysis
               projectName={activeProjectName}
               userProfile={activeUserProfile}
@@ -3609,8 +3423,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               />
             )}
 
-          {currentView === 'labor-statement-settings' && activeProjectName &&
-            canAccessView('labor-statement-settings', activeProjectName) && (
+          {currentView === 'labor-statement-settings' && activeProjectName && (
               <LaborStatementSettings
                 currentUserId={user?.id || userProfile?.auth_user_id || ''}
                 currentUserName={activeUserProfile?.manager_name || ''}
@@ -3651,7 +3464,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView ===
             'payment-contract-mapping' &&
-            !isDashboardViewPaused(currentView) &&
             activeProjectName && (
               <ContractItemProcessMapping
                 projectName={activeProjectName}
