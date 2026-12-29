@@ -83,7 +83,7 @@ function wrappedHeight(value,width,style,defaultFont,popup){
   }
   return Math.ceil(lines*size*1.3)+6;
 }
-export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,popup,month='',projectName='',author='',documentLabel,documentRows, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
+export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAdd,onAppendRow,onNewRowProcess,onRemove,formats={},onFormat,zoom=100,onZoom,onFitZoom,popup,month='',projectName='',author='',documentLabel,documentRows, payrollTotals,expenseImport,onOpenExpenseLedger,reviewCell,onReviewCellHandled,cellFeedback,onClearCellFeedback,sidePanel,onCellAction,rowFilter,onChooseRow,rowHeadingAction,onOpenDirectLabor,laborAllocationTarget,onOpenLaborAllocation,onOpenPayrollDeductions,onOpenLaborPayments,onUndo,onRedo,onRecalculate,onDocumentSave,selectionTarget,formulaReferences,extraCells=EMPTY_EXTRAS,onExtraCells}) {
   const teamManager=id==='teams';
   const memory=useWorksheetMemory(id,month);
   // Household quantities are edited against live records outside the formula snapshot.
@@ -255,6 +255,11 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
   const visible=filtered.slice(start,end);
   const pageColumnOffsets=useMemo(()=>rowOffsets(physical,column=>column.width),[physical]);
   const totalWidth=gutter+pageColumnOffsets.at(-1);
+  useLayoutEffect(()=>{
+    if(!onFitZoom||!viewportWidth||printing)return;
+    // Keep the right print edge inside the scrollable viewport, excluding its vertical scrollbar.
+    onFitZoom(Math.max(30,Math.min(100,Math.floor((viewportWidth-4)/totalWidth*20)*5)));
+  },[viewportWidth,totalWidth,printing,onFitZoom]);
   const repeated=useRef(null);
   const lineCount=layout.pair?2:1;
   const lastDataRow=layout.firstRow+rows.length*lineCount-1;
@@ -348,7 +353,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       const first=layout.firstRow+sourceRowIndex.get(row.id)*lineCount;
       return {
         size:offsets[index+1]-offsets[index],key:printRowKey(row),manual:pageBreaks.has(printRowKey(row)),
-        included:printArea?.rows?printArea.rows.has(printRowKey(row)):index===0||row._heading||row._subtotal||row._footer||
+        included:printArea?.rows?printArea.rows.has(printRowKey(row)):(id==='daily'&&!!printArea?.columns)||index===0||row._heading||row._subtotal||row._footer||
           extras.rightUsed(first)||lineCount===2&&extras.rightUsed(first+1)||
           !row._placeholder&&all.some(c=>String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note),
       };
@@ -1447,7 +1452,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       previous:()=>nextNote(-1),next:()=>nextNote(1),list:()=>{const items=noteItems();setCommandDialog({title:'메모 모두 보기',items,summary:items.length?'셀 주소를 누르면 해당 메모를 엽니다.':'표시된 셀에 메모가 없습니다.'});},statistics:sheetStatistics},
     view:{mode:viewMode,setMode:setViewMode,zoom:onZoom&&(()=>setZoomDialog(true)),fitSelection:range.length&&onZoom&&fitSelection},
   };
-  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-view-mode={teamManager?undefined:viewMode} {...page.sheetData} style={page.sheetStyle}
+  return <div ref={sheetRoot} className="lw-grid lw-page-sheet" data-width-fits={onFitZoom&&totalWidth*scale<=viewportWidth||undefined} data-view-mode={teamManager?undefined:viewMode} {...page.sheetData} style={page.sheetStyle}
     onPaste={event=>{
       if(event.defaultPrevented||isTextClipboardTarget(event.target))return;
       if(!extras.paste(event)&&!editing&&active&&editable)nativePaste(event);
@@ -1466,7 +1471,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       <span/>
       <button type="button" onClick={onUndo} disabled={!onUndo}>실행 취소</button>
       <button type="button" onClick={onRedo} disabled={!onRedo}>다시 실행</button>
-    </div>:<LaborWorkbookRibbon initiallyFolded={(id==='claim'||id==='daily')&&popup.innerHeight<570} mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} pageLayout={pageLayout} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onSort={extras.active||id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:meta} disabled={extras.active?!extras.canEdit||extras.editing:!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={Boolean(extras.active||active)} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={extras.active?undefined:onAppendRow?appendRow:onAdd?addRow:undefined} onAutoSum={extras.active?extras.autoSum:col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={!extras.active&&onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clear} onFill={direction=>extras.fillSelection(direction,getPrimaryBounds)} onFind={()=>extras.openSheetDialog('find',()=>address)} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>}
+    </div>:<LaborWorkbookRibbon initiallyFolded={id==='daily'||(id==='claim'&&popup.innerHeight<570)} mergeTools={extras.active?extras:null} insertTools={extras.active?undefined:insertTools} commands={extras.active?{view:commands.view}:commands} pageLayout={pageLayout} onUndo={onUndo} onRedo={onRedo} onDimensions={showDimensions} formulaBar={formulaBar} onFormulaBar={()=>setFormulaBar(value=>!value)} onNormalZoom={()=>onZoom?.(100)} painting={!!paint} onPaint={extras.active?undefined:setPaint} onSort={extras.active||id==='split'?undefined:direction=>{setSort(direction==='reset'?null:active?{key:active.key,direction}:sort);}} onCut={extras.active?extras.cutSelection:cutSelection} meta={extras.active?extras.meta:meta} disabled={extras.active?!extras.canEdit||extras.editing:!editable||!active||!!editing} readonly={!editable||!!editing} canSelect={Boolean(extras.active||active)} onFormat={format} onNote={extras.active?undefined:()=>openNoteAt()} onAdd={extras.active?undefined:onAppendRow?appendRow:onAdd?addRow:undefined} onAutoSum={extras.active?extras.autoSum:col?.numeric&&canEdit(selected,col)?autoSum:undefined} onRemove={!extras.active&&onRemove&&selected&&!selected._placeholder?removeSelectedRow:null} onCopy={extras.active?extras.copySelection:copySelection} onPaste={extras.active?extras.applyPasteOption:()=>pasteSelection()} onClear={clear} onFill={direction=>extras.fillSelection(direction,getPrimaryBounds)} onFind={()=>extras.openSheetDialog('find',()=>address)} freeze={freeze} onFreeze={()=>setFreeze(!freeze)} gridlines={gridlines} onGridlines={()=>setGridlines(!gridlines)} onPrint={printSheet} onFit={()=>onZoom?.(Math.max(30,Math.min(150,Math.floor(container.current.clientWidth/totalWidth*100))))} onFormula={()=>{setFormulaBar(true);popup.requestAnimationFrame(()=>formula.current?.focus());}}/>}
     {notes.overlay}
     <WorkbookSelectionSummary target={selectionTarget} summary={selectionSummary}/>
     {laborAllocationTarget&&!printing&&createPortal(<>

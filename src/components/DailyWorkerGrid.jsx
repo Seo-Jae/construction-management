@@ -85,7 +85,7 @@ const WorkerRow = memo(function WorkerRow({ row, index, options, selected, onSel
 
 export default function DailyWorkerGrid({
   workers, updateWorkers, reportDate, savedData, options, actions, directory, projectName, save,
-  excel, openExcel, closed, zoom, setZoom, attendance, sheetNotes, setNoteDraft,
+  excel, openExcel, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const toast = useDashboardToast();
   const root = useRef(null);
@@ -205,7 +205,7 @@ export default function DailyWorkerGrid({
       {excel ? (
         <Suspense fallback={<div className="daily-empty" role="status">엑셀 편집기를 여는 중입니다.</div>}>
           <DailyWorkerWorksheet key={sheetRevision} ref={setSheet}
-            {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance, sheetNotes, setNoteDraft }} />
+            {...{ workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft }} />
         </Suspense>
       ) : !count ? (
         <div className="daily-empty">

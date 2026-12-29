@@ -310,13 +310,14 @@ function DayRoster({
 // Keep the editor mode and zoom across dates, but never carry a day's draft or undo stack to another date.
 export default function DailyReport({ ref, ...props }) {
   const [excel, setExcel] = useState(false);
-  const [zoom, setZoom] = useState(85);
+  const [fitZoom, setFitZoom] = useState(85);
+  const [manualZoom, setZoom] = useState(null);
   return <DailyReportDate key={formatYYMMDD(props.reportDate)} {...props} ref={ref}
-    excel={excel} openExcel={() => setExcel(true)} zoom={zoom} setZoom={setZoom} />;
+    excel={excel} openExcel={() => setExcel(true)} zoom={manualZoom ?? fitZoom} setZoom={setZoom} setFitZoom={setFitZoom} />;
 }
 
 function DailyReportDate({
-  excel, openExcel, zoom, setZoom,
+  excel, openExcel, zoom, setZoom, setFitZoom,
   reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
   ref, onSaveWorkers, workerOptions, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
   todayMidnight, userProfile, onHistoricalUploadComplete,
@@ -443,7 +444,7 @@ function DailyReportDate({
         <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
-            projectName, excel, openExcel, zoom, setZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
+            projectName, excel, openExcel, zoom, setZoom, setFitZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
           sheets={<DateSheets date={reportDate} today={todayMidnight} onSelect={date => selectDate(date, true)}
             excel={excel} zoom={zoom} setZoom={setZoom} />}
           dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}

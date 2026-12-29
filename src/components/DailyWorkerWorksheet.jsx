@@ -12,6 +12,9 @@ import workbookCss from './laborWorkbook.css?inline';
 
 // Keep the workbook's keyboard, selection and clipboard listeners inside the roster.
 const frameDocument = '<!doctype html><html lang="ko"><head><title>출력 일보</title></head><body><div id="sheet-root"></div></body></html>';
+const dailyView = {
+  daily: { mode: 'breaks', printArea: { columns: dailyWorkerColumns.map(column => column.key) } },
+};
 const css = editorCss + workbookCss + `
   .lw-selection-summary-host { order:2; background:#f4f8fc; color:#264460 }
   @media print { .lw-selection-summary-host { display:none } }
@@ -48,7 +51,10 @@ const css = editorCss + workbookCss + `
   .daily-section-line { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
   .daily-section-line small { text-align:right; font-size:13px; font-weight:500; letter-spacing:0; }
   @media screen {
-    .lw-workspace .lw-template-daily.lw-grid-frozen > thead { position:static; }
+    .lw-workspace .lw-template-daily.lw-grid-frozen > thead { position:relative; top:auto; }
+    .lw-page-sheet[data-view-mode="breaks"][data-width-fits] .lw-grid-scroll::-webkit-scrollbar:horizontal {
+      height:0;
+    }
     .lw-template-daily.lw-grid-frozen > thead > .lw-letters,
     .lw-template-daily.lw-grid-frozen > thead > tr:nth-last-child(-n+2) { position:sticky; top:0; z-index:8; background:white; }
     .lw-template-daily.lw-grid-frozen > thead > tr:nth-last-child(2) { top:24px; z-index:7; }
@@ -88,7 +94,7 @@ function attendanceHeadings(rows) {
 }
 
 export default function DailyWorkerWorksheet({
-  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, attendance, sheetNotes, setNoteDraft,
+  ref, workers, updateWorkers, reportDate, projectName, options, directory, save, closed, zoom, setZoom, setFitZoom, attendance, sheetNotes, setNoteDraft,
 }) {
   const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
@@ -186,7 +192,7 @@ export default function DailyWorkerWorksheet({
     </div>}
     <iframe className="daily-worksheet" title="출력 일보 엑셀 편집" srcDoc={frameDocument}
       onLoad={event => setRoot(event.currentTarget.contentDocument.getElementById('sheet-root'))} />
-    {popup && createPortal(<WorkbookViewProvider>
+    {popup && createPortal(<WorkbookViewProvider settings={dailyView}>
       <style>{css}</style>
       {['job', 'process'].map(key => <datalist key={key} id={'daily-' + key}>
         {options[key]?.map(item => <option key={item} value={item} />)}
@@ -195,7 +201,7 @@ export default function DailyWorkerWorksheet({
         <section className="lw-main">
           <LaborWorkbookGrid id="daily" popup={popup} columns={columns} rows={sheet.rows} documentRows={documentRows}
             month={'20' + formatYYMMDD(reportDate).replaceAll('.', '-')} projectName={projectName}
-            documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom}
+            documentLabel="내장공사" editable={!closed} zoom={zoom} onZoom={setZoom} onFitZoom={setFitZoom}
             onPatch={patch} formats={sheet.formats} onFormat={(styles, extras) => patch([], extras, styles)}
             extraCells={sheet.extras} onExtraCells={extras => patch([], extras)}
             onUndo={() => travel(true)} onRedo={() => travel(false)} selectionTarget={selectionTarget} />
