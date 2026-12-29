@@ -137,7 +137,7 @@ export async function writeClaimTemplate(workbook) {
   return archive.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 
-export const parseStandardClaimWorkbook = (workbook) => {
+export const parseStandardClaimWorkbook = (workbook, { reviewChanges = false } = {}) => {
   const systemSheet = workbook.getWorksheet(STANDARD_CLAIM_SYSTEM_SHEET_NAME);
   if (!systemSheet) return null;
 
@@ -207,7 +207,7 @@ export const parseStandardClaimWorkbook = (workbook) => {
 
     if (split && metadata.template_mode === 'new_contract' && rowNumber < STANDARD_CLAIM_NEW_CONTRACT_DATA_START_ROW)
       throw Error('7행은 입력 예시입니다. 품목은 8행부터 입력해 주세요.');
-    if (split && metadata.template_mode === 'claim_only' && !originals.has(hiddenSourceKey))
+    if (split && metadata.template_mode === 'claim_only' && !originals.has(hiddenSourceKey) && !(reviewChanges && !hiddenSourceKey))
       throw Error(rowNumber + '행의 기존 계약 품목을 확인할 수 없습니다. 양식을 다시 내려받아 주세요.');
     if (split && keys.has(sourceKey)) throw Error(rowNumber + '행의 품목 식별값이 중복되었습니다. 입력값만 붙여넣어 주세요.');
     keys.add(sourceKey);
@@ -240,7 +240,7 @@ export const parseStandardClaimWorkbook = (workbook) => {
     const expenseUnitPrice = readNumber(row, 10 + shift);
 
     // 표준양식은 엑셀 수식 결과값에 의존하지 않고 시스템에서 다시 계산합니다.
-    const exactContract = split && metadata.template_mode === 'claim_only';
+    const exactContract = split && metadata.template_mode === 'claim_only' && originals.has(hiddenSourceKey);
     const contractMaterialAmount = exactContract ? readNumber(row, 12) : contractQuantity * materialUnitPrice;
     const contractLaborAmount = exactContract ? readNumber(row, 13) : contractQuantity * laborUnitPrice;
     const contractExpenseAmount = exactContract ? readNumber(row, 14) : contractQuantity * expenseUnitPrice;
@@ -327,7 +327,7 @@ export const parseStandardClaimWorkbook = (workbook) => {
     });
   }
 
-  if (split && metadata.template_mode === 'claim_only' && keys.size !== originals.size) {
+  if (!reviewChanges && split && metadata.template_mode === 'claim_only' && keys.size !== originals.size) {
     throw Error('기존 계약 품목이 누락됐습니다. 삭제한 행이나 비어 있는 품명을 확인해 주세요.');
   }
   if (parsedItems.length === 0) {

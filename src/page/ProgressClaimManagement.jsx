@@ -21,6 +21,8 @@ import { createPortal } from 'react-dom';
 import { CacheProvider } from '@emotion/react';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useClaimWindow } from '../hooks/useClaimWindow.js';
+import ClaimImportDialog from './ClaimImportDialog.jsx';
+import { reviewClaimImport } from '../utils/claimImportReview.js';
 import ContractorClaimDialog from './ContractorClaimDialog.jsx';
 import { getProjectFormat } from '../utils/projectClaimFormat.js';
 import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
@@ -550,53 +552,6 @@ const fetchContractTemplateItems = async ({ projectName, versionLabel }) => {
   return rows;
 };
 
-const fetchContractProcessMappingItems = async ({
-  projectName,
-  versionLabel,
-}) => {
-  const normalizedProjectName = String(projectName || '').trim();
-  const normalizedVersionLabel = String(versionLabel || '').trim();
-
-  if (!normalizedProjectName || !normalizedVersionLabel) return [];
-
-  const { data: versionRows, error: versionError } = await supabase
-    .from('progress_contract_versions')
-    .select('id, created_at')
-    .eq('project_name', normalizedProjectName)
-    .eq('version_label', normalizedVersionLabel)
-    .order('created_at', { ascending: false })
-    .limit(1);
-
-  if (versionError) throw versionError;
-
-  const versionRow = versionRows?.[0];
-  if (!versionRow?.id) return [];
-
-  const allRows = [];
-  let from = 0;
-
-  while (true) {
-    const { data, error } = await supabase
-      .from('progress_contract_items')
-      .select(
-        'source_key, classification, housing_type, item_name, base_item_name, process_type',
-      )
-      .eq('project_name', normalizedProjectName)
-      .eq('contract_version_id', versionRow.id)
-      .order('sort_order', { ascending: true })
-      .range(from, from + SUPABASE_PAGE_SIZE - 1);
-
-    if (error) throw error;
-
-    const rows = data || [];
-    allRows.push(...rows);
-
-    if (rows.length < SUPABASE_PAGE_SIZE) break;
-    from += SUPABASE_PAGE_SIZE;
-  }
-
-  return allRows;
-};
 
 const hasExternalFormulaWithoutResult = (row, columnNumber) => {
   const cell = row.getCell(columnNumber);
@@ -752,7 +707,7 @@ const normalizeContractItemIdentities = (sourceItems) => {
 
     return {
       ...item,
-      source_key: buildSourceKey({
+      source_key: String(item.source_key || '').trim() || buildSourceKey({
         classification: normalizedClassification,
         itemName,
         specification,
@@ -985,7 +940,9 @@ export default function ProgressClaimManagement({
   const [deletingClaimId, setDeletingClaimId] = useState(null);
   const [message, setMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [uploadReview, setUploadReview] = useState(null);
   const onWorksheetClose = useCallback(() => {
+    setUploadReview(null);
     setContractorReview(null);
     setShowSettings(false);
     setUnmappedDialogOpen(false);
@@ -1692,6 +1649,54 @@ export default function ProgressClaimManagement({
     }
   };
 
+  const applyUpload = async () => {
+    const plan = uploadReview;
+    if (!plan || plan.warnings.length || busy) return;
+    if (isClaimLocked || plan.project !== projectName || plan.version !== contractVersionLabel.trim() ||
+        plan.round !== claimNo || plan.month !== baseMonth || plan.source !== items) {
+      setUploadReview(null);
+      setErrorMessage('작성 내용이 변경됐습니다. 파일을 다시 선택해 주세요.');
+      return;
+    }
+    setLoading(true);
+    try {
+      if (plan.standard) {
+        const {data,error} = await supabase.rpc('sync_progress_contract_master_v1', {
+          p_project_name: projectName, p_contract_version_label: plan.version,
+          p_effective_date: baseMonth + '-01', p_source_file_name: plan.fileName,
+          p_items: plan.sync.map(claimPayload),
+        });
+        if (error) throw error;
+        if (data?.changed_count) window.dispatchEvent(new CustomEvent('progress-contract-master-changed',
+          {detail:{projectName,versionLabel:plan.version,source:'progress-claim-upload'}}));
+      }
+      if (plan.changed) {
+        setItems(plan.next);
+        setActiveClaimId(plan.existingId);
+        setActiveClaimStatus('draft');
+        setHasUnsavedChanges(true);
+        setSelectedKeys(new Set());
+        setUnmappedSelectedKeys(new Set());
+        setSummaryView('contract');
+        setApplySameItem(false);
+        setKeyword('');
+        setMainTypeFilter('전체');
+        setOptionFilter('전체');
+        setOnlyUnmapped(false);
+        setSourceFileName(plan.fileName);
+        setSourceProjectLabel(plan.project);
+      }
+      setUploadReview(null);
+      setMessage({severity:'success', text:plan.changed
+        ? '기성 품목 ' + plan.next.length + '개를 반영했습니다. 회차 저장을 눌러 주세요.'
+        : '기존 내역과 동일합니다. 품목 연결과 수식을 유지했습니다.'});
+    } catch (error) {
+      setUploadReview({...plan,error:error.message});
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleExcelFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -1709,7 +1714,7 @@ export default function ProgressClaimManagement({
       await workbook.xlsx.load(buffer);
 
       const standardTemplate =
-        parseStandardClaimWorkbook(workbook);
+        parseStandardClaimWorkbook(workbook, {reviewChanges:true});
 
       // Registered originals must never enter the standard template's contract sync path.
       if (!standardTemplate) {
@@ -1723,7 +1728,7 @@ export default function ProgressClaimManagement({
 
       let parsedItems;
       let projectLabel;
-      let standardContractSyncMessage = '';
+
 
       if (standardTemplate) {
         const metadata = standardTemplate.metadata;
@@ -1773,64 +1778,6 @@ export default function ProgressClaimManagement({
         parsedItems = standardTemplate.items;
         projectLabel = templateProjectName;
 
-        const syncableContractItems = parsedItems.filter(
-          (item) =>
-            (item.validation_errors || []).length === 0,
-        );
-
-        if (
-          syncableContractItems.length === parsedItems.length &&
-          syncableContractItems.length > 0
-        ) {
-          const {
-            data: syncResult,
-            error: syncError,
-          } = await supabase.rpc(
-            'sync_progress_contract_master_v1',
-            {
-              p_project_name: projectName,
-              p_contract_version_label:
-                contractVersionLabel.trim(),
-              p_effective_date: `${baseMonth}-01`,
-              p_source_file_name: file.name,
-              p_items: syncableContractItems.map(claimPayload),
-            },
-          );
-
-          if (syncError) {
-            throw new Error(
-              `계약품목 공정연결 자동 동기화 실패: ${syncError.message}`,
-            );
-          }
-
-          standardContractSyncMessage =
-            ` 계약품목 공정연결에 ${Number(
-              syncResult?.item_count ||
-                syncableContractItems.length,
-            ).toLocaleString()}건을 즉시 반영했습니다.`;
-
-          if (
-            typeof window !== 'undefined'
-          ) {
-            window.dispatchEvent(
-              new CustomEvent(
-                'progress-contract-master-changed',
-                {
-                  detail: {
-                    projectName,
-                    versionLabel:
-                      contractVersionLabel.trim(),
-                    source:
-                      'progress-claim-upload',
-                  },
-                },
-              ),
-            );
-          }
-        } else {
-          standardContractSyncMessage =
-            ' 검산오류가 있어 계약품목 공정연결 자동반영은 보류했습니다.';
-        }
       } else {
         const worksheet =
           workbook.worksheets.find((sheet) =>
@@ -1854,31 +1801,18 @@ export default function ProgressClaimManagement({
         )[0];
 
       let nextItems = parsedItems;
-      let inheritanceSummary = '';
-      let inheritanceWarning = '';
-
-      try {
-        const contractMappingItems = await fetchContractProcessMappingItems({
-          projectName,
-          versionLabel: contractVersionLabel,
-        });
-
-        if (contractMappingItems.length > 0) {
-          const contractInheritance = inheritPreviousProcessMappings(
-            nextItems,
-            contractMappingItems,
-          );
-          nextItems = contractInheritance.items;
-
-          if (contractInheritance.totalMatchCount > 0) {
-            inheritanceSummary +=
-              ` 계약품목 기준 공정 연결 ${contractInheritance.totalMatchCount.toLocaleString()}건을 자동 적용했습니다.`;
-          }
-        }
-      } catch (contractMappingError) {
-        console.warn('계약품목 공정 연결 적용 오류:', contractMappingError);
-        inheritanceWarning +=
-          ' 계약품목 공정 연결 기준은 불러오지 못했습니다.';
+      const master = await fetchContractTemplateItems({projectName,versionLabel:contractVersionLabel});
+      nextItems = inheritPreviousProcessMappings(nextItems,master).items;
+      const saved = claims.find(c => Number(c.claim_no) === Number(claimNo));
+      let existing = items;
+      if (saved && (saved.status === 'completed' || saved.status === 'confirmed' ||
+          getClaimVersionLabel(saved) !== contractVersionLabel.trim())) {
+        throw Error('작성완료 상태 또는 계약 버전을 확인해 주세요.');
+      }
+      if (saved && !items.length) {
+        const {data,error} = await supabase.rpc('get_progress_claim_detail',{p_claim_id:saved.id});
+        if (error) throw error;
+        existing = normalizeContractItemIdentities(data.items);
       }
 
       if (previousClaim?.id) {
@@ -1899,63 +1833,14 @@ export default function ProgressClaimManagement({
           );
           nextItems = inheritance.items;
 
-          if (inheritance.totalMatchCount > 0) {
-            const previousVersionLabel = getClaimVersionLabel(previousClaim);
-            const versionChanged =
-              previousVersionLabel !== contractVersionLabel.trim();
-
-            inheritanceSummary +=
-              ` ${previousClaim.claim_no}회차 공정 연결 ${inheritance.totalMatchCount.toLocaleString()}건을 자동 승계했습니다.` +
-              (inheritance.sameItemMatchCount > 0
-                ? ` 동일 타입·품명 기준 ${inheritance.sameItemMatchCount.toLocaleString()}건을 포함합니다.`
-                : '') +
-              (versionChanged
-                ? ` 계약 버전이 달라 신규·변경 품목은 공정 연결을 확인해주세요.`
-                : '');
-          }
         } catch (previousClaimError) {
-          console.warn('이전 회차 공정 연결 승계 오류:', previousClaimError);
-          inheritanceWarning += ' 이전 회차 공정 연결은 불러오지 못해 미연결 상태로 표시합니다.';
+          throw Error('전회 공정 연결을 확인할 수 없습니다. ' + previousClaimError.message, {cause:previousClaimError});
         }
       }
-
-      setItems(nextItems);
-      setActiveClaimStatus('draft');
-      setHasUnsavedChanges(true);
-      setSelectedKeys(new Set());
-      setUnmappedSelectedKeys(new Set());
-      setSummaryView('contract');
-      setApplySameItem(false);
-      setKeyword('');
-      setMainTypeFilter('전체');
-      setOptionFilter('전체');
-      setOnlyUnmapped(false);
-      setActiveClaimId(null);
-      setSourceFileName(file.name);
-      setSourceProjectLabel(projectLabel);
-      const parsedErrorCount = nextItems.filter(
-        (item) => item.validation_errors.length > 0,
-      ).length;
-      const missingClassificationCount = nextItems.filter(
-        (item) =>
-          (item.validation_errors || []).includes(
-            '구분 미입력',
-          ),
-      ).length;
-      setMessage({
-        severity: parsedErrorCount > 0 || Boolean(inheritanceWarning) ? 'warning' : 'success',
-        text:
-          `${file.name}에서 직접비 ${nextItems.length.toLocaleString()}개 품목을 읽었습니다. 간접비는 제외했습니다.` +
-          standardContractSyncMessage +
-          inheritanceSummary +
-          inheritanceWarning +
-          (missingClassificationCount > 0
-            ? ` 구분(B열) 미입력 ${missingClassificationCount.toLocaleString()}건은 화면에 미분류로 표시되지만 저장에서 제외됩니다. 실제 미분류 품목은 B열에 "미분류"라고 직접 입력해주세요.`
-            : '') +
-          (parsedErrorCount > 0
-            ? ` 검산 오류 ${parsedErrorCount.toLocaleString()}개 행은 저장에서 제외됩니다.`
-            : ''),
-      });
+      if (projectLabel && projectLabel !== projectName.trim()) throw Error('엑셀의 현장명을 확인해 주세요.');
+      const plan = reviewClaimImport({incoming:nextItems, existing, master, template:standardTemplate, saved:!!saved});
+      setUploadReview({...plan, fileName:file.name, project:projectName, round:claimNo, month:baseMonth,
+        version:contractVersionLabel.trim(), standard:!!standardTemplate, source:items, existingId:saved?.id || activeClaimId});
     } catch (error) {
       console.error('기성 엑셀 읽기 오류:', error);
       setErrorMessage(`엑셀을 읽지 못했습니다: ${error?.message || '알 수 없는 오류'}`);
@@ -3139,6 +3024,8 @@ export default function ProgressClaimManagement({
 
   const editor = (
     <>
+      {uploadReview && <ClaimImportDialog review={uploadReview} container={editorWindow.document.body}
+        onClose={()=>setUploadReview(null)} onApply={applyUpload} busy={busy} />}
       {contractorReview && <ContractorClaimDialog
         site={projectName} initialShared={contractorReview.shared} initial={contractorReview.file || null}
         claims={claims} canApply={canImportClaim} onApply={importReviewedClaim}

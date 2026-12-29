@@ -125,8 +125,8 @@ export function claimSheetRows(items, processLabel) {
 }
 
 // Keep references bound to the original items even when a later filter renumbers the view.
-export function applyClaimSheetChanges(items, rows, changes) {
-  if (!changes.length) return items;
+export function applyClaimSheetChanges(items, rows, changes, { recalculate = false } = {}) {
+  if (!changes.length && !recalculate) return items;
   const positions = new Map(rows.map((row, index) => [row.id, index]));
   const byId = new Map(items.map(item => [item.source_key, item]));
   const displayed = new Map(rows.map(row => [row.id, row]));
@@ -194,6 +194,7 @@ export function startClaimItems(source, fromPrior) {
   if (!source?.length) throw Error('불러올 품목이 없습니다. 기성 양식을 먼저 업로드해 주세요.');
   return source.map((row, index) => {
     const item = {
+      source_key: row.source_key,
       source_row_no: row.source_row_no ?? index + 7, sort_order: row.sort_order ?? index + 1,
       classification: row.classification || row.housing_type, item_name: row.item_name || row.base_item_name,
       specification: row.specification ?? row.spec ?? '', unit: row.unit, process_type: row.process_type || '',
