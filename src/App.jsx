@@ -16,6 +16,7 @@ import {
   supabase,
   SUPABASE_AUTH_STORAGE_KEY,
 } from './supabaseClient';
+import { showNotice } from './utils/erpFeedback.js';
 import { ALERT_SESSION_KEY } from './utils/staffWorkAlerts.js';
 import Dashboard from './Dashboard';
 import AttendanceQrDisplay from './page/AttendanceQrDisplay.jsx';
@@ -478,7 +479,11 @@ export default function App() {
   const signedInUserId = session?.user?.id;
   useEffect(() => {
     if (!signedInUserId) return undefined;
-    return startSessionInactivityMonitor(window, () => performLogout({ automatic: true }));
+    return startSessionInactivityMonitor(window, () => performLogout({ automatic: true }), target => {
+      if (!target.closed && target.document?.body && !target.frameElement) {
+        showNotice('2분 이내에 자동 로그아웃됩니다. 작업을 계속하려면 화면을 클릭하고 작성한 내용을 저장해 주세요.', 'warning', { doc: target.document });
+      }
+    });
   }, [performLogout, signedInUserId]);
 
   useEffect(() => {

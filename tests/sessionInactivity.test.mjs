@@ -47,6 +47,25 @@ test('trusted input in a workbook popup extends the same 60-minute idle deadline
   assert.equal(logouts, 1);
 });
 
+test('idle warning reaches workbook too, trusted input resets warning and expiration', t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date('2026-12-16T00:00:00Z') });
+  const host = fakeWindow();
+  const workbook = new EventTarget();
+  const stopPopup = trackSessionPopup(workbook);
+  const warned = [];
+  let expired = 0;
+  const stop = startSessionInactivityMonitor(host, () => expired++, target => warned.push(target));
+  t.after(() => { stop(); stopPopup(); });
+  t.mock.timers.tick(58 * minute);
+  assert.deepEqual(warned, [host, workbook]);
+  input(workbook, 'keydown');
+  t.mock.timers.tick(58 * minute);
+  assert.equal(warned.length, 4);
+  assert.equal(expired, 0);
+  t.mock.timers.tick(2 * minute);
+  assert.equal(expired, 1);
+});
+
 test('a closed popup, focus events, and script-generated input do not postpone logout', t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date('2026-12-16T00:00:00Z') });
   const host = fakeWindow();

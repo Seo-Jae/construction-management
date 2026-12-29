@@ -1,3 +1,4 @@
+import { trackSessionPopup } from '../utils/sessionInactivity.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import LaborWorkbookGrid from './LaborWorkbookGrid.jsx';
@@ -126,6 +127,10 @@ export default function DailyWorkerWorksheet({
   const documentRows = useMemo(() => attendanceHeadings(attendance), [attendance]);
   const toast = useDashboardToast();
   const [root, setRoot] = useState(null);
+  useEffect(() => {
+    const frame = root?.ownerDocument.defaultView;
+    if (frame) return trackSessionPopup(frame);
+  }, [root]);
   const [selectionTarget, setSelectionTarget] = useState(null);
   const [sheet, setSheet] = useState(() => ({
     rows: restoreSheetRows(workers, sheetNotes, blankWorkerRows), formats: {}, extras: sheetNotes?.extras ?? {},

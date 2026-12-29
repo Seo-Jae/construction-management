@@ -1,4 +1,5 @@
 import DashboardToast from './DashboardToast.jsx';
+import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
 import { confirmIn } from '../utils/erpFeedback.js';
 import {trackSessionPopup} from '../utils/sessionInactivity.js';
 import {createPortal,flushSync} from 'react-dom';
@@ -219,6 +220,12 @@ export default function LaborWorkbookWorkspace(props){
   const contract=useLaborContractDraft(props.initialRows,props.initialSnapshot);
   const [views,setViews]=useState(()=>[workbookViewWindow(props.popup,props.container,1,props.reviewLink?.fromBoard ? {tab:'ledger'} : undefined)]);
   const liveViews=useRef(views),nextId=useRef(2);
+  useDraftGuard({
+    title: '노임 내역서', detail: props.projectName,
+    busy: session.busy || contract.busy || Boolean(session.saveProgress && !session.saveProgress.error),
+    dirty: () => session.dirtyRef.current || contract.dirty || liveViews.current.some(view => view.payment.current),
+    save: () => liveViews.current.find(view => !view.popup.closed)?.saveBeforeLeaving?.() ?? false,
+  });
   function updateViews(next){
     liveViews.current=next;
     setViews(next);
@@ -367,7 +374,7 @@ function LaborWorkbookView(props) {
   const zoomViewKey=sheet=>(historyMonth||'draft')+':'+sheet;
   function zoomForSheet(sheet){
     const workbookZoom=(windowView.id===1?displayed?.sheetSettings:initial?.sheetSettings)?.[sheet]?.zoom;
-    const stored=temporaryZooms[zoomViewKey(sheet)]??workbookZoom??sheetZooms[sheet];
+    const stored=temporaryZooms[zoomViewKey(sheet)]??sheetZooms[sheet]??workbookZoom;
     return Number.isFinite(stored)?clampZoom(stored):defaultSheetZoom(sheet);
   }
   const sheetZoom=zoomForSheet(viewId),teamZoom=zoomForSheet('teams');
@@ -376,7 +383,7 @@ function LaborWorkbookView(props) {
     setTemporaryZooms(current=>({...current,[zoomViewKey(sheet)]:next}));
     if(!editable||!isPrimaryView())return;
     setSheetZooms(current=>({...current,[sheet]:next}));
-    changeSetting(sheet,'zoom',next);
+    // Zoom belongs to this device. It must never invalidate an approval.
   }
   useEffect(()=>{
     if(!isPrimaryView())return;
@@ -561,7 +568,7 @@ function LaborWorkbookView(props) {
   function runSaveProgress(save){
     if(savingDocument.current)return savingDocument.current;
     const report=(percent,detail)=>setSaveProgress({percent,detail});
-    report(0,'저장할 문서를 준비하고 있습니다.');
+    // Show progress only after any approval reset confirmation has closed.
     const task=(async()=>{
       try{
         const result=await save(report);
@@ -570,7 +577,8 @@ function LaborWorkbookView(props) {
         flushSync(()=>setSaveProgress(null));
         return result;
       }catch(error){
-        setSaveProgress(previous=>({percent:previous?.percent??0,detail:'저장을 완료하지 못했습니다.',error:error.message||String(error)}));
+        if(error.saveCancelled)setSaveProgress(null);
+        else setSaveProgress(previous=>({percent:previous?.percent??0,detail:'저장을 완료하지 못했습니다.',error:error.message||String(error)}));
         throw error;
       }finally{savingDocument.current=null;}
     })();
@@ -578,7 +586,6 @@ function LaborWorkbookView(props) {
     return task;
   }
   async function saveWorkspace(report=()=>{}){
-    report(15,'노임 문서를 확인하고 있습니다.');
     if(!stateRef.current)throw Error('노임 문서를 아직 불러오지 못했습니다.');
     if(!monthConfigured)throw Error('상단에서 시작월을 먼저 선택해 주세요.');
     const original=stateRef.current;
@@ -591,8 +598,9 @@ function LaborWorkbookView(props) {
     if(!dirtyRef.current&&!changedQuantities.length&&
       (underReview||['loading','stale','error'].includes(approval.status)))return original;
     if(underReview&&!await confirmIn(popup,'저장하면 기존 결재가 취소되어 다시 결재를 받아야 합니다. 변경 내용을 저장하시겠습니까?')){
-      throw Error('저장을 취소했습니다. 변경 내용은 작성 화면에 남아 있습니다.');
+      throw Object.assign(Error('저장을 취소했습니다. 변경 내용은 작성 화면에 남아 있습니다.'),{saveCancelled:true});
     }
+    report(15,'노임 문서를 확인하고 있습니다.');
     if(original===lastSavedWorkbook.current&&source===original.systemConstruction&&!draftNeedsSave.current&&!hasSignatureChange(original))return original;
     const snapshot={
       ...document,systemConstruction:source,
@@ -632,7 +640,7 @@ function LaborWorkbookView(props) {
     };
     return showProgress?runSaveProgress(save):save();
   }
-  async function action(fn){if(operation.current||contract.busyRef.current)return;operation.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(e.message);}finally{operation.current=false;if(mounted.current)setBusy(false);}}
+  async function action(fn){if(operation.current||contract.busyRef.current)return;operation.current=true;setBusy(true);setError('');try{await fn();}catch(e){if(e.saveCancelled)setToast(e.message);else setError(e.message);}finally{operation.current=false;if(mounted.current)setBusy(false);}}
   async function saveAll({showProgress=true}={}){
     if(anyPendingPayment())throw Error('입력한 노무지급 내역을 먼저 문서에 반영해 주세요.');
     if(contract.dirty){
@@ -642,6 +650,19 @@ function LaborWorkbookView(props) {
     else await saveWorkspace();
     setToast('노임 문서를 저장했습니다.');
   }
+  useLayoutEffect(()=>{
+    windowView.saveBeforeLeaving=async()=>{
+      if(!canManage||operation.current||contract.busyRef.current||savingDocument.current)return false;
+      popup.focus();
+      let saved=false;
+      await action(async()=>{
+        await saveAll();
+        saved=!dirtyRef.current&&!anyPendingPayment();
+      });
+      return saved;
+    };
+    return ()=>{delete windowView.saveBeforeLeaving;};
+  });
   async function saveFromWorksheet(){
     await action(saveAll);
     const {document}=popup;

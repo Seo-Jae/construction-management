@@ -11,7 +11,8 @@ import {
   Tooltip,
 } from '@mui/material';
 import { supabase } from '../supabaseClient';
-import { countUniqueUnits } from '../utils/buildingUnits.js';
+import { getCellKey, getProjectCellKeys } from '../utils/buildingUnits.js';
+import { buildProcessCatalog, getProjectProcessOptions } from '../utils/projectProcesses.js';
 import AdminDashboardReportPreview from './AdminDashboardReportPreview.jsx';
 import AdminDashboardScheduleBoard from './AdminDashboardScheduleBoard.jsx';
 
@@ -336,13 +337,6 @@ function CollapseIcon(props) {
   );
 }
 
-const calculateProjectUnits = (settings) =>
-  settings.reduce(
-    (total, row) =>
-      total + countUniqueUnits(row?.config_json || {}),
-    0,
-  );
-
 const calculateWorkerCount = (workers) =>
   (Array.isArray(workers) ? workers : []).reduce((total, worker) => {
     const day = Number(worker?.day) || 0;
@@ -379,7 +373,6 @@ const fetchAllRows = async (table, columns, queryBuilder) => {
 };
 
 export default function AdminDashboard({
-  processOptions = [],
   onOpenProject,
   allowedProjectNames = null,
   canEdit = false,
@@ -487,6 +480,7 @@ export default function AdminDashboard({
         progressRows,
         weeklyReports,
         registryRows,
+        processRows,
       ] = await Promise.all([
         fetchAllRows(
           'building_settings',
@@ -501,7 +495,7 @@ export default function AdminDashboard({
         fetchAllRows(
           'unit_progress',
           'project_name, building, unit, process_type, status',
-          applyProjectScope,
+          query => applyProjectScope(query).order('id'),
         ),
         fetchAllRows(
           'weekly_reports',
@@ -513,6 +507,8 @@ export default function AdminDashboard({
             ),
         ),
         fetchAllRows('project_registry', 'project_name, start_date, end_date', applyProjectScope),
+        fetchAllRows('project_processes', 'project_name, process_type, is_enabled, is_archived',
+          query => applyProjectScope(query).order('id')),
       ]);
 
       const projectNames = new Set();
@@ -602,8 +598,13 @@ export default function AdminDashboard({
             (row) => row.project_name === projectName,
           );
 
-          const totalUnits = calculateProjectUnits(projectBuildings);
-          const processCount = Math.max(1, processOptions.length);
+          const validUnits = getProjectCellKeys(Object.fromEntries(
+            projectBuildings.map(row => [row.building_name, row.config_json || {}])));
+          const activeProcesses = new Set(buildProcessCatalog(getProjectProcessOptions(projectName),
+            processRows.filter(row => row.project_name === projectName))
+            .filter(row => row.is_enabled && !row.is_archived).map(row => row.process_type));
+          const totalUnits = validUnits.size;
+          const processCount = activeProcesses.size;
           const totalProgressTargets = totalUnits * processCount;
 
           /*
@@ -615,10 +616,11 @@ export default function AdminDashboard({
             공정 1건 완료로 집계합니다.
           */
           const uniqueCompleted = new Set();
-          const completedUnitsByProcess = {};
+          const completedUnitsByProcess = Object.create(null);
 
           projectProgress.forEach((row) => {
-            if (row?.status !== '작업완료' || !row?.process_type) return;
+            if (row?.status !== '작업완료' || !activeProcesses.has(row.process_type) ||
+                !validUnits.has(getCellKey(row.building, row.unit))) return;
 
             const unitKey = [
               row.building,
@@ -709,7 +711,7 @@ export default function AdminDashboard({
     } finally {
       setLoading(false);
     }
-  }, [processOptions, koreaTodayKey, allowedProjectsKey]);
+  }, [koreaTodayKey, allowedProjectsKey]);
 
   useEffect(() => {
     loadDashboard();

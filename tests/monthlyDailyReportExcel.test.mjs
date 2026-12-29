@@ -74,7 +74,28 @@ test('February and current-month subsets have only valid date sheets; names are 
     const firstName = book.worksheets[1].name;
     assert.equal(book.worksheets[2].getCell('B10').formula, `IF('${firstName}'!B10="","",'${firstName}'!B10)`);
   }
-  await assert.rejects(buildMonthlyDailyReport(template, { ...options, reports: { '26.09.01': { workers: Array(61).fill({ name: 'worker' }) } } }), /60명/);
+});
+
+test('overflow pages retain all names, print areas, formulas and review totals', async () => {
+  const sizes = [60,61,65,80,81,102,201,500];
+  const reports = Object.fromEntries(sizes.map((count,i) => ['26.09.0'+(i+1),{workers:
+    Array.from({length:count},(_,j)=>({name:'근로자'+(j+1),job:'직영'}))}]));
+  const output = await buildMonthlyDailyReport(template,{...options,lastDay:sizes.length,reports});
+  const book = new ExcelJS.Workbook(); await book.xlsx.load(output);
+  const review = book.worksheets[0];
+  assert.equal(review.getCell('AJ506').result,sizes.reduce((a,b)=>a+b));
+  sizes.forEach((size,i)=>{
+    const sheet=book.worksheets[i+1], last=17+30*Math.ceil(size/60);
+    assert.equal(sheet.pageSetup.printArea,'A1:L'+last);
+    assert.equal(sheet.getCell('N7').result,size);
+    assert.equal(sheet.getCell('C10').result,size);
+    assert.equal(review.getCell(505,i+5).result,size);
+    assert.ok(review.getCell(5,i+5).formula.includes('$I$'+last));
+    for(let j=0;j<size;j++) {
+      const row=18+30*Math.floor(j/60)+j%30;
+      assert.equal(sheet.getCell(row,j%60<30?3:9).value,'근로자'+(j+1));
+    }
+  });
 });
 
 test('추가 공종은 처음 나온 날부터만 표시하고 공백일 뒤에도 같은 칸에서 누계가 이어진다', async () => {

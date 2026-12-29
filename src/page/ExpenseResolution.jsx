@@ -1320,7 +1320,7 @@ function ExpenseEditor({ userProfile, currentUserId, editingDocument, onBack, on
   const lineText = lineLocked ? lastReview?.steps.map(s => s.approver_name + ' · ' +
     ({pending:'결재 대기',waiting:'대기',approved:'승인',rejected:'반려',cancelled:'종료'}[s.status] || s.status)).join(' → ')
     || '기존 결재선 유지' : route.failure || (route.loading ? '결재자 조회 중…'
-    : !route.candidates.length ? '선택 가능한 결재자가 없습니다.'
+    : !route.candidates.length ? '결재 요청 불가 · 최고관리자에게 회원 관리 → 결재자 관리에서 활성 계정과 결재함 권한 확인을 요청하세요.'
     : !route.valid ? '결재선을 다시 지정하세요.'
     : route.selected.filter(Boolean).map(person => `${person.fullName} · ${person.position} (${person.rank}순위)`).join(' → '));
 

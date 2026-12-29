@@ -1,3 +1,4 @@
+import { trackSessionPopup } from '../utils/sessionInactivity.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import LaborWorkbookGrid from './LaborWorkbookGrid';
@@ -56,6 +57,10 @@ const css = sheetCss + workbookCss + `
 export default function ClaimWorksheet({ items, visible, processLabel, projectName, month, claimNo,
   locked, grouped, onChange, onProcess, onSave, onError }) {
   const [root, setRoot] = useState(null);
+  useEffect(() => {
+    const frame = root?.ownerDocument.defaultView;
+    if (frame) return trackSessionPopup(frame);
+  }, [root]);
   const [selectionTarget, setSelectionTarget] = useState(null);
   const [formats, setFormats] = useState({});
   const [zoom, setZoom] = useState(80);

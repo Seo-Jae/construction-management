@@ -5,6 +5,7 @@ const INACTIVITY_TIMEOUT_MS = INACTIVITY_TIMEOUT_MINUTES * 60 * 1000;
 const ACTIVITY_WRITE_INTERVAL_MS = 15 * 1000;
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input', 'paste'];
 const popupActivity = new EventTarget();
+const warningPeriod = 2 * 60 * 1000;
 
 function observeInput(target, onActivity) {
   const detect = event => {
@@ -18,9 +19,12 @@ function observeInput(target, onActivity) {
 }
 
 export function trackSessionPopup(popup) {
+  const warn = e => e.detail(popup);
+  popupActivity.addEventListener('warning', warn);
   const stopInput = observeInput(popup, () => popupActivity.dispatchEvent(new Event('activity')));
   function stop() {
     stopInput();
+    popupActivity.removeEventListener('warning', warn);
     popup.removeEventListener('pagehide', stop);
   }
   popup.addEventListener('pagehide', stop, { once: true });
@@ -32,13 +36,14 @@ function storedActivity(storage) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-export function startSessionInactivityMonitor(host, onTimeout) {
+export function startSessionInactivityMonitor(host, onTimeout, onWarning) {
   const readLastActivity = () => storedActivity(host.localStorage) || storedActivity(host.sessionStorage);
   const initialActivity = readLastActivity();
   let latestInput = 0;
   let lastWrite = initialActivity;
   let timer;
   let stopped = false;
+  let warned = false;
   const stopInput = observeInput(host, recordActivity);
   popupActivity.addEventListener('activity', recordActivity);
   host.addEventListener('storage', handleSharedActivity);
@@ -59,7 +64,18 @@ export function startSessionInactivityMonitor(host, onTimeout) {
       onTimeout();
       return;
     }
-    timer = host.setTimeout(scheduleLogout, remaining);
+    if (remaining > warningPeriod) warned = false;
+    else if (onWarning && !warned) {
+      warned = true;
+      try {
+        onWarning(host);
+        popupActivity.dispatchEvent(new CustomEvent('warning', { detail: onWarning }));
+      } finally {
+        timer = host.setTimeout(scheduleLogout, remaining);
+      }
+      return;
+    }
+    timer = host.setTimeout(scheduleLogout, onWarning && !warned ? remaining - warningPeriod : remaining);
   }
 
   function recordActivity() {

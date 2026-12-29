@@ -25,7 +25,7 @@ export function DashboardSummary({ totals, compact }) {
         {missing > 0 && <span className="erp-missing">미등록 {missing}</span>}
       </SummaryMetric>
       <SummaryMetric label="평균 작업 공정률" value={averageProgress.toFixed(1)} unit="%">
-        {!compact && <small>전체 공정 · 전체 세대 기준</small>}
+        {!compact && <small>현장별 공정률의 단순 평균</small>}
       </SummaryMetric>
     </dl>
   );

@@ -2733,7 +2733,10 @@ export default function ProgressInput({
 
   const selectionBar = selectionCount > 0 ? (
     <div role="group" aria-label="선택 세대 반영" className="pc-selection">
-      <strong aria-live="polite">{selectionCount.toLocaleString()}세대 선택</strong>
+      <div className="pc-selection-scope">
+        <span>{projectName} · {processLabel(selectedProcess)} · {progressDate}</span>
+        <strong aria-live="polite">{selectionCount.toLocaleString()}세대 선택 · {Array.from(selectedCells).map(key => key.replace(/-(\d+)$/, ' $1호')).join(', ')}</strong>
+      </div>
       <span>{STATUS_LABELS[selectedStatusAction]}{selectedStatusAction === '작업완료' ? '로' : '으로'} 변경</span>
       {gridReady && <span className="pc-projected">반영 후 완료 {projected.toLocaleString()}세대</span>}
       <button className="pc-btn" disabled={savingProgress} onClick={clearSelectedCells}>선택 해제</button>

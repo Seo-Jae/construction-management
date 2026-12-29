@@ -107,6 +107,47 @@ function groupItems(data, id) {
   return groups;
 }
 
+function FirstApprover({ id, name, saving, setSaving, retry }) {
+  const [options, setOptions] = useState(null);
+  const [rank, setRank] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    supabase.rpc('first_report_approver_v1', { p_user_id: id }).then(({data, error}) => {
+      if (!active) return;
+      if (error || !Array.isArray(data?.ranks)) setError('신규 지정 가능 여부를 불러오지 못했습니다. 다시 점검해 주세요.');
+      else setOptions(data);
+    });
+    return () => { active = false; };
+  }, [id]);
+  async function assign() {
+    if (saving || !options?.ranks.includes(rank)) return;
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('first_report_approver_v1', { p_user_id: id, p_order: rank });
+      if (error || data?.assigned !== rank) {
+        setError('지정 결과를 확인하지 못했습니다. 회원 상태와 순위를 다시 점검해 주세요.');
+        return;
+      }
+      retry(`${name}님을 ${rank}순위 결재자로 지정했습니다.`);
+    } finally { setSaving(false); }
+  }
+  if (error || options?.reason) return <Alert severity="warning">{error || options.reason}</Alert>;
+  if (!options) return <p>결재함 권한과 비어 있는 순위를 확인하고 있습니다.</p>;
+  return <section className="um-check-group">
+    <h3>품의보고서 · 지출결의서 신규 결재자 지정</h3>
+    <p>새 결재 요청에 적용됩니다. 기존 문서, 진행 중인 결재선과 회원 권한은 유지됩니다.</p>
+    {rank ? <>
+      <Alert severity="warning">{name}님을 {rank}순위 결재자로 지정하시겠습니까?</Alert>
+      <DialogActions>
+        <Button disabled={saving} onClick={() => setRank(null)}>취소</Button>
+        <Button variant="contained" disabled={saving} onClick={assign}>지정 확정</Button>
+      </DialogActions>
+    </> : <DialogActions>{options.ranks.map(n =>
+      <Button variant="outlined" key={n} onClick={() => setRank(n)}>{n}순위 지정</Button>)}</DialogActions>}
+  </section>;
+}
+
 export default function MemberDeletionDialog({ account, onClose, onNavigate, onDeleted, directoryOnly = false }) {
   const { auth_user_id: id, email, manager_name: name } = account;
   const [attempt, setAttempt] = useState(0);
@@ -181,7 +222,7 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
         {notice && <Alert severity="info">{notice}</Alert>}
         {failed ? <Alert severity="error">결재자 지정을 조회하지 못했습니다. 다시 점검해 주세요.</Alert>
           : !groups ? <p>결재자 지정을 확인하고 있습니다.</p>
-          : !entries.length ? <p>기존 지정 또는 재지정 가능한 결재자 기록이 없습니다.</p>
+          : !entries.length ? <FirstApprover key={id} id={id} name={name} saving={saving} setSaving={setSaving} retry={retry}/>
           : <section className="um-check-group">
             <h3>기존 결재자 등록</h3>
             {(entry ? [entry] : entries).map(item => (
@@ -204,7 +245,7 @@ export default function MemberDeletionDialog({ account, onClose, onNavigate, onD
       </DialogContent>
       <DialogActions>
         <Button disabled={saving} onClick={leaveDirectory}>{directoryOnly ? '닫기' : '돌아가서 재점검'}</Button>
-        {directoryOnly && !confirmChange && <Button disabled={!groups && !failed} onClick={() => retry()}>다시 점검</Button>}
+        {directoryOnly && !confirmChange && <Button disabled={saving || (!groups && !failed)} onClick={() => retry()}>다시 점검</Button>}
         {entry && (confirmChange ? <>
           <Button disabled={saving} onClick={() => setConfirmChange(false)}>취소</Button>
           <Button color={restoring ? 'primary' : 'error'} variant="contained" disabled={saving || blocked}

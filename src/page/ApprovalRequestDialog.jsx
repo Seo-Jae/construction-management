@@ -101,7 +101,7 @@ export default function ApprovalRequestDialog({
         {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
         {loading ? <div className="pr-empty"><CircularProgress size={20} /> 결재자 조회 중…</div>
           : route.failure ? null
-          : !candidates.length ? <Alert severity="warning">선택 가능한 결재자가 없습니다. 회원 관리에서 결재자 지정을 확인하세요.</Alert>
+          : !candidates.length ? <Alert severity="warning">결재 요청 불가 · 최고관리자에게 회원 관리 → 결재자 관리에서 활성 계정과 결재함 권한 확인을 요청하세요.</Alert>
           : SLOT_LABELS.map((label, index) => (
             <Autocomplete
               key={label} size="small" sx={{ mt: 2 }}

@@ -80,6 +80,7 @@ import { formatYYMMDD, normalizeDailyReportJob, reportDateFromKey } from './util
 import MonthlyWorkerStatus from './page/MonthlyWorkerStatus.jsx';
 import CumulativeWorkerStatus from './page/CumulativeWorkerStatus.jsx';
 import ProgressInput from './page/ProgressInput.jsx';
+import DailyConflictDialog from './components/DailyConflictDialog.jsx';
 import MultiProcessProgress from './page/MultiProcessProgress.jsx';
 import ProcessSettingsPanel from './components/ProcessSettingsPanel.jsx';
 import { dashboardRead } from './utils/dashboardReads.js';
@@ -114,7 +115,7 @@ import BusinessLibrary from './page/BusinessLibrary.jsx';
 
 const drawerWidth = 'clamp(188px, 18vw, 240px)';
 const SUPABASE_PAGE_SIZE = 1000;
-const PROGRESS_WRITE_CHUNK_SIZE = 500;
+
 const ALL_PROJECTS_OPTION = '전체현장';
 const EMPTY_BUILDING_CONFIGS = Object.freeze({});
 const MANAGEMENT_AREA_CONSTRUCTION = 'construction';
@@ -180,16 +181,6 @@ const sortProjectNames = (projectNames) =>
     );
   });
 
-const splitIntoChunks = (items, chunkSize) => {
-  const chunks = [];
-
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
-  }
-
-  return chunks;
-};
-
 const fetchAllProgressRows = async ({
   projectName,
   processType,
@@ -232,7 +223,7 @@ const fetchAllDailyReportRows = async (projectName) => {
   while (true) {
     const { data, error } = await dashboardRead(() => supabase
       .from('daily_reports')
-      .select('date,status,workers,tasks,today_task,tomorrow_task,daily_report_sheet_notes(payload)')
+      .select('id,date,status,workers,tasks,today_task,tomorrow_task,daily_report_sheet_notes(payload)')
       .eq('project_name', projectName)
       .order('date', { ascending: true })
       .range(from, from + SUPABASE_PAGE_SIZE - 1));
@@ -959,6 +950,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       'labor-statement-settings','payment-claim','progress-input','material-order','material-unit-price'].includes(currentView);
   const needsReportHistory = (allowed || finishing) && (currentView === 'daily' || currentView === 'daily-monthly-workers');
   const workerOptions = useMemo(() => dailyWorkerOptions(savedData), [savedData]);
+  const reportBaselines = useRef(new Map());
+  const [dailyConflict, setDailyConflict] = useState(null);
+  useEffect(() => setDailyConflict(null), [activeProjectName, currentView]);
   const [manualStatus, setManualStatus] = useState({});
 
 
@@ -1293,6 +1287,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return next;
     });
 
+    setSavedDataProject(''); // Reload server identities and baselines after a historical import.
     const firstDate = reportDateFromKey(uploadedRows[0]?.date);
     if (firstDate) setReportDate(firstDate);
   };
@@ -1306,6 +1301,16 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     setSelectedCells(new Set());
     handleSidebarViewChange('progress-input');
   } : undefined;
+
+  const navigateToday = view => afterEdits(() => {
+    const today = createKoreaCalendarDate();
+    if (view === 'daily') setReportDate(today);
+    if (view === 'progress-input') {
+      setProgressDate(formatYYYYMMDD(formatYYMMDD(today)));
+      setSelectedCells(new Set());
+    }
+    handleSidebarViewChange(view);
+  });
 
   const handleSidebarViewChange = (nextView, review = null) => {
     if (
@@ -1394,7 +1399,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   // 💡 공정이 변경될 때마다 화면에 선택되어 있던 세대와 팝업창을 즉시 지워줍니다.
   useEffect(() => {
     setSelectedCells(new Set());
-  }, [selectedProcess]);
+  }, [selectedProcess, activeProjectName]);
 
   /*
     마크밸리에서 조적단열을 선택한 뒤 다른 현장으로 이동하면
@@ -1506,10 +1511,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
         const newData = {};
         const newStatus = {};
+        const baselines = new Map();
 
         data.forEach((row) => {
           const notes = row.daily_report_sheet_notes;
           const sheetNotes = (Array.isArray(notes) ? notes[0] : notes)?.payload;
+          baselines.set(row.date, {
+            id: row.id, workers: row.workers, status: row.status, tasks: row.tasks,
+            today_task: row.today_task, tomorrow_task: row.tomorrow_task, notes: sheetNotes ?? null,
+          });
           newData[row.date] = {
             workers: withReportNotes(row.workers || [], sheetNotes),
             sheetNotes,
@@ -1525,6 +1535,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
         if (!active) return;
         setReportLoadError('');
+        reportBaselines.current = baselines;
         setSavedData(newData);
         setSavedDataProject(activeProjectName);
         setManualStatus(newStatus);
@@ -1539,107 +1550,22 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     return () => { active = false; };
   }, [activeProjectName, needsReportHistory, savedDataProject, reportRetry]);
 
-  const syncDataToDB = async (
-    dateKey,
-    dataOverrides = {},
-    statusOverride = null,
-  ) => {
-    if (!activeProjectName || !user?.email) return false;
-
-    const currentData = {
-      ...(savedData[dateKey] || {}),
-      ...dataOverrides,
-    };
-    const currentStatus =
-      statusOverride !== null
-        ? statusOverride
-        : manualStatus[dateKey] || 'open';
-
-    const { error } = await supabase
-      .from('daily_reports')
-      .upsert(
-        {
-          date: dateKey,
-          project_name: activeProjectName,
-          author_email: user.email,
-          workers: splitReportNotes(currentData.workers || []).roster,
-          tasks: currentData.tasks || [],
-          today_task: currentData.todayTask || '',
-          tomorrow_task: currentData.tomorrowTask || '',
-          status: currentStatus,
-        },
-        {
-          onConflict: 'date, project_name',
-        },
-      );
-
-    if (error) {
-      throw error;
+  const writeDaily = async (date, action, workers = null, notes = null) => {
+    const originals = reportBaselines.current;
+    if (!activeProjectName || savedDataProject !== activeProjectName || !user?.id)
+      throw new Error('현장 일보를 먼저 불러와 주세요.');
+    const { data, error } = await supabase.rpc('write_daily_checked_v1', {
+      p_project: activeProjectName, p_date: date, p_expected: originals.get(date) ?? null,
+      p_action: action, p_workers: workers, p_sheet: notes,
+    });
+    if (error?.code === 'PT409' && reportBaselines.current === originals) {
+      setDailyConflict({ project: activeProjectName, date, workers: workers ? withReportNotes(workers, notes) :
+        (action === 'no_work' ? [] : savedData[date]?.workers ?? []) });
     }
-
-    return true;
-  };
-
-  const updateDeadlineStatus = async (dateKey, newStatus) => {
-    if (!activeProjectName) {
-      throw new Error('선택된 현장이 없습니다.');
-    }
-
-    /*
-      마감 상태는 관리자 화면의 로컬 상태에만 저장하면 안 됩니다.
-      모든 사용자가 다시 로그인했을 때도 같은 상태를 읽을 수 있도록
-      daily_reports에 open 또는 closed 상태가 반드시 존재해야 합니다.
-
-      기존 일보 행:
-      status만 수정하여 작성자와 기존 입력내용을 보존합니다.
-
-      일보 행이 없는 날짜:
-      빈 일보 행을 새로 생성하면서 status를 저장합니다.
-      빈 행은 관리자 Dashboard에서 '일보 등록'으로 계산되지 않습니다.
-    */
-    const hasExistingReport =
-      Object.prototype.hasOwnProperty.call(savedData, dateKey) ||
-      Object.prototype.hasOwnProperty.call(manualStatus, dateKey);
-
-    if (!hasExistingReport) {
-      const inserted = await syncDataToDB(
-        dateKey,
-        {
-          workers: [],
-          tasks: [],
-          todayTask: '',
-          tomorrowTask: '',
-        },
-        newStatus,
-      );
-
-      if (!inserted) {
-        throw new Error('마감 상태 행을 생성하지 못했습니다.');
-      }
-
-      return true;
-    }
-
-    const { data, error } = await supabase
-      .from('daily_reports')
-      .update({
-        status: newStatus,
-      })
-      .eq('date', dateKey)
-      .eq('project_name', activeProjectName)
-      .select('date, status');
-
-    if (error) {
-      throw error;
-    }
-
-    if (!Array.isArray(data) || data.length === 0) {
-      throw new Error(
-        '마감 상태가 데이터베이스에 반영되지 않았습니다. Supabase UPDATE 권한을 확인해주세요.',
-      );
-    }
-
-    return true;
+    if (error) throw error;
+    if (!data?.id || reportBaselines.current !== originals)
+      throw new Error('현재 현장에서 저장 결과를 다시 확인해 주세요.');
+    originals.set(date, data);
   };
 
   const toggleDrawer = () => setOpen(!open);
@@ -1794,7 +1720,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     const newStatus = currentlyClosed ? 'open' : 'closed';
 
     try {
-      await updateDeadlineStatus(dateStr, newStatus);
+      await writeDaily(dateStr, newStatus === 'closed' ? 'close' : 'open');
 
       setManualStatus((prev) => ({
         ...prev,
@@ -2025,14 +1951,33 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     clearDailyWorkerRows(worksheet);
 
-    const summary = attendanceCells(reportAttendance(dateStr, savedData), 57);
+    const pages = Math.max(1, Math.ceil(workers.length / 80));
+    const end = 17 + 40 * pages;
+    if (pages > 1) {
+      worksheet.pageSetup.printArea = 'A1:L' + end;
+      worksheet.pageSetup.printTitlesRow = '1:17';
+      for (let row = 58; row <= end; row++) {
+        if ((row - 18) % 40 === 0) worksheet.getRow(row - 1).addPageBreak();
+        const sample = 18 + (row - 18) % 40;
+        worksheet.getRow(row).height = worksheet.getRow(sample).height;
+        for (let c = 1; c <= 12; c++) {
+          const cell = worksheet.getCell(row, c);
+          cell.style = cloneWorksheetData(worksheet.getCell(sample, c).style);
+          cell.value = null;
+        }
+        const first = 80 * Math.floor((row - 18) / 40) + (row - 18) % 40 + 1;
+        worksheet.getCell(row, 1).value = first;
+        worksheet.getCell(row, 7).value = first + 40;
+      }
+    }
+    const summary = attendanceCells(reportAttendance(dateStr, savedData), end);
     for (const [address, value] of Object.entries(summary)) {
       worksheet.getCell(address).value = value;
     }
 
     workers.forEach((worker, index) => {
-      if (index < 40) {
-        const row = 18 + index;
+      const row = 18 + 40 * Math.floor(index / 80) + index % 40;
+      if (index % 80 < 40) {
 
         worksheet.getCell(`B${row}`).value = normalizeDailyReportJob(worker.job) || (worker.name ? '미지정' : null);
         worksheet.getCell(`C${row}`).value = worker.name || '';
@@ -2042,7 +1987,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         worksheet.getCell(`F${row}`).value =
           worker.workContent || worker.work_content || '';
       } else {
-        const row = 18 + (index - 40);
 
         worksheet.getCell(`H${row}`).value = normalizeDailyReportJob(worker.job) || (worker.name ? '미지정' : null);
         worksheet.getCell(`I${row}`).value = worker.name || '';
@@ -2104,15 +2048,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       );
       return;
     }
-    // The daily XLSX has two 40-row lists. Never silently drop the rest of the roster.
-    if (workers.length > 80) {
-      showDashboardToast(
-        `일별 양식은 80명까지 지원합니다. ${dateStr} 전체 ${workers.length}명은 미리보기에서 확인해 주세요.`,
-        'warning',
-      );
-      return;
-    }
-
     try {
       const workbook = await loadDailyReportTemplate();
       const worksheet = workbook.worksheets[0];
@@ -2189,10 +2124,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     };
 
     try {
-      if (!await syncDataToDB(dateKey, overrides, 'closed')) throw new Error('일보 저장 실패');
+      await writeDaily(dateKey, 'no_work');
     } catch (error) {
       console.error('작업 없음 처리 오류', error);
-      showDashboardToast('작업 없음 처리를 저장하지 못했습니다. 다시 시도해 주세요.', 'error');
+      showDashboardToast(error.code === 'PT409' ? error.message : '작업 없음 처리를 저장하지 못했습니다. 다시 시도해 주세요.', 'error');
       return;
     }
     setSavedData((prev) => ({
@@ -2216,7 +2151,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       showDashboardToast('마감된 일보입니다. 마감을 취소한 후 수정해 주세요.', 'warning');
       return false;
     }
-    // syncDataToDB preserves the report's other fields, including the legacy task list.
     const previous = savedData[dateKey];
     const { roster, payload } = splitReportNotes(workers, sheetNotes ?? previous?.sheetNotes);
     const overrides = { workers, sheetNotes: payload };
@@ -2225,12 +2159,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       if (previous.tomorrowTask === '작업없음') overrides.tomorrowTask = '';
     }
     try {
-      if (Object.keys(payload).length || Object.keys(previous?.sheetNotes ?? {}).length) {
-        const { error } = await supabase.rpc('save_daily_report_with_sheet', {
-          p_project: activeProjectName, p_date: dateKey, p_workers: roster, p_sheet: payload,
-        });
-        if (error) throw error;
-      } else if (!await syncDataToDB(dateKey, overrides)) throw new Error('일보 저장 실패');
+      await writeDaily(dateKey, 'save', roster, payload);
       setSavedData(prev => ({
         ...prev,
         [dateKey]: { ...prev[dateKey], ...overrides },
@@ -2240,7 +2169,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       return true;
     } catch (error) {
       console.error('근로자 명단 저장 오류', error);
-      showDashboardToast('저장하지 못했습니다. 작성한 명단을 확인하고 다시 시도해 주세요.', 'error');
+      showDashboardToast(error.code === 'PT409' ? error.message : '저장하지 못했습니다. 작성한 명단을 확인하고 다시 시도해 주세요.', 'error');
       return false;
     }
   };
@@ -2408,6 +2337,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       다른 선택 기능을 통해 완료 세대가 포함되더라도,
       저장 직전에 다시 제외해 기존 완료일을 보호합니다.
     */
+    if (!buildingConfigsReady || unitProgressProjectName !== activeProjectName ||
+        unitProgressProcess !== selectedProcess || allSelectedCellKeys.some(key => !validProjectCellKeys.has(key))) {
+      setSelectedCells(new Set());
+      showDashboardToast('현장·공종과 골구도를 확인한 후 세대를 다시 선택해 주세요.', 'warning');
+      return;
+    }
     const protectedCompletedCellKeys =
       shouldProtectCompletedProgress
         ? allSelectedCellKeys.filter(
@@ -2445,51 +2380,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     }
 
     try {
-      /*
-        작업전은 Supabase에 저장하지 않습니다.
-
-        DB 행 없음 = 작업전
-        작업중 = DB 저장
-        작업완료 = DB 저장
-      */
+      const { error } = await supabase.rpc('apply_progress_selection_v1', {
+        p_project: activeProjectName, p_process: selectedProcess,
+        p_status: selectedStatusAction, p_day: progressDate,
+        p_cells: selectedCellKeys.map(splitProgressCellKey),
+      });
+      if (error) throw error;
       if (selectedStatusAction === '작업전') {
-        const unitsByBuilding = selectedCellKeys.reduce(
-          (groups, cellKey) => {
-            const { building, unit } = splitProgressCellKey(cellKey);
-
-            if (!building || !unit) return groups;
-
-            if (!groups[building]) {
-              groups[building] = [];
-            }
-
-            groups[building].push(unit);
-            return groups;
-          },
-          {},
-        );
-
-        const deleteResults = await Promise.all(
-          Object.entries(unitsByBuilding).map(
-            async ([building, units]) =>
-              supabase
-                .from('unit_progress')
-                .delete()
-                .eq('project_name', activeProjectName)
-                .eq('process_type', selectedProcess)
-                .eq('building', building)
-                .in('unit', units),
-          ),
-        );
-
-        const failedDelete = deleteResults.find(
-          (result) => result.error,
-        );
-
-        if (failedDelete?.error) {
-          throw failedDelete.error;
-        }
-
         setUnitProgressData((prev) => {
           const next = {
             ...prev,
@@ -2512,45 +2409,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             : '';
 
         return `${selectedCellKeys.length.toLocaleString()}세대를 작업전으로 되돌렸습니다.${protectedMessage}`;
-      }
-
-      const updates = selectedCellKeys.map((cellKey) => {
-        const { building, unit } = splitProgressCellKey(cellKey);
-
-        return {
-          project_name: activeProjectName,
-          building,
-          unit,
-          process_type: selectedProcess,
-          status: selectedStatusAction,
-          completion_date: progressDate,
-          completion_worker_ids: [],
-          completion_worker_names: [],
-          completion_source: 'manual',
-          completion_approval_group_id: null,
-        };
-      });
-
-      /*
-        여러 동을 한 번에 수정해도 안정적으로 저장되도록
-        한 번에 모두 보내지 않고 500건 단위로 나눠서 저장합니다.
-      */
-      const updateChunks = splitIntoChunks(
-        updates,
-        PROGRESS_WRITE_CHUNK_SIZE,
-      );
-
-      for (const updateChunk of updateChunks) {
-        const { error } = await supabase
-          .from('unit_progress')
-          .upsert(updateChunk, {
-            onConflict:
-              'project_name, building, unit, process_type',
-          });
-
-        if (error) {
-          throw error;
-        }
       }
 
       setUnitProgressData((prev) => {
@@ -2659,6 +2517,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     <DashboardToastContext.Provider value={showDashboardToast}>
     <DraftNavigation.Provider value={drafts.context}>
     {drafts.dialog}
+    {dailyConflict && dailyConflict.project === activeProjectName && currentView === 'daily' &&
+      <DailyConflictDialog {...dailyConflict} onClose={() => setDailyConflict(null)} />}
     <ProcessLabelsContext.Provider value={processLabels}>
     <Box
       sx={{
@@ -3047,7 +2907,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'admin-dashboard' &&
             canAccessView('admin-dashboard') && (
             <AdminDashboard
-              processOptions={processOptions}
               onOpenProject={handleOpenAdminProject}
               allowedProjectNames={dashboardAllowedProjectNames}
               canEdit={canEditAdminDashboard}
@@ -3147,7 +3006,8 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView === 'weekly-overview' &&
             canAccessView('weekly-overview') && (
               <WeeklyOverview
-                key={reviewLink?.recordId || 'normal'}
+                key={user.id + ':' + (reviewLink?.recordId || 'normal')}
+                currentUserId={user.id}
                 readOnly={Boolean(reviewLink)}
                 weekStartOverride={reviewLink?.period || ''}
                 userProfile={activeUserProfile}
@@ -3193,7 +3053,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               viewMonth={viewMonth}
               handlePrevMonth={handlePrevMonth}
               handleNextMonth={handleNextMonth}
-              onNavigate={handleSidebarViewChange}
+              onNavigate={navigateToday}
             />
           )}
 
@@ -3201,7 +3061,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <DashboardPageHeader key={`${user?.id}:${activeProjectName}:${canAccessView('approval-inbox')}`}
               container={mainHeaderContainer} view={currentView} title={viewTitle(currentView) || ''}
               userId={user?.id || activeUserProfile?.auth_user_id || ''} projectName={activeProjectName}
-              canApprove={canAccessView('approval-inbox')} onNavigate={view => afterEdits(() => handleSidebarViewChange(view))} />
+              canApprove={canAccessView('approval-inbox')} onNavigate={navigateToday} />
           )}
 
           {needsReportHistory && activeProjectName && savedDataProject !== activeProjectName && (

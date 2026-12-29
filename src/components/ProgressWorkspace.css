@@ -186,6 +186,13 @@ button[data-progress-state=selected] { color:white; font-weight:700; }
   font-variant-numeric:tabular-nums;
 }
 .pc-selection strong { color:#135f9a; }
+.pc-selection-scope { max-width:min(32vw,440px); display:grid; line-height:1.3; font-size:12px; }
+.pc-selection-scope > * { overflow:auto; white-space:nowrap; scrollbar-width:thin; }
+.pc-selection-scope strong { font-size:13px; }
+@media(max-width:1000px) {
+  .pc-selection { flex-wrap:wrap; }
+  .pc-selection-scope { max-width:55vw; }
+}
 .pc-selection .pc-projected { color:#526c84; border-left:1px solid #c8d9e8; padding-left:9px; margin-right:4px; font-size:12px; }
 .pc-selection .pc-btn { height:28px; }
 .pc-saved > svg { width:18px; color:#138166; }

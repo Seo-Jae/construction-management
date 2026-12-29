@@ -507,7 +507,7 @@ export default function ProposalReportEditor({
             {!approvalLocked && <div role="status">
               {previewLine.gaps.length > 0 && <div className="pr-reason">{previewLine.gaps.join(' · ')}</div>}
               {previewLine.failure || (previewLine.loading ? '결재자 조회 중…' : !previewLine.candidates.length
-                ? '선택 가능한 결재자가 없습니다.' : previewLine.source === 'invalid' ? '결재선을 다시 지정하세요.' : '')}
+                ? '결재 요청 불가 · 최고관리자에게 회원 관리 → 결재자 관리에서 활성 계정과 결재함 권한 확인을 요청하세요.' : previewLine.source === 'invalid' ? '결재선을 다시 지정하세요.' : '')}
             </div>}
             {rejected && <div className="pr-reason"><strong>반려 사유</strong><small>{rejected.approver_name} {rejected.approver_position}</small>
               <p>{rejected.comment || '등록된 반려 의견이 없습니다.'}</p></div>}

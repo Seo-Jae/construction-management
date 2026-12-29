@@ -794,10 +794,8 @@ const migrateSavedPayload = (
   return result;
 };
 
-const createDraftStorageKey = (
-  weekStart,
-) =>
-  `weekly-overview-draft:${weekStart}`;
+const createDraftStorageKey = (userId, weekStart) =>
+  userId ? `weekly-overview-draft:v2:${userId}:${weekStart}` : null;
 
 const readDraft = (storageKey) => {
   try {
@@ -2351,6 +2349,7 @@ function ExcelTemplatePreview({
 }
 
 export default function WeeklyOverview({
+  currentUserId,
   userProfile,
   readOnly = false,
   weekStartOverride = '',
@@ -2366,13 +2365,7 @@ export default function WeeklyOverview({
     [weekStartOverride],
   );
 
-  const draftStorageKey = useMemo(
-    () =>
-      createDraftStorageKey(
-        weekRange.weekStart,
-      ),
-    [weekRange.weekStart],
-  );
+  const draftStorageKey = createDraftStorageKey(currentUserId, weekRange.weekStart);
 
   const scheduleDates = useMemo(
     () =>
@@ -2654,12 +2647,20 @@ export default function WeeklyOverview({
       );
     }
 
-    const draft =
-      readOnly
-        ? null
-        : readDraft(
-            draftStorageKey,
-          );
+    // Never attach a legacy shared draft to an arbitrary signed-in user.
+    const localDraft = !readOnly && draftStorageKey ? readDraft(draftStorageKey) : null;
+    let draft = localDraft;
+    if (localDraft && savedOverview?.updated_at) {
+      const saved = new Date(savedOverview.updated_at);
+      const edited = new Date(localDraft.savedAt);
+      const restore = await confirmAction(
+        '이 계정에서 작성한 임시저장본을 복원할까요?\n임시저장 ' + edited.toLocaleString('ko-KR') +
+        '\n서버 저장 ' + saved.toLocaleString('ko-KR') +
+        (edited <= saved ? '\n서버 저장본이 더 최근입니다.' : '') +
+        '\n취소하면 서버 저장본을 엽니다.',
+      );
+      if (!restore) draft = null;
+    }
 
     const savedProjectSettings =
       savedOverview?.payload
@@ -2936,7 +2937,7 @@ export default function WeeklyOverview({
 
   useEffect(() => {
     if (
-      readOnly ||
+      readOnly || !draftStorageKey || !isDirtyRef.current ||
       !isHydratedRef.current
     ) {
       return;

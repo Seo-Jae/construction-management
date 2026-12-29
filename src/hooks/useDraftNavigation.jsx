@@ -36,14 +36,15 @@ export function useDraftGuard({ title, detail, dirty, save, busy = false }) {
     return context.register({ owner, title, detail, dirty, save, busy });
   }, [context, owner, title, detail, dirty, save, busy]);
   useLayoutEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !busy) return;
     const protect = event => {
+      if (!busy && !(typeof dirty === 'function' ? dirty() : dirty)) return;
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener('beforeunload', protect);
     return () => window.removeEventListener('beforeunload', protect);
-  }, [dirty]);
+  }, [dirty, busy]);
   return context?.navigate ?? (action => action());
 }
 
@@ -62,7 +63,7 @@ export function useDraftNavigation(notify) {
       if (inFlight.current) return;
       if (editor?.busy) {
         notify('처리 중입니다. 잠시 후 다시 시도해 주세요.', 'info');
-      } else if (editor?.dirty) {
+      } else if (typeof editor?.dirty === 'function' ? editor.dirty() : editor?.dirty) {
         setPending({ action, owner: editor.owner, title: editor.title, detail: editor.detail });
       } else {
         action();
