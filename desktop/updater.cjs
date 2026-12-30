@@ -1,8 +1,9 @@
 const { existsSync } = require('node:fs');
 const semver = require('semver');
 
-// Only the local shell selects an installer. A release tag is a freshness
-// check, never a download URL or a replacement for the verified manifest.
+// The shell pins a numeric release on the official host. Neither the web page
+// nor the latest-tag response can supply an arbitrary feed or installer URL.
+const RELEASE_FILES = 'https://github.com/Seo-Jae/construction-management/releases/download';
 module.exports = function createUpdater({ autoUpdater, enabled, publish, confirmRestart, requestRestart, notifyResult = async () => {}, latestVersion }) {
   let state = { phase: 'idle' };
   let checkRequest = null;
@@ -23,7 +24,8 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
   });
 
   function remember(version) {
-    if (!semver.valid(version) || semver.prerelease(version) ||
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version) ||
+        !semver.valid(version) || semver.lt(version, installed) ||
         (newest && semver.lt(version, newest))) {
       throw new Error('Unexpected or outdated release metadata');
     }
@@ -33,40 +35,33 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
     return state.phase === 'ready' && state.version === version &&
       autoUpdater.installerPath && existsSync(autoUpdater.installerPath);
   }
-  async function refresh(automatic) {
-    if (latestVersion && (automatic || newest)) {
-      let tag;
-      try { tag = await latestVersion(); } catch { /* Fall back to the release provider. */ }
-      if (tag && semver.valid(tag) && !semver.prerelease(tag)) {
-        remember(tag);
-        if (readyFor(tag)) return;
-        if (tag === installed) {
-          if (state.phase !== 'current') send({ phase: 'current' });
-          return;
-        }
-      }
-    }
-    if (!newest && state.phase !== 'checking') send({ phase: 'checking' });
-    const result = await autoUpdater.checkForUpdates();
-    if (!result?.updateInfo) throw new Error('Release information unavailable');
-    const { version } = result.updateInfo;
-    remember(version);
-    if (!result.isUpdateAvailable || !semver.gt(version, installed)) {
-      if (newest) throw new Error('Latest installer is not available');
+  async function refresh() {
+    const tag = await latestVersion();
+    remember(tag);
+    if (readyFor(tag)) return;
+    if (tag === installed) {
       if (state.phase !== 'current') send({ phase: 'current' });
       return;
     }
-    if (readyFor(version)) return;
+    // Do not ask the provider to look up /latest again. Its cached answer
+    // can lag the fresh probe by minutes just after publication.
+    autoUpdater.setFeedURL({ provider: 'generic', url: `${RELEASE_FILES}/v${tag}/`, useMultipleRangeRequest: false });
+    const result = await autoUpdater.checkForUpdates();
+    const { version, files } = result?.updateInfo || {};
+    if (!result?.isUpdateAvailable || version !== tag || files?.length !== 1 ||
+        files[0].url !== `Wooklim-Setup-${tag}-x64.exe` || !files[0].sha512) {
+      throw new Error('Latest installer is not available');
+    }
     send({ phase: 'downloading', version, percent: 0 });
     const [file] = await autoUpdater.downloadUpdate(result.cancellationToken);
     if (!file || file !== autoUpdater.installerPath || !existsSync(file)) throw new Error('Missing installer');
     send({ phase: 'ready', version, percent: 100 });
   }
-  function check({ automatic = false } = {}) {
+  function check() {
     if (!enabled) { send({ phase: 'development' }); return Promise.resolve(); }
     if (approvedVersion) return Promise.resolve();
     if (checkRequest) return checkRequest;
-    checkRequest = Promise.resolve().then(() => refresh(automatic))
+    checkRequest = Promise.resolve().then(refresh)
       .catch(() => send({ phase: 'error', version: newest }))
       .finally(() => { checkRequest = null; });
     return checkRequest;

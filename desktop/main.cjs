@@ -489,7 +489,8 @@ else {
       enabled: app.isPackaged && !smoke,
       publish: publishUpdateState,
       latestVersion: async () => {
-        const response = await net.fetch(PROGRAM_RELEASES, {
+        // A shared cache can return the previous release even with no-store.
+        const response = await net.fetch(`${PROGRAM_RELEASES}?desktop_check=${Date.now()}`, {
           headers: { Accept: 'application/json' }, credentials: 'omit',
           cache: 'no-store', signal: AbortSignal.timeout(10000),
         });

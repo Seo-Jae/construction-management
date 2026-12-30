@@ -5,15 +5,17 @@ const createUpdater = require('../updater.cjs');
 
 function fixture(enabled = true) {
   const engine = new EventEmitter();
-  const calls = { tags: 0, manifests: [], downloads: [], confirmations: [], notices: [], restarts: 0, installs: [] };
+  const calls = { tags: 0, feeds: [], manifests: [], downloads: [], confirmations: [], notices: [], restarts: 0, installs: [] };
   const f = { engine, calls, release: '0.1.27', approve: false, phases: [] };
   engine.currentVersion = { version: '0.1.27' };
+  engine.setFeedURL = feed => calls.feeds.push(feed);
   engine.checkForUpdates = async () => {
     const version = f.manifest || f.release;
     calls.manifests.push(version);
     if (f.offline) throw new Error('offline');
     return { isUpdateAvailable: version !== engine.currentVersion.version,
-      updateInfo: { version }, cancellationToken: { version } };
+      updateInfo: { version, files: [{ url: f.filename || `Wooklim-Setup-${version}-x64.exe`, sha512: 'test' }] },
+      cancellationToken: { version } };
   };
   engine.downloadUpdate = async ({ version }) => {
     calls.downloads.push(version);
@@ -80,7 +82,7 @@ test('program starts immediately and both checks run every 30s and on focus unti
   t.mock.timers.tick(60_000);
   assert.deepEqual(calls, []);
 });
-test('matching probes stay quiet and manual and fallback checks use the manifest', async () => {
+test('matching releases stay quiet and an unavailable probe never trusts cached metadata', async () => {
   const f = fixture();
   await f.check(); await f.check();
   assert.equal(f.calls.tags, 2);
@@ -88,7 +90,39 @@ test('matching probes stay quiet and manual and fallback checks use the manifest
   await f.controller.check();
   f.probeFailed = true;
   await f.check();
-  assert.deepEqual(f.calls.manifests, ['0.1.27', '0.1.27']);
+  assert.deepEqual(f.calls.manifests, []);
+  assert.equal(f.controller.getState().phase, 'error');
+});
+
+test('a new release pins its exact official manifest, even before the default feed catches up', async () => {
+  const f = fixture();
+  await f.ready();
+  f.release = '0.1.30';
+  await f.controller.activate();
+  assert.deepEqual(f.calls.feeds.map(feed => feed.url), ['0.1.28', '0.1.30'].map(v =>
+    `https://github.com/Seo-Jae/construction-management/releases/download/v${v}/`));
+  assert.deepEqual(f.calls.confirmations, ['0.1.30']);
+});
+
+test('untrusted tags, stale files and an offline check cannot authorize any installation', async () => {
+  const f = fixture();
+  await f.ready();
+  f.approve = true;
+  for (const tag of [null, '0.1.30-beta', '0.1.30/other', '0.1.30+build', '0.1.29?url=x']) {
+    f.release = tag;
+    await f.controller.activate();
+    assert.equal(f.controller.getState().phase, 'error');
+  }
+  assert.equal(f.calls.feeds.length, 1);
+  f.release = '0.1.30';
+  f.filename = 'Wooklim-Setup-0.1.28-x64.exe';
+  await f.controller.activate();
+  assert.deepEqual(f.calls.downloads, ['0.1.28']);
+  f.filename = null;
+  f.probeFailed = true;
+  await f.controller.activate();
+  assert.deepEqual(f.calls.confirmations, []);
+  assert.equal(f.calls.restarts, 0);
 });
 
 test('deferring keeps the button, focus and timer still probe without redundant downloads', async t => {
