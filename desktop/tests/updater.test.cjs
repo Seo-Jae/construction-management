@@ -2,21 +2,60 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const createUpdater = require('../updater.cjs');
-function fixture(enabled = true, overrides = {}) {
+
+function fixture(enabled = true) {
   const engine = new EventEmitter();
-  const calls = [];
-  engine.checkForUpdates = async () => { calls.push('check'); engine.emit('checking-for-update'); engine.emit('update-not-available'); return {}; };
-  engine.quitAndInstall = (...args) => calls.push(['install', ...args]);
-  const options = { autoUpdater: engine, enabled, publish: () => {}, confirmRestart: async () => false, requestRestart: () => calls.push('restart'), ...overrides };
-  const controller = createUpdater(options);
-  return { engine, calls, options, controller };
+  const calls = { tags: 0, manifests: [], downloads: [], confirmations: [], notices: [], restarts: 0, installs: [] };
+  const f = { engine, calls, release: '0.1.27', approve: false, phases: [] };
+  engine.currentVersion = { version: '0.1.27' };
+  engine.checkForUpdates = async () => {
+    const version = f.manifest || f.release;
+    calls.manifests.push(version);
+    if (f.offline) throw new Error('offline');
+    return { isUpdateAvailable: version !== engine.currentVersion.version,
+      updateInfo: { version }, cancellationToken: { version } };
+  };
+  engine.downloadUpdate = async ({ version }) => {
+    calls.downloads.push(version);
+    engine.emit('download-progress', { percent: 42.8 });
+    if (f.download) await f.download();
+    engine.installerPath = __filename;
+    return [engine.installerPath];
+  };
+  engine.quitAndInstall = (...args) => calls.installs.push(args);
+  const controller = createUpdater({
+    autoUpdater: engine, enabled, publish: state => f.phases.push(state.phase),
+    latestVersion: async () => {
+      calls.tags++;
+      if (f.offline || f.probeFailed) throw new Error('unavailable');
+      return f.release;
+    },
+    confirmRestart: async version => {
+      calls.confirmations.push(version);
+      return f.confirm ? f.confirm() : f.approve;
+    },
+    requestRestart: () => { calls.restarts++; },
+    notifyResult: async phase => calls.notices.push(phase),
+  });
+  f.controller = controller;
+  f.check = () => controller.check({ automatic: true });
+  f.ready = async () => {
+    f.release = '0.1.28';
+    await f.check();
+    assert.equal(controller.getState().phase, 'ready');
+  };
+  return f;
 }
+
 test('development builds never contact the update server or install', async () => {
-  const f = fixture(false, { isCurrentRelease: () => f.calls.push('probe') });
-  await f.controller.check({ automatic: true }); await f.controller.check(); f.controller.installDownloaded();
-  assert.deepEqual(f.calls, []);
+  const f = fixture(false);
+  await f.check(); await f.controller.check(); f.controller.installDownloaded();
+  assert.equal(f.calls.tags, 0);
+  assert.deepEqual(f.calls.manifests, []);
+  assert.deepEqual(f.calls.installs, []);
   assert.equal(f.controller.getState().phase, 'development');
 });
+
 test('program starts immediately and both checks run every 30s and on focus until the window closes', t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const mainWindow = new EventEmitter();
@@ -41,129 +80,172 @@ test('program starts immediately and both checks run every 30s and on focus unti
   t.mock.timers.tick(60_000);
   assert.deepEqual(calls, []);
 });
-test('matching automatic probes stay quiet, manual checks and changed or unavailable tags use the updater', async () => {
-  let probes = 0;
-  const phases = [];
-  const f = fixture(true, {
-    isCurrentRelease: async () => {
-      if (++probes === 4) throw new Error('temporary probe failure');
-      return probes <= 2;
-    },
-    publish: state => phases.push(state.phase),
-  });
-  await f.controller.check({ automatic: true });
-  await f.controller.check({ automatic: true });
-  assert.deepEqual(f.calls, []);
-  assert.deepEqual(phases, ['current']);
+test('matching probes stay quiet and manual and fallback checks use the manifest', async () => {
+  const f = fixture();
+  await f.check(); await f.check();
+  assert.equal(f.calls.tags, 2);
+  assert.deepEqual(f.phases, ['current']);
   await f.controller.check();
-  assert.equal(probes, 2);
-  await f.controller.check({ automatic: true });
-  await f.controller.check({ automatic: true });
-  assert.deepEqual(f.calls, ['check', 'check', 'check']);
+  f.probeFailed = true;
+  await f.check();
+  assert.deepEqual(f.calls.manifests, ['0.1.27', '0.1.27']);
 });
-test('focus, ticks and manual checks share one probe and download; deferring keeps the ready button', async t => {
+
+test('deferring keeps the button, focus and timer still probe without redundant downloads', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = fixture();
+  await f.ready();
   const mainWindow = new EventEmitter();
-  let probes = 0, releaseProbe, downloaded, asked = 0;
-  const f = fixture(true, {
-    isCurrentRelease: () => new Promise(resolve => { probes++; releaseProbe = resolve; }),
-    confirmRestart: async () => { asked++; return false; },
-  });
-  f.engine.checkForUpdates = async () => {
-    f.calls.push('check');
-    f.engine.emit('update-available', { version: '0.2.0' });
-    return { downloadPromise: new Promise(resolve => { downloaded = resolve; }) };
-  };
   createUpdater.watchUpdates({ mainWindow, programUpdater: f.controller, webUpdater: { check() {} } });
-  const check = f.controller.check();
-  mainWindow.emit('focus');
-  t.mock.timers.tick(30_000);
-  await Promise.resolve();
-  assert.equal(probes, 1);
-  releaseProbe(false);
-  await Promise.resolve();
-  mainWindow.emit('focus');
-  t.mock.timers.tick(30_000);
-  assert.equal(f.controller.check(), check);
-  const downloading = createUpdater.updateNotice(f.controller.getState(), 'available');
-  assert.equal(downloading.kind, 'important');
-  assert.equal(downloading.busy, true);
-  f.engine.emit('update-downloaded', { version: '0.2.0' });
-  downloaded();
-  await check;
-  assert.equal(asked, 0);
+  await f.check();
   await f.controller.activate();
+  const probes = f.calls.tags;
   mainWindow.emit('focus');
+  await f.check();
   t.mock.timers.tick(30_000);
-  await Promise.resolve();
-  const ready = createUpdater.updateNotice(f.controller.getState(), 'available');
-  assert.equal(ready.kind, 'important');
-  assert.equal(ready.busy, false);
-  assert.equal(probes, 1);
-  assert.deepEqual(f.calls, ['check']);
-  assert.equal(asked, 1);
+  await f.check();
+  assert.equal(f.calls.tags, probes + 2);
+  assert.deepEqual(f.calls.downloads, ['0.1.28']);
+  assert.deepEqual(f.calls.confirmations, ['0.1.28']);
+  assert.equal(f.calls.restarts, 0);
+  assert.deepEqual(f.phases, ['downloading', 'downloading', 'ready']);
+  assert.equal(createUpdater.updateNotice(f.controller.getState(), 'available').busy, false);
   mainWindow.emit('closed');
 });
-test('downloaded update waits for explicit restart and never installs on ordinary quit', async () => {
+
+for (const source of ['timer', 'focus', 'click']) {
+  test('0.1.27 with 0.1.28 staged skips 0.1.29 on ' + source, async t => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const f = fixture();
+    const mainWindow = new EventEmitter();
+    f.release = '0.1.28';
+    createUpdater.watchUpdates({ mainWindow, programUpdater: f.controller, webUpdater: { check() {} } });
+    await f.check();
+    const before = f.calls.tags;
+    f.release = '0.1.30';
+    f.approve = true;
+    if (source === 'timer') t.mock.timers.tick(30_000);
+    if (source === 'focus') mainWindow.emit('focus');
+    if (source !== 'click') {
+      await Promise.resolve();
+      assert.equal(f.calls.tags, before + 1);
+      await f.check();
+      assert.equal(f.controller.getState().version, '0.1.30');
+    }
+    await f.controller.activate();
+    assert.deepEqual(f.calls.downloads, ['0.1.28', '0.1.30']);
+    assert.deepEqual(f.calls.confirmations, ['0.1.30']);
+    assert.equal(f.calls.restarts, 1);
+    assert.deepEqual(f.calls.installs, []);
+    await f.check();
+    f.controller.installDownloaded();
+    f.controller.installDownloaded();
+    assert.deepEqual(f.calls.installs, [[true, true]]);
+    mainWindow.emit('closed');
+  });
+}
+
+test('a fresh check skips all intermediate releases and ordinary exit cannot install', async () => {
   const f = fixture();
   assert.equal(f.engine.autoInstallOnAppQuit, false);
   assert.equal(f.engine.allowDowngrade, false);
-  assert.equal(f.engine.autoDownload, true);
-  f.engine.emit('update-available', { version: '0.2.0' });
-  f.engine.emit('download-progress', { percent: 42.8 });
-  assert.equal(f.controller.getState().percent, 42);
-  f.engine.emit('update-downloaded', { version: '0.2.0' });
-  await f.controller.activate();
-  assert.deepEqual(f.calls, []);
+  assert.equal(f.engine.autoDownload, false);
+  f.release = '0.1.30';
+  await f.check();
   f.controller.installDownloaded();
-  assert.deepEqual(f.calls, [['install', true, true]]);
+  assert.deepEqual(f.calls.downloads, ['0.1.30']);
+  assert.deepEqual(f.calls.installs, []);
 });
-test('check errors remain retryable and concurrent requests do not start duplicate checks', async () => {
+
+test('concurrent probes and activations share a download, then check again before prompting', async () => {
   const f = fixture();
-  let reject;
-  f.engine.checkForUpdates = () => { f.calls.push('check'); return new Promise((_resolve, fail) => { reject = fail; }); };
-  const first = f.controller.check();
-  assert.equal(f.controller.check(), first);
-  await Promise.resolve();
-  reject(new Error('offline')); await first;
-  assert.deepEqual(f.calls, ['check']);
-  assert.equal(f.controller.getState().phase, 'error');
-  f.engine.checkForUpdates = async () => { f.calls.push('retry'); f.engine.emit('update-not-available'); };
-  await f.controller.check(); assert.equal(f.controller.getState().phase, 'current');
+  f.release = '0.1.28';
+  let resolveDownload, started;
+  const start = new Promise(resolve => { started = resolve; });
+  f.download = () => new Promise(resolve => { resolveDownload = resolve; started(); });
+  const check = f.check();
+  await start;
+  assert.equal(f.controller.getState().percent, 42);
+  assert.equal(createUpdater.updateNotice(f.controller.getState(), 'available').busy, true);
+  assert.equal(f.check(), check);
+  const clicked = f.controller.activate();
+  await f.controller.activate();
+  f.release = '0.1.30';
+  f.download = null;
+  resolveDownload();
+  await Promise.all([check, clicked]);
+  assert.deepEqual(f.calls.downloads, ['0.1.28', '0.1.30']);
+  assert.deepEqual(f.calls.confirmations, ['0.1.30']);
 });
-test('a manual update waits for an ongoing download and prompts for restart once', async () => {
+
+test('failed latest checks block old installs, keep retry visible and recover', async () => {
   const f = fixture();
-  let downloaded;
-  f.options.confirmRestart = async version => { f.calls.push(['confirm', version]); return true; };
-  const controller = createUpdater(f.options);
-  f.engine.checkForUpdates = async () => {
-    f.calls.push('check');
-    f.engine.emit('update-available', { version: '0.2.0' });
-    return { downloadPromise: new Promise(resolve => { downloaded = resolve; }) };
+  await f.ready();
+  f.approve = true;
+  f.offline = true;
+  await f.controller.activate();
+  f.controller.installDownloaded();
+  assert.deepEqual(f.calls.confirmations, []);
+  assert.deepEqual(f.calls.installs, []);
+  assert.deepEqual(f.calls.notices, ['error']);
+  assert.equal(createUpdater.updateNotice(f.controller.getState(), 'available').kind, 'important');
+  f.offline = false;
+  f.release = '0.1.30';
+  await f.controller.activate();
+  assert.deepEqual(f.calls.confirmations, ['0.1.30']);
+});
+
+test('stale manifest, interrupted replacement and stale tag cannot restore an old installer', async () => {
+  const f = fixture();
+  await f.ready();
+  f.approve = true;
+  f.release = '0.1.30';
+  f.manifest = '0.1.28';
+  await f.controller.activate();
+  f.manifest = null;
+  f.download = () => { throw new Error('checksum mismatch'); };
+  await f.controller.activate();
+  f.download = null;
+  f.release = '0.1.29';
+  await f.controller.activate();
+  assert.deepEqual(f.calls.notices, ['error', 'error', 'error']);
+  assert.deepEqual(f.calls.confirmations, []);
+  f.release = '0.1.30';
+  await f.controller.activate();
+  assert.deepEqual(f.calls.confirmations, ['0.1.30']);
+});
+
+test('publishing during the restart dialog invalidates consent and requires a new prompt', async () => {
+  const f = fixture();
+  await f.ready();
+  f.confirm = () => {
+    if (f.release === '0.1.30') return false;
+    f.release = '0.1.30';
+    return true;
   };
-  const automatic = controller.check();
-  const manual = controller.activate();
-  await controller.activate();
-  assert.deepEqual(f.calls, ['check']);
-  f.engine.emit('update-downloaded', { version: '0.2.0' });
-  downloaded();
-  await Promise.all([automatic, manual]);
-  assert.deepEqual(f.calls, ['check', ['confirm', '0.2.0'], 'restart']);
+  await f.controller.activate();
+  assert.deepEqual(f.calls.confirmations, ['0.1.28', '0.1.30']);
+  assert.equal(f.calls.restarts, 0);
+  assert.equal(f.controller.getState().version, '0.1.30');
 });
-test('a manual update reports the latest version or a download failure and permits retry', async () => {
+
+test('cancelling the unsaved document close resumes checks and revokes the install', async () => {
   const f = fixture();
-  f.options.notifyResult = async phase => f.calls.push(phase);
-  const controller = createUpdater(f.options);
-  await controller.activate();
-  f.engine.checkForUpdates = async () => { f.calls.push('retry'); throw new Error('offline'); };
-  await controller.activate();
-  assert.deepEqual(f.calls, ['check', 'current', 'retry', 'error']);
+  await f.ready();
+  f.approve = true;
+  await f.controller.activate();
+  f.controller.cancelRestart();
+  f.controller.installDownloaded();
+  assert.deepEqual(f.calls.installs, []);
+  f.release = '0.1.30';
+  await f.check();
+  assert.equal(f.controller.getState().version, '0.1.30');
 });
-test('restart confirmation requests graceful exit before installer execution', async () => {
-  const engine = new EventEmitter(); let restarts = 0; let installs = 0;
-  engine.quitAndInstall = () => { installs += 1; };
-  const controller = createUpdater({ autoUpdater: engine, enabled: true, publish: () => {}, confirmRestart: async () => true, requestRestart: () => { restarts += 1; } });
-  engine.emit('update-downloaded', { version: '0.2.0' });
-  await controller.activate(); assert.equal(restarts, 1); assert.equal(installs, 0);
-  controller.installDownloaded(); assert.equal(installs, 1);
+
+test('reports current or unavailable release when initiated manually', async () => {
+  const f = fixture();
+  await f.controller.activate();
+  f.offline = true;
+  await f.controller.activate();
+  assert.deepEqual(f.calls.notices, ['current', 'error']);
 });

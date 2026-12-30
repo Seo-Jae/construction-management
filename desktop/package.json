@@ -1,6 +1,6 @@
 {
   "name": "wooklim-desktop",
-  "version": "0.1.28",
+  "version": "0.1.30",
   "private": true,
   "description": "욱림건설 통합관리시스템 Windows 프로그램",
   "author": "욱림건설",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node scripts/run.mjs",
     "build": "electron-builder --win nsis --x64 --publish never",
-    "test": "node --test tests/security.test.cjs tests/print-options.test.cjs tests/updater.test.cjs tests/web-updater.test.cjs tests/workbook-clipboard.test.cjs",
+    "test": "node --test tests/security.test.cjs tests/print-options.test.cjs tests/updater.test.cjs tests/launch.test.cjs tests/web-updater.test.cjs tests/workbook-clipboard.test.cjs",
     "smoke": "node scripts/run.mjs --desktop-smoke-test"
   },
   "devDependencies": {
@@ -80,6 +80,7 @@
   },
   "dependencies": {
     "electron-updater": "6.8.10",
+    "semver": "7.8.5",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

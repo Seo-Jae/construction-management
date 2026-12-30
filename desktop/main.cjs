@@ -158,7 +158,11 @@ function secureContents(contents) {
     if (!window || smoke) return;
     const answer = dialog.showMessageBoxSync(window, { type: 'question', message: '저장하지 않은 내용이 있을 수 있습니다. 이 화면을 나가시겠습니까?', buttons: ['계속 작업', '나가기'], defaultId: 0, cancelId: 0 });
     if (answer === 1) event.preventDefault();
-    else { quitting = false; pendingUpdateInstall = false; }
+    else {
+      quitting = false;
+      pendingUpdateInstall = false;
+      updater?.cancelRestart();
+    }
   });
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || downloads.owns(contents)) return;
@@ -484,17 +488,18 @@ else {
       autoUpdater: require('electron-updater').autoUpdater,
       enabled: app.isPackaged && !smoke,
       publish: publishUpdateState,
-      isCurrentRelease: async () => {
+      latestVersion: async () => {
         const response = await net.fetch(PROGRAM_RELEASES, {
           headers: { Accept: 'application/json' }, credentials: 'omit',
           cache: 'no-store', signal: AbortSignal.timeout(10000),
         });
-        return response.ok && (await response.json()).tag_name === `v${app.getVersion()}`;
+        if (!response.ok) return null;
+        return (await response.json()).tag_name?.replace(/^v/, '');
       },
       confirmRestart: async version => {
         const answer = await dialog.showMessageBox(mainWindow, { type: 'question', title: '프로그램 업데이트',
           message: `${version} 버전으로 지금 업데이트하시겠습니까?`,
-          detail: '작성 중인 내용을 저장한 후 진행해 주세요. Windows에서 관리자 권한 확인이 나타나면 승인해 주세요. 설치가 끝나면 프로그램이 다시 열립니다.',
+          detail: `현재 버전 ${app.getVersion()} → 설치할 버전 ${version}\n\n작성 중인 내용을 저장한 후 진행해 주세요. Windows에서 관리자 권한 확인이 나타나면 승인해 주세요. 설치가 끝나면 프로그램이 다시 열립니다.`,
           buttons: ['재시작하여 업데이트', '나중에'], defaultId: 1, cancelId: 1, noLink: true });
         return answer.response === 0;
       },
