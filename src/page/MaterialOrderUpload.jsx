@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -575,6 +576,7 @@ export default function MaterialOrderUpload({
   const [masterCategoryId, setMasterCategoryId] = useState('');
   const [loading, setLoading] = useState(false);
   const [masterLoading, setMasterLoading] = useState(false);
+  useWorkLoading(loading || masterLoading);
   const [masterExcelBusy, setMasterExcelBusy] = useState(false);
   const [orderExcelBusy, setOrderExcelBusy] = useState(false);
   const [masterActionBusy, setMasterActionBusy] = useState(false);
@@ -3608,9 +3610,7 @@ export default function MaterialOrderUpload({
                 </TableRow>
               </TableHead>
               <TableBody>
-                {masterLoading ? (
-                  <TableRow><TableCell colSpan={11} align="center" sx={{ py: 6 }}><CircularProgress size={24} /></TableCell></TableRow>
-                ) : masterRows.length === 0 ? (
+                {masterLoading ? null : masterRows.length === 0 ? (
                   <TableRow><TableCell colSpan={11} align="center" sx={{ py: 8, color: '#94a3b8' }}>등록된 자재가 없거나 검색 결과가 없습니다.</TableCell></TableRow>
                 ) : masterRows.map((row, index) => (
                   <TableRow key={row.id} hover selected={selectedMasterIds.has(row.id)}>
@@ -4373,9 +4373,7 @@ export default function MaterialOrderUpload({
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {loading ? (
-                    <TableRow><TableCell colSpan={11} align="center" sx={{ py: 7 }}><CircularProgress size={24} /></TableCell></TableRow>
-                  ) : orderItems.length === 0 ? (
+                  {loading ? null : orderItems.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={11} align="center" sx={{ py: 4, color: 'var(--erp-muted)' }}>
                         {isLocked ? '등록된 품목이 없습니다.' : (

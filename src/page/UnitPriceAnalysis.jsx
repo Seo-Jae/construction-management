@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -633,6 +634,7 @@ export default function UnitPriceAnalysis({
   const [detailId, setDetailId] = useState(null);
   const [technical, setTechnical] = useState(false);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [saving, setSaving] = useState(false);
   const [databaseReady, setDatabaseReady] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -3427,9 +3429,7 @@ export default function UnitPriceAnalysis({
     busy: saving || loading, save: handleSaveDocument,
   });
 
-  if (loading && specs.length === 0) {
-    return <Box sx={{ minHeight: 420, display: 'grid', placeItems: 'center' }}><CircularProgress /></Box>;
-  }
+  if (loading && specs.length === 0) return null;
 
   if (!databaseReady) {
     return (

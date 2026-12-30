@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import PrintContent from '../print/PrintContent.jsx';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -7,7 +8,6 @@ import {
   Box,
   Button,
   Checkbox,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -1288,6 +1288,7 @@ function ExpenseEditor({ userProfile, currentUserId, editingDocument, onBack, on
   const [previewTab, setPreviewTab] = useState(null);
   const pdfInputRef = useRef(null);
   const [loading, setLoading] = useState(Boolean(editingDocument?.id));
+  useWorkLoading(loading);
   const [itemsUnavailable, setItemsUnavailable] = useState(false);
   const [retryItems, setRetryItems] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -1637,16 +1638,7 @@ function ExpenseEditor({ userProfile, currentUserId, editingDocument, onBack, on
     busy: saving || parsingPdf || Boolean(lineOpen), save: handleSave,
   });
 
-  if (loading) {
-    return (
-      <Paper sx={{ height: '100%', display: 'grid', placeItems: 'center' }}>
-        <Stack alignItems="center" spacing={1}>
-          <CircularProgress size={28} />
-          <Typography sx={{ fontSize: '0.78rem', color: '#64748b' }}>작성자료를 불러오는 중입니다.</Typography>
-        </Stack>
-      </Paper>
-    );
-  }
+  if (loading) return null;
 
   const readOnlyNotice = () => notify('결재 진행 중이거나 완료된 문서입니다.', 'info');
   const actions = lineLocked ? { onEdit: readOnlyNotice, onDelete: readOnlyNotice, onAdd: readOnlyNotice }
@@ -1811,6 +1803,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
   const [filter, setFilter] = useState('all');
   const rows = documents.filter(item => filter === 'all' || (item.status || 'draft') === filter);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [refresh, setRefresh] = useState(0);
   const reload = () => {
     setLoading(true);
@@ -1930,13 +1923,7 @@ function ExpenseList({ userProfile, onCreate, onEdit }) {
               </TableRow>
             </TableHead>
             <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
-                    <CircularProgress size={28} />
-                  </TableCell>
-                </TableRow>
-              ) : rows.length === 0 ? (
+              {loading ? null : rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} align="center" className="report-empty">
                     해당하는 지출결의서가 없습니다.

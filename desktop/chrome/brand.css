@@ -1,0 +1,23 @@
+/* The local title bar and the web login share the same animation and delay. */
+.wl-brand-wait {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  background: #f8fafc;
+  display: grid;
+  place-items: center;
+}
+@keyframes wl-reveal-wait { to { visibility: visible; } }
+.wl-brand-wait picture { width: min(640px, 100%, 145vh); }
+.wl-brand-wait img { display: block; width: 100%; }
+.appbar + .wl-brand-wait { top: 54px; }
+.wl-brand-wait[hidden] { display: none; }
+@media (max-height: 54px) { .appbar + .wl-brand-wait { display: none; } }
+/* Electron expands its view after 300 ms. The web page times its own wait. */
+#root + .wl-brand-wait {
+  visibility: hidden;
+  animation: wl-reveal-wait 0s 301ms forwards;
+}
+/* Keep one image alive through session → profile → site, including login. */
+#root:not(:empty):not(:has(> [data-brand-wait])) + .wl-brand-wait { display: none; }
+@media print { .wl-brand-wait { display: none !important; } }

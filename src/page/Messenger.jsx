@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -237,6 +238,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
   const [messages, setMessages] = useState([]);
   const [attachmentsByMessage, setAttachmentsByMessage] = useState({});
   const [messagesLoading, setMessagesLoading] = useState(false);
+  useWorkLoading(roomsLoading || messagesLoading);
   const [olderLoading, setOlderLoading] = useState(false);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
 

@@ -1,6 +1,7 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, Checkbox, CircularProgress, IconButton } from '@mui/material';
+import { Alert, Box, Button, Checkbox, IconButton } from '@mui/material';
 import Close from '@mui/icons-material/Close';
 import Refresh from '@mui/icons-material/Refresh';
 import SaveOutlined from '@mui/icons-material/SaveOutlined';
@@ -274,6 +275,7 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
   const [basis, setBasis] = useState(null);
   const [draft, edit, reset, dirty, commit] = useDraftState(null);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -365,7 +367,7 @@ export default function MaterialWallTakeoff({ projectName, canManage }) {
           {saving ? '저장 중' : '산출 설정 저장'}</Button> : <span>조회 전용</span>}
       </div>
     </header>
-    {loading ? <div className="wt-empty"><CircularProgress size={24}/></div> :
+    {loading ? null :
       error ? <Alert severity="error" action={<Button onClick={load}>다시 조회</Button>}>{error}</Alert> :
       !basis ? <Alert severity="info">이 현장의 계약·실행내역서에 경량벽체 규격이 없습니다.</Alert> :
       <>

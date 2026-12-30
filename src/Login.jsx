@@ -193,7 +193,7 @@ export default function Login({ loginNotice = '' }) {
   };
 
   return (
-    <main className="erp-signin">
+    <main className="erp-signin" data-brand-wait={loading ? '' : undefined} aria-busy={loading}>
       {recovering && (
         <PasswordRecovery initialEmail={email} onClose={() => setRecovering(false)}
           onSuccess={address => {

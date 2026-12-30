@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction, requestReason } from '../utils/erpFeedback.js';
@@ -409,6 +410,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
   const [noticesLoading, setNoticesLoading] = useState(false);
   const [progressSubmissions, setProgressSubmissions] = useState([]);
   const [progressSubmissionsLoading, setProgressSubmissionsLoading] = useState(false);
+  useWorkLoading(loading || workersLoading || progressSubmissionsLoading || noticesLoading);
   const [progressPreview, setProgressPreview] = useState(null);
   const [progressReviewingId, setProgressReviewingId] = useState('');
   const [attendanceResettingKey, setAttendanceResettingKey] = useState('');
@@ -1285,7 +1287,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
               </Stack>
             </Box>
             <Divider />
-            {loading ? <Box sx={{ py: 10, textAlign: 'center' }}><CircularProgress /></Box> : (
+            {loading ? null : (
               <TableContainer>
                 <Table size="small" aria-label={workDate} sx={{ minWidth: 1120 }}>
                   <TableHead>
@@ -1359,9 +1361,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
             </Box>
             <Divider />
 
-            {progressSubmissionsLoading ? (
-              <Box sx={{ py: 10, textAlign: 'center' }}><CircularProgress /></Box>
-            ) : (
+            {progressSubmissionsLoading ? null : (
               <TableContainer>
                 <Table size="small" sx={{ minWidth: 1080 }}>
                   <TableHead>
@@ -1633,9 +1633,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
                 조회 권한으로 접속했습니다. 가입내역 삭제는 근태관리 수정 권한이 있는 담당자만 가능합니다.
               </Alert>
             )}
-            {workersLoading ? (
-              <Box sx={{ py: 10, textAlign: 'center' }}><CircularProgress /></Box>
-            ) : (
+            {workersLoading ? null : (
               <TableContainer>
                 <Table size="small">
                   <TableHead>
@@ -1816,9 +1814,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
                 조회 권한으로 접속했습니다. 공지 등록·수정·사용중지는 근태관리 수정 권한이 있는 담당자만 가능합니다.
               </Alert>
             )}
-            {noticesLoading ? (
-              <Box sx={{ py: 10, textAlign: 'center' }}><CircularProgress /></Box>
-            ) : (
+            {noticesLoading ? null : (
               <TableContainer>
                 <Table size="small">
                   <TableHead>

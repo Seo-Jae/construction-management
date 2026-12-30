@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { printTable } from '../print/tables.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
@@ -399,6 +400,7 @@ function ContractItemProcessMapping({
   const [items, setItems] = useState([]);
   const [originalMappings, setOriginalMappings] = useState(new Map());
   const [loading, setLoading] = useState(false);
+  useWorkLoading(loading);
   const [saving, setSaving] = useState(false);
   const [
     contractMasterRefreshTick,

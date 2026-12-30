@@ -63,6 +63,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   };
   assert.equal(mainWindow.isMenuBarVisible(), false);
   assert.equal(pageView.getBounds().y, 54);
+  assert.equal(chromeView.getBounds().height, 54, 'Startup layer no longer covers the app');
   assert.equal(await chromeView.webContents.executeJavaScript('document.querySelectorAll("button[data-action]").length'), 5);
   assert.equal(await contents.executeJavaScript('typeof window.desktopChrome'), 'undefined');
   // A BaseWindow's child surfaces are created when the window is first shown.
@@ -71,6 +72,13 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     chromeView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'),
     new Promise(resolve => setTimeout(resolve, 1000)),
   ]);
+  const brand = await chromeView.webContents.executeJavaScript(`({
+    width: document.querySelector('.wl-brand-wait img').naturalWidth,
+    display: getComputedStyle(document.querySelector('.wl-brand-wait')).display,
+    viewport: innerHeight,
+  })`);
+  assert.equal(brand.width, 640, 'Local startup artwork is packaged');
+  assert.equal(brand.display, 'none', 'Startup artwork stays hidden in toolbar at height ' + brand.viewport);
   await capture('appbar.png', chromeView.webContents, { x: 0, y: 0, width: 1584, height: 54 });
   let body = '';
   for (let attempt = 0; attempt < 100; attempt += 1) {

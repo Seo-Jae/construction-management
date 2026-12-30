@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { registeredProjectNames } from '../utils/dashboardProjects.js';
 import { hasMeaningfulDailyReport } from '../utils/dashboardReportTasks.js';
 // v52.48.5.44.8.1 Admin Dashboard 날짜 parser 안전수정
@@ -5,9 +6,7 @@ import { hasMeaningfulDailyReport } from '../utils/dashboardReportTasks.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Button,
-  CircularProgress,
   IconButton,
-  Paper,
   SvgIcon,
   Tooltip,
 } from '@mui/material';
@@ -380,6 +379,7 @@ export default function AdminDashboard({
 }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [errorMessage, setErrorMessage] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [previewState, setPreviewState] = useState({
@@ -763,22 +763,7 @@ export default function AdminDashboard({
     }));
   };
 
-  if (loading) {
-    return (
-      <Paper
-        variant="outlined"
-        sx={{
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderColor: '#cbd5e1',
-        }}
-      >
-        <CircularProgress size={30} />
-      </Paper>
-    );
-  }
+  if (loading) return null;
 
   return (
     <>

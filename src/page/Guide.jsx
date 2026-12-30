@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DashboardToast from '../components/DashboardToast.jsx';
 import PrintContent from '../print/PrintContent.jsx';
 // v52.48.5.44.65 최고관리자 전용 가이드 설정 - 목차 제목 줄바꿈 지원
@@ -46,6 +47,7 @@ export default function Guide() {
   const [editor,setEditor] = useState(EMPTY_GUIDE);
   const [imagePreviewUrls,setImagePreviewUrls] = useState({});
   const [loading,setLoading] = useState(false);
+  useWorkLoading(loading);
   const [saving,setSaving] = useState(false);
   const [message,setMessage] = useState(null);
 
@@ -195,7 +197,7 @@ export default function Guide() {
     {message?.severity === 'success' ? (
         <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />
       ) : message&&<Alert severity={message.severity} onClose={()=>setMessage(null)} sx={{py:.2}}>{message.text}</Alert>}
-    {(loading||saving)&&<LinearProgress/>}
+    {saving&&<LinearProgress/>}
     <Box sx={{flex:1,minHeight:0,display:'grid',gridTemplateColumns:{xs:'1fr',lg:'345px minmax(0,1fr)'},gap:1}}>
       <Paper variant="outlined" sx={{minHeight:0,overflow:'auto',borderColor:'#dbe3ed'}}><Box sx={{px:1.25,py:1}}><Typography sx={{fontSize:'.78rem',fontWeight:900}}>메뉴별 가이드</Typography><Typography sx={{mt:.2,color:'#94a3b8',fontSize:12}}>준비중 → 작성중 → 공개 순으로 관리합니다.</Typography></Box><Divider/><List dense disablePadding sx={{p:.75}}>{GUIDE_GROUPS.map((group)=>group.direct?renderItem(group.items[0]):<Box key={group.id} sx={{mb:.2}}><ListItemButton onClick={()=>toggleGroup(group.id)} sx={{minHeight:36,px:1.2,py:.25,borderRadius:1}}><ListItemText primary={group.label} primaryTypographyProps={{fontSize:'.77rem',fontWeight:900}}/>{expandedGroups.has(group.id)?<ExpandLessRoundedIcon sx={{fontSize:18}}/>:<ExpandMoreRoundedIcon sx={{fontSize:18}}/>}</ListItemButton><Collapse in={expandedGroups.has(group.id)} timeout="auto" unmountOnExit={false}>{group.items.map((item)=>renderItem(item,true))}</Collapse></Box>)}</List></Paper>
       <Paper variant="outlined" sx={{minWidth:0,minHeight:0,overflow:'auto',borderColor:'#dbe3ed'}}>

@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { LEGACY_PROJECT_SCHEDULES } from '../utils/legacyProjectSchedules.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -972,6 +973,7 @@ export default function MainDashboard({
     ),
   );
   const [loading, setLoading] = useState(false);
+  useWorkLoading(loading);
   const [errorMessage, setErrorMessage] = useState('');
   const [noticeRows, setNotices] = useState([]);
   const notices = useMemo(() => {

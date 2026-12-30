@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -899,6 +900,7 @@ export default function OrganizationChart({
   const [profileAccountsLoading, setProfileAccountsLoading] = useState(false);
   const [profileLinksAvailable, setProfileLinksAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [saving, setSaving] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -925,8 +927,8 @@ export default function OrganizationChart({
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState(null);
 
-  const loadNodes = useCallback(async () => {
-    setLoading(true);
+  const loadNodes = useCallback(async (background = false) => {
+    if (background !== true) setLoading(true);
 
     const { data, error } = await supabase
       .from(TABLE_NAME)
@@ -994,12 +996,12 @@ export default function OrganizationChart({
       branchOverridesRef.current = {};
     }
 
-    setLoading(false);
+    if (background !== true) setLoading(false);
   }, []);
 
   useEffect(() => {
-    const handleFocus = () => loadNodes();
-    const initialLoad = window.requestAnimationFrame(handleFocus);
+    const handleFocus = () => loadNodes(true);
+    const initialLoad = window.requestAnimationFrame(() => loadNodes());
     window.addEventListener('focus', handleFocus);
     return () => {
       window.cancelAnimationFrame(initialLoad);
@@ -2501,14 +2503,7 @@ export default function OrganizationChart({
             isPanning || movingBranchParentId ? 'none' : 'auto',
         }}
       >
-        {loading ? (
-          <Stack alignItems="center" justifyContent="center" spacing={1} sx={{ minHeight: 300 }}>
-            <CircularProgress size={28} />
-            <Typography sx={{ color: '#64748b', fontSize: '0.75rem' }}>
-              조직도를 불러오는 중입니다.
-            </Typography>
-          </Stack>
-        ) : nodes.length === 0 ? (
+        {loading ? null : nodes.length === 0 ? (
           <Stack alignItems="center" justifyContent="center" spacing={1.2} sx={{ minHeight: 320, textAlign: 'center' }}>
             <Typography fontWeight={900} color="#334155">
               등록된 조직도 항목이 없습니다.

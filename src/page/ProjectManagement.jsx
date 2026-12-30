@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { changedBuildingRows, formatFloorUnits, parseFloorUnits } from '../utils/projectRegistration.js';
 import { LEGACY_PROJECT_SCHEDULES } from '../utils/legacyProjectSchedules.js';
 import PrintContent from '../print/PrintContent.jsx';
@@ -462,6 +463,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
   const [selectedProjectName, setSelectedProjectName] = useState('');
   const [draft, setDraft] = useState(null);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [saving, setSaving] = useState(false);
   const [editExisting, setEditExisting] = useState(false);
   const [message, setMessage] = useState(EMPTY_MESSAGE);
@@ -957,11 +959,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
           </Box>
 
           <Box sx={{ minHeight: 0, overflowY: 'auto', p: 0.7 }}>
-            {loading && projects.length === 0 ? (
-              <Box sx={{ minHeight: 180, display: 'grid', placeItems: 'center' }}>
-                <CircularProgress size={24} />
-              </Box>
-            ) : projects.length === 0 ? (
+            {loading && projects.length === 0 ? null : projects.length === 0 ? (
               <Box sx={{ py: 5, px: 1.5, textAlign: 'center', color: '#94a3b8' }}>
                 <ApartmentRoundedIcon sx={{ fontSize: 34, mb: 0.5 }} />
                 <Typography sx={{ fontSize: '0.72rem', fontWeight: 800 }}>

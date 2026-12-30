@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useEffect, useRef, useState } from 'react';
 import { usePrintWindow } from '../print/usePrintWindow.js';
 import { flushSync } from 'react-dom';
@@ -27,6 +28,7 @@ export default function LaborStatementSettings({ projectName, canManage, canClos
   const [popup, setPopup] = useState(null);
   usePrintWindow('labor-statement-settings', popup?.window);
   const [loadingRows, setLoadingRows] = useState(false);
+  useWorkLoading(!error && (!ready || loadingRows));
   const popupWindow = useRef(null);
   const focusWorkbook = useRef(null);
   const draftRevision = useRef(0);

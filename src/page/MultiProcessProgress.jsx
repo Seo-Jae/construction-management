@@ -1,5 +1,6 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, CircularProgress, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Tooltip, Typography } from '@mui/material';
 import { Apartment, Tune } from '@mui/icons-material';
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
 import { reportingProcesses } from '../utils/projectProcesses.js';
@@ -1004,6 +1005,7 @@ export default function MultiProcessProgress({
   const [selectedTargetId, setSelectedTargetId] = useState('all');
   const [loading, setLoading] = useState(false);
   const [targetLoading, setTargetLoading] = useState(false);
+  useWorkLoading(loading || targetLoading);
   const [errorMessage, setErrorMessage] = useState('');
   const [targetErrorMessage, setTargetErrorMessage] = useState('');
   const [unitTypeData, setUnitTypeData] = useState({});
@@ -1516,9 +1518,6 @@ export default function MultiProcessProgress({
                 </div>
               )}
             </div>
-            {(loading || targetLoading) && <div className="pc-multi-loading" role="status">
-              <CircularProgress size={24} />진척 현황을 불러오는 중입니다.
-            </div>}
           </section>
         </div>
         {panelOpen && (

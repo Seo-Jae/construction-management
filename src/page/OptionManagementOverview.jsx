@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
 import {
@@ -110,6 +111,7 @@ export default function OptionManagementOverview({
     normalizeSelectionOptionDocument({}),
   );
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [excelLoading, setExcelLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
@@ -711,7 +713,7 @@ export default function OptionManagementOverview({
             position: 'relative',
           }}
         >
-          {(loading || excelLoading) && (
+          {excelLoading && (
             <Box
               sx={{
                 position: 'absolute',
@@ -726,9 +728,7 @@ export default function OptionManagementOverview({
             >
               <CircularProgress size={22} />
               <Typography sx={{ fontSize: '0.75rem', fontWeight: 800 }}>
-                {excelLoading
-                  ? 'Excel을 처리하는 중입니다.'
-                  : `${pageConfig.category}을 불러오는 중입니다.`}
+                Excel을 처리하는 중입니다.
               </Typography>
             </Box>
           )}

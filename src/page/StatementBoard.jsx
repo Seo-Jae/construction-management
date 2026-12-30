@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Refresh from '@mui/icons-material/RefreshRounded';
 import Launch from '@mui/icons-material/OpenInNewRounded';
@@ -59,7 +60,10 @@ export default function StatementBoard({ sortProjects, canAccess, onSelectProjec
   const sequence = useRef({ value: 0 });
   const notify = useDashboardToast();
 
-  const reload = useCallback(async () => {
+  const [foreground, setForeground] = useState(true);
+  useWorkLoading(busy && foreground);
+  const reload = useCallback(async (background = false) => {
+    setForeground(background !== true);
     const id = ++sequence.current.value;
     setBusy(true);
     try {
@@ -83,7 +87,7 @@ export default function StatementBoard({ sortProjects, canAccess, onSelectProjec
   useEffect(() => {
     const counter = sequence.current;
     const firstRead = window.setTimeout(reload, 0);
-    const refresh = () => { if (!document.hidden) reload(); };
+    const refresh = () => { if (!document.hidden) reload(true); };
     window.addEventListener('focus', refresh);
     window.addEventListener('approval-workflow-changed', refresh);
     const timer = window.setInterval(refresh, 60000);

@@ -8,7 +8,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Paper,
   Typography,
 } from '@mui/material';
@@ -56,16 +55,7 @@ const STATUS_CONTENT = {
 };
 
 function LoadingScreen() {
-  return (
-    <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: '#f1f5f9' }}>
-      <Box sx={{ textAlign: 'center' }}>
-        <CircularProgress size={34} />
-        <Typography sx={{ mt: 1.5, color: '#64748b', fontSize: '0.82rem' }}>
-          계정 권한을 확인하고 있습니다.
-        </Typography>
-      </Box>
-    </Box>
-  );
+  return <div hidden data-brand-wait="" />;
 }
 
 function AccountStatusScreen({
@@ -320,6 +310,8 @@ export default function App() {
 
       if (nextSession) {
         const hasExistingProfile = Boolean(userProfileRef.current);
+        // Do not render "approval pending" in the tick before fetchProfile starts.
+        if (!hasExistingProfile) setProfileLoading(true);
 
         /*
           Supabase는 토큰 자동갱신이나 탭/창 복귀 시 인증 이벤트를 다시 발생시킬 수 있습니다.

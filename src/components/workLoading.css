@@ -1,0 +1,14 @@
+.wl-work-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  overflow: hidden;
+}
+.wl-work-wait picture {
+  width: min(560px, 100%, 115vh);
+}
+.wl-work-wait img { display: block; width: 100%; }
+@media print { .wl-work-wait { display: none !important; } }

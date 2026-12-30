@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -2360,6 +2361,7 @@ export default function MaterialInputStatus({
     loading,
     setLoading,
   ] = useState(false);
+  useWorkLoading(loading);
 
   const [
     analyzing,
@@ -4620,7 +4622,6 @@ export default function MaterialInputStatus({
       </header>
 
       {(
-        loading ||
         analyzing ||
         saving
       ) && (

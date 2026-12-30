@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Close, Download, Print, Refresh, TableChartOutlined, ViewSidebarOutlined, Apartment } from '@mui/icons-material';
 import ExcelJS from 'exceljs';
@@ -133,6 +134,7 @@ export default function CompletionSummary({ mode, projectName, processOptions: a
   const table = useRef(null);
   const today = koreaDateKey();
   const { records, targets, loading, error } = useCompleted(projectName, visibleProcesses, mode === 'daily', version);
+  useWorkLoading(loading);
   const processOptions = useMemo(() => reportingProcesses(active, visibleProcesses, records),
     [active, visibleProcesses, records]);
   const goals = useMemo(() => dailyTargets(targets, buildingConfigs, today), [targets, buildingConfigs, today]);
@@ -216,7 +218,7 @@ export default function CompletionSummary({ mode, projectName, processOptions: a
           <small className="pc-push">{mode === 'weekly' && '일요일 ~ 토요일 · '}단위 세대</small>
           <button className="pc-btn" aria-label="상세 보기 전환" aria-expanded={open} onClick={() => setOpen(!open)}><ViewSidebarOutlined /></button>
         </div>
-        {!ready ? <div className="pc-message" role="status">{loading ? '완료 현황을 조회하고 있습니다.' : error ?
+        {!ready ? <div className="pc-message" role="status">{loading ? null : error ?
           '조회 실패 · ' + error : filter ? '표시할 공정을 선택해 주세요.' : '등록된 공정이 없습니다.'}</div> :
           <div className="pc-scroll">
             <table className="pc-table" id="daily-completion-table" ref={table} aria-label={heading}>

@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.87 제보 목록 접수일 한 줄 및 제목 열 폭 조정
@@ -8,7 +9,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -71,6 +71,7 @@ export default function FeedbackCenter({
   const [tab, setTab] = useState(isSuperAdmin ? 'all' : 'mine');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
+  useWorkLoading(loading);
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [attachmentUrls, setAttachmentUrls] = useState([]);
@@ -420,13 +421,6 @@ export default function FeedbackCenter({
             </TableHead>
 
             <TableBody>
-              {loading && (
-                <TableRow>
-                  <TableCell colSpan={columnCount} align="center" sx={{ py: 5 }}>
-                    <CircularProgress size={24} />
-                  </TableCell>
-                </TableRow>
-              )}
 
               {!loading && filteredRows.length === 0 && (
                 <TableRow>

@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
@@ -191,7 +192,10 @@ export default function ApprovalInbox({ title = '결재함' }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const showCounts = inbox.loaded && !loadFailed;
 
-  const loadInbox = useCallback(async () => {
+  const [foreground, setForeground] = useState(true);
+  useWorkLoading(loading && foreground);
+  const loadInbox = useCallback(async (background = false) => {
+    setForeground(background !== true);
     const sequence = ++loadSequence.current;
     setLoading(true);
     try {
@@ -212,15 +216,16 @@ export default function ApprovalInbox({ title = '결재함' }) {
 
   useEffect(() => {
     const initial = window.setTimeout(loadInbox, 0);
-    const timer = window.setInterval(loadInbox, 20 * 1000);
-    window.addEventListener('focus', loadInbox);
-    window.addEventListener('approval-workflow-changed', loadInbox);
+    const refresh = () => loadInbox(true);
+    const timer = window.setInterval(refresh, 20 * 1000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('approval-workflow-changed', refresh);
     return () => {
       loadSequence.current += 1;
       window.clearTimeout(initial);
       window.clearInterval(timer);
-      window.removeEventListener('focus', loadInbox);
-      window.removeEventListener('approval-workflow-changed', loadInbox);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('approval-workflow-changed', refresh);
     };
   }, [loadInbox]);
 

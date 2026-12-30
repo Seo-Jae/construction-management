@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { confirmAction } from '../utils/erpFeedback.js';
 import { getPackedTypeExceptionRowCount } from '../utils/buildingTypeFooter.js';
 import { fetchProjectUnitTypes, resolveUnitType } from '../utils/projectUnitTypes.js';
@@ -1154,6 +1155,7 @@ export default function ProgressInput({
     targetLoading,
     setTargetLoading,
   ] = useState(false);
+  useWorkLoading(targetLoading);
 
   const [
     targetSaving,

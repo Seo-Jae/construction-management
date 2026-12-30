@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { fetchReportDocuments, toApprovalRequest } from '../utils/reportDocuments.js';
@@ -85,7 +86,10 @@ export default function ReportDocumentList({
     };
   }, [reportType]);
 
-  const loadDocuments = useCallback(async () => {
+  const [foreground, setForeground] = useState(true);
+  useWorkLoading(loading && foreground);
+  const loadDocuments = useCallback(async (background = false) => {
+    setForeground(background !== true);
     if (!projectName) return;
 
     const id = ++requestId.current;
@@ -125,8 +129,8 @@ export default function ReportDocumentList({
   useEffect(() => {
     const initial = window.setTimeout(loadDocuments, 0);
 
-    const handleChanged = () => loadDocuments();
-    const timer = window.setInterval(loadDocuments, 30 * 1000);
+    const handleChanged = () => loadDocuments(true);
+    const timer = window.setInterval(handleChanged, 30 * 1000);
 
     window.addEventListener('focus', handleChanged);
     window.addEventListener('report-documents-changed', handleChanged);

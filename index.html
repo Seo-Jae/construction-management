@@ -2,6 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/desktop/chrome/brand.css" />
 
     <link rel="icon" type="image/png" sizes="128x128" href="/wooklim-favicon.png" />
 
@@ -48,6 +49,12 @@
   </head>
   <body>
     <div id="root"></div>
+    <div class="wl-brand-wait" role="status" aria-label="욱림건설 ERP 연결 중">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="/desktop/chrome/brand-still.png" />
+        <img src="/desktop/chrome/brand.gif" alt="" />
+      </picture>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

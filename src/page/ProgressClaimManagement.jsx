@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { printTable } from '../print/tables.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { confirmIn } from '../utils/erpFeedback.js';
@@ -957,6 +958,7 @@ export default function ProgressClaimManagement({
   }, [boardLaunch]);
   const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose, dashboardScale);
   const excel = Boolean(sheet), detailed = !excel && view === 'detail';
+  useWorkLoading(!excel && (initializing || loading || listLoading));
   const editorWindow = sheet?.win ?? window;
   usePrintWindow('payment-claim', sheet?.win);
   const openWorksheet = () => openWindow();

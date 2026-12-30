@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -2937,6 +2938,7 @@ export default function LaborContractManagement({ projectName = '' }) {
     );
 
   const loading = loadingReports || loadingStoredRows;
+  useWorkLoading(loading || !accessChecked);
   const alerts = [
     analyzedWorkers.length > summary.total && '출력 일보에 추가 인원이 있습니다. 작성 대상 반영을 눌러 주세요.',
     summary.warning > 0 && ('미작성·반려 ' + summary.warning + '명'),
@@ -2993,19 +2995,6 @@ export default function LaborContractManagement({ projectName = '' }) {
             onClick={() => setRefreshKey(prev => prev + 1)}><RefreshRoundedIcon /></IconButton>
         </div>
       </div>
-
-      {!accessChecked && (
-        <Alert
-          severity="info"
-          icon={
-            <CircularProgress
-              size={18}
-            />
-          }
-        >
-          노임관리 현장 접근권한을 확인하고 있습니다.
-        </Alert>
-      )}
 
       {accessChecked &&
         !accessInfo && (
@@ -3065,7 +3054,7 @@ export default function LaborContractManagement({ projectName = '' }) {
                 </select>
               </div>
             </div>
-            {loading ? <div className="wf-loading" role="status"><CircularProgress size={20} />계약 대상자를 불러오는 중입니다.</div> : (
+            {loading ? null : (
               <div className="wf-grid">
                 <table className="wf-table lc-table" aria-label="근로계약 작성 대상자">
                   <colgroup><col /><col /><col className="lc-kind" /><col /><col /></colgroup>

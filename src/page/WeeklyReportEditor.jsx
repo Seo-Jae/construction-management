@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PrintContent from '../print/PrintContent.jsx';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
@@ -256,6 +257,7 @@ export default function WeeklyReportEditor({
   const [refreshCount, setRefreshCount] = useState(0);
   const [progressLoaded, setProgressLoaded] = useState(false);
   const [loading, setLoading] = useState(Boolean(userProfile?.project_name));
+  useWorkLoading(loading);
   const [errorMessage, setErrorMessage] = useState('');
   const [completing, setCompleting] = useState(false);
   const [highlightedLineIds, setHighlightedLineIds] = useState(() =>

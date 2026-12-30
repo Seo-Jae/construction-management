@@ -1,4 +1,5 @@
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import WorkLoadingScope from './components/WorkLoadingScope.jsx';
 import { printMode } from './print/layout.js';
 import { prepareWorkspacePrint, clearWorkspacePrint } from './print/workspace.js';
 import PrintSettings from './print/PrintSettings.jsx';
@@ -1411,10 +1412,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
   // The dashboard uses a summary. Per-unit worker details belong only to the input grid.
   const progressInputProject = (allowed || finishing) && currentView === 'progress-input' ? activeProjectName : '';
+  const [readingProgress, setReadingProgress] = useState(false);
   useEffect(() => {
     if (!progressInputProject || !selectedProcess) return;
     let active = true;
     const fetchUnitProgress = async () => {
+      setReadingProgress(true);
       try {
         /*
           Supabase REST 조회는 프로젝트 설정에 따라 한 번에
@@ -1448,12 +1451,15 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         if (active) {
           console.error('공정 데이터 전체 조회 오류:', error);
         }
+      } finally {
+        if (active) setReadingProgress(false);
       }
     };
 
     fetchUnitProgress();
     return () => {
       active = false;
+      setReadingProgress(false);
       setUnitProgressData({});
       setUnitProgressProjectName('');
       setUnitProgressProcess('');
@@ -2438,22 +2444,20 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitle(workspaceView);
 
   if (!publication.ready) {
+    if (!publication.failed) return <div hidden data-brand-wait="" />;
     return <Box role="status" sx={{minHeight:'70vh',display:'grid',placeContent:'center',textAlign:'center',gap:1.5}}>
-      {publication.failed ? <>
         메뉴 설정을 불러오지 못했습니다.
         <Button variant="outlined" onClick={publication.reload}>다시 불러오기</Button>
         <Button onClick={onLogout}>로그아웃</Button>
-      </> : '메뉴 설정 확인 중…'}
     </Box>;
   }
 
   if (registryNames === null) {
+    if (!registryFailed) return <div hidden data-brand-wait="" />;
     return <Box sx={{ p: 3 }} role="status">
-      {registryFailed ? <>
         현장 목록을 불러오지 못했습니다.
         <Button variant="outlined" onClick={() => setStartupRetry(count => count + 1)}>다시 불러오기</Button>
         <Button onClick={onLogout}>로그아웃</Button>
-      </> : '현장 목록 확인 중…'}
     </Box>;
   }
 
@@ -2828,6 +2832,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           data-erp-print-project={allowed ? activeProjectName : ''}
           className={isDashboard ? 'erp-workspace' : isWorkPage ? 'erp-work-content' : undefined}
           sx={{
+            position: 'relative',
             px: 2,
             pb: 2,
             pt: 1,
@@ -2844,6 +2849,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                 : 'hidden',
           }}
         >
+          <WorkLoadingScope pageKey={JSON.stringify([pageKey, workspaceView, selectedProcess && progressInputProject ? selectedProcess : ''])}
+            pending={!!((progressInputProject && readingProgress) ||
+              (needsReportHistory && activeProjectName && savedDataProject !== activeProjectName && reportLoadError !== activeProjectName))}>
           {!allowed && !finishing ? (
             <Typography sx={{p:3,textAlign:'center',color:'var(--erp-muted)'}} role="status">
               {!runtimeAccessReady ? '접근 권한을 확인하고 있습니다.' : '현재 열 수 없는 메뉴입니다. 왼쪽에서 다른 메뉴를 선택해 주세요.'}
@@ -3053,7 +3061,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   setReportLoadError('');
                   setReportRetry(n => n + 1);
                 }}>다시 조회</Button></>
-              ) : '출력일보를 불러오는 중입니다.'}
+              ) : null}
             </Box>
           )}
           {currentView === 'daily' && activeProjectName && savedDataProject === activeProjectName && (
@@ -3374,6 +3382,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             )}
             </>
           )}
+          </WorkLoadingScope>
         </Box>
       </Box>
       </StaffAlertsProvider>

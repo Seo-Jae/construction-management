@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useMemo, useState } from 'react';
 import { Alert, Button, IconButton } from '@mui/material';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
@@ -50,6 +51,7 @@ export default function MonthlyWorkerStatus({
   const [job, setJob] = useState('');
   const [selected, setSelected] = useState(null);
   const directory = useWorkforceDirectory(projectName, 'monthly');
+  useWorkLoading(directory.loading);
   const today = formatYYMMDD(todayMidnight);
   const month = viewMonth + 1;
   const { days, workers } = useMemo(() => buildMonth(viewYear, viewMonth, savedData, directory.index, projectName),

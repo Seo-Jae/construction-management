@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useState, useEffect, useRef } from 'react';
 import { Button, Checkbox, IconButton } from '@mui/material';
 import { ArrowUpward, ArrowDownward, Refresh, FileDownloadOutlined, SaveOutlined } from '@mui/icons-material';
@@ -75,6 +76,7 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
   const [office,setOffice]=useState(0);
   const pane=useRef(null);
   const ready=info?.week===week&&info?.reload===reload;
+  useWorkLoading(!ready && !error);
   const navigate=useDraftGuard({title:'주간 업무 총괄',detail:date,dirty:ready&&dirty&&!readOnly,busy,save});
   useEffect(()=>{
     let active=true;

@@ -1,5 +1,6 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, CircularProgress, IconButton } from '@mui/material';
+import { Alert, IconButton } from '@mui/material';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import History from '@mui/icons-material/History';
 import Refresh from '@mui/icons-material/Refresh';
@@ -77,6 +78,7 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
   const month = todayMidnight.getMonth();
   const months = useMemo(() => recentMonths(year, month), [year, month]);
   const loading = !result || result.refresh !== refresh || result.scope !== scope;
+  useWorkLoading(loading);
   const workers = result?.workers;
 
   useEffect(() => {
@@ -121,7 +123,7 @@ export default function CumulativeWorkerStatus({ projectScope, userRole, todayMi
           <IconButton size="small" aria-label="새로고침" onClick={() => setRefresh(n => n + 1)} disabled={loading}><Refresh /></IconButton>
         </div>
       </div>
-      {loading ? <div role="status" className="wf-loading"><CircularProgress size={20} />누계 투입 내역을 불러오는 중입니다.</div>
+      {loading ? null
         : result.error ? <Alert severity="error">누계 투입 내역을 불러오지 못했습니다. 현장 선택과 조회 권한을 확인한 뒤 다시 시도해 주세요.</Alert>
         : <div className="wf-split">
           <section className="wf-card">

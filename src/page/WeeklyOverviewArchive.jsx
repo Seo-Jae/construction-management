@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import React, {
   useCallback,
   useEffect,
@@ -8,7 +9,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Divider,
   Paper,
   Typography,
@@ -574,6 +574,7 @@ export default function WeeklyOverviewArchive({
 
   const [loading, setLoading] =
     useState(true);
+  useWorkLoading(loading);
 
   const [
     errorMessage,
@@ -839,31 +840,7 @@ export default function WeeklyOverviewArchive({
             overflowY: 'auto',
           }}
         >
-          {loading ? (
-            <Box
-              sx={{
-                minHeight: 220,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent:
-                  'center',
-                gap: 0.7,
-              }}
-            >
-              <CircularProgress
-                size={18}
-              />
-
-              <Typography
-                sx={{
-                  color: '#64748b',
-                  fontSize: '0.7rem',
-                }}
-              >
-                저장본을 불러오는 중입니다.
-              </Typography>
-            </Box>
-          ) : filteredItems.length ===
+          {loading ? null : filteredItems.length ===
             0 ? (
             <Box
               sx={{

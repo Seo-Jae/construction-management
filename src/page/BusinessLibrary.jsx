@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import PrintContent from '../print/PrintContent.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
@@ -206,6 +207,7 @@ export default function BusinessLibrary({
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
+  useWorkLoading(loading);
   const [message, setMessage] = useState(null);
   const [toast, setToast] = useState(null);
   const [expandedCategories, setExpandedCategories] = useState([]);
@@ -1163,9 +1165,7 @@ export default function BusinessLibrary({
             </Button>
           </Box>
           <Box sx={{ flex:1, minHeight:0, overflowY:'auto', position:'relative' }}>
-            {loading ? (
-              <Stack alignItems="center" justifyContent="center" sx={{ position:'absolute', inset:0, minHeight:180 }}><CircularProgress size={28} /></Stack>
-            ) : visibleFolders.length === 0 ? (
+            {loading ? null : visibleFolders.length === 0 ? (
               <Box sx={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', px:2 }}>
                 <Stack alignItems="center" justifyContent="center" spacing={1} sx={{ textAlign:'center', color:'#94a3b8' }}>
                   <DescriptionOutlinedIcon sx={{ fontSize:46 }} />

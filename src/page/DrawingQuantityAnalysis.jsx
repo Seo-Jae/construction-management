@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -6133,6 +6134,7 @@ export default function DrawingQuantityAnalysis({ projectName, userProfile }) {
   const [openingEditor, setOpeningEditor] = useState(null);
   const [lightweightWallZones, setLightweightWallZones] = useState([]);
   const [lightweightWallZonesLoading, setLightweightWallZonesLoading] = useState(false);
+  useWorkLoading(drawingLoading || settingsLoading || roomSettingsLoading || openingSettingsLoading || lightweightWallZonesLoading);
   const [lightweightWallZonesSaving, setLightweightWallZonesSaving] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -7106,7 +7108,7 @@ export default function DrawingQuantityAnalysis({ projectName, userProfile }) {
             >
               {analyzing ? '도면 분석 중' : drawingSaving ? '도면 저장 중' : 'DXF 업로드·저장'}
             </Button>
-            {(analyzing || drawingSaving || drawingLoading || settingsLoading) && <CircularProgress size={22} />}
+            {(analyzing || drawingSaving) && <CircularProgress size={22} />}
             {currentDrawing && <Chip size="small" color="success" label="저장됨" />}
           </Box>
         </Box>

@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 // v52.48.5.44.113 기준계정 권한 비교·복사
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {SignupDecision,SignupDelegation} from '../components/SignupReview.jsx';
@@ -343,6 +344,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [processingId, setProcessingId] = useState('');
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');

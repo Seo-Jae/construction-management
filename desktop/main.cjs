@@ -341,13 +341,26 @@ async function createMainWindow() {
   pageView = new WebContentsView({ webPreferences: { ...preferences, preload: notificationPreload } });
   mainWindow.contentView.addChildView(pageView);
   mainWindow.contentView.addChildView(chromeView);
+  // Cover the network/bootstrap gap with the bundled artwork. Only the
+  // initial navigation uses it, never history, focus, or background updates.
+  let starting = false;
+  let startupTimer;
   const layout = () => {
     if (mainWindow.isDestroyed()) return;
     const [width, height] = mainWindow.getContentSize();
     const y = integrated ? 0 : CHROME_HEIGHT;
     pageView.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
-    if (!integrated) chromeView.setBounds({ x: 0, y: 0, width, height: CHROME_HEIGHT });
+    if (!integrated) chromeView.setBounds({ x: 0, y: 0, width, height: starting ? height : CHROME_HEIGHT });
   };
+  const endStartup = () => {
+    clearTimeout(startupTimer);
+    if (!starting) return;
+    starting = false;
+    layout();
+  };
+  pageView.webContents.once('dom-ready', endStartup);
+  pageView.webContents.once('did-stop-loading', endStartup);
+  pageView.webContents.once('render-process-gone', endStartup);
   const syncZoom = () => {
     if (integrated && !pageView.webContents.isDestroyed()) {
       pageView.webContents.send('desktop-frame-zoom', pageView.webContents.getZoomFactor());
@@ -358,6 +371,7 @@ async function createMainWindow() {
   const setIntegrated = value => {
     if (mainWindow.isDestroyed() || pageView.webContents.isDestroyed() || integrated === value) return;
     integrated = value;
+    if (integrated) endStartup();
     downloads.reset();
     // A covered local title bar can still claim native drag hits. Detach it
     // synchronously before placing the ERP controls at the top of the window.
@@ -407,6 +421,10 @@ async function createMainWindow() {
     pageView.webContents.on('render-process-gone', () => { if (!mainWindow.isDestroyed()) void pageView.webContents.loadFile(path.join(__dirname, 'offline.html')); });
   }
   await chromeView.webContents.loadFile(path.join(__dirname, 'chrome/index.html'));
+  startupTimer = setTimeout(() => {
+    starting = true;
+    layout();
+  }, 301);
   if (!smoke) {
     const modePath = path.join(app.getPath('userData'), 'window-mode');
     let maximized = false;

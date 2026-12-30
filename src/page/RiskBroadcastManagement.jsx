@@ -1,3 +1,4 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -78,6 +79,7 @@ export default function RiskBroadcastManagement({
   onMessage,
 }) {
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [saving, setSaving] = useState(false);
   const [capability, setCapability] = useState({
     role: '',
@@ -378,29 +380,7 @@ export default function RiskBroadcastManagement({
     await loadData(true);
   };
 
-  if (loading) {
-    return (
-      <Paper
-        variant="outlined"
-        sx={{
-          py: 10,
-          textAlign: 'center',
-          borderColor: '#cbd5e1',
-        }}
-      >
-        <CircularProgress size={32} />
-        <Typography
-          sx={{
-            mt: 1.5,
-            color: '#64748b',
-            fontSize: '0.78rem',
-          }}
-        >
-          중점위험요인을 불러오고 있습니다.
-        </Typography>
-      </Paper>
-    );
-  }
+  if (loading) return null;
 
   const canAdd =
     capability.can_publish_common ||

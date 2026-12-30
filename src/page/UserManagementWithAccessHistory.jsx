@@ -1,10 +1,10 @@
+import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Paper,
   Table,
   TableBody,
@@ -95,6 +95,7 @@ const keepLatestAccessRowPerUser = (sourceRows) => {
 function AccessHistoryPanel() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  useWorkLoading(loading);
   const [errorMessage, setErrorMessage] = useState('');
 
   const loadRows = useCallback(async ({ silent = false } = {}) => {
@@ -191,23 +192,7 @@ function AccessHistoryPanel() {
           boxShadow: 'none',
         }}
       >
-        {loading ? (
-          <Box
-            sx={{
-              height: '100%',
-              minHeight: 220,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-            }}
-          >
-            <CircularProgress size={24} />
-            <Typography variant="body2" color="text.secondary">
-              접속기록을 불러오고 있습니다.
-            </Typography>
-          </Box>
-        ) : (
+        {loading ? null : (
           <TableContainer sx={{ height: '100%' }}>
             <Table
               stickyHeader
