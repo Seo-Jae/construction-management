@@ -422,8 +422,6 @@ async function createMainWindow() {
     if (maximized) mainWindow.maximize();
     mainWindow.show();
   }
-  await pageView.webContents.loadURL(home).catch(error => { if (smoke) throw error; });
-  pageView.webContents.focus();
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
@@ -464,6 +462,13 @@ else {
       autoUpdater: require('electron-updater').autoUpdater,
       enabled: app.isPackaged && !smoke,
       publish: publishUpdateState,
+      isCurrentRelease: async () => {
+        const response = await net.fetch(PROGRAM_RELEASES, {
+          headers: { Accept: 'application/json' }, credentials: 'omit',
+          cache: 'no-store', signal: AbortSignal.timeout(10000),
+        });
+        return response.ok && (await response.json()).tag_name === `v${app.getVersion()}`;
+      },
       confirmRestart: async version => {
         const answer = await dialog.showMessageBox(mainWindow, { type: 'question', title: '프로그램 업데이트',
           message: `${version} 버전으로 지금 업데이트하시겠습니까?`,
@@ -512,14 +517,11 @@ else {
       },
       reload: () => { if (!pageView.webContents.isDestroyed()) pageView.webContents.reloadIgnoringCache(); },
     });
+    if (!smoke) createUpdater.watchUpdates({ mainWindow, webUpdater, programUpdater: app.isPackaged ? updater : null });
+    await pageView.webContents.loadURL(home).catch(error => { if (smoke) throw error; });
+    pageView.webContents.focus();
     pageView.webContents.on('did-finish-load', () => void webUpdater.loadedPage());
-    mainWindow.on('focus', () => void webUpdater.check());
     await webUpdater.loadedPage();
-    if (!smoke) setInterval(() => void webUpdater.check(), 30000).unref();
-    if (app.isPackaged && !smoke) {
-      setTimeout(() => void updater.check(), 12000).unref();
-      setInterval(() => void updater.check(), 4 * 60 * 60 * 1000).unref();
-    }
     if (smoke) await require('./tests/smoke.cjs')({ app, mainWindow, chromeView, home, contents: pageView.webContents, pageView, tray, notifications, printPreviews, webUpdater, updater, publishUpdateState, applicationMenu });
   }).catch(error => {
     if (smoke) { process.stderr.write(`${error.stack}\n`); app.exit(1); }

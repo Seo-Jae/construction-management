@@ -119,6 +119,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     const bar = chromeView.webContents;
     await waitFor(() => bar.executeJavaScript(`document.getElementById('update-status').textContent === '${label}'`));
     await waitFor(async () => (await bar.executeJavaScript("getComputedStyle(document.getElementById('update-status')).backgroundColor")) === color);
+    if (phase === 'ready') await capture('important-update.png', bar);
     await bar.executeJavaScript("document.getElementById('update-status').click()");
     await waitFor(() => phase === 'ready' ? programClicks === 1 : webClicks === 1);
   }
@@ -141,7 +142,14 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
           bar.className = 'erp-bar'; bar.dataset.windowBar = '';
           const button = document.createElement('button');
           button.dataset.windowCommand = 'update';
-          button.style.cssText = 'position:fixed;top:0;right:290px;width:96px;height:34px;z-index:99999';
+          button.className = 'erp-screen-update';
+          button.style.cssText = 'position:fixed;top:0;right:290px;width:96px;height:34px;z-index:99999;border:0';
+          for (const [kind, text] of [['available', '일반 업데이트'], ['important', '중요 업데이트']]) {
+            const label = document.createElement('span');
+            label.dataset.updateLabel = kind;
+            label.textContent = text;
+            button.append(label);
+          }
           const recent = document.createElement('button');
           recent.dataset.windowCommand = 'recentDownloads';
           recent.style.cssText = 'position:fixed;top:0;right:190px;width:38px;height:38px;z-index:99999';
@@ -185,6 +193,14 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     await waitFor(() => contents.executeJavaScript('window.pressedBusy'));
     setUpdates('ready');
     await waitFor(() => contents.executeJavaScript('document.querySelector("[data-window-command=update]").title.includes("재시작")'));
+    assert.equal(await contents.executeJavaScript(`(() => {
+      const button = document.querySelector('[data-window-command=update]');
+      const label = button.querySelector('[data-update-label=important]');
+      return getComputedStyle(button).backgroundColor === 'rgb(199, 46, 56)' &&
+        getComputedStyle(label).visibility === 'visible' && label.getBoundingClientRect().width > 0 &&
+        getComputedStyle(button.querySelector('[data-update-label=available]')).visibility === 'hidden' &&
+        button.getAttribute('aria-disabled') === 'false' && button.scrollWidth <= button.clientWidth;
+    })()`), true, 'Important update is visible, enabled and unclipped at ' + scale);
     await clickNotice(['mouseUp']);
     await waitFor(() => contents.executeJavaScript('window.releasedBusy'));
     assert.deepEqual([webClicks, programClicks], previous, 'Downloading never starts either action');

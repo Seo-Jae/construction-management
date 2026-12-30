@@ -1,5 +1,5 @@
 // Only the local application shell controls updates; no URL or token comes from the web page.
-module.exports = function createUpdater({ autoUpdater, enabled, publish, confirmRestart, requestRestart, notifyResult = async () => {} }) {
+module.exports = function createUpdater({ autoUpdater, enabled, publish, confirmRestart, requestRestart, notifyResult = async () => {}, isCurrentRelease }) {
   let state = { phase: 'idle' };
   let checkRequest = null;
   let confirming = false;
@@ -15,11 +15,21 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
   autoUpdater.on('update-not-available', () => send({ phase: 'current' }));
   autoUpdater.on('update-downloaded', info => send({ phase: 'ready', version: info.version, percent: 100 }));
   autoUpdater.on('error', () => send({ phase: 'error' }));
-  function check() {
+  function check({ automatic = false } = {}) {
     if (!enabled) { send({ phase: 'development' }); return Promise.resolve(); }
     if (checkRequest) return checkRequest;
     if (['ready', 'installing'].includes(state.phase)) return Promise.resolve();
     checkRequest = Promise.resolve().then(async () => {
+      // Skip the feed and installer manifest only on an exact tag match. If the
+      // lightweight check fails, the existing updater still gets the final say.
+      if (automatic && isCurrentRelease) {
+        let current = false;
+        try { current = await isCurrentRelease(); } catch { /* fall through */ }
+        if (current) {
+          if (state.phase !== 'current') send({ phase: 'current' });
+          return;
+        }
+      }
       const result = await autoUpdater.checkForUpdates();
       if (result?.downloadPromise) await result.downloadPromise;
     }).catch(() => send({ phase: 'error' })).finally(() => { checkRequest = null; });
@@ -43,6 +53,24 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
     autoUpdater.quitAndInstall(true, true);
   }
   return { check, activate, installDownloaded, getState: () => state };
+};
+
+// The main process keeps checking while the window is minimized or in the tray.
+// The web check at startup is handled by loadedPage() after ERP navigation.
+module.exports.watchUpdates = function watchUpdates({ mainWindow, webUpdater, programUpdater }) {
+  const checkProgram = () => { void programUpdater?.check({ automatic: true }); };
+  const checkBoth = () => {
+    checkProgram();
+    void webUpdater.check();
+  };
+  mainWindow.on('focus', checkBoth);
+  const timer = setInterval(checkBoth, 30_000);
+  timer.unref();
+  mainWindow.once('closed', () => {
+    clearInterval(timer);
+    mainWindow.removeListener('focus', checkBoth);
+  });
+  checkProgram();
 };
 
 // Both title bars use the same priority. The explicit commands in More stay independent.
