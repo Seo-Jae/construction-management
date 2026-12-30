@@ -1,9 +1,8 @@
-import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import { BrandWait, ErpWindowBar, WindowUpdate, drawerWidth } from './components/ErpWindowBar.jsx';
 import WorkLoadingScope from './components/WorkLoadingScope.jsx';
 import { printMode } from './print/layout.js';
 import { prepareWorkspacePrint, clearWorkspacePrint } from './print/workspace.js';
 import PrintSettings from './print/PrintSettings.jsx';
-import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import {SignupInbox} from './components/SignupReview.jsx';
 import BuildingStartup from './components/BuildingStartup.jsx';
 import { buildingStartup } from './utils/buildingStartup.js';
@@ -32,7 +31,6 @@ import { dailyWorkerOptions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.12 옵션관리 메뉴·골구도 기본화면
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AppBar,
   Autocomplete,
   Box,
   Button,
@@ -49,8 +47,6 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
@@ -118,7 +114,6 @@ import Guide from './page/Guide.jsx';
 import FeedbackCenter from './page/FeedbackCenter.jsx';
 import BusinessLibrary from './page/BusinessLibrary.jsx';
 
-const drawerWidth = 'clamp(188px, 18vw, 240px)';
 const SUPABASE_PAGE_SIZE = 1000;
 
 const ALL_PROJECTS_OPTION = '전체현장';
@@ -397,12 +392,6 @@ const resolveUserRole = (profile) => {
 
 export default function Dashboard({ user, userProfile, onLogout }) {
   const [entrance, setEntrance] = useState('pending');
-  useEffect(() => {
-    // The Windows shell uses its local title bar on sign-in and offline pages.
-    const syncFrame = () => window.dispatchEvent(new Event('wooklim-frame-change'));
-    syncFrame();
-    return syncFrame;
-  }, [entrance]);
   const [mainHeaderContainer, setMainHeaderContainer] = useState(null);
   const [progressActions, setProgressActions] = useState(null);
   const dashboardScaleStorageKey = `${DASHBOARD_SCALE_STORAGE_KEY}:${
@@ -2444,7 +2433,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitle(workspaceView);
 
   if (!publication.ready) {
-    if (!publication.failed) return <div hidden data-brand-wait="" />;
+    if (!publication.failed) return <BrandWait />;
     return <Box role="status" sx={{minHeight:'70vh',display:'grid',placeContent:'center',textAlign:'center',gap:1.5}}>
         메뉴 설정을 불러오지 못했습니다.
         <Button variant="outlined" onClick={publication.reload}>다시 불러오기</Button>
@@ -2453,7 +2442,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   }
 
   if (registryNames === null) {
-    if (!registryFailed) return <div hidden data-brand-wait="" />;
+    if (!registryFailed) return <BrandWait />;
     return <Box sx={{ p: 3 }} role="status">
         현장 목록을 불러오지 못했습니다.
         <Button variant="outlined" onClick={() => setStartupRetry(count => count + 1)}>다시 불러오기</Button>
@@ -2525,21 +2514,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         severity={dashboardToast?.severity}
         onClose={() => setDashboardToast(null)}
       />
-      <AppBar
-        position="absolute"
-        className="erp-bar"
-        data-window-bar=""
-        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}
-        elevation={0}
-      >
-        <Toolbar disableGutters>
-          <Box className="erp-brand" sx={{ width: open ? drawerWidth : 72 }}>
-            <img src="/images/wooklim-logo-transparent.png" alt="욱림건설" />
-            {open && <strong>욱림건설 ERP</strong>}
-            <IconButton aria-label={open ? '메뉴 접기' : '메뉴 펼치기'} onClick={toggleDrawer}>
-              {open ? <ChevronLeftRoundedIcon /> : <ChevronRightRoundedIcon />}
-            </IconButton>
-          </Box>
+      <ErpWindowBar expanded={open} onToggle={toggleDrawer}>
           <Button
             id="management-area-button"
             aria-controls={managementMenuAnchor ? 'management-area-menu' : undefined}
@@ -2642,12 +2617,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <span className="erp-current-site" title={activeProjectName}>{activeProjectName}</span>}
           <Box ref={setMainHeaderContainer} className={isDashboard || isWorkPage ? 'erp-tools is-overview' : 'erp-tools'} />
 
-          <Button className="erp-screen-update" data-window-command="update" size="small" aria-live="polite" aria-atomic="true">
-            <span data-update-label="current">최신 버전</span>
-            <span data-update-label="unknown">업데이트 확인</span>
-            <span data-update-label="available">일반 업데이트</span>
-            <span data-update-label="important">중요 업데이트</span>
-          </Button>
+          <WindowUpdate />
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
             {allowed && <PrintSettings mode={printMode(workspaceView)} key={workspaceView} />}
             <span className="erp-scale-anchor">
@@ -2709,20 +2679,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               </IconButton>
             </Tooltip>
           </Box>
-          <div className="erp-window-tools">
-            <Tooltip disableInteractive title="최근 다운로드 (Ctrl+J)">
-              <IconButton aria-label="최근 다운로드" data-window-command="recentDownloads">
-                <FileDownloadOutlinedIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip disableInteractive title="더보기 · 새로고침, 인쇄, PDF 저장, 업데이트">
-              <IconButton aria-label="프로그램 더보기" aria-haspopup="menu" data-window-command="menu">
-                <MoreHorizIcon />
-              </IconButton>
-            </Tooltip>
-          </div>
-        </Toolbar>
-      </AppBar>
+      </ErpWindowBar>
 
       <Drawer
         className={open ? 'erp-nav' : 'erp-nav is-closed'}

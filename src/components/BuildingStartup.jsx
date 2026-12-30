@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BrandWait } from './ErpWindowBar.jsx';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import { ApartmentOutlined, ArrowForward, LogoutOutlined } from '@mui/icons-material';
 import BuildingInitialSetupDialog from './BuildingInitialSetupDialog.jsx';
@@ -7,7 +8,7 @@ import './BuildingStartup.css';
 export default function BuildingStartup({ status, projectName, onLogout, onRetry, onSaved }) {
   const [editing, setEditing] = useState(false);
   if (status === 'checking') {
-    return <div hidden data-brand-wait="" />;
+    return <BrandWait />;
   }
   const failed = status === 'retry';
   if (!failed && editing) {

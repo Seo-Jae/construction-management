@@ -19,10 +19,11 @@ module.exports = async ({ mainWindow, pageView, contents, output }) => {
         const account = sheet.querySelector('.signin-account').getBoundingClientRect();
         const news = sheet.querySelector('.signin-news').getBoundingClientRect();
         const rect = sheet.getBoundingClientRect();
+        const barHeight = document.querySelector('.erp-entry-bar')?.getBoundingClientRect().height ?? 0;
         return {
-          width: innerWidth, height: innerHeight,
+          width: innerWidth, height: innerHeight, barHeight,
           centered: Math.abs(rect.x + rect.width / 2 - innerWidth / 2) < 2 &&
-                    Math.abs(rect.y + rect.height / 2 - innerHeight / 2) < 2,
+                    Math.abs(rect.y + rect.height / 2 - (innerHeight + barHeight) / 2) < 2,
           split: Math.abs(account.right - news.left) < 1 && account.top === news.top,
           scroll: document.documentElement.scrollHeight > innerHeight + 1 ||
                   document.documentElement.scrollWidth > innerWidth + 1,
@@ -43,7 +44,8 @@ module.exports = async ({ mainWindow, pageView, contents, output }) => {
       await fs.writeFile(path.join(output, name + '.png'), image.toPNG());
       console.log(JSON.stringify({ name, layout, output }));
       assert.ok(!image.isEmpty());
-      assert.equal(pageView.getBounds().y, 54);
+      assert.equal(pageView.getBounds().y, 0);
+      assert.ok(Math.abs(layout.barHeight * zoom - 54) < 1);
       assert.ok(Math.abs(contents.getZoomFactor() - zoom) < 0.001);
       assert.ok(layout.centered && layout.split && !layout.scroll);
       assert.deepEqual(layout.clipped, []);

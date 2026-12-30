@@ -12,9 +12,6 @@ document.querySelectorAll('[data-action]').forEach(button => {
 });
 window.desktopChrome.onState(state => {
   document.body.dataset.state = state;
-  // An occluded WebContentsView can keep its old viewport after setBounds.
-  // Release the startup image even when Chromium defers the resize.
-  if (state !== 'loading') document.querySelector('.wl-brand-wait').hidden = true;
   document.getElementById('connection-label').textContent = { loading: '불러오는 중', ready: '연결됨', offline: '연결 확인' }[state];
 });
 window.desktopChrome.onUpdate(notice => {

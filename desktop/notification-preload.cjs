@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Older clients depend on detaching the bar at logout to clear download history.
+// Only the main view with explicit login/workspace transitions opts in.
+const supportsEntryBar = process.argv.includes('--wooklim-entry-bar');
+if (supportsEntryBar) contextBridge.exposeInMainWorld('desktopEntryBar', true);
+
 // No native action function is exposed to the page. Only a trusted click
 // on a frame button can open the native menu or request update confirmation.
 ipcRenderer.on('desktop-frame-zoom', (_event, factor) => {
@@ -22,11 +27,27 @@ ipcRenderer.on('desktop-frame-update', (_event, notice) => {
 });
 window.addEventListener('wooklim-frame-change', () => {
   const root = document.documentElement;
-  const active = Boolean(document.querySelector('.erp-bar[data-window-bar]'));
+  const bar = document.querySelector('.erp-bar[data-window-bar]');
+  const active = Boolean(bar);
   root.toggleAttribute('data-desktop-frame', active);
   root.toggleAttribute('data-desktop-downloads', active);
-  ipcRenderer.send('desktop-frame-mounted', active);
+  ipcRenderer.send('desktop-frame-mounted', active, bar?.dataset.windowBar === 'entry');
 });
+// DOMContentLoaded can precede session restoration. Wait until the ERP has
+// committed actual content, including an account notice or a recovery screen.
+if (supportsEntryBar) window.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('root');
+  if (!root) return;
+  const ready = () => {
+    if (root.querySelector(':scope > [data-brand-wait]') ||
+        !root.querySelector(':scope > :not(.erp-bar, [hidden])')) return;
+    observer.disconnect();
+    ipcRenderer.send('desktop-startup-ready');
+  };
+  const observer = new MutationObserver(ready);
+  observer.observe(root, { childList: true });
+  ready();
+}, { once: true });
 // A press begun during a download or on a different notice must not request a restart.
 function rememberUpdate(event) {
   if (!event.isTrusted) return;

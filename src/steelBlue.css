@@ -20,6 +20,15 @@
   letter-spacing: normal;
 }
 .erp-bar.MuiAppBar-root { background: var(--erp-navy); color: white; }
+html:not([data-desktop-frame]) .erp-entry-bar.MuiAppBar-root { display: none; }
+html[data-desktop-frame] .erp-entry-bar .erp-window-tools {
+  border-left: 1px solid #ffffff40;
+  margin-left: calc(8 * var(--erp-dip));
+  padding-left: calc(8 * var(--erp-dip));
+}
+html[data-desktop-frame] .erp-entry-bar + .erp-signin { min-height: calc(100dvh - var(--erp-header-height)); }
+html[data-desktop-frame] #root:has(> .erp-entry-bar) + .wl-brand-wait { top: var(--erp-header-height); }
+@media print { .erp-entry-bar.MuiAppBar-root { display: none; } }
 .erp-bar .MuiToolbar-root { min-height: var(--erp-header-height); height: var(--erp-header-height); }
 .erp-current-site { max-width: 26vw; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: 14px; color: #e1edf7; }
 .erp-window-tools { display: none; }

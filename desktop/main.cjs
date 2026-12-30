@@ -9,6 +9,7 @@ const createDownloads = require('./downloads/panel.cjs');
 const attachWorkbookClose = require('./workbook-close.cjs');
 const { readWorkbookClipboard } = require('./workbook-clipboard.cjs');
 const createUpdater = require('./updater.cjs');
+const beginLaunch = require('./chrome/launch.cjs');
 const { buildFingerprint, createWebUpdater } = require('./web-updater.cjs');
 
 const smoke = process.argv.includes('--desktop-smoke-test');
@@ -21,6 +22,7 @@ app.enableSandbox();
 const home = appUrl(app.isPackaged, process.env.WOOKLIM_DESKTOP_DEV_URL);
 const preferences = { nodeIntegration: false, nodeIntegrationInWorker: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, allowRunningInsecureContent: false };
 let mainWindow;
+let launch;
 let chromeView;
 let pageView;
 let applicationMenu;
@@ -81,6 +83,7 @@ function setTaskbarIdentity(window) {
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (launch?.pending) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -338,41 +341,34 @@ async function createMainWindow() {
   mainWindow.setMenu(null);
   setTaskbarIdentity(mainWindow);
   chromeView = new WebContentsView({ webPreferences: { ...preferences, preload: path.join(__dirname, 'chrome/preload.cjs') } });
-  pageView = new WebContentsView({ webPreferences: { ...preferences, preload: notificationPreload } });
+  pageView = new WebContentsView({ webPreferences: {
+    ...preferences, preload: notificationPreload, additionalArguments: ['--wooklim-entry-bar'],
+  } });
   mainWindow.contentView.addChildView(pageView);
   mainWindow.contentView.addChildView(chromeView);
-  // Cover the network/bootstrap gap with the bundled artwork. Only the
-  // initial navigation uses it, never history, focus, or background updates.
-  let starting = false;
-  let startupTimer;
+  let frameMode = '';
   const layout = () => {
     if (mainWindow.isDestroyed()) return;
     const [width, height] = mainWindow.getContentSize();
     const y = integrated ? 0 : CHROME_HEIGHT;
     pageView.setBounds({ x: 0, y, width, height: Math.max(0, height - y) });
-    if (!integrated) chromeView.setBounds({ x: 0, y: 0, width, height: starting ? height : CHROME_HEIGHT });
+    if (!integrated) chromeView.setBounds({ x: 0, y: 0, width, height: CHROME_HEIGHT });
   };
-  const endStartup = () => {
-    clearTimeout(startupTimer);
-    if (!starting) return;
-    starting = false;
-    layout();
-  };
-  pageView.webContents.once('dom-ready', endStartup);
-  pageView.webContents.once('did-stop-loading', endStartup);
-  pageView.webContents.once('render-process-gone', endStartup);
   const syncZoom = () => {
     if (integrated && !pageView.webContents.isDestroyed()) {
       pageView.webContents.send('desktop-frame-zoom', pageView.webContents.getZoomFactor());
     }
   };
-  // Use the web toolbar only while the authenticated ERP shell is mounted.
-  // The sign-in page, older deployments and offline recovery keep local chrome.
-  const setIntegrated = value => {
-    if (mainWindow.isDestroyed() || pageView.webContents.isDestroyed() || integrated === value) return;
+  // Login and the workspace share the ERP bar. Keep local chrome for recovery.
+  const setIntegrated = (value, mode = '') => {
+    if (mainWindow.isDestroyed() || pageView.webContents.isDestroyed()) return;
+    if (value !== integrated || mode !== frameMode) downloads.reset();
+    frameMode = mode;
+    if (integrated === value) {
+      if (value) publishUpdateState();
+      return;
+    }
     integrated = value;
-    if (integrated) endStartup();
-    downloads.reset();
     // A covered local title bar can still claim native drag hits. Detach it
     // synchronously before placing the ERP controls at the top of the window.
     if (integrated) mainWindow.contentView.removeChildView(chromeView);
@@ -383,8 +379,13 @@ async function createMainWindow() {
       publishUpdateState();
     }
   };
-  ipcMain.on('desktop-frame-mounted', (event, enabled) => {
-    if (trustedMainPage(event) && typeof enabled === 'boolean') setIntegrated(enabled);
+  ipcMain.on('desktop-frame-mounted', (event, enabled, entry) => {
+    if (trustedMainPage(event) && typeof enabled === 'boolean') {
+      setIntegrated(enabled, enabled ? (entry === true ? 'entry' : 'workspace') : '');
+    }
+  });
+  ipcMain.on('desktop-startup-ready', event => {
+    if (trustedMainPage(event)) launch?.finish();
   });
   ipcMain.on('desktop-frame-click', (event, command, expectedKind) => {
     if (integrated && trustedMainPage(event) && ['menu', 'update', 'recentDownloads'].includes(command)) {
@@ -407,6 +408,7 @@ async function createMainWindow() {
     }
   });
   mainWindow.on('closed', () => {
+    launch?.finish(false);
     for (const view of [chromeView, pageView]) {
       if (!view.webContents.isDestroyed()) view.webContents.close();
     }
@@ -415,16 +417,14 @@ async function createMainWindow() {
   pageView.webContents.on('did-start-loading', () => publishState('loading'));
   pageView.webContents.on('did-stop-loading', () => publishState(isAppUrl(pageView.webContents.getURL(), home) ? 'ready' : 'offline'));
   if (!smoke) {
+    pageView.webContents.on('did-finish-load', () => {
+      if (!isAppUrl(pageView.webContents.getURL(), home)) launch?.finish();
+    });
     pageView.webContents.on('did-fail-load', (_, code, _description, url, isMainFrame) => {
       if (isMainFrame && code !== -3 && isAppUrl(url, home)) void pageView.webContents.loadFile(path.join(__dirname, 'offline.html'));
     });
     pageView.webContents.on('render-process-gone', () => { if (!mainWindow.isDestroyed()) void pageView.webContents.loadFile(path.join(__dirname, 'offline.html')); });
   }
-  await chromeView.webContents.loadFile(path.join(__dirname, 'chrome/index.html'));
-  startupTimer = setTimeout(() => {
-    starting = true;
-    layout();
-  }, 301);
   if (!smoke) {
     const modePath = path.join(app.getPath('userData'), 'window-mode');
     let maximized = false;
@@ -437,9 +437,13 @@ async function createMainWindow() {
       try { fs.writeFileSync(modePath, maximized ? 'maximized' : 'normal'); }
       catch (err) { console.warn('창 상태를 저장하지 못했습니다.', err.code); }
     });
-    if (maximized) mainWindow.maximize();
-    mainWindow.show();
+    launch = beginLaunch(preferences, () => {
+      if (mainWindow.isDestroyed() || quitting) return;
+      if (maximized) mainWindow.maximize();
+      showMainWindow();
+    });
   }
+  await chromeView.webContents.loadFile(path.join(__dirname, 'chrome/index.html'));
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();

@@ -62,8 +62,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     assert.equal(await fs.readFile(file, 'utf8'), 'wooklim-download-test');
   };
   assert.equal(mainWindow.isMenuBarVisible(), false);
-  assert.equal(pageView.getBounds().y, 54);
-  assert.equal(chromeView.getBounds().height, 54, 'Startup layer no longer covers the app');
+  assert.equal(chromeView.getBounds().height, 54, 'Recovery toolbar stays at caption height');
   assert.equal(await chromeView.webContents.executeJavaScript('document.querySelectorAll("button[data-action]").length'), 5);
   assert.equal(await contents.executeJavaScript('typeof window.desktopChrome'), 'undefined');
   // A BaseWindow's child surfaces are created when the window is first shown.
@@ -72,14 +71,9 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     chromeView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'),
     new Promise(resolve => setTimeout(resolve, 1000)),
   ]);
-  const brand = await chromeView.webContents.executeJavaScript(`({
-    width: document.querySelector('.wl-brand-wait img').naturalWidth,
-    display: getComputedStyle(document.querySelector('.wl-brand-wait')).display,
-    viewport: innerHeight,
-  })`);
-  assert.equal(brand.width, 640, 'Local startup artwork is packaged');
-  assert.equal(brand.display, 'none', 'Startup artwork stays hidden in toolbar at height ' + brand.viewport);
-  await capture('appbar.png', chromeView.webContents, { x: 0, y: 0, width: 1584, height: 54 });
+  assert.equal(await chromeView.webContents.executeJavaScript('!document.querySelector(".wl-brand-wait")'), true);
+  await fs.access(path.join(__dirname, '../chrome/splash.html'));
+  await fs.access(path.join(__dirname, '../chrome/brand.gif'));
   let body = '';
   for (let attempt = 0; attempt < 100; attempt += 1) {
     body = await contents.executeJavaScript('document.getElementById("root")?.innerText || ""');
@@ -88,12 +82,28 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   }
   assert.ok(body.includes('로그인'), 'Production login screen rendered');
   assert.ok(contents.getURL().startsWith(home));
+  const sharedBar = await contents.executeJavaScript('!!document.querySelector(".erp-entry-bar[data-window-bar]")');
+  if (sharedBar) {
+    await waitFor(() => pageView.getBounds().y === 0);
+    assert.equal(mainWindow.contentView.children.includes(chromeView), false);
+    assert.ok(await contents.executeJavaScript(`document.querySelectorAll('.erp-bar').length === 1 &&
+      document.querySelector('.erp-entry-bar .erp-brand strong').textContent === '욱림건설 ERP' &&
+      document.querySelector('.erp-entry-bar').getBoundingClientRect().height === 54 &&
+      document.querySelector('.erp-signin').getBoundingClientRect().top === 54`));
+    await capture('appbar.png', contents, { x: 0, y: 0, width: mainWindow.getContentSize()[0], height: 54 });
+  }
   if (process.argv.includes('--signin-layout')) {
     await require('./signin-layout.cjs')({ mainWindow, pageView, contents, output });
     clearTimeout(timeout);
     app.quit();
     return;
   }
+  // Simulate loss of the integrated bar to exercise the native recovery path.
+  if (sharedBar) {
+    await contents.executeJavaScript(`document.querySelector('.erp-entry-bar').remove();
+      window.dispatchEvent(new Event('wooklim-frame-change'))`);
+  }
+  await waitFor(() => pageView.getBounds().y === 54);
   assert.equal(await contents.executeJavaScript('typeof window.require'), 'undefined');
   const prefs = contents.getLastWebPreferences();
   assert.equal(prefs.nodeIntegration, false);
@@ -473,7 +483,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   await reloaded;
   assert.equal(chromeView.webContents.getURL(), shellUrl, 'Reload targets the work page, not the title bar');
   assert.ok(contents.getURL().startsWith(home));
-  assert.equal(pageView.getBounds().height, mainWindow.getContentSize()[1] - 54);
+  await waitFor(() => pageView.getBounds().height === mainWindow.getContentSize()[1] - (sharedBar ? 0 : 54));
   app.once('quit', () => {
     clearTimeout(timeout);
     assert.equal(mainWindow.isDestroyed(), true, 'Explicit quit destroys the window');

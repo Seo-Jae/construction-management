@@ -22,6 +22,7 @@ import AttendanceQrDisplay from './page/AttendanceQrDisplay.jsx';
 import AttendanceWorkerPortal from './page/AttendanceWorkerPortal.jsx';
 import MessengerWindow from './page/MessengerWindow.jsx';
 import Login from './Login';
+import { BrandWait, EntryBar } from './components/ErpWindowBar.jsx';
 import { beginSidebarSession, touchSidebarSession } from './utils/sidebarMenuPreferences.js';
 import { INACTIVITY_TIMEOUT_MINUTES, LAST_ACTIVITY_STORAGE_KEY, startSessionInactivityMonitor } from './utils/sessionInactivity.js';
 
@@ -53,10 +54,6 @@ const STATUS_CONTENT = {
     severity: 'warning',
   },
 };
-
-function LoadingScreen() {
-  return <div hidden data-brand-wait="" />;
-}
 
 function AccountStatusScreen({
   email,
@@ -504,19 +501,19 @@ export default function App() {
 
   if (!session) {
     return profileLoading ? (
-      <LoadingScreen />
+      <BrandWait />
     ) : (
-      <Login loginNotice={loginNotice} />
+      <><EntryBar /><Login loginNotice={loginNotice} /></>
     );
   }
 
   /*
     이미 정상 프로필이 있는 상태에서는 향후 어떤 백그라운드 갱신 코드가
     profileLoading을 잠시 true로 만들더라도 Dashboard를 unmount하지 않습니다.
-    전체 LoadingScreen은 "아직 최초 프로필이 없는 경우"에만 사용합니다.
+    전체 로딩 화면은 "아직 최초 프로필이 없는 경우"에만 사용합니다.
   */
   if (profileLoading && !userProfile) {
-    return <LoadingScreen />;
+    return <BrandWait />;
   }
 
   if (profileError || !userProfile) {
