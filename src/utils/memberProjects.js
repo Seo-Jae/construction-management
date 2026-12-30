@@ -27,7 +27,8 @@ function projectDates(names, records) {
 export function readMemberProjects(account, settings, organizationType) {
   const rows = Array.isArray(settings?.project_access) ? settings.project_access : [];
   const profile = normalizeProjectNames(account?.project_names);
-  const home = String(account?.project_name || account?.requested_project_name || '').trim();
+  const requested = account?.account_status === 'pending' ? account.requested_project_name : '';
+  const home = String(account?.project_name || requested || '').trim();
   let names = rows.length ? normalizeProjectNames(rows.map((row) => row.project_name)) : profile;
   if (!names.length) {
     names = organizationType === '본사' && canAssignAllProjects({ organizationType, role: account?.role })

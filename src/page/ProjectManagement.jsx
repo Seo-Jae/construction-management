@@ -1,3 +1,4 @@
+import { changedBuildingRows, formatFloorUnits, parseFloorUnits } from '../utils/projectRegistration.js';
 import { LEGACY_PROJECT_SCHEDULES } from '../utils/legacyProjectSchedules.js';
 import DashboardToast from '../components/DashboardToast.jsx';
 import BuildingInitialSetupDialog from '../components/BuildingInitialSetupDialog.jsx';
@@ -163,9 +164,9 @@ const parseExceptionsText = (value) => {
     }
 
     const floor = Number(matched[1]);
-    const units = parseNumberList(matched[2]);
+    const units = parseFloorUnits(matched[2].trim());
 
-    if (!Number.isInteger(floor) || floor <= 0 || units.length === 0) {
+    if (!Number.isInteger(floor) || floor <= 0) {
       throw new Error(
         `예외층 값이 올바르지 않습니다: "${segment}"`,
       );
@@ -187,7 +188,7 @@ const formatExceptions = (value) => {
     }))
     .filter((item) => Number.isInteger(item.floor) && item.floor > 0)
     .sort((first, second) => first.floor - second.floor)
-    .map((item) => `${item.floor}=${formatNumberList(item.units)}`)
+    .map((item) => `${item.floor}=${formatFloorUnits(item.units)}`)
     .join('; ');
 };
 
@@ -317,9 +318,9 @@ const normalizeProjects = (value) => (
       return {
         projectName,
         startDate:
-          Object.hasOwn(item,'start_date') ? normalizeProjectDate(item.start_date) : projectDates.startDate,
+          normalizeProjectDate(item.start_date) || projectDates.startDate,
         endDate:
-          Object.hasOwn(item,'end_date') ? normalizeProjectDate(item.end_date) : projectDates.endDate,
+          normalizeProjectDate(item.end_date) || projectDates.endDate,
         buildings,
       };
     })
@@ -846,26 +847,11 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
     }
 
     try {
-      // Dates live in the registry. A date-only save must not rewrite the split editor's geometry.
-      const preparedBuildings = lineSetup ? [] : draft.buildings.map((building) => {
-        const buildingName = String(building.buildingName || '').trim();
-        if (!buildingName) throw new Error('동명을 입력해주세요.');
-        return {
-          building_name: buildingName,
-          config_json: {
-            ...buildConfig(building),
-            projectStartDate:
-              startDate,
-            projectEndDate:
-              endDate,
-          },
-        };
-      });
-
-      const buildingNames = preparedBuildings.map((item) => item.building_name);
-      if (new Set(buildingNames).size !== buildingNames.length) {
-        throw new Error('같은 동명이 중복되어 있습니다. 동명을 확인해주세요.');
+      if (selectedProject?.projectName !== draft.originalProjectName) {
+        throw new Error('현장 정보를 다시 불러온 후 저장해 주세요.');
       }
+      const preparedBuildings = lineSetup ? [] :
+        changedBuildingRows(selectedProject.buildings, draft.buildings, buildConfig);
 
       setSaving(true);
       setMessage(EMPTY_MESSAGE);
@@ -889,7 +875,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
       }));
 
       if (await loadProjects(projectName)) {
-        setMessage({ severity: 'success', text: `${projectName} ${lineSetup ? '공사기간을' : '현장 정보를'} 저장했습니다.` });
+        setMessage({ severity: 'success', text: `${projectName} ${preparedBuildings.length ? '현장 정보를' : '공사기간을'} 저장했습니다.` });
       }
     } catch (error) {
       console.error('현장 저장 오류:', error);
@@ -1105,7 +1091,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
                 )}
                 {!lineSetup && editExisting && (
                   <Alert severity="warning" sx={{ mb: 1.2 }}>
-                    시작일·종료일은 Dashboard와 Main에 즉시 연동됩니다. 최고층·호수·예외층 변경은 공정진척의 세대 구조에 영향을 줍니다. 기존 현장명과 이미 저장된 동명은 데이터 연결 보호를 위해 변경할 수 없습니다.
+                    공사기간만 수정하면 기존 골구도는 그대로 유지됩니다. 최고층·호수·예외층 변경은 공정진척의 세대 구조에 영향을 줍니다. 기존 현장명과 이미 저장된 동명은 데이터 연결 보호를 위해 변경할 수 없습니다.
                   </Alert>
                 )}
 
@@ -1289,7 +1275,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
                           value={building.exceptionsText}
                           disabled={!rowEditable}
                           placeholder="예: 21=1,2,3; 22=1,2,3  /  입력하지 않으면 모든 층이 기준 호수/층과 동일"
-                          helperText="상층부 세대 감소 또는 1층 일부 세대만 존재하는 경우 사용합니다. 기존 aliasUnits 등 고급설정 값은 수정 저장해도 보존됩니다."
+                          helperText="예시 21=1,2,3 · 세대가 없는 층은 1=없음으로 표시합니다. 기존 고급 설정은 유지됩니다."
                           onChange={(event) => updateBuilding(building.clientId, 'exceptionsText', event.target.value)}
                         />
 

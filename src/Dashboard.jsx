@@ -63,6 +63,7 @@ import Sidebar from './components/Sidebar.jsx';
 import MessengerButton from './components/MessengerButton.jsx';
 import FeedbackButton from './components/FeedbackButton.jsx';
 import { dashboardNavigation, managementAreas, resolveManagementArea } from './utils/dashboardNavigation.js';
+import { dashboardProjectOptions, registeredProjectNames } from './utils/dashboardProjects.js';
 import { viewTitles, GLOBAL_PERMISSION_VIEWS, normalizeRuntimeAccess, makePermissionCheck, makeViewPermission } from './utils/menuAccess.js';
 import { menuLeaves, menuByKey, effectiveState, isViewPublished } from './utils/menuPublication.js';
 import useMenuPublication from './hooks/useMenuPublication.js';
@@ -711,22 +712,21 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     readDashboardSessionValue('lastSelectedProjectName'),
   );
 
-  const [projectOptions, setProjectOptions] =
-    useState([]);
+  const [registryNames, setRegistryNames] = useState(null);
+  const [registryFailed, setRegistryFailed] = useState(false);
   const [projectOptionsLoading, setProjectOptionsLoading] =
     useState(false);
 
   const runtimeProjectNames = runtimeAccess
     ? sortProjectNames(runtimeAccess.projectNames || [])
     : [];
-  const runtimeProjectKey = runtimeProjectNames.join('\u0001');
   const hasAllProjectAccess = Boolean(
     runtimeAccess && runtimeAccess.accessScope === 'all',
   );
   const fallbackProjectName = String(
     userProfile?.project_name || '',
   ).trim();
-  const accessibleProjectNames = runtimeAccess
+  const grantedNames = runtimeAccess
     ? runtimeProjectNames
     : (
         fallbackProjectName &&
@@ -735,6 +735,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           ? [fallbackProjectName]
           : []
       );
+
+  const projectOptions = dashboardProjectOptions(registryNames || [], grantedNames, hasAllProjectAccess);
+  const accessibleProjectNames = hasAllProjectAccess ? runtimeProjectNames : projectOptions;
 
   const access = runtimeAccessReady ? runtimeAccess : null;
   const hasPermission = makePermissionCheck(access, isSuperAdmin);
@@ -749,7 +752,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     hasAllProjectAccess
       ? (
           canAccessView('admin-dashboard')
-            ? null
+            ? projectOptions
             : []
         )
       : accessibleProjectNames.filter((projectName) =>
@@ -777,10 +780,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const selectedProjectIsAccessible =
     selectedProjectName &&
     selectedProjectName !== ALL_PROJECTS_OPTION &&
-    (
-      hasAllProjectAccess ||
-      accessibleProjectNames.includes(selectedProjectName)
-    );
+    projectOptions.includes(selectedProjectName);
 
   const activeProjectName =
     selectedProjectName === ALL_PROJECTS_OPTION
@@ -1026,27 +1026,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   useEffect(() => {
     let active = true;
 
+    let requestId = 0;
     const loadProjectOptions = async () => {
-      if (runtimeAccessReady && runtimeAccess && !hasAllProjectAccess) {
-        setProjectOptions(runtimeProjectNames);
-        setProjectOptionsLoading(false);
-        return;
-      }
-
-      if (
-        runtimeAccessReady &&
-        runtimeAccess &&
-        hasAllProjectAccess
-      ) {
-        setProjectOptionsLoading(true);
-      } else if (!isManagementRole) {
-        setProjectOptions(accessibleProjectNames);
-        setProjectOptionsLoading(false);
-        return;
-      } else {
-        setProjectOptionsLoading(true);
-      }
-
+      const id = ++requestId;
+      setProjectOptionsLoading(true);
       try {
         const allRows = [];
         let from = 0;
@@ -1073,27 +1056,20 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           from += SUPABASE_PAGE_SIZE;
         }
 
-        const names = sortProjectNames(
-          Array.from(
-            new Set(
-              allRows
-                .map((row) => String(row?.project_name || '').trim())
-                .filter(Boolean),
-            ),
-          ),
-        );
-
-        if (active) setProjectOptions(names);
+        if (active && id === requestId) {
+          const names = sortProjectNames(registeredProjectNames(allRows));
+          setRegistryNames(names);
+          const keepRegistered = name => name === ALL_PROJECTS_OPTION || names.includes(name) ? name : '';
+          setSelectedProjectName(keepRegistered);
+          setLastSelectedProjectName(keepRegistered);
+          setRegistryFailed(false);
+        }
       } catch (error) {
         console.error('접근 현장목록 조회 오류:', error);
-
-        if (active) {
-          setProjectOptions(
-            runtimeAccess ? runtimeProjectNames : accessibleProjectNames,
-          );
-        }
+        // A failed refresh does not mean every project has been deleted.
+        if (active && id === requestId) setRegistryFailed(true);
       } finally {
-        if (active) setProjectOptionsLoading(false);
+        if (active && id === requestId) setProjectOptionsLoading(false);
       }
     };
 
@@ -1111,16 +1087,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('project-registry-changed', handleFocus);
     };
-  }, [
-    accessibleProjectNames.join('\u0001'),
-    hasAllProjectAccess,
-    isManagementRole,
-    runtimeAccessReady,
-    runtimeProjectKey,
-  ]);
+  }, [user?.id, startupRetry]);
 
   useEffect(() => {
-    if (!userProfile) return;
+    if (!userProfile || !registryNames) return;
 
     if (runtimeAccessReady && runtimeAccess && !hasAllProjectAccess) {
       const nextProjectName =
@@ -1139,7 +1109,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       if (nextProjectName) {
         setLastSelectedProjectName(nextProjectName);
       }
-    } else if (!runtimeAccess && !isManagementRole) {
+    } else if (!runtimeAccess && !isManagementRole && registryNames.includes(fallbackProjectName)) {
       setSelectedProjectName(fallbackProjectName);
       if (fallbackProjectName) {
         setLastSelectedProjectName(fallbackProjectName);
@@ -1213,6 +1183,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     fallbackProjectName,
     hasAllProjectAccess,
     isManagementRole,
+    registryNames,
     publication.ready,
     runtimeAccess,
     runtimeAccessReady,
@@ -1224,16 +1195,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const handleOpenAdminProject = (projectName) => {
     const normalizedProjectName = String(projectName || '').trim();
 
-    if (
-      !normalizedProjectName ||
-      (
-        runtimeAccess &&
-        !hasAllProjectAccess &&
-        !accessibleProjectNames.includes(normalizedProjectName)
-      )
-    ) {
-      return;
-    }
+    if (!projectOptions.includes(normalizedProjectName)) return;
 
     setSelectedProjectName(normalizedProjectName);
     setLastSelectedProjectName(normalizedProjectName);
@@ -1357,7 +1319,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       const restoreProjectName =
         (
           hasAllProjectAccess &&
-          lastSelectedProjectName
+          projectOptions.includes(lastSelectedProjectName)
         )
           ? lastSelectedProjectName
           : accessibleProjectNames[0] || '';
@@ -2479,6 +2441,16 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     </Box>;
   }
 
+  if (registryNames === null) {
+    return <Box sx={{ p: 3 }} role="status">
+      {registryFailed ? <>
+        현장 목록을 불러오지 못했습니다.
+        <Button variant="outlined" onClick={() => setStartupRetry(count => count + 1)}>다시 불러오기</Button>
+        <Button onClick={onLogout}>로그아웃</Button>
+      </> : '현장 목록 확인 중…'}
+    </Box>;
+  }
+
   // Resolve once per login. Later site switches and background refreshes must
   // never unmount a working document, even if a read temporarily fails.
   if (entrance === 'pending' || entrance === 'required') {
@@ -3378,7 +3350,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   fontWeight={900}
                   color="#334155"
                 >
-                  상단 현장목록에서 현장을 선택해주세요.
+                  {projectOptions.length ? '상단 현장목록에서 현장을 선택해주세요.' : '현재 접근할 수 있는 현장이 없습니다.'}
                 </Typography>
                 <Typography
                   sx={{
@@ -3386,7 +3358,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                     fontSize: '0.76rem',
                   }}
                 >
-                  현장 선택 후 현재 메뉴가 바로 표시됩니다.
+                  {projectOptions.length ? '현장 선택 후 현재 메뉴가 바로 표시됩니다.' : '관리자에게 현장 배정을 요청해 주세요.'}
                 </Typography>
               </Paper>
             )}

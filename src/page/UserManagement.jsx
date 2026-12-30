@@ -485,7 +485,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
         account.email,
         account.manager_name,
         account.position_title,
-        account.requested_project_name,
+        status === 'pending' ? account.requested_project_name : '',
         account.project_name,
         ...(Array.isArray(account.project_names) ? account.project_names : []),
         account.role,
@@ -1331,10 +1331,12 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     <>
       {currentPage === '기본정보' && (
         <>
-          <div className="um-callout">
-            가입 신청 현장{' '}
-            <b>{selectedAccount.requested_project_name || selectedAccount.project_name || '미지정'}</b>
-          </div>
+          {pending && (
+            <div className="um-callout">
+              가입 신청 현장{' '}
+              <b>{selectedAccount.requested_project_name || selectedAccount.project_name || '미지정'}</b>
+            </div>
+          )}
           <Box
             sx={{
               display: 'grid',
@@ -1425,7 +1427,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             onSelect={(names) => changeProjectSelection(effectiveSelectedUserId, names)}
             onDate={(name, field, value) => changeProjectAccessDate(effectiveSelectedUserId, name, field, value)}
           />
-          {selectedDraft.accessScope !== 'all' && selectedAccount.requested_project_name &&
+          {pending && selectedDraft.accessScope !== 'all' && selectedAccount.requested_project_name &&
             selectedAccount.requested_project_name !== '본사' &&
             !(selectedDraft.projectNames || []).includes(selectedAccount.requested_project_name) && (
               <Alert severity="warning" sx={{ mt: 1, py: 0, fontSize: '0.7rem' }}>

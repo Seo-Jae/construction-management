@@ -1,3 +1,4 @@
+import { registeredProjectNames } from '../utils/dashboardProjects.js';
 import { hasMeaningfulDailyReport } from '../utils/dashboardReportTasks.js';
 // v52.48.5.44.8.1 Admin Dashboard 날짜 parser 안전수정
 // v52.48.5.44.8 현장관리 시작일·종료일 연동
@@ -511,23 +512,7 @@ export default function AdminDashboard({
           query => applyProjectScope(query).order('id')),
       ]);
 
-      const projectNames = new Set();
-      registryRows.forEach((row) => projectNames.add(row.project_name));
-
-      buildingRows.forEach((row) => {
-        if (row?.project_name) projectNames.add(row.project_name);
-      });
-      dailyReports.forEach((row) => {
-        if (row?.project_name) projectNames.add(row.project_name);
-      });
-      progressRows.forEach((row) => {
-        if (row?.project_name) projectNames.add(row.project_name);
-      });
-      weeklyReports.forEach((row) => {
-        if (row?.project_name) projectNames.add(row.project_name);
-      });
-
-      const projectList = Array.from(projectNames)
+      const projectList = registeredProjectNames(registryRows)
         .map((projectName) => {
           const projectBuildings = buildingRows.filter(
             (row) => row.project_name === projectName,
