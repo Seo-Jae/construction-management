@@ -1,5 +1,14 @@
 export const DEFAULT_PROJECT_PROCESSES = ['바닥먹', '허리먹', '단열', '합지', '경량골조', '경량석고', '세대천정', '1차몰딩', '2차몰딩', '1차 걸레받이', '2차 걸레받이'];
 
+// Only reporting views can add disabled trades. Keep active order and preset colors stable.
+export function reportingProcesses(active, visible, records) {
+  const completed = new Set();
+  for (const row of records) {
+    if (row.status === '작업완료') completed.add(row.process_type);
+  }
+  return [...new Set([...active, ...visible.filter(name => completed.has(name))])];
+}
+
 export function getProjectProcessOptions(projectName) {
   const defaults = [...DEFAULT_PROJECT_PROCESSES];
   if (String(projectName || '').replace(/\s+/g, '').includes('마크밸리')) defaults.splice(3, 0, '조적단열');

@@ -3171,6 +3171,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {currentView === 'progress-multi' && activeProjectName && (
             <MultiProcessProgress
+              visibleProcesses={projectProcesses.inputOptions}
               onOpenGrid={openProgressGrid}
               key={activeProjectName}
               projectName={activeProjectName || ''}
@@ -3181,6 +3182,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
           {['progress-daily', 'progress-weekly', 'progress-monthly'].includes(currentView) && activeProjectName && (
               <CompletionSummary
+                visibleProcesses={projectProcesses.inputOptions}
                 key={currentView + activeProjectName}
                 mode={currentView.slice('progress-'.length)}
                 projectName={activeProjectName}

@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, CircularProgress, Tooltip, Typography } from '@mui/material';
 import { Apartment, Tune } from '@mui/icons-material';
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
+import { reportingProcesses } from '../utils/projectProcesses.js';
 import { supabase } from '../supabaseClient';
 import useFittedFloors from '../hooks/useFittedFloors.js';
 import { resolveProcessColors } from '../utils/multiProcessColors.js';
@@ -957,13 +958,42 @@ export default function MultiProcessProgress({
   progressTable = 'unit_progress',
   targetTable = 'progress_targets',
   processOptions = [],
+  visibleProcesses = processOptions,
   buildingConfigs = {},
 }) {
   const processLabel = useProcessLabel();
   const [showInProgress, setShowInProgress] = useState(true);
   const [panelOpen, setPanelOpen] = useState(false);
   const grid = useRef(null);
-  const safeProcessOptions = useMemo(() => Array.isArray(processOptions) ? processOptions : [], [processOptions]);
+  const inactiveKey = JSON.stringify(visibleProcesses.filter(name => !processOptions.includes(name)));
+  const [history, setHistory] = useState(null);
+  useEffect(() => {
+    const inactive = JSON.parse(inactiveKey);
+    if (!projectName || !inactive.length) return;
+    const controller = new AbortController();
+    async function loadHistory() {
+      const records = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase.from(progressTable)
+          .select('process_type,status').eq('project_name', projectName)
+          .eq('status', '작업완료').in('process_type', inactive)
+          .order('process_type').order('building').order('unit')
+          .range(from, from + PAGE_SIZE - 1).abortSignal(controller.signal);
+        if (error) throw error;
+        records.push(...data);
+        if (data.length < PAGE_SIZE) break;
+      }
+      if (!controller.signal.aborted) setHistory({ projectName, inactiveKey, records });
+    }
+    loadHistory().catch(() => {
+      if (!controller.signal.aborted) setHistory({ projectName, inactiveKey, error: true });
+    });
+    return () => controller.abort();
+  }, [projectName, progressTable, inactiveKey]);
+  const currentHistory = history?.projectName === projectName && history?.inactiveKey === inactiveKey ? history : null;
+  const safeProcessOptions = useMemo(() =>
+    reportingProcesses(processOptions, visibleProcesses, currentHistory?.records || []),
+    [processOptions, visibleProcesses, currentHistory]);
   const safeBuildingConfigs = useMemo(() => buildingConfigs || {}, [buildingConfigs]);
 
   const [selectedProcesses, setSelectedProcesses] = useState(() =>
@@ -1445,6 +1475,7 @@ export default function MultiProcessProgress({
       <div className="pc-multi-body">
         <div className="pc-multi-main">
           {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
+          {currentHistory?.error && <Alert severity="warning">비활성 공종 완료 실적을 조회하지 못했습니다. 화면을 다시 열어 주세요.</Alert>}
           {targetErrorMessage && <Alert severity="warning">{targetErrorMessage}</Alert>}
           {n > 0 && (
             <div className={n > 3 ? 'pc-stats is-compact' : 'pc-stats'} style={{ '--columns': n, '--half': Math.ceil(n / 2) }}>

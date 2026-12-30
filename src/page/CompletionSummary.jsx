@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Close, Download, Print, Refresh, TableChartOutlined, ViewSidebarOutlined, Apartment } from '@mui/icons-material';
 import ExcelJS from 'exceljs';
 import { useProcessLabel } from '../contexts/ProcessLabels.jsx';
+import { reportingProcesses } from '../utils/projectProcesses.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { supabase } from '../supabaseClient';
 import { collectCompletions, completionTotals, dailyTargets, koreaDateKey, makePeriods } from '../utils/completionSummary.js';
@@ -116,7 +117,7 @@ function CompletionDetail({ row, period, before, config, label, onClose, onOpenG
   </aside>;
 }
 
-export default function CompletionSummary({ mode, projectName, processOptions = [], buildingConfigs, onOpenGrid }) {
+export default function CompletionSummary({ mode, projectName, processOptions: active = [], visibleProcesses = active, buildingConfigs, onOpenGrid }) {
   const processLabel = useProcessLabel();
   const toast = useDashboardToast();
   const config = modes[mode];
@@ -131,7 +132,9 @@ export default function CompletionSummary({ mode, projectName, processOptions = 
   const [exporting, setExporting] = useState(false);
   const table = useRef(null);
   const today = koreaDateKey();
-  const { records, targets, loading, error } = useCompleted(projectName, processOptions, mode === 'daily', version);
+  const { records, targets, loading, error } = useCompleted(projectName, visibleProcesses, mode === 'daily', version);
+  const processOptions = useMemo(() => reportingProcesses(active, visibleProcesses, records),
+    [active, visibleProcesses, records]);
   const goals = useMemo(() => dailyTargets(targets, buildingConfigs, today), [targets, buildingConfigs, today]);
   const goal = goals.find(g => g.id === goalId);
   const periods = makePeriods(mode, count + 1, today, offset);
@@ -183,7 +186,7 @@ export default function CompletionSummary({ mode, projectName, processOptions = 
     <div className="pc-toolbar">
       <div className="pc-group">
         <button className="pc-btn" aria-pressed={!filter} onClick={() => setFilter(null)}>전체 공정</button>
-        <button className="pc-btn" aria-pressed={!!filter} onClick={() => setFilter(filter || [...processOptions])}>선택 공정</button>
+        <button className="pc-btn" disabled={loading} aria-pressed={!!filter} onClick={() => setFilter(filter || [...processOptions])}>선택 공정</button>
       </div>
       {!!goals.length && <select aria-label="차수 목표" className="pc-btn" value={goal?.id || ''} onChange={e => setGoalId(e.target.value)}>
         <option value="">차수 목표</option>

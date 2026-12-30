@@ -1,5 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { reportingProcesses } from '../src/utils/projectProcesses.js';
+
+test('reporting includes disabled trades with completions without changing active or archived trades', () => {
+  const active = Object.freeze(['단열', '합지']);
+  const visible = Object.freeze(['바닥먹','허리먹',...active,'미착수']);
+  const data = ['바닥먹','허리먹','단열','보관'].map(process_type =>
+    ({ building:'A', unit:201, process_type, completion_date:'2026-12-01', status:'작업완료' }));
+  data.push({ ...data[0], process_type:'미착수', status:'작업중' });
+  const options = reportingProcesses(active, visible, data);
+  assert.deepEqual(options, ['단열','합지','바닥먹','허리먹']);
+  assert.deepEqual(reportingProcesses([], visible, data), ['바닥먹','허리먹','단열']);
+  for (const mode of ['daily','weekly','monthly']) {
+    const periods = makePeriods(mode, 1, '2026-12-01');
+    const rows = collectCompletions(configs, options, data, mode);
+    assert.equal(completionTotals(rows, periods).total.inRange, 3);
+    assert.equal(completionTotals(rows.filter(r => r.name === '바닥먹'), periods).total.inRange, 1);
+  }
+});
 import { collectCompletions, dailyTargets, completionTotals, koreaDateKey, makePeriods, periodKey } from '../src/utils/completionSummary.js';
 
 test('Korean midnight and Saturday-ending weeks cross month and year boundaries', () => {
