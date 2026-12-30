@@ -3,6 +3,28 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const beginLaunch = require('../chrome/launch.cjs');
 
+test('Windows installer artwork is bottom-up RGB with the logo above the bar and the message below', () => {
+  const bmp = require('node:fs').readFileSync(require.resolve('../assets/patch.bmp'));
+  const offset = bmp.readUInt32LE(10);
+  const width = bmp.readInt32LE(18);
+  const height = bmp.readInt32LE(22);
+  assert.equal(bmp.toString('ascii', 0, 2), 'BM');
+  assert.deepEqual([width, height, bmp.readUInt16LE(28), bmp.readUInt32LE(30)], [416, 234, 24, 0]);
+  const stride = (width * 3 + 3) & ~3;
+  assert.equal(bmp.length, offset + stride * height);
+  let mark = 0, caption = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = offset + (height - 1 - y) * stride + x * 3;
+      if (bmp[i + 1] >= 180) continue;
+      if (y < 85 || (y >= 145 && y < 158)) assert.fail('Unexpected ink over the setup header or progress track');
+      if (y >= 95 && y < 130 && bmp[i + 2] > 150 && bmp[i + 1] < 80) mark++;
+      if (y >= 160 && y < 184) caption++;
+    }
+  }
+  assert.ok(mark > 300 && caption > 300);
+});
+
 function fixture(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const events = [];
