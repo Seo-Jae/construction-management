@@ -9,9 +9,10 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
   let checkRequest = null;
   let confirming = false;
   let approvedVersion = null;
+  let onStartupProgress = null;
   let newest = null;
   const installed = autoUpdater.currentVersion.version;
-  const send = value => { state = value; publish(state); };
+  const send = value => { state = value; publish(state); onStartupProgress?.(state); };
   // Decide which version to stage before electron-updater touches the pending
   // directory. It verifies the SHA-512 and replaces its previous installer.
   autoUpdater.autoDownload = false;
@@ -20,7 +21,9 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
   autoUpdater.allowPrerelease = false;
   autoUpdater.disableWebInstaller = true;
   autoUpdater.on('download-progress', info => {
-    if (state.phase === 'downloading') send({ ...state, percent: Math.floor(info.percent) });
+    if (state.phase === 'downloading' && Number.isFinite(info.percent)) {
+      send({ ...state, percent: Math.max(0, Math.min(100, Math.floor(info.percent))) });
+    }
   });
 
   function remember(version) {
@@ -67,6 +70,59 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
     return checkRequest;
   }
 
+  function restart(version) {
+    approvedVersion = version;
+    send({ ...state, phase: 'installing' });
+    requestRestart();
+  }
+
+  // Only the main process calls this, once, before the ERP page is accessible.
+  // An expired startup check can still stage a download but cannot quit a live session.
+  async function applyOnLaunch({ launch, reserve, stallMs = 30000 }) {
+    if (!enabled || confirming || approvedVersion || !launch.pending) return false;
+    confirming = true;
+    let timer;
+    let expired = false;
+    let expire;
+    const deadline = new Promise(resolve => { expire = resolve; });
+    function heartbeat() {
+      clearTimeout(timer);
+      timer = setTimeout(() => { expired = true; expire(); }, stallMs);
+    }
+    onStartupProgress = ({ phase, percent }) => {
+      heartbeat();
+      if (phase === 'downloading') launch.report('중요 업데이트 다운로드 중', percent);
+      if (phase === 'ready') launch.report('설치할 버전을 확인하고 있습니다');
+    };
+    try {
+      heartbeat();
+      await Promise.race([check(), deadline]);
+      // Another release may have replaced the staged one during download.
+      for (let attempt = 0; attempt < 3 && !expired && launch.pending && state.phase === 'ready'; attempt++) {
+        const version = state.version;
+        await Promise.race([launch.logo, deadline]);
+        if (expired || !launch.pending) break;
+        await Promise.race([check(), deadline]);
+        if (expired || !launch.pending) break;
+        if (!readyFor(version)) continue;
+        // A cancelled Windows elevation must not create an infinite restart loop.
+        if (!reserve(version)) {
+          launch.report('설치가 완료되지 않았습니다. 상단에서 다시 시도해 주세요.');
+          return false;
+        }
+        launch.report('중요 업데이트 적용 중 · Windows 승인을 기다립니다');
+        restart(version);
+        return true;
+      }
+      if (expired || state.phase === 'error') launch.report('업데이트를 다시 확인할 예정입니다');
+      return false;
+    } finally {
+      clearTimeout(timer);
+      onStartupProgress = null;
+      confirming = false;
+    }
+  }
+
   async function activate() {
     if (confirming || approvedVersion) return;
     confirming = true;
@@ -81,9 +137,7 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
         if (checkRequest) await checkRequest;
         await check();
         if (readyFor(version)) {
-          approvedVersion = version;
-          send({ ...state, phase: 'installing' });
-          requestRestart();
+          restart(version);
           return;
         }
       }
@@ -100,12 +154,12 @@ module.exports = function createUpdater({ autoUpdater, enabled, publish, confirm
     approvedVersion = null;
     autoUpdater.quitAndInstall(true, true);
   }
-  return { check, activate, cancelRestart, installDownloaded, getState: () => state };
+  return { check, applyOnLaunch, activate, cancelRestart, installDownloaded, getState: () => state };
 };
 
 // The main process keeps checking while the window is minimized or in the tray.
 // The web check at startup is handled by loadedPage() after ERP navigation.
-module.exports.watchUpdates = function watchUpdates({ mainWindow, webUpdater, programUpdater }) {
+module.exports.watchUpdates = function watchUpdates({ mainWindow, webUpdater, programUpdater, initialCheck = true }) {
   const checkProgram = () => { void programUpdater?.check({ automatic: true }); };
   const checkBoth = () => {
     checkProgram();
@@ -118,7 +172,7 @@ module.exports.watchUpdates = function watchUpdates({ mainWindow, webUpdater, pr
     clearInterval(timer);
     mainWindow.removeListener('focus', checkBoth);
   });
-  checkProgram();
+  if (initialCheck) checkProgram();
 };
 
 // Both title bars use the same priority. The explicit commands in More stay independent.

@@ -45,6 +45,41 @@ test('offline never claims current and retains known available updates; rollback
   f.offline(false); f.setLatest('old'); await f.controller.check(); assert.equal(f.controller.getState().phase, 'current');
 });
 
+test('cold launch applies a new screen based on completed entry files, verifies it and retries stale HTML once', async () => {
+  for (const staleLoads of [0, 1, 2]) {
+    const old = buildFingerprint(html('old'), home);
+    const next = buildFingerprint(html('new'), home);
+    let active = old, listener, loads = 0;
+    const percentages = [], saved = [];
+    const controller = createWebUpdater({ readLoaded: async () => active, readLatest: async () => next,
+      publish: () => {}, saveLoaded: version => saved.push(version),
+      confirmReload: () => assert.fail('no interactive reload'), reload: () => assert.fail('no reload after launch') });
+    const launch = { pending: true, resetPage() {}, report: (message, pct) => {
+      if (message.includes('적용 중')) percentages.push(pct);
+    } };
+    const contents = { id: 16, isDestroyed: () => false,
+      session: { webRequest: { onCompleted(filter, fn) { listener = fn; } } },
+      loadURL: async (url, opts) => {
+        assert.match(opts.extraHeaders, /no-cache/);
+        assert.equal(new URL(url).origin, new URL(home).origin);
+        active = ++loads > staleLoads ? next : old;
+        for (const path of JSON.parse(active)) {
+          const event = { webContentsId: 16, statusCode: 200, url: home + path };
+          listener({ ...event, statusCode: 404 });
+          listener({ ...event, webContentsId: 10 });
+          listener(event);
+          listener(event);
+        }
+      } };
+    await controller.loadOnLaunch({ contents, home, launch, previous: old, latest: Promise.resolve(next) });
+    assert.equal(loads, staleLoads ? 2 : 1);
+    assert.equal(controller.getState().phase, staleLoads === 2 ? 'available' : 'current');
+    assert.equal(saved.at(-1), active);
+    assert.equal(listener, undefined);
+    assert.deepEqual(percentages, staleLoads === 0 ? [0, 50, 100] : staleLoads === 1 ? [0, 50, 0, 50, 100] : [0, 50, 0, 50]);
+  }
+});
+
 test('a stale check cannot replace state for a newly loaded page', async () => {
   let resolve; let delayed = false; let loaded = 'old';
   const controller = createWebUpdater({ readLoaded: async () => loaded, readLatest: () => delayed ? new Promise(done => { resolve = done; }) : Promise.resolve('old'), publish: () => {}, confirmReload: async () => false, reload: () => assert.fail('Unexpected reload') });

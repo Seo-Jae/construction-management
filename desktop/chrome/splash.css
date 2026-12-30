@@ -1,0 +1,37 @@
+/* Cover the artwork's animated line at x=167..473, y=230 on its 640x360 canvas. */
+#patch {
+  position: absolute;
+  inset: 59% 0 0;
+  background: #f8fafc;
+  color: #23476a;
+  font: 12px/1.5 "Malgun Gothic", sans-serif;
+}
+#patch progress {
+  position: absolute;
+  top: 12%;
+  left: 26.09375%;
+  width: 47.8125%;
+  height: 3px;
+  appearance: none;
+  border: none;
+}
+#patch progress::-webkit-progress-bar { background: #dae4ee; }
+#patch progress::-webkit-progress-value { background: #1b629a; }
+#patch progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(#1b629a 0 0) left / 30% 100% no-repeat #dae4ee;
+  animation: wl-patch-busy 1.1s ease-in-out infinite alternate;
+}
+@keyframes wl-patch-busy { to { background-position: right; } }
+@media (prefers-reduced-motion: reduce) {
+  #patch progress:indeterminate::-webkit-progress-bar { animation: none; background-position: center; }
+}
+.patch-status {
+  position: absolute;
+  top: 24%;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.patch-status strong { color: #185f96; font-variant-numeric: tabular-nums; }

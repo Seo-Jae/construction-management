@@ -446,6 +446,7 @@ async function createMainWindow() {
       if (maximized) mainWindow.maximize();
       showMainWindow();
     });
+    if (app.isPackaged) launch.hold();
   }
   await chromeView.webContents.loadFile(path.join(__dirname, 'chrome/index.html'));
 }
@@ -484,9 +485,24 @@ else {
     installMenu();
     installTray();
     await createMainWindow();
+    const autoPatch = app.isPackaged && !smoke;
+    const attemptFile = path.join(app.getPath('userData'), 'pending-startup-version');
+    const screenFile = path.join(app.getPath('userData'), 'loaded-screen-version');
+    function savedValue(file) {
+      try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
+    }
+    function remember(file, value) {
+      try { fs.writeFileSync(file, value, 'utf8'); return true; }
+      catch (error) { console.warn('업데이트 상태를 기록하지 못했습니다.', error.code); return false; }
+    }
+    function reserve(version) {
+      if (quitting || mainWindow.isDestroyed() || mainWindow.isVisible()) return false;
+      if (savedValue(attemptFile) === version) return false;
+      return remember(attemptFile, version);
+    }
     updater = createUpdater({
       autoUpdater: require('electron-updater').autoUpdater,
-      enabled: app.isPackaged && !smoke,
+      enabled: autoPatch,
       publish: publishUpdateState,
       latestVersion: async () => {
         // A shared cache can return the previous release even with no-store.
@@ -520,21 +536,28 @@ else {
           });
         }
       },
-      requestRestart: () => { pendingUpdateInstall = true; quitting = true; app.quit(); },
+      requestRestart: () => {
+        pendingUpdateInstall = true;
+        quitting = true;
+        if (launch?.pending) setTimeout(() => app.quit(), 650);
+        else app.quit();
+      },
     });
+    const readLatest = async () => {
+      const url = new URL(home);
+      url.searchParams.set('_desktop_version_check', String(Date.now()));
+      const response = await net.fetch(url.href, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('Deployment check failed');
+      return buildFingerprint(await response.text(), home);
+    };
     webUpdater = createWebUpdater({
       readLoaded: async () => {
         if (!isAppUrl(pageView.webContents.getURL(), home)) throw new Error('Application page is not loaded');
         const head = await pageView.webContents.executeJavaScript('document.head.innerHTML');
         return buildFingerprint(head, home);
       },
-      readLatest: async () => {
-        const url = new URL(home);
-        url.searchParams.set('_desktop_version_check', String(Date.now()));
-        const response = await net.fetch(url.href, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10000) });
-        if (!response.ok) throw new Error('Deployment check failed');
-        return buildFingerprint(await response.text(), home);
-      },
+      readLatest,
+      saveLoaded: version => { if (autoPatch && savedValue(screenFile) !== version) remember(screenFile, version); },
       publish: publishUpdateState,
       confirmReload: async () => {
         const answer = await dialog.showMessageBox(mainWindow, { type: 'question', title: '화면 업데이트',
@@ -545,11 +568,45 @@ else {
       },
       reload: () => { if (!pageView.webContents.isDestroyed()) pageView.webContents.reloadIgnoringCache(); },
     });
-    if (!smoke) createUpdater.watchUpdates({ mainWindow, webUpdater, programUpdater: app.isPackaged ? updater : null });
-    await pageView.webContents.loadURL(home).catch(error => { if (smoke) throw error; });
-    pageView.webContents.focus();
+    if (autoPatch) {
+      if (savedValue(attemptFile) === app.getVersion() || process.argv.includes('--updated')) {
+        remember(attemptFile, '');
+        launch.report('중요 업데이트 완료 · ' + app.getVersion(), 100);
+      }
+      const latest = readLatest().catch(() => null);
+      if (await updater.applyOnLaunch({ launch, reserve })) return;
+      if (quitting || mainWindow.isDestroyed()) return;
+      // If navigation stalls, stop the outstanding load before revealing recovery
+      // controls. The regular 30s checks never trigger an automatic installation.
+      const contents = pageView.webContents;
+      const controller = new AbortController();
+      let watchdog;
+      const timeout = new Promise(resolve => {
+        watchdog = setTimeout(() => {
+          controller.abort();
+          if (!contents.isDestroyed() && contents.isLoadingMainFrame()) {
+            contents.stop();
+            void contents.loadFile(path.join(__dirname, 'offline.html'));
+          }
+          resolve();
+        }, 30000);
+      });
+      try {
+        await Promise.race([timeout, webUpdater.loadOnLaunch({
+          contents, home, launch, previous: savedValue(screenFile), latest, signal: controller.signal,
+        })]);
+      } finally {
+        clearTimeout(watchdog);
+        launch.release();
+      }
+    } else {
+      await pageView.webContents.loadURL(home).catch(error => { if (smoke) throw error; });
+      await webUpdater.loadedPage();
+    }
+    if (quitting || mainWindow.isDestroyed()) return;
     pageView.webContents.on('did-finish-load', () => void webUpdater.loadedPage());
-    await webUpdater.loadedPage();
+    if (!smoke) createUpdater.watchUpdates({ mainWindow, webUpdater, programUpdater: autoPatch ? updater : null, initialCheck: false });
+    pageView.webContents.focus();
     if (smoke) await require('./tests/smoke.cjs')({ app, mainWindow, chromeView, home, contents: pageView.webContents, pageView, tray, notifications, printPreviews, webUpdater, updater, publishUpdateState, applicationMenu });
   }).catch(error => {
     if (smoke) { process.stderr.write(`${error.stack}\n`); app.exit(1); }

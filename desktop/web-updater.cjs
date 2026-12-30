@@ -17,7 +17,27 @@ function buildFingerprint(html, home) {
   return JSON.stringify([...new Set(assets)].sort());
 }
 
-function createWebUpdater({ readLoaded, readLatest, publish, confirmReload, reload }) {
+// Count the real Vite entry files, not elapsed time. Never count unrelated
+// requests (including sign-in, employee data, images or other windows).
+function trackAssets(contents, home, fingerprint, report) {
+  const remaining = new Set(JSON.parse(fingerprint));
+  const total = remaining.size;
+  const origin = new URL(home).origin;
+  const requests = contents.session.webRequest;
+  const show = () => {
+    const done = total - remaining.size;
+    report('일반 업데이트 적용 중 · ' + done + '/' + total + '개', 100 * done / total);
+  };
+  requests.onCompleted({ urls: [origin + '/assets/*'] }, details => {
+    if (details.webContentsId !== contents.id || ![200, 304].includes(details.statusCode)) return;
+    const url = new URL(details.url);
+    if (url.origin === origin && remaining.delete(url.pathname + url.search)) show();
+  });
+  show();
+  return () => requests.onCompleted(null);
+}
+
+function createWebUpdater({ readLoaded, readLatest, publish, confirmReload, reload, saveLoaded = () => {} }) {
   let state = { phase: 'unknown' };
   let loaded = null;
   let generation = 0;
@@ -44,10 +64,45 @@ function createWebUpdater({ readLoaded, readLatest, publish, confirmReload, relo
       const version = await readLoaded();
       if (generation !== expectedGeneration) return;
       loaded = version;
+      saveLoaded(version);
       await check();
     } catch {
       if (generation === expectedGeneration) send({ phase: 'unknown' });
     }
+  }
+  // Only called with the main window hidden. Never reload a user's active page.
+  async function loadOnLaunch({ contents, home, launch, previous, latest, signal }) {
+    let expected = await latest;
+    let current = previous;
+    for (let attempt = 0; attempt < 2 && launch.pending && !contents.isDestroyed() && !signal?.aborted; attempt++) {
+      const updating = expected && current && expected !== current;
+      const stop = updating ? trackAssets(contents, home, expected, launch.report) : null;
+      const url = new URL(home);
+      if (attempt) url.searchParams.set('_desktop_reload', String(Date.now()));
+      launch.resetPage();
+      try {
+        await contents.loadURL(url.href, { extraHeaders: 'Cache-Control: no-cache\nPragma: no-cache\n' });
+      } catch {
+        // The existing did-fail-load handler displays the local recovery page.
+        return;
+      } finally {
+        stop?.();
+      }
+      if (!launch.pending || contents.isDestroyed() || signal?.aborted) return;
+      if (updating) launch.report('업데이트된 화면을 확인하고 있습니다');
+      await loadedPage();
+      if (signal?.aborted) return;
+      if (state.phase !== 'available') {
+        if (updating && state.phase === 'current') launch.report('일반 업데이트 완료', 100);
+        else if (updating) launch.report('화면을 준비하고 있습니다');
+        return;
+      }
+      if (attempt) break;
+      current = loaded;
+      expected = await readLatest().catch(() => null);
+      if (!expected || expected === current) break;
+    }
+    if (!signal?.aborted) launch.report('상단에서 화면 업데이트를 다시 확인해 주세요');
   }
   async function activate() {
     if (state.phase !== 'available') return check();
@@ -57,7 +112,7 @@ function createWebUpdater({ readLoaded, readLatest, publish, confirmReload, relo
       if (await confirmReload()) await reload();
     } finally { confirming = false; }
   }
-  return { check, loadedPage, activate, getState: () => state };
+  return { check, loadedPage, loadOnLaunch, activate, getState: () => state };
 }
 
 module.exports = { buildFingerprint, createWebUpdater };

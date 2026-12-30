@@ -11,6 +11,8 @@ function fixture(t) {
     constructor(options) {
       super();
       window = this;
+      this.webContents = new EventEmitter();
+      this.webContents.send = (name, value) => events.push([name, value]);
       assert.equal(options.frame, false);
       assert.deepEqual([options.width, options.height], [416, 234]);
     }
@@ -60,4 +62,22 @@ test('a hung renderer leaves recovery commands available', t => {
   tick(15000);
   launch.finish();
   assert.deepEqual(events, ['closed', 'login']);
+});
+
+test('startup updates wait past the old 15s timeout and forward the latest real progress after paint', async t => {
+  const { events, launch, window, tick } = fixture(t);
+  launch.hold();
+  launch.report('확인');
+  launch.report('다운로드', 37);
+  window.webContents.emit('did-finish-load');
+  window.emit('ready-to-show');
+  launch.finish();
+  tick(35000);
+  await launch.logo;
+  assert.deepEqual(events, [['launch-progress', { message: '다운로드', percent: 37 }], 'logo']);
+  launch.resetPage();
+  launch.release();
+  assert.equal(launch.pending, true);
+  launch.finish();
+  assert.deepEqual(events.slice(-2), ['closed', 'login']);
 });

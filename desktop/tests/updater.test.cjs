@@ -283,3 +283,62 @@ test('reports current or unavailable release when initiated manually', async () 
   await f.controller.activate();
   assert.deepEqual(f.calls.notices, ['current', 'error']);
 });
+
+function boot(f, options = {}) {
+  f.progress = [];
+  f.reserved = [];
+  return f.controller.applyOnLaunch({
+    launch: { pending: true, logo: Promise.resolve(), report: (...args) => f.progress.push(args) },
+    reserve: v => { f.reserved.push(v); return true; },
+    ...options,
+  });
+}
+test('cold launch verifies the newest release, shows measured percent and requests one install before opening ERP', async () => {
+  const f = fixture();
+  f.release = '0.1.28';
+  f.download = () => { f.release = '0.1.30'; };
+  assert.equal(await boot(f), true);
+  assert.deepEqual(f.calls.downloads, ['0.1.28', '0.1.30']);
+  assert.deepEqual(f.reserved, ['0.1.30']);
+  assert.deepEqual(f.calls.confirmations, []);
+  assert.deepEqual(f.progress.filter(x => x.length === 2).map(x => x[1]), [0, 42, 0, 42]);
+  assert.equal(await boot(f), false);
+  f.controller.installDownloaded();
+  f.controller.installDownloaded();
+  assert.equal(f.calls.restarts, 1);
+  assert.deepEqual(f.calls.installs, [[true, true]]);
+});
+test('failed elevation leaves the same release available for manual installation, never loops', async () => {
+  const f = fixture();
+  await f.ready();
+  assert.equal(await boot(f, { reserve: () => false }), false);
+  assert.equal(f.calls.restarts, 0);
+  assert.equal(f.controller.getState().phase, 'ready');
+  f.approve = true;
+  await f.controller.activate();
+  assert.equal(f.calls.restarts, 1);
+});
+test('no installation when current, offline, checksum fails, or final metadata is unavailable', async () => {
+  for (const scenario of ['current', 'offline', 'checksum', 'stale']) {
+    const f = fixture();
+    if (scenario !== 'current') f.release = '0.1.32';
+    if (scenario === 'offline') f.offline = true;
+    if (scenario === 'checksum') f.download = () => { throw new Error('checksum mismatch'); };
+    if (scenario === 'stale') f.download = () => { f.offline = true; };
+    assert.equal(await boot(f), false);
+    assert.deepEqual(f.reserved, []);
+    assert.equal(f.calls.restarts, 0);
+  }
+});
+test('a stalled startup download that finishes after ERP opens never triggers a restart', async () => {
+  const f = fixture();
+  f.release = '0.1.32';
+  let resume;
+  f.download = () => new Promise(resolve => { resume = resolve; });
+  assert.equal(await boot(f, { stallMs: 10 }), false);
+  resume();
+  await f.check();
+  assert.equal(f.controller.getState().phase, 'ready');
+  assert.deepEqual(f.reserved, []);
+  assert.equal(f.calls.restarts, 0);
+});

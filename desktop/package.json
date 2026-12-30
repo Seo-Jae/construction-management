@@ -1,6 +1,6 @@
 {
   "name": "wooklim-desktop",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "private": true,
   "description": "욱림건설 통합관리시스템 Windows 프로그램",
   "author": "욱림건설",
@@ -49,6 +49,7 @@
       "artifactName": "Wooklim-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
+      "include": "patch.nsh",
       "oneClick": false,
       "perMachine": true,
       "packElevateHelper": true,

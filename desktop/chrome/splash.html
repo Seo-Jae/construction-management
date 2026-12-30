@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'">
   <title>욱림건설 ERP</title>
   <link rel="stylesheet" href="brand.css">
+  <link rel="stylesheet" href="splash.css">
 </head>
 <body>
   <div class="wl-brand-wait" role="status" aria-label="욱림건설 ERP 시작 중">
@@ -12,6 +13,10 @@
       <source media="(prefers-reduced-motion: reduce)" srcset="brand-still.png">
       <img src="brand.gif" alt="">
     </picture>
+    <div id="patch" hidden>
+      <progress max="100" aria-label="업데이트 진행률"></progress>
+      <div class="patch-status"><span></span><strong></strong></div>
+    </div>
   </div>
 </body>
 </html>
