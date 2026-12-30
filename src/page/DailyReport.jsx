@@ -3,7 +3,6 @@ import {
   Button, Dialog, DialogActions, DialogContent, DialogTitle,
   IconButton, Menu, MenuItem, Popover,
 } from '@mui/material';
-import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -150,41 +149,7 @@ function ShiftTotals({ day }) {
   );
 }
 
-function WorkerTable({ day, active, onSelect }) {
-  if (!day.rows.length) {
-    return (
-      <div className="daily-empty">
-        <AssignmentOutlined />
-        {day.noWork ? '작업 없음으로 등록된 일자입니다.' : '등록된 근로자가 없습니다.'}
-      </div>
-    );
-  }
-  return (
-    <div className="daily-table-scroll">
-      <table aria-label={day.date + ' 근로자 명단'}>
-        <thead>
-          <tr>
-            <th>No.</th><th>구분</th><th>성명</th><th>공정</th><th>위치</th>
-            <th>주간</th><th>야간</th><th>비고</th>
-          </tr>
-        </thead>
-        <tbody>
-          {day.rows.map((row, i) => (
-            <tr key={i} data-selected={active === i}
-              onClick={() => onSelect(i)}>
-              <td>{i + 1}</td><td>{row.job}</td>
-              <td><button type="button" aria-pressed={active === i}>{row.name}</button></td>
-              <td>{row.process || '–'}</td><td>{row.location || '–'}</td>
-              <td>{format(row.day)}</td><td>{format(row.night)}</td><td>{row.remark}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function DateSheets({ date, today, onSelect, excel, zoom, setZoom }) {
+function DateSheets({ date, today, onSelect, zoom, setZoom }) {
   const strip = useRef(null);
   const current = useRef(null);
   const selected = formatYYMMDD(date);
@@ -218,11 +183,11 @@ function DateSheets({ date, today, onSelect, excel, zoom, setZoom }) {
         </button>;
       })}
     </div>
-    {excel && <label className="daily-sheet-zoom">
+    <label className="daily-sheet-zoom">
       <input type="range" aria-label="시트 배율" value={zoom} min="30" max="200" step="5"
         onChange={event => setZoom(Number(event.target.value))} />
       <output>{zoom}%</output>
-    </label>}
+    </label>
   </nav>;
 }
 
@@ -258,7 +223,6 @@ function DayRoster({
   dirty, saving, save, revert, sheets, attendance, canViewHistory,
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [active, setActive] = useState(0);
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
   const confirmButton = useRef(null);
@@ -267,8 +231,8 @@ function DayRoster({
     button?.focus({ preventScroll: true });
   }, []);
   const lockLabel = closed ? '마감 취소' : '마감 처리';
-  const selected = day.rows[active];
-  const status = dirty ? '저장 전' : closed ? '마감됨' : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
+  const closedStatus = day.noWork ? '작업 없음 · 마감됨' : '마감됨';
+  const status = dirty ? '저장 전' : closed ? closedStatus : day.noWork ? '작업 없음' : day.rows.length ? '작성 중' : '미작성';
   const clearing = confirm === 'clear';
   const noTask = confirm === 'no-task';
   const noTaskDialog = clearing || noTask;
@@ -335,22 +299,9 @@ function DayRoster({
   return (
     <section className="daily-card daily-roster" inert={saving || undefined} aria-busy={saving} aria-label="선택한 날의 출력 명단">
       <PrintContent>{() => <RosterPrint day={day} attendance={attendance} status={status} />}</PrintContent>
-      {closed && !gridProps.excel ? (
-        <>
-          {renderHeader()}
-          <WorkerTable day={day} active={active} onSelect={i => setActive(i === active ? -1 : i)} />
-          {selected && (
-            <div className="daily-detail" aria-live="polite">
-              <AssignmentOutlined />
-              <div>
-                <strong>{selected.name} · 작업내용</strong>
-                <p>{selected.workContent || '입력한 작업내용이 없습니다.'}</p>
-              </div>
-            </div>
-          )}
-        </>
-      ) : <DailyWorkerGrid key={revision} {...gridProps} renderHeader={renderHeader} save={save} closed={closed}
-        attendance={attendance} />}
+      {/* Closing as no work clears the saved roster. Rebuild the read-only sheet from that snapshot. */}
+      <DailyWorkerGrid key={`${revision}-${closed}`} {...gridProps} renderHeader={renderHeader}
+        save={save} closed={closed} attendance={attendance} />
       {sheets}
       {canViewHistory && historyOpen && <DailyReportHistory project={projectName} date={day.date}
         dirty={dirty} onClose={() => setHistoryOpen(false)} />}
@@ -379,19 +330,18 @@ function DayRoster({
   );
 }
 
-// Keep the editor mode and zoom across dates, but never carry a day's draft or undo stack to another date.
+// Keep zoom across dates, but never carry a day's draft or undo stack to another date.
 export default function DailyReport({ ref, ...props }) {
-  const [excel, setExcel] = useState(false);
   const [fitZoom, setFitZoom] = useState(85);
   const [manualZoom, setZoom] = useState(null);
   const [summary, setSummary] = useState(null);
   return <DailyReportDate key={formatYYMMDD(props.reportDate)} {...props} ref={ref}
     summary={summary} setSummary={setSummary}
-    excel={excel} openExcel={() => setExcel(true)} zoom={manualZoom ?? fitZoom} setZoom={setZoom} setFitZoom={setFitZoom} />;
+    zoom={manualZoom ?? fitZoom} setZoom={setZoom} setFitZoom={setFitZoom} />;
 }
 
 function DailyReportDate({
-  excel, openExcel, zoom, setZoom, setFitZoom, summary, setSummary,
+  zoom, setZoom, setFitZoom, summary, setSummary,
   reportDate, onSelectDate, savedData, isClosed, handlePrevMonth, handleNextMonth, handleGoToMonth,
   ref, onSaveWorkers, workerOptions, handleDownloadExcel, handleDownloadMonthlyExcel, handleToggleDeadline, handleSetNoTask,
   todayMidnight, userProfile, onHistoricalUploadComplete, canViewHistory,
@@ -438,7 +388,6 @@ function DailyReportDate({
   const save = async () => {
     if (saving || !dirty || closed) return false;
     const address = (i, column) => {
-      if (!excel) return (i + 1) + '행';
       const positions = (noteDraft ?? saved?.sheetNotes)?.positions;
       const index = positions?.find(([id]) => id === workers[i].id)?.[1] ?? i;
       return column + (DAILY_FIRST_ROW + index);
@@ -456,7 +405,7 @@ function DailyReportDate({
         toast(address(invalid, 'D') + '에 공정을 선택하거나 직접 입력해 주세요.', 'warning');
         return false;
       }
-      toast(`${invalid + 1}행의 구분, 성명, 공정과 주간·야간 공수를 확인해 주세요.`, 'warning');
+      toast(`${address(invalid, 'C')}의 성명과 같은 행의 주간·야간 공수를 확인해 주세요.`, 'warning');
       return false;
     }
     if (directory.loading) {
@@ -466,7 +415,7 @@ function DailyReportDate({
     for (const [i, row] of prepared.entries()) {
       const { ref, needsChoice } = reportIdentity(directory.index, projectName, row);
       if (needsChoice && !ref) {
-        toast(`${i + 1}행 ${row.name} 님과 같은 이름이 있습니다. 성명 아래에서 근로자를 선택해 주세요.`, 'warning');
+        toast(`${address(i, 'C')}의 ${row.name} 님과 같은 이름이 있습니다. 시트 위에서 근로자를 선택해 주세요.`, 'warning');
         return false;
       }
       if (ref) row.workbookWorkerId = ref;
@@ -491,15 +440,8 @@ function DailyReportDate({
     else action();
   };
   useImperativeHandle(ref, () => ({ navigate }));
-  const selectDate = (date, fromSheet = false) => {
-    if (formatYYMMDD(date) === key) {
-      if (fromSheet) openExcel();
-      return;
-    }
-    navigate(() => {
-      if (fromSheet) openExcel();
-      onSelectDate(date);
-    });
+  const selectDate = date => {
+    if (formatYYMMDD(date) !== key) navigate(() => onSelectDate(date));
   };
   useEffect(() => {
     if (!dirty) return;
@@ -541,9 +483,9 @@ function DailyReportDate({
         <DayRoster day={day} attendance={attendance} projectName={projectName} closed={closed} canViewHistory={canViewHistory}
           label={`${monthIndex + 1}월 ${reportDate.getDate()}일 (${day.dayName})`}
           gridProps={{ workers, updateWorkers, options: workerOptions, savedData, reportDate, directory: directory.index,
-            projectName, excel, openExcel, zoom, setZoom, setFitZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
-          sheets={<DateSheets date={reportDate} today={todayMidnight} onSelect={date => selectDate(date, true)}
-            excel={excel} zoom={zoom} setZoom={setZoom} />}
+            projectName, zoom, setZoom, setFitZoom, sheetNotes: noteDraft ?? saved?.sheetNotes, setNoteDraft }}
+          sheets={<DateSheets date={reportDate} today={todayMidnight} onSelect={selectDate}
+            zoom={zoom} setZoom={setZoom} />}
           dirty={dirty} saving={saving} save={save} revert={revert} revision={revision}
           onDownload={requireSaved(() => handleDownloadExcel(day))}
           onDeadline={handleToggleDeadline} onNoTask={handleSetNoTask} />

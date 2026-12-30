@@ -1,4 +1,4 @@
-/* Keep the editor mounted, but only show it when its full 610px grid fits. */
+/* Keep the editor mounted, but only show it when the worksheet fits. */
 .daily-split[data-summary] .daily-roster { display: none; }
 @container (min-width: 1270px) {
   .daily-split[data-summary="summary"] {
@@ -6,12 +6,6 @@
     gap: 12px;
   }
   .daily-split[data-summary="summary"] .daily-roster { display: flex; container-type: inline-size; }
-}
-/* Keep four- and five-character Korean labels readable beside the panel. */
-@container (max-width: 810px) {
-  .daily-split[data-summary="summary"] .daily-grid th:nth-child(3) { width: 74px; }
-  .daily-split[data-summary="summary"] .daily-grid th:nth-child(5) { width: 82px; }
-  .daily-split[data-summary="summary"] .daily-grid th:nth-child(7) { width: 18%; }
 }
 @container (max-width: 796px) {
   .daily-split[data-summary] .daily-side { height: 356px; grid-template-rows: minmax(0, 1fr); }

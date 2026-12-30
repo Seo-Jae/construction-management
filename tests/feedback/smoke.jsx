@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import ApprovalRequestDialog from '../../src/page/ApprovalRequestDialog.jsx';
@@ -71,6 +71,54 @@ async function checkForm(name) {
     await waitFor(() => !window.pendingFrame, 'capture');
   }
 }
+export function DailyFixture() {
+  const today = new Date(2026, 11, 30);
+  const [date, select] = useState(today);
+  const worker = { job: '단열', process: '단열', name: '시연작업자', day: 1, night: 0 };
+  return <DailyReport userProfile={{project_name:'시험 현장'}} reportDate={date} todayMidnight={today}
+    onSelectDate={select} savedData={{
+      '26.12.29': { workers: [worker] },
+      '26.12.28': { workers: [{ ...worker, name: '작성중인원' }] },
+      '26.12.27': { workers: [], todayTask: '작업없음' },
+    }} workerOptions={{job:['단열'], process:['단열']}}
+    isClosed={key => ['26.12.29', '26.12.27'].includes(key)} />;
+}
+
+async function checkDailyWorksheet(render) {
+  render(<DailyFixture />);
+  const sheet = async (status, name, closed = false) => {
+    await waitFor(() => one('.daily-status')?.textContent === status, status);
+    const table = await waitFor(() => one('.daily-worksheet')?.contentDocument
+      ?.querySelector('.lw-template-daily'), 'daily worksheet');
+    check(!one('.daily-empty-add, .daily-grid, .daily-table-scroll, .daily-tools'), 'legacy roster');
+    check(!!one('.daily-import') === !closed, 'import access');
+    check(!!one('.daily-report-actions .MuiButton-contained') === !closed, 'save access');
+    check(one('.daily-sheet-zoom input') && table.getBoundingClientRect().width > 0, 'hidden worksheet');
+    const names = table.textContent.match(/시연작업자|작성중인원/g) ?? [];
+    check(names.join(',') === name, 'worksheet rows ' + names + ' / ' + name);
+  };
+  await sheet('미작성', '');
+  await click('.daily-import button', '명단 가져오기');
+  await sheet('저장 전', '시연작업자');
+  await click('.daily-import button', '명단 가져오기');
+  await click('.daily-confirm button', '기존 명단에 추가');
+  await sheet('저장 전', '시연작업자,시연작업자');
+  await click('.daily-import button', '명단 가져오기');
+  await click('.daily-confirm button', '명단 교체');
+  await sheet('저장 전', '시연작업자');
+  await click('.daily-days button[aria-label="12월 29일 1명"]');
+  await click('.daily-confirm button', '취소');
+  await sheet('저장 전', '시연작업자');
+  await click('.daily-report-actions button', '변경 취소');
+  await sheet('미작성', '');
+  await click('.daily-days button[aria-label="12월 29일 1명"]');
+  await sheet('마감됨', '시연작업자', true);
+  await click('.daily-sheet-strip button', '12.28');
+  await sheet('작성 중', '작성중인원');
+  await click('.daily-sheet-strip button', '12.27');
+  await sheet('작업 없음 · 마감됨', '', true);
+}
+
 async function checkNoTaskKeys(render) {
   const date = new Date(2026, 0, 29);
   const calls = [];
@@ -225,6 +273,7 @@ async function run() {
   render(<TollPdfImportDialog open rows={[]} warnings={[]} fileName="시험.pdf" onClose={cancel}/>);
   await checkForm('toll');
   await closeAndCheck();
+  await checkDailyWorksheet(render);
   await checkNoTaskKeys(render);
   check(writes === 1, 'form checks mutated fixture');
   render(<div className="main-workspace"><header className="erp-heading">
