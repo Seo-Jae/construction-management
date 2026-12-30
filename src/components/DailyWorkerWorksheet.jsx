@@ -71,6 +71,12 @@ const css = editorCss + workbookCss + `
   .daily-section-line { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
   .daily-section-line small { text-align:right; font-size:13px; font-weight:500; letter-spacing:0; }
   @media screen {
+    /* Keep the first IME pre-edit visible at the selected cell, even before React's first change. */
+    .lw-workspace .lw-template-daily td.active > input.lw-ime-ready {
+      opacity:1; background:transparent; outline:none; box-shadow:none; caret-color:transparent;
+      inset:2px 6px; width:calc(100% - 12px); height:calc(100% - 4px); min-height:0;
+      padding:0; border:0; z-index:2;
+    }
     .lw-template-daily .lw-text[data-placeholder]::before {
       content:attr(data-placeholder); pointer-events:none; user-select:none;
     }

@@ -8,7 +8,7 @@ import WorkbookWarning,{WorkbookFormulaAlert} from './WorkbookWarning';
 import WorkbookColorMenu from './WorkbookColorMenu';
 import {completeFormula,shiftExpression} from '../utils/workbookExpression';
 import {createPortal,flushSync} from 'react-dom';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { cellStyle, cellContentStyle, formatCell } from '../utils/laborSheetFormatting';
 import {formattedTextStyle,resolveFormatPatch} from '../utils/workbookCellFormat';
 import { n, workbookSignatureLabel,LABOR_COST_ASSIGNMENT_LABEL } from '../utils/laborWorkbook';
@@ -66,6 +66,26 @@ function measuredWidth(text,size,font,popup,weight='normal'){
     widths.set(key,measured);
   }
   return measured;
+}
+// Keep Korean composition updates local to the daily input and the formula bar.
+// A per-edit draft is discarded on cancellation, navigation or a sheet change.
+function dailyDraft(initial){
+  let value=initial;
+  const listeners=new Set();
+  return {
+    read:()=>value,
+    subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
+    write(next){
+      if(next===value)return;
+      value=next;
+      listeners.forEach(listener=>listener());
+    },
+  };
+}
+const noDraftSubscription=()=>()=>{};
+function DraftField({as:Field,draft,value,...props}){
+  const text=useSyncExternalStore(draft?.subscribe??noDraftSubscription,draft?.read??(()=>value));
+  return <Field {...props} value={text}/>;
 }
 function fittedSize(text,width,size,font,popup){
   const measured=measuredWidth(text,size,font,popup);
@@ -444,13 +464,16 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(view.ownerDocument.activeElement!==target)target.focus({preventScroll:true});
   }
   const showingExtraSelection=Boolean(extras.active);
+  const editingCell=Boolean(editing);
   useLayoutEffect(()=>{
     const view=container.current;
-    if(!view||!gridHasFocus.current||!active||showingExtraSelection||editing||cellMenu||headerMenu||showFormat||notes.editing)return;
+    if(!view||!active||showingExtraSelection||editingCell||cellMenu||headerMenu||showFormat||notes.editing)return;
     const document=view.ownerDocument;
     const focused=document.activeElement;
+    // The iframe's first click can focus the viewport before React sees focusin.
+    if(!gridHasFocus.current&&!(id==='daily'&&focused===view))return;
     if(focused===view||focused===document.body||focused?.matches('input.lw-ime-ready'))focusGridCell();
-  },[active,start,end,showingExtraSelection,editable,editing===null,cellMenu,headerMenu,showFormat,notes.editing]);
+  },[id,active,start,end,showingExtraSelection,editable,editingCell,cellMenu,headerMenu,showFormat,notes.editing]);
   useEffect(()=>()=>{
     if(scrollFrame.current!==null)popup.cancelAnimationFrame(scrollFrame.current);
   },[popup]);
@@ -556,7 +579,12 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       return;
     }
     committing.current=false;
-    setEditing(current=>({id:row.id,key:c.key,source,value:value??editValue(row,c.key),
+    const local=id==='daily'&&typeof value==='string'&&!value.trimStart().startsWith('=');
+    if(local&&editing?.draft&&editing.id===row.id&&editing.key===c.key&&editing.source===source){
+      editing.draft.write(value);
+      return;
+    }
+    setEditing(current=>({id:row.id,key:c.key,source,value:value??editValue(row,c.key),draft:local?dailyDraft(value):null,
       textMode:current?.id===row.id&&current.key===c.key?current.textMode:source==='bar'||value===undefined}));
   }
   function converted(value,c,link=false){
@@ -630,7 +658,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(!editing||committing.current||composing.current)return;
     try{
       const c=all.find(c=>c.key===editing.key);
-      const value=converted(picked??editing.value,c);
+      const value=converted(picked??editing.draft?.read()??editing.value,c);
       const group=physical.find(item=>item.keys.includes(c.key));
       const sourceRow=sourceRowIndex.get(editing.id);
       const replacesPlaceholder=id==='split'&&editing.id.startsWith('__blank:');
@@ -668,7 +696,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if(!editing)return;
     event.stopPropagation();
     const {key}=event;
-    const arrow=worksheetEntryArrow(event,editing.value,editing.textMode);
+    const arrow=worksheetEntryArrow(event,editing.draft?.read()??editing.value,editing.textMode);
     if(arrow||key==='Enter'||key==='Tab'){
       event.preventDefault();
       if(event.repeat)return;
@@ -1291,7 +1319,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         onClick={event=>{if(!event.shiftKey)openTeamColor(row,event.currentTarget);}}
         onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}}><span aria-hidden="true">▾</span></button>:
       c.options&&isEditing?<select className="lw-cell-input" autoFocus aria-label={c.label} value={editing.value} onChange={e=>{onPatch([{id:row.id,key:c.key,value:converted(e.target.value,c)}]);setEditing(null);container.current?.focus();}} onBlur={()=>setEditing(null)}><option value="">선택</option>{c.options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:null}
-      {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<CellInput
+      {!c.options&&(isEditing||(isActive&&canEdit(row,c)))&&<DraftField as={CellInput} draft={isEditing?editing.draft:null}
         placeholder={isEditing&&!printing?c.placeholder:undefined}
         {...(c.choice&&{choice:c.choice,row,field:c.key,onExpand:()=>startEdit(row,c),
           onPick:(picked,key,step)=>{commit({picked,key,step});container.current?.focus({preventScroll:true});}})}
@@ -1510,7 +1538,7 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
         title={laborAllocationIds.length?laborAllocationIds.length+'명 선택':'근로자가 입력된 행 번호나 셀을 선택하세요.'}
         onClick={()=>onOpenLaborAllocation(laborAllocationIds)}>선택 인원 원가 지정{laborAllocationIds.length>0&&' ('+laborAllocationIds.length+'명)'}</button>}
     </>,laborAllocationTarget)}
-    {!teamManager&&<WorkbookFormulaBar hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
+    {!teamManager&&<DraftField as={WorkbookFormulaBar} draft={editing?.draft} hidden={!formulaBar} address={address||(physical.length?worksheetCellAddress(layout,physical[0],0):'A1')}
       inputRef={formula} onJump={value=>value.includes(':')?extras.jumpToRange(value):jumpToAddress(value)} disabled={!canEdit(selected,col)} editing={Boolean(editing)}
       value={editing?.value??(selected?editValue(selected,active.key):'')} placeholder={col?.formula||'셀을 선택하세요'}
       onChange={value=>startEdit(selected,col,value,'bar')}

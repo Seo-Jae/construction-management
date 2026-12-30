@@ -84,6 +84,49 @@ export function DailyFixture() {
     isClosed={key => ['26.12.29', '26.12.27'].includes(key)} />;
 }
 
+async function checkDailyTyping() {
+  const doc = one('.daily-worksheet').contentDocument;
+  const frame = doc.defaultView;
+  const cell = c => doc.querySelector('td[data-fill-row="0"][data-fill-column="' + c + '"]');
+  const press = key => doc.activeElement.dispatchEvent(new frame.KeyboardEvent('keydown',
+    { key, bubbles: true, cancelable: true }));
+  const change = Object.getOwnPropertyDescriptor(frame.HTMLInputElement.prototype, 'value').set;
+  async function type(c, parts) {
+    const input = await waitFor(() => cell(c).querySelector('input') === doc.activeElement && doc.activeElement,
+      'daily input focus ' + c);
+    check(frame.getComputedStyle(input).opacity === '1', 'first Korean character hidden');
+    input.dispatchEvent(new frame.CompositionEvent('compositionstart', { bubbles: true }));
+    for (const text of parts) {
+      change.call(input, text);
+      input.dispatchEvent(new frame.InputEvent('input', { bubbles: true, data: text, isComposing: true }));
+      await sleep(0);
+      check(doc.activeElement === input && input.value === text, 'IME lost focus or text');
+      check(doc.querySelector('.sheet-value').value === text, 'formula bar missed draft');
+    }
+    input.dispatchEvent(new frame.CompositionEvent('compositionend', { bubbles: true, data: parts.at(-1) }));
+    await sleep(0);
+  }
+  cell(1).dispatchEvent(new frame.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  await type(1, ['ㄷ', '다', '단', '단열']);
+  press('Tab');
+  await type(2, ['ㄱ', '기', '김', '김가', '김가람']);
+  press('Tab');
+  await type(3, ['ㅈ', '직', '직영']);
+  press('Tab');
+  await type(4, ['1', '101동', '101동 2호']);
+  press('Escape');
+  await waitFor(() => cell(4).querySelector('.lw-ime-ready'), 'cancel draft');
+  check(!cell(4).textContent.includes('101동'), 'cancelled text committed');
+  press('Tab');
+  await type(5, ['ㅈ', '자', '작', '작업', '작업 중']);
+  press('Enter');
+  await waitFor(() => doc.activeElement.closest('td')?.dataset.cell === 'F15', 'daily Enter');
+  for (const [c, text] of [[1, '단열'], [2, '김가람'], [3, '직영'], [5, '작업 중']]) {
+    check(cell(c).textContent.includes(text), 'incorrect committed daily text ' + text);
+  }
+  await click('.daily-report-actions button', '변경 취소');
+}
+
 async function checkDailyWorksheet(render) {
   render(<DailyFixture />);
   const sheet = async (status, name, closed = false) => {
@@ -97,6 +140,8 @@ async function checkDailyWorksheet(render) {
     const names = table.textContent.match(/시연작업자|작성중인원/g) ?? [];
     check(names.join(',') === name, 'worksheet rows ' + names + ' / ' + name);
   };
+  await sheet('미작성', '');
+  await checkDailyTyping();
   await sheet('미작성', '');
   await click('.daily-import button', '명단 가져오기');
   await sheet('저장 전', '시연작업자');
