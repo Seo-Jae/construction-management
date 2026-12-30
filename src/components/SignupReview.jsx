@@ -1,12 +1,12 @@
 import DashboardToast from './DashboardToast.jsx';
 import {useCallback,useEffect,useState} from 'react';
 import {supabase} from '../supabaseClient';
-import {projectKey} from '../utils/signupRequest.js';
+import {matchesRegistration} from '../utils/signupRequest.js';
 import './Signup.css';
 
 export function SignupDecision({item,projects,onReviewed}) {
   const isNew=Boolean(item.site);
-  const match=isNew?projects.find(p=>projectKey(p)===projectKey(item.project)):'';
+  const match=isNew?projects.find(p=>matchesRegistration(p,item.project)):'';
   const [create,setCreate]=useState(isNew&&!match);
   const [project,choose]=useState(match||(!isNew&&item.organization==='현장'?item.project:''));
   const [pending,confirm]=useState('');
@@ -17,11 +17,11 @@ export function SignupDecision({item,projects,onReviewed}) {
     if(busy)return;
     wait(true);fail('');
     try{
-      const {error}=await supabase.rpc('review_signup',{p_applicant:item.id,p_action:pending,p_project:pending==='assign'?project:null});
+      const {data,error}=await supabase.rpc('review_signup',{p_applicant:item.id,p_action:pending,p_project:pending==='assign'?project:null});
       if(error)throw error;
       window.dispatchEvent(new Event('user-account-changed'));
-      if(pending==='create')window.dispatchEvent(new CustomEvent('project-registry-changed',{detail:{projectName:item.project}}));
-      await onReviewed(pending==='reject'?'가입 신청을 거절했습니다.':target+' · 회원 승인을 완료했습니다.');
+      if(pending==='create')window.dispatchEvent(new CustomEvent('project-registry-changed',{detail:{projectName:data}}));
+      await onReviewed(pending==='reject'?'가입 신청을 거절했습니다.':data+' · 회원 승인을 완료했습니다.');
     }catch(e){fail(e.message);confirm('');}
     finally{wait(false);}
   };

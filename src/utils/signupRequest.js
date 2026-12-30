@@ -1,6 +1,7 @@
 export function newProjectDetails(form) {
   const contractor = form.contractor.trim(), site = form.site.trim();
   if (!contractor || !site) throw Error('건설사명과 현장명을 입력해 주세요.');
+  if (/\(재등록[0-9]+\)$/.test(projectKey(site))) throw Error('재등록 번호는 자동으로 부여됩니다. 현장명만 입력해 주세요.');
   const start = form.later ? null : form.start || null;
   const end = form.later ? null : form.end || null;
   if (start && end && start > end) throw Error('종료일은 시작일보다 빠를 수 없습니다.');
@@ -29,3 +30,10 @@ export function signupMetadata(form) {
   return data;
 }
 export const projectKey = name => name.replace(/\s/g,'').toLowerCase();
+// Only for matching new requests against live registrations. Access checks,
+// documents and saved selections must always use the full server-issued key.
+export function matchesRegistration(registered, requested) {
+  const name = projectKey(registered);
+  const candidate = projectKey(requested);
+  return name === candidate || name.replace(/\(재등록[0-9]+\)$/, '') === candidate;
+}

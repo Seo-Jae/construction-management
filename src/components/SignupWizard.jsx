@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Autocomplete,Dialog,TextField} from '@mui/material';
 import {registration} from '../supabaseClient';
 import {codeDigits,RESEND_SECONDS,signupError} from '../utils/signupEmail.js';
-import {signupMetadata, projectKey} from '../utils/signupRequest.js';
+import {signupMetadata, projectKey, matchesRegistration} from '../utils/signupRequest.js';
 import NewProjectFields from './NewProjectFields.jsx';
 import './Signup.css';
 
@@ -48,7 +48,7 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
     <label>{label}<input type={type} autoFocus={key==='managerName'} required={type!=='date'} value={form[key]}
       autoComplete={autoComplete} maxLength={maxLength} onChange={e=>edit(key,e.target.value)}/></label>;
   const requested=form.contractor.trim()+' '+form.site.trim();
-  const duplicate=projects.find(p=>projectKey(p)===projectKey(requested));
+  const duplicate=projects.find(p=>matchesRegistration(p,requested));
   const awaitCode=email=>{
     setPending({email,resendAt:Date.now()+RESEND_SECONDS*1000});
     set(initial);

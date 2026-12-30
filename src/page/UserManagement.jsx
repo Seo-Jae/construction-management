@@ -163,7 +163,7 @@ const inferTemplateCode = (account, organizationType) => {
   return role === '관리자' ? 'site_manager' : 'site_construction';
 };
 
-const createDraft = (account, accessSetting = null) => {
+const createDraft = (account, accessSetting, projects) => {
   const organizationType =
     accessSetting?.organization_type || (account?.organization_type === '본사' ? '본사' : '현장');
   const role = account?.role || '담당자';
@@ -174,8 +174,9 @@ const createDraft = (account, accessSetting = null) => {
     departmentCode: accessSetting?.department_code || inferDepartmentCode(organizationType, role),
     permissionTemplateCode:
       accessSetting?.permission_template_code || inferTemplateCode(account, organizationType),
-    ...readMemberProjects(account, accessSetting, organizationType),
-    permissionOverrides: normalizePermissionOverrides(accessSetting?.permission_overrides),
+    ...readMemberProjects(account, accessSetting, organizationType, projects),
+    permissionOverrides: normalizePermissionOverrides(accessSetting?.permission_overrides)
+      .filter(item => item.scopeKey === PERMISSION_SCOPE_COMMON || projects.includes(item.scopeKey)),
     specialPermissions: normalizeSpecialPermissions(accessSetting?.special_permissions),
   };
 };
@@ -378,6 +379,10 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
       if (accessResult.error) throw accessResult.error;
 
       const nextAccounts = Array.isArray(accountResult.data) ? accountResult.data : [];
+      const registered = normalizeProjectNames(
+        projectResult.data.map(row => String(row?.project_name || row || '').trim())
+          .filter(name => name !== ALL_PROJECTS_OPTION),
+      ).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
       const nextAccessSettings = Object.fromEntries(
         (Array.isArray(accessResult.data) ? accessResult.data : []).map((setting) => [
           setting.auth_user_id,
@@ -404,7 +409,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
         Object.fromEntries(
           nextAccounts.map((account) => [
             account.auth_user_id,
-            createDraft(account, nextAccessSettings[account.auth_user_id]),
+            createDraft(account, nextAccessSettings[account.auth_user_id], registered),
           ]),
         ),
       );
@@ -424,17 +429,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             nextAccounts[0]?.auth_user_id ||
             '',
       );
-      setProjectOptions(
-        [
-          ...new Set(
-            (Array.isArray(projectResult.data) ? projectResult.data : [])
-              .map((row) => String(row?.project_name || row || '').trim())
-              .filter(
-                (projectName) => projectName && projectName !== '본사' && projectName !== ALL_PROJECTS_OPTION,
-              ),
-          ),
-        ].sort((first, second) => first.localeCompare(second, 'ko', { numeric: true })),
-      );
+      setProjectOptions(registered);
     } catch (error) {
       console.error('회원관리 조회 오류:', error);
       const message = String(error?.message || '');
@@ -486,13 +481,13 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
         account.manager_name,
         account.position_title,
         status === 'pending' ? account.requested_project_name : '',
-        account.project_name,
-        ...(Array.isArray(account.project_names) ? account.project_names : []),
+        account.project_name === '본사' ? '본사' : '',
+        ...readMemberProjects(account, accessSettings[account.auth_user_id], account.organization_type, projectOptions).projectNames,
         account.role,
         account.organization_type,
       ].some((value) => normalizeSearchText(value).includes(keyword));
     });
-  }, [accounts, searchText, statusFilter]);
+  }, [accounts, accessSettings, projectOptions, searchText, statusFilter]);
 
   const effectiveSelectedUserId = visibleAccounts.some((account) => account.auth_user_id === selectedUserId)
     ? selectedUserId
@@ -504,7 +499,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   );
   const selectedDraft = selectedAccount
     ? drafts[selectedAccount.auth_user_id] ||
-      createDraft(selectedAccount, accessSettings[selectedAccount.auth_user_id])
+      createDraft(selectedAccount, accessSettings[selectedAccount.auth_user_id], projectOptions)
     : null;
   const selectedStatus = selectedAccount?.account_status || 'pending';
 
@@ -519,7 +514,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     selectedAccount &&
       !areDraftsEqual(
         selectedDraft,
-        createDraft(selectedAccount, accessSettings[selectedAccount.auth_user_id]),
+        createDraft(selectedAccount, accessSettings[selectedAccount.auth_user_id], projectOptions),
       ),
   );
 
@@ -592,9 +587,9 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   const permissionCopySourceDraft = useMemo(
     () =>
       permissionCopySourceAccount
-        ? createDraft(permissionCopySourceAccount, accessSettings[permissionCopySourceAccount.auth_user_id])
+        ? createDraft(permissionCopySourceAccount, accessSettings[permissionCopySourceAccount.auth_user_id], projectOptions)
         : null,
-    [accessSettings, permissionCopySourceAccount],
+    [accessSettings, permissionCopySourceAccount, projectOptions],
   );
 
   const permissionCopyDifferences = useMemo(() => {
@@ -866,7 +861,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     if (!account) return;
     setDrafts((previous) => ({
       ...previous,
-      [account.auth_user_id]: createDraft(account, accessSettings[account.auth_user_id]),
+      [account.auth_user_id]: createDraft(account, accessSettings[account.auth_user_id], projectOptions),
     }));
     setErrorMessage('');
     setSuccessMessage('');
@@ -905,7 +900,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   };
   const updateAccount = async (account, nextStatus) => {
     const userId = account.auth_user_id;
-    const draft = drafts[userId] || createDraft(account, accessSettings[userId]);
+    const draft = drafts[userId] || createDraft(account, accessSettings[userId], projectOptions);
     const projectParams = projectAccessParams(draft);
     const projectNames = projectParams.p_project_names;
 
@@ -1080,7 +1075,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
   const statusBadge = (status) => (
     <span className={'um-tag ' + status}>{STATUS_INFO[status]?.label || '승인대기'}</span>
   );
-  const original = selectedAccount && createDraft(selectedAccount, accessSettings[effectiveSelectedUserId]);
+  const original = selectedAccount && createDraft(selectedAccount, accessSettings[effectiveSelectedUserId], projectOptions);
   const summary =
     selectedDraft &&
     (() => {

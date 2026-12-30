@@ -24,7 +24,7 @@ function projectDates(names, records) {
   });
 }
 
-export function readMemberProjects(account, settings, organizationType) {
+export function readMemberProjects(account, settings, organizationType, registered) {
   const rows = Array.isArray(settings?.project_access) ? settings.project_access : [];
   const profile = normalizeProjectNames(account?.project_names);
   const requested = account?.account_status === 'pending' ? account.requested_project_name : '';
@@ -39,9 +39,14 @@ export function readMemberProjects(account, settings, organizationType) {
   // The access rows are returned alphabetically. Only the first assigned site is the
   // representative for site staff. Preserve its order without adding any stale profile entries.
   const order = [home, ...profile].filter((name) => name !== ALL_PROJECTS_OPTION && names.includes(name));
-  const projectNames = accessScope === 'all' ? [ALL_PROJECTS_OPTION]
+  const ordered = accessScope === 'all' ? [ALL_PROJECTS_OPTION]
     : normalizeProjectNames([...order, ...names.filter((name) => name !== ALL_PROJECTS_OPTION)]);
-  return { accessScope, projectNames, projectAccess: projectDates(projectNames, rows) };
+  // Filter after resolving the authoritative assignment. An empty intersection
+  // must never fall back to a profile entry or become an all-project grant.
+  const retiredProjects = registered && accessScope !== 'all'
+    ? ordered.filter(name => !registered.includes(name)) : [];
+  const projectNames = ordered.filter(name => !retiredProjects.includes(name));
+  return { accessScope, projectNames, retiredProjects, projectAccess: projectDates(projectNames, rows) };
 }
 
 // Keep temporarily unchecked dates and overrides in this member's draft only.

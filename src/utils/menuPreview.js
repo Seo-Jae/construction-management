@@ -1,6 +1,12 @@
 import { makePermissionCheck, makeViewPermission, normalizeRuntimeAccess } from './menuAccess.js';
 import { effectiveState, publishedNavigation } from './menuPublication.js';
 
+export function registeredPreviewMember(member, projects) {
+  if (!member) return null;
+  const sites = (member.project_names || []).filter(name => projects.includes(name));
+  return { ...member, project_names: sites, home: sites.includes(member.home) ? member.home : '' };
+}
+
 export function previewNavigation(rules, role, member, project) {
   const access = member && member.role === role ? normalizeRuntimeAccess(member) : null;
   const permitted = makeViewPermission({

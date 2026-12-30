@@ -11,8 +11,7 @@ export default function MemberProjectAccess({ draft, projects, disabled, onSelec
   const all = draft.accessScope === 'all';
   const names = all ? [] : draft.projectNames;
   const assigned = new Map(draft.projectAccess.map((row) => [row.projectName, row]));
-  const missing = names.filter((name) => !projects.includes(name));
-  const visible = [...missing, ...projects].filter((name) => searchKey(name).includes(searchKey(query)));
+  const visible = projects.filter((name) => searchKey(name).includes(searchKey(query)));
   const toggle = (name) => onSelect(names.includes(name) ? names.filter((p) => p !== name) : [...names, name]);
 
   return (
@@ -42,10 +41,8 @@ export default function MemberProjectAccess({ draft, projects, disabled, onSelec
               value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <p className="um-note">여러 현장을 선택할 수 있습니다. 날짜를 비워 두면 기간 제한 없이 접근합니다.</p>
-          {missing.length > 0 && (
-            <Alert severity="warning" sx={{ mb: 1 }}>
-              {missing.join(', ')} — 현재 현장 목록에 없습니다. 저장하려면 해당 현장의 선택을 해제해 주세요.
-            </Alert>
+          {draft.retiredProjects?.length > 0 && (
+            <p className="um-note">종료된 배정 · {draft.retiredProjects.join(', ')} (현재 접근 대상에서 제외)</p>
           )}
           <div className="um-site-list" role="group" aria-label="소속현장 선택">
             {visible.map((name) => {
@@ -58,7 +55,6 @@ export default function MemberProjectAccess({ draft, projects, disabled, onSelec
                       <input type="checkbox" checked={!!row} disabled={disabled} onChange={() => toggle(name)} />
                       {name}
                     </label>
-                    {missing.includes(name) && <span className="um-tag rejected">미등록</span>}
                     {row?.isActive === false && <span className="um-tag">접근 중지</span>}
                     {primary && <span className="um-tag active">대표 현장</span>}
                     {row && draft.organizationType === '현장' && !primary && (

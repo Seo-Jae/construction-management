@@ -13,7 +13,7 @@ import { supabase } from '../supabaseClient';
 import { MenuTree } from '../components/Sidebar.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { useDraftGuard } from '../hooks/useDraftNavigation.jsx';
-import { previewNavigation } from '../utils/menuPreview.js';
+import { previewNavigation, registeredPreviewMember } from '../utils/menuPreview.js';
 import { applyEdits, configuredState, displayState, editRoles, effectiveState, menuByKey, menuItems, menuLeaves,
   menuSections, roleEligible, stateNames } from '../utils/menuPublication.js';
 import './MenuManagement.css';
@@ -137,7 +137,7 @@ function Detail({item,rules,setStatus,inspect,site,projects}) {
   </div>;
 }
 
-function Preview({rules, dirty, select, site}) {
+function Preview({rules, dirty, select, site, projects}) {
   const [role,setRole] = useState('담당자');
   const [members,setMembers] = useState(null);
   const [memberId,setMemberId] = useState('');
@@ -153,7 +153,7 @@ function Preview({rules, dirty, select, site}) {
     load();
     return ()=>{active=false;};
   },[]);
-  const options = (members || []).filter(row=>row.role===role);
+  const options = (members || []).filter(row=>row.role===role).map(row=>registeredPreviewMember(row,projects));
   const person = options.find(row=>row.id===memberId);
   const sites = person?.project_names || [];
   const active = [project,site,person?.home].find(name=>sites.includes(name)) || sites[0] || '';
@@ -313,7 +313,7 @@ export default function MenuManagement({publication,activeProjectName,onInspect,
         </div>
         {tab==='settings' && <Detail item={menuByKey[selected]} rules={shown} setStatus={setStatus}
           inspect={onInspect} site={activeProjectName} projects={projects}/>}
-        {tab==='preview' && <Preview key={previewVersion} rules={shown} dirty={dirty} select={select} site={activeProjectName}/>}
+        {tab==='preview' && <Preview key={previewVersion} rules={shown} dirty={dirty} select={select} site={activeProjectName} projects={projects}/>}
         {tab==='history' && <HistoryPanel key={publication.current.revision+'-'+previewVersion}/>}
       </div>
     </section>

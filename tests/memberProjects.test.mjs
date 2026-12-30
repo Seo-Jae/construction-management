@@ -80,12 +80,14 @@ test('all-project and named-project settings remain distinct even when every che
   assert.ok(back.permissionOverrides.includes(siteOnly));
 });
 
-test('an existing unregistered selection is visible until explicitly unchecked, missing profile rows do not grant access', () => {
-  const {projectNames} = readMemberProjects(
+test('unregistered assignments are history only and missing profile rows do not grant access', () => {
+  const member = readMemberProjects(
     { project_name: '미배정', project_names: ['미배정', '한라'] },
-    { access_scope: 'selected', project_access: [dates, {project_name: '옛 현장'}] }, '현장',
+    { access_scope: 'selected', project_access: [dates, {project_name: '옛 현장'}] }, '현장', ['한라','미배정'],
   );
-  assert.deepEqual(projectNames, ['한라', '옛 현장']);
+  assert.deepEqual(member.projectNames, ['한라']);
+  assert.deepEqual(member.retiredProjects, ['옛 현장']);
+  assert.deepEqual(projectAccessParams(member).p_project_access, [dates]);
   assert.deepEqual(normalizeProjectNames(['', ' 한라 ', '한라', '본사']), ['한라']);
   assert.equal(readMemberProjects({project_names:['한라','대우']}, null, '현장').accessScope,'selected');
   assert.deepEqual(readMemberProjects({project_name:'한라'}, null, '현장').projectNames, ['한라']);

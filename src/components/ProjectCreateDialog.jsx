@@ -38,9 +38,9 @@ export default function ProjectCreateDialog({ projects, onClose, onCreated }) {
     saving.current = true;
     setBusy(true);
     try {
-      const { error } = await supabase.rpc('admin_save_project_registration_v190', params);
+      const { data, error } = await supabase.rpc('admin_save_project_registration_v190', params);
       if (error) throw Error(error.code === '23505' ? '이미 등록된 현장입니다.' : error.message);
-      onCreated(params.p_project_name, params.p_start_date, params.p_end_date);
+      onCreated(data.project_name, params.p_start_date, params.p_end_date);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -82,6 +82,7 @@ export default function ProjectCreateDialog({ projects, onClose, onCreated }) {
           </div>
         </NewProjectFields>
         <p>공사기간은 확정된 날짜만 입력해도 됩니다. 현장만 등록하면 골구도는 나중에 설정할 수 있습니다.</p>
+        <p>삭제한 현장과 이름이 같으면 재등록 번호가 붙습니다. 이전 자료와 담당자는 승계되지 않습니다.</p>
         {error && <p role="alert">{error}</p>}
       </DialogContent>
       <DialogActions disableSpacing>

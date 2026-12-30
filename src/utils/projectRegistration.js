@@ -1,4 +1,4 @@
-import { newProjectDetails, projectKey } from './signupRequest.js';
+import { matchesRegistration, newProjectDetails, projectKey } from './signupRequest.js';
 import { validateInitialBuildings } from './buildingStartup.js';
 import { createSetupSaveChanges } from './buildingSetupPersistence.js';
 
@@ -6,7 +6,7 @@ export function registrationDetails(form, projects) {
   const details = newProjectDetails(form);
   const key = projectKey(details.requested_project_name);
   if (['본사', '전체현장'].includes(key)) throw Error('다른 현장명을 입력해 주세요.');
-  if (projects.some(project => projectKey(project.projectName) === key)) {
+  if (projects.some(project => matchesRegistration(project.projectName, key))) {
     throw Error('이미 등록된 현장입니다. 현장 목록에서 확인해 주세요.');
   }
   return details;
