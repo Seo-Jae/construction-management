@@ -81,7 +81,7 @@
   @page optionMap { size:A4 landscape; margin:8mm; }
   body:has(.opt-work) { page:optionMap; }
   body:has(.opt-work) > :not(:has(.opt-work)), body :has(.opt-work) > :not(:has(.opt-work),.opt-work),
-  .opt-work .pc-toolbar, .opt-work .opt-side { display:none !important; }
+  .opt-work .pc-toolbar, .opt-work .opt-side, .opt-work .pc-foot button { display:none !important; }
   body:has(.opt-work), body :has(.opt-work) {
     display:block !important; position:static !important; overflow:visible !important; height:auto !important;
     margin:0 !important; padding:0 !important; width:auto !important; min-width:0 !important;

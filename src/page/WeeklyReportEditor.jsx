@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import PrintContent from '../print/PrintContent.jsx';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ListIcon from '@mui/icons-material/FormatListBulleted';
@@ -611,6 +612,7 @@ export default function WeeklyReportEditor({
 
   return (
     <section className="wr-page">
+      <PrintContent>{() => <WeeklyReportSummary payload={reportPayload} />}</PrintContent>
       <ReportHeader title="주간 업무 보고 작성" badge={<ReportStatus>{requiresResubmission ? '수정 중' : '작성 중'}</ReportStatus>}>
         <Button variant="outlined" startIcon={<ListIcon />} disabled={busy} onClick={() => navigate(onBackToList)}>목록</Button>
         <Button variant="outlined" startIcon={preview ? <EditIcon /> : <ViewIcon />}

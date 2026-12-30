@@ -748,6 +748,7 @@ export default function OptionManagementOverview({
             </Box>
           ) : (
             <Box
+              data-print-buildings=""
               sx={{
                 minWidth: 'max-content',
                 minHeight: '100%',

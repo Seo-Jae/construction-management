@@ -20,6 +20,7 @@ import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import HistoricalDailyReportUpload from './HistoricalDailyReportUpload.jsx';
 import DailyWorkerGrid from '../components/DailyWorkerGrid.jsx';
+import PrintContent from '../print/PrintContent.jsx';
 import DailyReportHistory from '../components/DailyReportHistory.jsx';
 import DailyReportSummary from '../components/DailyReportSummary.jsx';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
@@ -225,6 +226,33 @@ function DateSheets({ date, today, onSelect, excel, zoom, setZoom }) {
   </nav>;
 }
 
+function RosterPrint({ day, attendance, status }) {
+  const half = Math.ceil(attendance.length / 2);
+  const labels = ['구분', '금일 출력', '전일 누계', '총 누계'];
+  return <>
+    <p className="paper-meta">20{day.date} ({day.dayName}) · {status} · 총 {format(day.rows.length)}명 · 주간 {format(day.dayTotal)} · 야간 {format(day.nightTotal)}</p>
+    <table className="paper-table paper-attendance">
+      <thead><tr><th colSpan={8}>인원 출력현황</th></tr>
+        <tr>{[...labels, ...labels].map((label, i) => <th key={i}>{label}</th>)}</tr></thead>
+      <tbody>{attendance.slice(0, half).map((row, i) => <tr key={i}>
+        {[row, attendance[i + half]].flatMap((item, side) =>
+          [item?.job, item?.today, item?.previous, item?.total].map((value, j) =>
+            <td key={side * 4 + j}>{typeof value === 'number' ? format(value) : value}</td>))}
+      </tr>)}</tbody>
+    </table>
+    <table className="paper-table paper-roster">
+      <thead><tr><th colSpan={9}>금일 출력 및 작업현황</th></tr>
+        <tr>{['No.', '구분', '성명', '공정', '위치', '작업내용', '주간', '야간', '비고'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+      <tbody>{day.rows.map((row, i) => <tr key={i}>
+        <td>{i + 1}</td><td>{row.job}</td><td>{row.name}</td><td>{row.process}</td>
+        <td>{row.location}</td><td>{row.workContent}</td><td>{format(row.day)}</td>
+        <td>{format(row.night)}</td><td>{row.remark}</td>
+      </tr>)}
+      {!day.rows.length && <tr><td colSpan={9}>{day.noWork ? '작업 없음' : '등록된 근로자가 없습니다.'}</td></tr>}</tbody>
+    </table>
+  </>;
+}
+
 function DayRoster({
   day, label, closed, onDownload, onDeadline, onNoTask, projectName, gridProps, revision,
   dirty, saving, save, revert, sheets, attendance, canViewHistory,
@@ -306,6 +334,7 @@ function DayRoster({
 
   return (
     <section className="daily-card daily-roster" inert={saving || undefined} aria-busy={saving} aria-label="선택한 날의 출력 명단">
+      <PrintContent>{() => <RosterPrint day={day} attendance={attendance} status={status} />}</PrintContent>
       {closed && !gridProps.excel ? (
         <>
           {renderHeader()}

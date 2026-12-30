@@ -8,6 +8,7 @@ import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { buildDirector, carry, fields, legacy, officeText, offset, reportDate, serialize, siteText, sourceOf, sunday } from '../utils/weeklyDirector.js';
 import { weeklyWorkbook } from '../utils/weeklyDirectorExcel.js';
 import './WeeklyOverview.css';
+import PrintContent from '../print/PrintContent.jsx';
 
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 const empty=()=>legacy({});
@@ -187,6 +188,7 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
   };
 
   return <section className="wo" aria-label="주간 업무 총괄">
+    <PrintContent>{() => <Preview doc={doc} date={date} />}</PrintContent>
     <div className="wo-head">
       <h2>주간 업무 총괄</h2>
       {!readOnly&&<Button disabled={busy} aria-label="전주" onClick={()=>shiftWeek(-7)}>‹</Button>}

@@ -1,5 +1,6 @@
 import { changedBuildingRows, formatFloorUnits, parseFloorUnits } from '../utils/projectRegistration.js';
 import { LEGACY_PROJECT_SCHEDULES } from '../utils/legacyProjectSchedules.js';
+import PrintContent from '../print/PrintContent.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import BuildingInitialSetupDialog from '../components/BuildingInitialSetupDialog.jsx';
 import ProjectCreateDialog from '../components/ProjectCreateDialog.jsx';
@@ -447,6 +448,13 @@ const getUnitCountSafe = (building) => {
   }
 };
 
+function projectUnitTotal(project) {
+  return project.buildings.reduce((sum, building) => {
+    const count = getUnitCountSafe(building);
+    return sum + (Number.isFinite(count) ? count : 0);
+  }, 0);
+}
+
 export default function ProjectManagement({ onBuildingSetupSaved }) {
   const [creating, setCreating] = useState(false);
   const [layoutProject, setLayoutProject] = useState('');
@@ -526,10 +534,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
 
   const totalUnits = useMemo(() => {
     if (!draft?.buildings?.length) return 0;
-    return draft.buildings.reduce((sum, building) => {
-      const count = getUnitCountSafe(building);
-      return sum + (Number.isFinite(count) ? count : 0);
-    }, 0);
+    return projectUnitTotal(draft);
   }, [draft]);
 
   const selectProject = (project) => {
@@ -890,6 +895,13 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
 
   return (
     <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1.2 }}>
+      <PrintContent>{() => <table className="paper-table">
+        <thead><tr><th>현장명</th><th>시작일</th><th>종료일</th><th>동 수</th><th>세대 수</th></tr></thead>
+        <tbody>{projects.map(project => <tr key={project.projectName}>
+          <td>{project.projectName}</td><td>{project.startDate || '–'}</td><td>{project.endDate || '–'}</td>
+          <td>{project.buildings.length}</td><td>{projectUnitTotal(project).toLocaleString()}</td>
+        </tr>)}</tbody>
+      </table>}</PrintContent>
       <Paper
         variant="outlined"
         sx={{
@@ -959,10 +971,7 @@ export default function ProjectManagement({ onBuildingSetupSaved }) {
             ) : (
               projects.map((project) => {
                 const selected = selectedProjectName === project.projectName;
-                const projectUnitCount = project.buildings.reduce((sum, building) => {
-                  const count = getUnitCountSafe(building);
-                  return sum + (Number.isFinite(count) ? count : 0);
-                }, 0);
+                const projectUnitCount = projectUnitTotal(project);
 
                 return (
                   <Button

@@ -1,3 +1,4 @@
+import { printTable } from '../print/tables.js';
 import { useRef, useState } from 'react';
 import { Checkbox, IconButton } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -151,12 +152,32 @@ function QuantityInput({ item, onEdit, onError }) {
 }
 
 export function ClaimChangeTable({
-  visible, top, bottom, comparison, getKeys, selected, onSelect, all, some, toggleAll,
+  rows, visible, top, bottom, comparison, getKeys, selected, onSelect, all, some, toggleAll,
   onProcess, processLabel, locked, onEdit, onError, empty, rowHeight,
 }) {
+  function changeDetails(item, keys = getKeys(item)) {
+    const prev = previousAmountForKeys(comparison, keys);
+    const value = claimAmount(item, 'current');
+    const total = claimAmount(item, 'contract');
+    const rate = item.group_count && total ? claimAmount(item, 'cumulative') / total : Number(item.cumulative_rate || 0);
+    const label = item.group_process_mixed ? '공정 혼합' : processLabel(item.process_type);
+    const error = item.validation_errors?.join(' · ');
+    const description = [item.classification, item.option_type, item.specification, item.unit].filter(Boolean).join(' · ');
+    return { prev, value, rate, label, error, description };
+  }
   const spacer = h => h > 0 && <tr aria-hidden="true"><td colSpan={8} style={{ height:h, padding:0, border:0 }} /></tr>;
   return (
-    <table className="pcr-items" aria-label="품목별 증감">
+    <table className="pcr-items" aria-label="품목별 증감"
+      ref={printTable(rows,
+        ['품명 · 규격', '공정 연결', '전회 금액', '금회 수량', '금회 금액', '증감액', '누계율'],
+        item => {
+          const { prev, value, rate, label, error, description } = changeDetails(item);
+          const difference = prev == null ? 0 : value - prev;
+          return [
+            [item.item_name, error || description].filter(Boolean).join('\n'), label, amount(prev), quantity(item.current_quantity),
+            amount(value), (difference > 0 ? '+' : '') + amount(difference), percent(rate),
+          ];
+        })}>
       <colgroup><col style={{ width:38 }} /><col /><col style={{ width:'14%' }} /><col style={{ width:'13%' }} />
         <col style={{ width:'12%' }} /><col style={{ width:'14%' }} /><col style={{ width:'13%' }} /><col style={{ width:'10%' }} /></colgroup>
       <thead><tr>
@@ -170,13 +191,7 @@ export function ClaimChangeTable({
         {visible.map(item => {
           const keys = getKeys(item);
           const checked = keys.filter(key => selected.has(key)).length;
-          const prev = previousAmountForKeys(comparison, keys);
-          const value = claimAmount(item,'current');
-          const total = claimAmount(item,'contract');
-          const rate = item.group_count && total ? claimAmount(item,'cumulative') / total : Number(item.cumulative_rate || 0);
-          const label = item.group_process_mixed ? '공정 혼합' : processLabel(item.process_type);
-          const error = item.validation_errors?.join(' · ');
-          const description = [item.classification, item.option_type, item.specification, item.unit].filter(Boolean).join(' · ');
+          const { prev, value, rate, label, error, description } = changeDetails(item, keys);
           return (
             <tr key={item.source_key} className={error ? 'pcr-error' : checked ? 'pcr-selected' : ''} style={{height:rowHeight}}>
               <td><Checkbox size="small" disabled={locked} checked={checked===keys.length} indeterminate={checked>0 && checked<keys.length}

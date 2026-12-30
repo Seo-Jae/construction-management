@@ -45,4 +45,14 @@ function printOptions(settings, printers, pageCount, paper) {
     margins: { marginType: 'printableArea' }, collate: true,
     ...(merged.length ? { pageRanges: merged } : {}) };
 }
-module.exports = { paperFromPage, printOptions };
+function pageSettings(value) {
+  const { paper, orientation, margin, scale } = value || {};
+  if (!['A3', 'A4', 'A5', 'Letter', 'Legal'].includes(paper) ||
+      !['portrait', 'landscape'].includes(orientation) ||
+      !Number.isInteger(margin) || margin < 0 || margin > 30 ||
+      !Number.isInteger(scale) || scale < 50 || scale > 150) {
+    throw new Error('용지와 방향, 여백(0~30mm), 배율(50~150%)을 확인하세요.');
+  }
+  return { paper, orientation, margin, scale };
+}
+module.exports = { paperFromPage, printOptions, pageSettings };

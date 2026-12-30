@@ -1,3 +1,4 @@
+import { printTable } from '../print/tables.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import { confirmIn } from '../utils/erpFeedback.js';
 import DashboardToast from '../components/DashboardToast.jsx';
@@ -21,6 +22,7 @@ import { createPortal } from 'react-dom';
 import { CacheProvider } from '@emotion/react';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useClaimWindow } from '../hooks/useClaimWindow.js';
+import { usePrintWindow } from '../print/usePrintWindow.js';
 import ClaimSubmissionDialog from './ClaimSubmissionDialog.jsx';
 import ClaimImportDialog from './ClaimImportDialog.jsx';
 import { reviewClaimImport } from '../utils/claimImportReview.js';
@@ -956,6 +958,7 @@ export default function ProgressClaimManagement({
   const { sheet, open: openWindow } = useClaimWindow(projectName, setErrorMessage, onWorksheetClose, dashboardScale);
   const excel = Boolean(sheet), detailed = !excel && view === 'detail';
   const editorWindow = sheet?.win ?? window;
+  usePrintWindow('payment-claim', sheet?.win);
   const openWorksheet = () => openWindow();
   useEffect(() => {
     if (boardLaunch && !openWindow(boardLaunch.window)) boardLaunch.onEnd('기성 내역서 창을 열지 못했습니다.');
@@ -3246,7 +3249,7 @@ export default function ProgressClaimManagement({
           <TableContainer ref={mainTableContainerRef} onScroll={handleMainTableScroll}
             className="pcr-list" sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
             {!detailed ? <ClaimChangeTable
-              visible={visibleFilteredItems} top={mainTopSpacerHeight} bottom={mainBottomSpacerHeight}
+              rows={filteredItems} visible={visibleFilteredItems} top={mainTopSpacerHeight} bottom={mainBottomSpacerHeight}
               comparison={comparison} getKeys={getItemSourceKeys} selected={selectedKeys}
               onSelect={handleToggleSelectedKeys} all={allFilteredSelected} some={someFilteredSelected}
               toggleAll={handleToggleFilteredSelection} onProcess={handleOpenRowProcessPicker}
@@ -3254,6 +3257,11 @@ export default function ProgressClaimManagement({
               onEdit={handleEditQuantity} onError={setErrorMessage} empty={empty} rowHeight={MAIN_ROW_HEIGHT}
             /> : (
             <Table
+              ref={printTable(filteredItems,
+                visibleClaimTableColumns.slice(1).map(({ key, label }) =>
+                  (key.startsWith('contract') ? '계약 ' : key.startsWith('current') ? '금회 ' : '') + label),
+                item => visibleClaimTableColumns.slice(1).map(({ key }) =>
+                  key === 'process' && item.group_process_mixed ? '공정 혼합' : getColumnDisplayValue(item, key)))}
               stickyHeader
               size="small"
               sx={{

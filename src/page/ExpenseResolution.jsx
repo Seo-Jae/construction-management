@@ -1,4 +1,5 @@
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
+import PrintContent from '../print/PrintContent.jsx';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useDraftGuard, useDraftState, useSavedSnapshot } from '../hooks/useDraftNavigation.jsx';
 import {
@@ -1676,6 +1677,29 @@ function ExpenseEditor({ userProfile, currentUserId, editingDocument, onBack, on
 
   return (
     <section className="exp-page">
+      <PrintContent>{() => {
+        if (previewTab === 0 || (previewTab == null && view === 'cover')) {
+          return <div className="paper-expense"><CoverPreview {...{ month, claimDate, claimantName, items }} /></div>;
+        }
+        if (previewTab === 1 || view === 'calendar') {
+          return <div className="paper-expense paper-calendar"><CalendarPreview month={month} items={items} /></div>;
+        }
+        return <>
+          <p className="paper-meta">{month} · 청구일 {claimDate} · 영수자 {claimantName}</p>
+          <table className="paper-table">
+            <thead><tr><th>사용일</th><th>항목</th><th>사용 내역</th><th>금액 (원)</th><th>합계 (원)</th></tr></thead>
+            <tbody>{items.map(item => <tr key={item.clientId}>
+              <td>{item.expense_date}</td><td>{CATEGORY_LABELS[item.category]}</td>
+              <td>{getItemDisplayDetail(item)}</td>
+              <td>{item.category === 'toll' && getFuelAmount(item) > 0 &&
+                <>유류비 {formatMoney(getFuelAmount(item))}<br />통행료 </>}{formatMoney(item.amount)}</td>
+              <td>{formatMoney(getItemTotalAmount(item))}</td>
+            </tr>)}
+              <tr className="paper-sum"><th colSpan={4}>지출 합계</th><td>{formatMoney(summary.total)}</td></tr>
+            </tbody>
+          </table>
+        </>;
+      }}</PrintContent>
       <ReportHeader title="지출결의서 작성" badge={<ReportStatus status={editingDocument?.status || 'draft'} />}>
         <Button variant="outlined" startIcon={<ListIcon />} onClick={() => navigate(onBack)} disabled={saving || parsingPdf || exportingExcel}>목록</Button>
         <Button variant="outlined" startIcon={<VisibilityOutlinedIcon />} disabled={busy} onClick={() => setPreviewTab(0)}>미리보기</Button>

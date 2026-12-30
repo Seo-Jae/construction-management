@@ -8,6 +8,24 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, 60000);
   const output = path.join(app.getPath('userData'), 'results');
   await fs.mkdir(output, { recursive: true });
+  // A locked or headless Windows desktop can suspend requestAnimationFrame
+  // indefinitely. Never skip the PDF, geometry or functional assertions.
+  async function capture(name, target, rect) {
+    let timer;
+    try {
+      const image = await Promise.race([
+        target.capturePage(rect),
+        new Promise(resolve => { timer = setTimeout(() => resolve(null), 2500); }),
+      ]);
+      if (image && !image.isEmpty()) await fs.writeFile(path.join(output, name), image.toPNG());
+      else process.stderr.write(name + ': display surface not available\n');
+    } catch (error) {
+      if (!error.message.includes('Current display surface not available for capture')) throw error;
+      process.stderr.write(name + ': display surface hidden\n');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const waitFor = async check => {
     for (let i = 0; i < 100; i++) {
       const result = await check();
@@ -49,8 +67,11 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   assert.equal(await contents.executeJavaScript('typeof window.desktopChrome'), 'undefined');
   // A BaseWindow's child surfaces are created when the window is first shown.
   mainWindow.showInactive();
-  await chromeView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
-  await fs.writeFile(path.join(output, 'appbar.png'), (await chromeView.webContents.capturePage({ x: 0, y: 0, width: 1584, height: 54 })).toPNG());
+  await Promise.race([
+    chromeView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'),
+    new Promise(resolve => setTimeout(resolve, 1000)),
+  ]);
+  await capture('appbar.png', chromeView.webContents, { x: 0, y: 0, width: 1584, height: 54 });
   let body = '';
   for (let attempt = 0; attempt < 100; attempt += 1) {
     body = await contents.executeJavaScript('document.getElementById("root")?.innerText || ""');
@@ -180,7 +201,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
     await saveBlob(contents, filename);
     const panel = await panelFor(mainWindow, filename);
     assert.equal(await panel.executeJavaScript('document.querySelector("strong").innerText'), '다운로드 완료');
-    if (scale === 1) await fs.writeFile(path.join(output, 'download.png'), (await panel.capturePage()).toPNG());
+    if (scale === 1) await capture('download.png', panel);
     const command = scale === 1 ? 'showItemInFolder' : 'openPath';
     const native = shell[command];
     let opened;
@@ -358,7 +379,37 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   } finally { dialog.showSaveDialog = saveDialog; }
   assert.deepEqual(await fs.readFile(savedPreview), preview.pdf, 'PDF save preserves exactly the previewed document');
   await panelFor(preview.window, 'saved-preview.pdf');
+  assert.equal(preview.options, undefined, 'Dedicated documents retain control of their page size');
   preview.window.close();
+  await waitFor(() => preview.window.isDestroyed());
+  await child.webContents.executeJavaScript(`
+    document.open();
+    document.write('<!doctype html><html><head><style id="media"></style></head><body><main data-view="daily"><div data-erp-print-mode="portrait" data-erp-print-project="A">Printed daily roster</div></main></body></html>');
+    document.close();
+    window.onbeforeprint = () => {
+      const layout = JSON.parse(document.documentElement.dataset.erpPrintSettings || '{}');
+      document.querySelector('#media').textContent = '@page {size:' + (layout.paper || 'A4') + ' ' + (layout.orientation || 'portrait') + ';margin:8mm}';
+    };
+    true;
+  `);
+  const workspace = await printPreviews.open(child.webContents);
+  assert.equal(workspace.paper.label, 'A4');
+  assert.equal(workspace.paper.landscape, false);
+  const layout = { paper: 'A3', orientation: 'landscape', margin: 8, scale: 95 };
+  const originalFile = workspace.file;
+  await printPreviews.action(workspace, 'layout', layout);
+  assert.deepEqual(workspace.options, layout);
+  assert.notEqual(workspace.file, originalFile);
+  assert.equal(workspace.paper.label, 'A3');
+  assert.equal(workspace.paper.landscape, true);
+  assert.deepEqual(await fs.readFile(workspace.file), workspace.pdf);
+  assert.equal(await child.webContents.executeJavaScript('document.documentElement.hasAttribute("data-erp-print-settings")'), false);
+  const accepted = workspace.file;
+  await child.webContents.executeJavaScript('document.querySelector("main").dataset.view = "other"');
+  await printPreviews.action(workspace, 'layout', { ...layout, paper: 'A4' });
+  assert.equal(workspace.file, accepted, 'Changing the source cannot substitute another report');
+  workspace.window.close();
+  await waitFor(() => workspace.window.isDestroyed());
   await child.loadURL(home);
   child.hide();
   await checkNativeNotice(child.webContents);

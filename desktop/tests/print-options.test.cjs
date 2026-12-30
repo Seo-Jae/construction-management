@@ -1,10 +1,25 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { paperFromPage, printOptions } = require('../print-options.cjs');
+const { paperFromPage, printOptions, pageSettings } = require('../print-options.cjs');
 const printers = [{ name: 'test-device' }];
 const settings = { deviceName: 'test-device', copies: 2, pages: '4-5, 1-3, 3', color: false, duplexMode: 'longEdge' };
 const a3 = paperFromPage({ width: 1588, height: 1123 });
 const a4 = paperFromPage({ width: 794, height: 1123 });
+test('only supported page settings reach a new PDF, without extra command fields', () => {
+  for (const paper of ['A3', 'A4', 'A5', 'Letter', 'Legal']) {
+    for (const orientation of ['portrait', 'landscape']) {
+      const layout = { paper, orientation, margin: 0, scale: 50 };
+      assert.deepEqual(pageSettings({ ...layout, copies: 12, deviceName: 'ignored' }), layout);
+      assert.equal(pageSettings({ ...layout, margin: 30, scale: 150 }).scale, 150);
+    }
+  }
+  const valid = { paper: 'A4', orientation: 'portrait', margin: 10, scale: 100 };
+  for (const change of [{ paper: 'B4' }, { orientation: 'auto' }, { margin: -1 }, { margin: 31 },
+    { margin: 0.5 }, { scale: '100' }, { scale: 49 }, { scale: 151 }, { scale: NaN }]) {
+    assert.throws(() => pageSettings({ ...valid, ...change }));
+  }
+  assert.throws(() => pageSettings(null));
+});
 test('print request uses the chosen device without the unsupported system preview', () => {
   const value = printOptions(settings, printers, 5, a3);
   assert.equal(value.silent, true);

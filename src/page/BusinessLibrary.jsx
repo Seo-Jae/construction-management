@@ -1,4 +1,5 @@
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
+import PrintContent from '../print/PrintContent.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 // v52.48.5.44.112 업무자료 목록 분류박스 동일폭
 // v52.48.5.44.111 업무자료 목록 분류표시
@@ -1035,6 +1036,14 @@ export default function BusinessLibrary({
 
   return (
     <Box sx={{ display:'flex', flexDirection:'column', gap:1, minHeight:0, height:{ xs:'auto', lg:'calc(100dvh + 18px)' } }}>
+      <PrintContent>{() => <table className="paper-table">
+        <thead><tr><th>분류</th><th>자료명</th><th>현장명</th><th>버전</th><th>등록일</th></tr></thead>
+        <tbody>{matchingRows.map(row => <tr key={row.id}>
+          <td>{row.category}</td><td>{row.title}</td><td>{row.project_name || '공통'}</td>
+          <td>{row.version_label}</td><td>{formatBusinessLibraryDate(row.created_at)}</td>
+        </tr>)}
+        {!matchingRows.length && <tr><td colSpan={5}>조회된 자료가 없습니다.</td></tr>}</tbody>
+      </table>}</PrintContent>
       <DashboardToast message={toast?.text} severity={toast?.severity} onClose={() => setToast(null)} />
 
       {message?.severity === 'success' ? (

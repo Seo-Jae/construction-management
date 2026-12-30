@@ -1,4 +1,7 @@
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import { printMode } from './print/layout.js';
+import { prepareWorkspacePrint, clearWorkspacePrint } from './print/workspace.js';
+import PrintSettings from './print/PrintSettings.jsx';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import {SignupInbox} from './components/SignupReview.jsx';
 import BuildingStartup from './components/BuildingStartup.jsx';
@@ -516,8 +519,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         '--wooklim-dashboard-overlay-inverse-scale',
         '1',
       );
+      prepareWorkspacePrint();
     };
     const handleAfterPrint = () => {
+      clearWorkspacePrint();
       applyScale(dashboardScale);
     };
 
@@ -527,6 +532,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     return () => {
       window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
+      clearWorkspacePrint();
       documentElement.style.zoom = previousZoom;
 
       if (previousViewportHeight) {
@@ -2639,6 +2645,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <span data-update-label="important">중요 업데이트</span>
           </Button>
           <Box className="dashboard-header-actions" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, flexShrink: 0 }}>
+            {allowed && <PrintSettings mode={printMode(workspaceView)} key={workspaceView} />}
             <span className="erp-scale-anchor">
               <Tooltip
                 disableInteractive
@@ -2816,6 +2823,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         )}
 
         <Box
+          data-erp-print-mode={allowed ? printMode(workspaceView) : 'portrait'}
+          data-erp-print-title={pageTitle}
+          data-erp-print-project={allowed ? activeProjectName : ''}
           className={isDashboard ? 'erp-workspace' : isWorkPage ? 'erp-work-content' : undefined}
           sx={{
             px: 2,

@@ -3083,7 +3083,7 @@ export default function LaborContractManagement({ projectName = '' }) {
                     ))}
                     {!filteredRows.length && <tr><td colSpan={5} className="wf-empty">
                       {summary.total ? '조회 조건에 맞는 근로자가 없습니다.' : analyzedWorkers.length
-                        ? '출력 일보에서 ' + analyzedWorkers.length + '명을 확인했습니다. 상단의 작성 대상 반영을 눌러 주세요.'
+                        ? <>출력 일보에서 {analyzedWorkers.length}명을 확인했습니다.<span data-print-exclude=""> 상단의 작성 대상 반영을 눌러 주세요.</span></>
                         : '이달 출력 일보에 등록된 근로자가 없습니다.'}
                     </td></tr>}
                   </tbody>

@@ -1,4 +1,5 @@
 import DashboardToast from '../components/DashboardToast.jsx';
+import PrintContent from '../print/PrintContent.jsx';
 // v52.48.5.44.65 최고관리자 전용 가이드 설정 - 목차 제목 줄바꿈 지원
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -184,6 +185,12 @@ export default function Guide() {
   const renderItem=(item,nested=false)=>{const selected=item.id===selectedGuideId;return <ListItemButton key={item.id} selected={selected} onClick={()=>setSelectedGuideId(item.id)} sx={{minHeight:34,ml:nested?1.5:0,mb:.2,pl:nested?1.5:1.2,pr:.8,py:.25,borderRadius:1,'&.Mui-selected':{bgcolor:'#eff6ff',color:'#1d4ed8'},'&.Mui-selected:hover':{bgcolor:'#dbeafe'}}}><ListItemText primary={item.label} primaryTypographyProps={{noWrap:true,fontSize:'.76rem',fontWeight:selected?800:600}}/><Stack direction="row" spacing={.4}>{item.systemPreparing&&<Chip label="기능 준비중" size="small" sx={{...statusChipSx,color:'#92400e',bgcolor:'#fef3c7'}}/>}{renderStatus(item)}</Stack></ListItemButton>;};
 
   return <Box sx={{height:'100%',minHeight:0,display:'flex',flexDirection:'column',gap:1}}>
+    <PrintContent>{() => <table className="paper-table">
+      <thead><tr><th>업무</th><th>메뉴별 가이드</th><th>상태</th></tr></thead>
+      <tbody>{GUIDE_ITEMS.map(item => <tr key={item.id}>
+        <td>{item.groupLabel}</td><td>{item.label}</td><td>{statusInfo(guideRows[item.id]).label}</td>
+      </tr>)}</tbody>
+    </table>}</PrintContent>
     <Paper variant="outlined" sx={{px:1.25,py:1,border: 'none'}}><Stack direction={{xs:'column',md:'row'}} spacing={1} alignItems={{xs:'flex-start',md:'center'}} justifyContent="space-between"><Box sx={{ flex: 1 }} /><Stack direction="row" spacing={.6}><Chip label={`공개 ${Object.values(guideRows).filter((r)=>r.status==='published').length}`} size="small" sx={{color:'#166534',bgcolor:'#dcfce7',fontWeight:900}}/><Chip label={`전체 ${GUIDE_ITEMS.length}`} size="small" sx={{color:'#334155',bgcolor:'#f1f5f9',fontWeight:900}}/></Stack></Stack></Paper>
     {message?.severity === 'success' ? (
         <DashboardToast message={message.text} severity={message.severity} onClose={() => setMessage(null)} />

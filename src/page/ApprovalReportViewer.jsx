@@ -182,6 +182,7 @@ function WeeklyPreview({ request }) {
   return (
     <Paper
       variant="outlined"
+      data-erp-print-dialog=""
       sx={{
         width: 900,
         minHeight: 1060,
@@ -437,7 +438,7 @@ function WeeklyPreview({ request }) {
   );
 }
 
-function ProposalPreview({ request }) {
+export function ProposalPreview({ request }) {
   const data = request.payload || {};
   const author = data.authorName || request.requester_name || '';
   const signers = [
@@ -520,7 +521,7 @@ export default function ApprovalReportViewer({
   if (request?.report_type === 'claim') {
     return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="sm" onClose={onClose}>
       <DialogTitle>기성 내역서 · 원청사 확정</DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers data-erp-print-dialog="기성 내역서 · 원청사 확정">
         <Typography sx={{mb:2}}>{request.project_name} · {request.requester_name}</Typography>
         <ClaimSnapshot request={request}/>
       </DialogContent>
@@ -530,7 +531,7 @@ export default function ApprovalReportViewer({
   if (request?.report_type === 'expense') {
     return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="md" onClose={onClose}>
       <DialogTitle>지출결의서 · {request.payload?.month} · {request.payload?.round}차</DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers data-erp-print-dialog="지출결의서">
         <Typography sx={{mb:2}}>{request.project_name} · 요청자 {request.requester_name}</Typography>
         <ExpenseApprovalSummary payload={request.payload} />
       </DialogContent>
@@ -540,7 +541,7 @@ export default function ApprovalReportViewer({
   if (request?.report_type === 'labor') {
     return <Dialog className="erp-dialog" open={open} fullWidth maxWidth="sm" onClose={onClose}>
       <DialogTitle>노임 내역서 · {request.payload?.month}</DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers data-erp-print-dialog="노임 내역서">
         <Typography sx={{mb:2}}>{request.project_name} · {request.requester_name} · {request.payload?.round}차 요청</Typography>
         <LaborApprovalSummary summary={request.payload?.summary} />
       </DialogContent>
@@ -552,7 +553,7 @@ export default function ApprovalReportViewer({
       <Dialog className="erp-dialog pr-dialog pr-preview" open={open} fullWidth maxWidth="md"
         onClose={downloading ? undefined : onClose}>
         <DialogTitle>품의 보고 미리보기</DialogTitle>
-        <DialogContent dividers>
+        <DialogContent dividers data-erp-print-dialog="">
           {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
           <ProposalPreview request={request} />
         </DialogContent>

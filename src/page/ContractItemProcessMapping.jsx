@@ -1,3 +1,4 @@
+import { printTable } from '../print/tables.js';
 import DialogCloseButton from '../components/DialogCloseButton.jsx';
 import DashboardToast from '../components/DashboardToast.jsx';
 import { confirmAction } from '../utils/erpFeedback.js';
@@ -1229,7 +1230,21 @@ function ContractItemProcessMapping({
         }}
       >
         <TableContainer sx={{ minHeight: 0, flex: 1, overflow: 'auto' }}>
-          <Table stickyHeader size="small" sx={{ minWidth: 1280 }}>
+          <Table stickyHeader size="small" sx={{ minWidth: 1280 }}
+            ref={printTable(loading ? [] : filteredRows,
+              ['행', '구분', '옵션', '품명', '규격', '단위', '공정 연결', '계약 수량', '계약 재료비', '계약 노무비', '계약 경비', '계약 직접비', '연결자'],
+              row => {
+                const costs = [row.contract_material_amount, row.contract_labor_amount, row.contract_expense_amount]
+                  .map(value => Number(value || 0));
+                return [
+                  row.source_row_no, getTypeLabel(row), row.option_type || '기본',
+                  (row.item_name || '-') + (row.group_count > 1 ? '\n원본 ' + row.group_count.toLocaleString() + '행' : ''),
+                  row.specification || '-', row.unit || '-', row.group_process_mixed ? '공정 혼합' : getProcessLabel(row.process_type),
+                  quantityFormatter.format(Number(row.contract_quantity || 0)), ...costs.map(value => moneyFormatter.format(value)),
+                  moneyFormatter.format(costs.reduce((sum, value) => sum + value, 0)),
+                  row.group_count > 1 ? '-' : row.mapped_by_name || '-',
+                ];
+              })}>
             <TableHead>
               <TableRow>
                 <TableCell align="center" sx={{ width: 42, bgcolor: '#e2e8f0', fontWeight: 900 }}>

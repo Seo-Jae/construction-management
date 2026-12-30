@@ -18,6 +18,7 @@ import {CLASSIFICATION_COLUMN_COUNT,worksheetColumnGroup,LEDGER_PROGRESS_COLUMN_
 import LaborWorkbookRibbon from './LaborWorkbookRibbon';
 import WorkbookFormulaBar from './WorkbookFormulaBar';
 import {duplicateItems,fitWorksheetSelection,formulaTrace,SelectionsDialog,ZoomDialog} from './WorkbookCommandTabs';
+import {connectSheetPrint} from '../print/embeddedSheet';
 import {useWorksheetPageSettings,useWorksheetPrintGuides,WorkbookPageSetup} from './WorkbookPageLayout';
 import WorkbookColumnGroup,{WorkbookOutlineLevels,WorkbookOutlineToggle} from './WorkbookColumnGroup';
 import {useWorkbookCellNotes} from './WorkbookCellNote';
@@ -193,7 +194,8 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
       !hidden.rows.has(row.id)&&(!printRows||printRows.has(printRowKey(row)))
       &&(row._footer||(
         (!paginated||printRows||pageBreaks.has(printRowKey(row))||(!row._placeholder&&(row._heading||row._subtotal||all.some(c=>
-          String(rawValue(row,c.key)).trim()!==''||formats[id+':'+row.id+':'+c.key]?.note))))
+          // The daily roster numbers all 500 input slots, even when they are unused.
+          (!(id==='daily'&&c.key==='_number')&&String(rawValue(row,c.key)).trim()!=='')||formats[id+':'+row.id+':'+c.key]?.note))))
         &&(!emptySplit.ids.has(row.id)||openSplitSections[row._source])
         &&!costRowGroups?.hidden.has(row.id)
         &&(!rowFilter||rowFilter(row))
@@ -423,7 +425,18 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     view.scrollTop=memory.scrollTop??0;
     return ()=>{memory.scrollLeft=view.scrollLeft;memory.scrollTop=view.scrollTop;};
   },[memory]);
-  useEffect(()=>{const before=()=>{if(container.current?.getClientRects().length)flushSync(()=>setPrinting(true));},after=()=>setPrinting(false);popup.addEventListener('beforeprint',before);popup.addEventListener('afterprint',after);return()=>{popup.removeEventListener('beforeprint',before);popup.removeEventListener('afterprint',after);};},[popup]);
+  useEffect(()=>{
+    const before=()=>{if(container.current?.getClientRects().length)flushSync(()=>setPrinting(true));};
+    const after=()=>setPrinting(false);
+    const disconnect=connectSheetPrint(popup,before,after);
+    popup.addEventListener('beforeprint',before);
+    popup.addEventListener('afterprint',after);
+    return ()=>{
+      disconnect?.();
+      popup.removeEventListener('beforeprint',before);
+      popup.removeEventListener('afterprint',after);
+    };
+  },[popup]);
   function focusGridCell(){
     const view=container.current;
     if(!view)return;
@@ -518,6 +531,10 @@ export default function LaborWorkbookGrid({id,columns,rows,editable,onPatch,onAd
     if((printArea?.rows&&!filtered.some(row=>printArea.rows.has(printRowKey(row))))||
       (printArea?.columns&&!physical.some(column=>printArea.columns.has(column.keys[0])))){
       setError('인쇄 영역의 행 또는 열을 표시한 뒤 인쇄해 주세요.');
+      return;
+    }
+    if(popup.frameElement?.hasAttribute('data-erp-workbook')){
+      popup.parent.print();
       return;
     }
     flushSync(()=>setPrinting(true));popup.requestAnimationFrame(()=>popup.print());

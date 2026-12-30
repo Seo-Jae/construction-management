@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePrintWindow } from '../print/usePrintWindow.js';
 import { flushSync } from 'react-dom';
 import { restoreSheetSnapshot } from '../utils/laborSheetDocument';
 import { upgradeStatementProcessRow } from '../config/laborStatementStandards';
@@ -24,6 +25,7 @@ export default function LaborStatementSettings({ projectName, canManage, canClos
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [popup, setPopup] = useState(null);
+  usePrintWindow('labor-statement-settings', popup?.window);
   const [loadingRows, setLoadingRows] = useState(false);
   const popupWindow = useRef(null);
   const focusWorkbook = useRef(null);

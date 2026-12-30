@@ -16,7 +16,8 @@ import SendIcon from '@mui/icons-material/SendOutlined';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { proposalAmount, proposalAmountText, proposalNarrative, proposalStates } from '../utils/proposalReport.js';
 import { writeProposalAmount } from '../utils/approvalReportExcel.js';
-import ApprovalReportViewer from './ApprovalReportViewer.jsx';
+import ApprovalReportViewer, { ProposalPreview } from './ApprovalReportViewer.jsx';
+import PrintContent from '../print/PrintContent.jsx';
 import './ProposalReport.css';
 import ExcelJS from 'exceljs';
 import useApprovalLine from '../hooks/useApprovalLine.js';
@@ -444,6 +445,7 @@ export default function ProposalReportEditor({
 
   return (
     <section className="pr-page">
+      <PrintContent>{() => <ProposalPreview request={previewRequest} />}</PrintContent>
       <ReportHeader title="품의 보고 작성" badge={<ReportStatus status={approvalState} />}>
         <Button variant="outlined" startIcon={<ListIcon />} disabled={saving} onClick={() => navigate(onBackToList)}>목록</Button>
         <Button variant="outlined" startIcon={<ResetIcon />} disabled={readonly} onClick={() => setResetOpen(true)}>초기화</Button>
