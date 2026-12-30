@@ -13,14 +13,26 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   async function capture(name, target, rect) {
     let timer;
     try {
+      // Windows can acknowledge the restored viewport before Chromium has a
+      // compositor surface. Keep the screenshot mandatory on a Viz error.
+      const take = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try { return await target.capturePage(rect); }
+          catch (error) {
+            if (!error.message.includes('UnknownVizError') || attempt >= 6) throw error;
+            target.invalidate();
+            await new Promise(resolve => setTimeout(resolve, 150));
+          }
+        }
+      };
       const image = await Promise.race([
-        target.capturePage(rect),
+        take(),
         new Promise(resolve => { timer = setTimeout(() => resolve(null), 2500); }),
       ]);
       if (image && !image.isEmpty()) await fs.writeFile(path.join(output, name), image.toPNG());
       else process.stderr.write(name + ': display surface not available\n');
     } catch (error) {
-      if (!error.message.includes('Current display surface not available for capture')) throw error;
+      if (!error.message.includes('Current display surface not available for capture')) throw new Error(name + ': ' + error.message);
       process.stderr.write(name + ': display surface hidden\n');
     } finally {
       clearTimeout(timer);
@@ -67,10 +79,6 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   assert.equal(await contents.executeJavaScript('typeof window.desktopChrome'), 'undefined');
   // A BaseWindow's child surfaces are created when the window is first shown.
   mainWindow.showInactive();
-  await Promise.race([
-    chromeView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'),
-    new Promise(resolve => setTimeout(resolve, 1000)),
-  ]);
   assert.equal(await chromeView.webContents.executeJavaScript('!document.querySelector(".wl-brand-wait")'), true);
   await fs.access(path.join(__dirname, '../chrome/splash.html'));
   await fs.access(path.join(__dirname, '../chrome/brand.gif'));
@@ -82,6 +90,14 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   }
   assert.ok(body.includes('로그인'), 'Production login screen rendered');
   assert.ok(contents.getURL().startsWith(home));
+  // SW_HIDE can consume the launcher's first ShowWindow call. Render the
+  // active page before requesting pixels, not the detached recovery toolbar.
+  mainWindow.show();
+  contents.setBackgroundThrottling(false);
+  await Promise.race([
+    contents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'),
+    new Promise(resolve => setTimeout(resolve, 1000)),
+  ]);
   const sharedBar = await contents.executeJavaScript('!!document.querySelector(".erp-entry-bar[data-window-bar]")');
   if (sharedBar) {
     await waitFor(() => pageView.getBounds().y === 0);
@@ -113,8 +129,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   assert.equal(await contents.executeJavaScript('Notification.requestPermission()'), 'granted');
   assert.notEqual(await chromeView.webContents.executeJavaScript('Notification.permission'), 'granted', 'Local shell is not granted web notification permission');
   assert.equal(tray.isDestroyed(), false);
-  // Windows honors the launcher's SW_HIDE for the first ShowWindow call.
-  mainWindow.show();
+  contents.setBackgroundThrottling(true);
   await contents.executeJavaScript('window.desktopRetainedDraft = "unsaved-draft"');
   assert.equal(webUpdater.getState().phase, 'current', 'Loaded page matches live deployment');
   await webUpdater.check();
