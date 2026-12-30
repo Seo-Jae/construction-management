@@ -14,6 +14,7 @@ export function valueOf(node) {
   if (!node) return '';
   if (node.nodeType === Node.TEXT_NODE) return node.textContent;
   if (node.nodeType !== Node.ELEMENT_NODE || node.matches(ignored)) return '';
+  if (node.hasAttribute('data-print-value')) return node.dataset.printValue;
   if (node.matches('.pcr-empty-content,.mat-empty')) return '등록된 품목이 없습니다.';
   if (node.matches('input[type="password"],input[type="hidden"],input[type="file"],input[type="search"]')) return '';
   if (node.matches('input[type="checkbox"],input[type="radio"]')) return node.checked ? '✓' : '';
@@ -56,7 +57,8 @@ function actionColumns(table) {
   let pos = 0;
   for (const cell of head.cells) {
     const label = textOf(cell);
-    if (cell.colSpan === 1 && (controls.test(label) || (!label && cell.querySelector('input[type=checkbox],button')))) omit.add(pos);
+    if (cell.colSpan === 1 && (cell.hasAttribute('data-print-exclude') || controls.test(label) ||
+        (!label && cell.querySelector('input[type=checkbox],button')))) omit.add(pos);
     pos += cell.colSpan;
   }
   return omit;

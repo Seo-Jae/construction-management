@@ -104,10 +104,22 @@ function renderContent(view, source, body) {
         [Array.from(node.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join(''),
           textOf(node.querySelector('small'))]);
       break;
-    case 'attendance':
+    case 'attendance': {
+      const qr = source.querySelector('img[data-print-static-qr]');
+      if (qr?.src.startsWith('data:image/')) {
+        // Only the permanent installation code belongs on paper. The rotating
+        // check-in code is exclusively displayed in its own protected window.
+        const box = element('section', 'paper-qr');
+        box.append(element('h2', '', '욱림건설 근태관리 앱'), element('p', '', source.dataset.erpPrintProject),
+          qr.cloneNode(), element('p', '', '휴대폰 카메라로 QR을 촬영해 가입·로그인하세요.'),
+          element('p', '', 'GPS 위치정보는 수집하지 않습니다.'));
+        body.append(box);
+        break;
+      }
       summary('[role=tab][aria-selected=true]');
       appendTables(source, body);
       break;
+    }
     case 'daily-monthly-workers':
     case 'daily-cumulative-workers':
     case 'labor-contract':
@@ -203,13 +215,13 @@ export function prepareWorkspacePrint() {
       heading.firstElementChild.textContent = dialog.dataset.erpPrintDialog;
       heading.lastElementChild.textContent = '';
       content.append(heading);
-    } else if (!body.querySelector('.wo-paper,.wr-sheet,.pr-sheet,.paper-expense,.paper-dialog')) content.append(heading);
+    } else if (!body.querySelector('.wo-paper,.wr-sheet,.pr-sheet,.paper-expense,.paper-dialog,.paper-qr')) content.append(heading);
     content.append(body);
     sheet.append(content);
     const minimum = view === 'main' ? 1120 :
       body.querySelector('.wr-sheet,.pr-sheet,.paper-expense,.paper-roster,.wo-paper') ? 660 : 0;
     content.style.width = Math.max(minimum, Math.floor(page.width / page.zoom)) + 'px';
-    const single = view === 'main' || body.querySelector('[data-chart-pan-surface],.paper-calendar');
+    const single = view === 'main' || body.querySelector('[data-chart-pan-surface],.paper-calendar,.paper-qr');
     const scale = Math.min(page.zoom, page.width / content.scrollWidth,
       single ? page.height / (content.scrollHeight + 3) : Infinity);
     content.style.zoom = String(scale);

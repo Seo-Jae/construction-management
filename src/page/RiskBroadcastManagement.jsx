@@ -670,6 +670,7 @@ export default function RiskBroadcastManagement({
                     <TableCell align="right">
                       {active && row.can_close ? (
                         <Button
+                          data-print-value="전파중"
                           size="small"
                           color="error"
                           variant="outlined"

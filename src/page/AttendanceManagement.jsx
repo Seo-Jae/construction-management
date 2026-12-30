@@ -1208,7 +1208,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
             <Paper variant="outlined" sx={{ p: 2.5, borderColor: '#cbd5e1' }}>
               <Typography sx={{ fontSize: '1.05rem', fontWeight: 900 }}>앱 설치용 정적 QR</Typography>
               <Typography sx={{ mt: 0.7, color: '#64748b', fontSize: '0.76rem', lineHeight: 1.65 }}>이 QR은 바뀌지 않습니다. 출력해 현장사무실 책상에 부착하세요.</Typography>
-              <Box component="img" src={staticQrImage} alt="근태 앱 설치 QR" sx={{ width: '100%', maxWidth: 330, display: 'block', mx: 'auto', my: 2 }} />
+              <Box component="img" data-print-static-qr="" src={staticQrImage} alt="근태 앱 설치 QR" sx={{ width: '100%', maxWidth: 330, display: 'block', mx: 'auto', my: 2 }} />
               <Button fullWidth variant="contained" startIcon={<PrintRoundedIcon />} onClick={printStaticQr} sx={{ bgcolor: '#0f6fae' }}>정적 QR 인쇄</Button>
               <Alert severity="info" sx={{ mt: 2, fontSize: '0.72rem' }}>정적 QR은 가입·로그인용이며 출·퇴근 처리에는 사용할 수 없습니다.</Alert>
             </Paper>
@@ -1287,7 +1287,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
             <Divider />
             {loading ? <Box sx={{ py: 10, textAlign: 'center' }}><CircularProgress /></Box> : (
               <TableContainer>
-                <Table size="small" sx={{ minWidth: 1120 }}>
+                <Table size="small" aria-label={workDate} sx={{ minWidth: 1120 }}>
                   <TableHead>
                     <TableRow>
                       <TableCell>성명</TableCell>
@@ -1297,7 +1297,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
                       <TableCell>출근</TableCell>
                       <TableCell>퇴근</TableCell>
                       <TableCell>상태</TableCell>
-                      <TableCell align="right">테스트 초기화</TableCell>
+                      <TableCell align="right" data-print-exclude="">테스트 초기화</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -1374,7 +1374,7 @@ export default function AttendanceManagement({ projectName, canManage = false, o
                       <TableCell>제출 세대</TableCell>
                       <TableCell>상태</TableCell>
                       <TableCell>처리정보</TableCell>
-                      <TableCell align="right">확인</TableCell>
+                      <TableCell align="right" data-print-exclude="">확인</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>

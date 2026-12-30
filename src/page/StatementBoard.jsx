@@ -39,8 +39,8 @@ function SubmissionCell({ row, onOpen }) {
   return <td className="sb-sub">
     <button type="button" onClick={() => onOpen(claim.id)} title="원청사 제출 내역 및 결재 보기">
       {submission ? <><span>원청사 제출완료 / <b className={'sb-' + submission.phase}>{status}</b></span>
-        <small>{submission.submittedOn?.replaceAll('-', '.')} · 상세 보기</small></> :
-        <><span>제출 기록 없음</span><small>제출 내역 관리 ›</small></>}
+        <small>{submission.submittedOn?.replaceAll('-', '.')}<span data-print-exclude=""> · 상세 보기</span></small></> :
+        <><span>제출 기록 없음</span><small data-print-exclude="">제출 내역 관리 ›</small></>}
     </button>
   </td>;
 }

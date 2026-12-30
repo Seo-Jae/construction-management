@@ -55,6 +55,13 @@ html[data-desktop-frame] .dashboard-header-actions .erp-web-print { display:none
   height:auto; min-height:0; overflow:visible; overflow-wrap:anywhere;
 }
 #erp-content-print .paper-dialog { display:block; }
+#erp-content-print .paper-qr {
+  width:min(100%,560px); text-align:center; margin:0 auto; border:3px solid #0f4c81; border-radius:24px;
+  font:16px/1.5 Arial,sans-serif; color:#475569; padding:34px;
+}
+#erp-content-print .paper-qr h2 { font-size:28px; color:#0f172a; margin:0; }
+#erp-content-print .paper-qr img { width:min(100%,440px); height:auto; margin:24px auto; }
+#erp-content-print .paper-qr p { margin:3px 0; }
 #erp-content-print :is(.paper-expense,.paper-dialog) .MuiTableContainer-root { overflow:visible; }
 #erp-content-print .paper-expense .MuiTableContainer-root + div { break-inside:avoid; break-before:avoid; }
 #erp-content-print :is(.pr-sheet,.wr-sheet) :is(header,dl,.wr-byline,.wr-sheet-top) { break-inside:avoid; }
