@@ -4,6 +4,7 @@ import FieldPanel from './FieldPanel.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
+  Button,
   Chip,
   Dialog,
   DialogContent,
@@ -14,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import {
@@ -37,6 +39,7 @@ export default function SystemNoticeDetailDialog({
   notices,
   selectedId,
   onSelect,
+  onCreate,
   onClose,
 }) {
   const [searchText, setSearchText] = useState('');
@@ -107,19 +110,15 @@ export default function SystemNoticeDetailDialog({
                 }}
                 sx={{ bgcolor: '#ffffff' }}
               />
-              <Typography
-                sx={{
-                  px: 0.5,
-                  pt: 0.8,
-                  color: '#64748b',
-                  fontSize: '0.68rem',
-                  fontWeight: 900,
-                }}
-              >
-                {searchText.trim()
-                  ? `검색 결과 ${visibleNotices.length.toLocaleString()}건`
-                  : `전체 공지 ${normalizedNotices.length.toLocaleString()}건`}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pt: 0.8 }}>
+                <Typography sx={{ pl: 0.5, color: '#526980', fontSize: 13, fontWeight: 700 }}>
+                  {searchText.trim()
+                    ? `검색 결과 ${visibleNotices.length.toLocaleString()}건`
+                    : `전체 공지 ${normalizedNotices.length.toLocaleString()}건`}
+                </Typography>
+                {onCreate && <Button size="small" variant="contained" startIcon={<AddOutlinedIcon />}
+                  sx={{ ml: 'auto', whiteSpace: 'nowrap' }} onClick={onCreate}>공지 작성</Button>}
+              </Box>
             </Box>
 
             {visibleNotices.map((notice) => {

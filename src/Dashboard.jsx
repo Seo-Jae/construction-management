@@ -3007,6 +3007,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           {currentView !== 'main' && (
             <DashboardPageHeader key={`${user?.id}:${activeProjectName}:${canAccessView('approval-inbox')}`}
               container={mainHeaderContainer} view={currentView} title={viewTitle(currentView) || ''}
+              canWriteNotices={isSuperAdmin}
               userId={user?.id || activeUserProfile?.auth_user_id || ''} projectName={activeProjectName}
               canApprove={canAccessView('approval-inbox')} onNavigate={navigateToday} />
           )}

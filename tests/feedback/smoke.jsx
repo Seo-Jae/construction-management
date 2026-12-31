@@ -8,7 +8,8 @@ import { appTheme } from '../../src/theme.js';
 import OrganizationChart from '../../src/page/OrganizationChart.jsx';
 import BusinessLibrary from '../../src/page/BusinessLibrary.jsx';
 import MaterialAliasDialog from '../../src/components/MaterialAliasDialog.jsx';
-import { NoticeManageDialog } from '../../src/page/MainDashboard.jsx';
+import { NoticeManageDialog } from '../../src/components/SystemNoticeEditor.jsx';
+import { checkDashboardPublishing } from './dashboardPublishing.jsx';
 import { TollPdfImportDialog } from '../../src/page/ExpenseResolution.jsx';
 import { requestReason, showNotice, confirmAction } from '../../src/utils/erpFeedback.js';
 import { writes } from './fixtures.js';
@@ -321,6 +322,7 @@ async function run() {
   await checkDailyWorksheet(render);
   await checkNoTaskKeys(render);
   check(writes === 1, 'form checks mutated fixture');
+  await checkDashboardPublishing({ render, one, waitFor, sleep, click, check });
   render(<div className="main-workspace"><header className="erp-heading">
     <div className="erp-actions" style={{position:'fixed',top:70,left:'55%',width:320,height:32}}>출력 일보 작성</div>
   </header></div>);

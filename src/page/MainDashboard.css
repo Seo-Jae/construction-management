@@ -366,6 +366,13 @@
 .field-pane .MuiInputLabel-root.MuiInputLabel-shrink { color: var(--erp-muted); font-weight: 600; }
 .field-schedule-form { display: grid; gap: 20px; padding-top: 9px; }
 .field-schedule-form .MuiFormHelperText-root { margin-inline: 0; text-align: right; }
+.field-schedule-scope { margin: 0; padding: 0; min-width: 0; border: 0; color: var(--erp-navy); font-size: 13px; }
+.field-schedule-scope legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
+.field-schedule-scope > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.field-schedule-scope label { display: flex; align-items: center; gap: 7px; padding: 9px 10px; border: 1px solid var(--erp-line); border-radius: 3px; cursor: pointer; }
+.field-schedule-scope label.is-selected { color: var(--erp-blue); background: #edf5fc; border-color: currentColor; font-weight: 700; }
+.field-schedule-scope input { accent-color: var(--erp-blue); margin: 0; }
+.field-schedule-scope p { line-height: 1.55; color: var(--erp-muted); margin: 7px 0 0; overflow-wrap: anywhere; }
 .field-issue { padding: 12px; border: 1px solid var(--erp-line); margin-bottom: 12px; border-radius: 3px; }
 .field-issue header { font-size: 13px; }
 .field-issue strong { flex: 1; overflow-wrap: anywhere; }

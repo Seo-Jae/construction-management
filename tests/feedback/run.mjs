@@ -14,7 +14,6 @@ try {
     plugins: [{
       name: 'dialog-test-exports',
       transform(code, id) {
-        if (id.endsWith('/src/page/MainDashboard.jsx')) return code + '\nexport { NoticeManageDialog };';
         if (id.endsWith('/src/page/ExpenseResolution.jsx')) return code + '\nexport { TollPdfImportDialog };';
       },
     }],
