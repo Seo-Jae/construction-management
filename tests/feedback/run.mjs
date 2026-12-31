@@ -24,7 +24,8 @@ try {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   const result = spawnSync(electron, [resolve('tests/feedback/window.cjs'), outDir],
-    { env, stdio: 'inherit', timeout: 45000, windowsHide: true });
+    // Both zoom levels run the complete scenario suite in this single process.
+    { env, stdio: 'inherit', timeout: 90_000, windowsHide: true });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } finally {
