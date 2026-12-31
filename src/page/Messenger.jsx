@@ -57,6 +57,7 @@ import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import { supabase } from '../supabaseClient';
+import { isRoomMembershipError, openRoomKey, roomToOpen, takeRoomRequest } from '../utils/messengerRooms.js';
 import MessengerBroadcastDialog from '../components/MessengerBroadcastDialog';
 import {
   MESSENGER_MAX_FILE_BYTES,
@@ -73,7 +74,6 @@ const MAX_MULTI_UPLOAD_FILES = 5;
 const ACTIVE_ROOM_STORAGE_PREFIX = 'wooklim-messenger-active-room:';
 const SELECTED_ROOM_STORAGE_PREFIX = 'wooklim-messenger-selected-room:';
 const DRAFT_STORAGE_PREFIX = 'wooklim-messenger-drafts:';
-const OPEN_ROOM_STORAGE_PREFIX = 'wooklim-messenger-open-room:';
 
 const readStoredSelectedRoom = (userId) => {
   if (!userId || typeof window === 'undefined') return '';
@@ -219,19 +219,25 @@ function UserSecondaryText({ user }) {
   );
 }
 
-export default function Messenger({ currentUserId, standalone = false }) {
+export default function Messenger(props) {
+  return <MessengerSession key={props.currentUserId} {...props} />;
+}
+
+function MessengerSession({ currentUserId }) {
   const theme = useTheme();
   const compactMode = useMediaQuery(theme.breakpoints.down('md'));
   const showInfoColumn = useMediaQuery(theme.breakpoints.up('lg'));
 
   const [rooms, setRooms] = useState([]);
-  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [roomsLoading, setRoomsLoading] = useState(Boolean(currentUserId));
   const [roomsError, setRoomsError] = useState('');
   const [roomSearch, setRoomSearch] = useState('');
-  const [selectedRoomId, setSelectedRoomId] = useState(() =>
-    readStoredSelectedRoom(currentUserId),
-  );
+  const [selectedRoomId, setSelectedRoomId] = useState('');
   const selectedRoomIdRef = useRef('');
+  const restoreRoom = useRef(true);
+  const createdRoom = useRef('');
+  const listRequest = useRef(0);
+  const announcementRequest = useRef(0);
 
   const [members, setMembers] = useState([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -244,6 +250,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
   const [announcements, setAnnouncements] = useState([]);
   const [announcementsLoading, setAnnouncementsLoading] = useState(false);
+  const [announcementError, setAnnouncementError] = useState('');
   const [announcementDialogOpen, setAnnouncementDialogOpen] = useState(false);
   const [announcementMode, setAnnouncementMode] = useState('new');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState('');
@@ -519,51 +526,82 @@ export default function Messenger({ currentUserId, standalone = false }) {
     } catch (error) {
       console.error('메신저 사용자 목록 조회 오류:', error);
       setUsers([]);
-      setUsersError(
-        '사용자 목록을 불러오지 못했습니다. 메신저 SQL 적용 여부를 확인해주세요.',
-      );
+      setUsersError('사용자 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       setUsersLoading(false);
     }
   }, [currentUserId]);
 
-  const loadRooms = useCallback(async () => {
-    if (!currentUserId) {
-      setRooms([]);
-      setRoomsLoading(false);
-      return;
-    }
+  const clearPendingPasteFiles = useCallback(() => {
+    setPendingPasteFiles(previous => {
+      previous.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+      return [];
+    });
+  }, []);
 
+  const selectRoom = useCallback((roomId) => {
+    if (selectedRoomIdRef.current === roomId) return;
+    // Invalidate in-flight reads before React renders the next conversation.
+    selectedRoomIdRef.current = roomId;
+    announcementRequest.current++;
+    setSelectedRoomId(roomId);
+    setMembers([]);
+    setMessages([]);
+    setAttachmentsByMessage({});
+    setHasOlderMessages(false);
+    setOlderLoading(false);
+    setMembersLoading(false);
+    setMessagesLoading(false);
+    setAnnouncements([]);
+    setAnnouncementsLoading(false);
+    setAnnouncementError('');
+    setSelectedAnnouncementId('');
+    setClosedAnnouncementId('');
+    setAnnouncementDialogOpen(false);
+    setRoomInfoOpen(false);
+    setUnreadMessageId('');
+    clearPendingPasteFiles();
+    releaseBottomPin();
+  }, [clearPendingPasteFiles, releaseBottomPin]);
+
+  const loadRooms = useCallback(async () => {
+    if (!currentUserId) return;
+
+    const request = ++listRequest.current;
     try {
       const { data, error } = await supabase.rpc('messenger_list_rooms');
+      if (request !== listRequest.current) return;
       if (error) throw error;
-
-      const nextRooms = Array.isArray(data) ? data : [];
-      setRooms(nextRooms);
-      setRoomsError('');
-
-      setSelectedRoomId((previousRoomId) => {
-        if (!previousRoomId) return '';
-        return nextRooms.some((room) => room.room_id === previousRoomId)
-          ? previousRoomId
-          : '';
+      if (!Array.isArray(data)) throw new Error('대화방 목록 응답 오류');
+      const requested = takeRoomRequest(currentUserId);
+      const nextId = roomToOpen(data, {
+        current: selectedRoomIdRef.current,
+        requested: createdRoom.current || requested,
+        remembered: restoreRoom.current ? readStoredSelectedRoom(currentUserId) : '',
       });
+      restoreRoom.current = false;
+      if (createdRoom.current && createdRoom.current === nextId) {
+        showToast('대화방을 열었습니다.', 'success');
+      }
+      createdRoom.current = '';
+      setRooms(data);
+      setRoomsError('');
+      selectRoom(nextId);
+      return data;
     } catch (error) {
+      if (request !== listRequest.current) return;
       console.error('메신저 대화방 목록 조회 오류:', error);
-      setRoomsError(
-        '메신저 데이터를 불러오지 못했습니다. Supabase에서 메신저 v1.2 SQL을 먼저 실행해주세요.',
-      );
+      setRoomsError('대화방 목록을 불러오지 못했습니다.');
     } finally {
-      setRoomsLoading(false);
-      notifyUnreadRefresh();
+      if (request === listRequest.current) {
+        setRoomsLoading(false);
+        notifyUnreadRefresh();
+      }
     }
-  }, [currentUserId, notifyUnreadRefresh]);
+  }, [currentUserId, notifyUnreadRefresh, selectRoom, showToast]);
 
   const loadMembers = useCallback(async (roomId, options = {}) => {
-    if (!roomId) {
-      setMembers([]);
-      return;
-    }
+    if (!roomId || selectedRoomIdRef.current !== roomId) return;
 
     const silent = options.silent === true;
     if (!silent) setMembersLoading(true);
@@ -572,22 +610,22 @@ export default function Messenger({ currentUserId, standalone = false }) {
         'messenger_get_room_members',
         { p_room_id: roomId },
       );
+      if (selectedRoomIdRef.current !== roomId) return;
       if (error) throw error;
       setMembers(Array.isArray(data) ? data : []);
     } catch (error) {
+      if (selectedRoomIdRef.current !== roomId) return;
       console.error('대화 참여자 조회 오류:', error);
       setMembers([]);
     } finally {
-      if (!silent) setMembersLoading(false);
+      if (!silent && selectedRoomIdRef.current === roomId) setMembersLoading(false);
     }
   }, []);
 
   const loadAnnouncements = useCallback(
     async (roomId, options = {}) => {
-      if (!roomId) {
-        setAnnouncements([]);
-        return;
-      }
+      if (!roomId || selectedRoomIdRef.current !== roomId) return;
+      const request = ++announcementRequest.current;
 
       const silent = options.silent === true;
       if (!silent) setAnnouncementsLoading(true);
@@ -597,9 +635,11 @@ export default function Messenger({ currentUserId, standalone = false }) {
           'messenger_list_announcements',
           { p_room_id: roomId },
         );
+        if (request !== announcementRequest.current) return;
         if (error) throw error;
 
         const nextAnnouncements = Array.isArray(data) ? data : [];
+        setAnnouncementError('');
         setAnnouncements(nextAnnouncements);
         setSelectedAnnouncementId((previousId) => {
           if (
@@ -611,19 +651,22 @@ export default function Messenger({ currentUserId, standalone = false }) {
           return nextAnnouncements[0]?.id || '';
         });
       } catch (error) {
-        console.error('메신저 공지사항 조회 오류:', error);
-        if (!silent) {
-          setAnnouncements([]);
-          showToast(
-            '공지사항을 불러오지 못했습니다. v52.12 SQL 적용 여부를 확인해주세요.',
-            'error',
-          );
+        if (request !== announcementRequest.current) return;
+        if (isRoomMembershipError(error)) {
+          setRooms(previous => previous.filter(room => room.room_id !== roomId));
+          selectRoom('');
+          void loadRooms();
+          return;
         }
+        console.error('메신저 공지사항 조회 오류:', error);
+        const message = '공지사항을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        setAnnouncementError(message);
+        if (!silent) showToast(message, 'error');
       } finally {
-        if (!silent) setAnnouncementsLoading(false);
+        if (request === announcementRequest.current) setAnnouncementsLoading(false);
       }
     },
-    [showToast],
+    [loadRooms, selectRoom, showToast],
   );
 
   const createSignedUrlMap = useCallback(async (attachmentRows) => {
@@ -660,7 +703,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
   const fetchMessagePage = useCallback(
     async ({ roomId, before = '', prepend = false, silent = false }) => {
-      if (!roomId) return;
+      if (!roomId || selectedRoomIdRef.current !== roomId) return;
 
       const scrollElement = messageScrollRef.current;
       const distanceFromBottom = scrollElement
@@ -692,6 +735,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
         }
 
         const { data, error } = await query;
+        if (selectedRoomIdRef.current !== roomId) return;
         if (error) throw error;
 
         const descendingRows = Array.isArray(data) ? data : [];
@@ -707,11 +751,13 @@ export default function Messenger({ currentUserId, standalone = false }) {
             )
             .in('message_id', messageIds);
 
+          if (selectedRoomIdRef.current !== roomId) return;
           if (attachmentError) throw attachmentError;
           attachmentRows = Array.isArray(attachmentData) ? attachmentData : [];
         }
 
         const signedUrlMap = await createSignedUrlMap(attachmentRows);
+        if (selectedRoomIdRef.current !== roomId) return;
         const pageAttachmentMap = createAttachmentMap(
           attachmentRows,
           signedUrlMap,
@@ -740,6 +786,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
         setHasOlderMessages(descendingRows.length === MESSAGE_PAGE_SIZE);
       } catch (error) {
+        if (selectedRoomIdRef.current !== roomId) return;
         console.error('메신저 메시지 조회 오류:', error);
         if (!prepend && !silent) {
           setMessages([]);
@@ -747,8 +794,10 @@ export default function Messenger({ currentUserId, standalone = false }) {
           showToast('메시지를 불러오지 못했습니다.', 'error');
         }
       } finally {
-        if (prepend) setOlderLoading(false);
-        else if (!silent) setMessagesLoading(false);
+        if (selectedRoomIdRef.current === roomId) {
+          if (prepend) setOlderLoading(false);
+          else if (!silent) setMessagesLoading(false);
+        }
       }
     },
     [createSignedUrlMap, pinBottomForMedia, showToast],
@@ -756,7 +805,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
   const markRoomRead = useCallback(
     async (roomId) => {
-      if (!roomId || !currentUserId) return;
+      if (!roomId || !currentUserId || selectedRoomIdRef.current !== roomId) return;
 
       try {
         const { error } = await supabase.rpc('messenger_mark_room_read', {
@@ -773,7 +822,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
   const refreshSelectedRoom = useCallback(
     async (roomId, options = {}) => {
-      if (!roomId) return;
+      if (!roomId || selectedRoomIdRef.current !== roomId) return;
 
       const shouldRead = options.markRead !== false;
       const silent = options.silent === true;
@@ -783,7 +832,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
         loadAnnouncements(roomId, { silent }),
       ]);
 
-      if (shouldRead && document.visibilityState === 'visible') {
+      if (shouldRead && document.visibilityState === 'visible' && selectedRoomIdRef.current === roomId) {
         await markRoomRead(roomId);
         await loadRooms();
       }
@@ -792,11 +841,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
   );
 
   useEffect(() => {
-    selectedRoomIdRef.current = selectedRoomId;
-  }, [selectedRoomId]);
-
-  useEffect(() => {
-    if (!currentUserId) return;
+    if (!currentUserId || roomsLoading || roomsError) return;
 
     const key = `${SELECTED_ROOM_STORAGE_PREFIX}${currentUserId}`;
     try {
@@ -805,7 +850,7 @@ export default function Messenger({ currentUserId, standalone = false }) {
     } catch {
       // 현재 대화방 기억은 보조 기능이므로 저장 실패가 채팅을 막지 않는다.
     }
-  }, [currentUserId, selectedRoomId]);
+  }, [currentUserId, selectedRoomId, roomsLoading, roomsError]);
 
   useEffect(() => {
     if (!currentUserId) return;
@@ -825,40 +870,17 @@ export default function Messenger({ currentUserId, standalone = false }) {
   useEffect(() => {
     if (!currentUserId) return undefined;
 
-    const key = `${OPEN_ROOM_STORAGE_PREFIX}${currentUserId}`;
+    const key = openRoomKey(currentUserId);
 
-    const openRequestedRoom = () => {
-      try {
-        const raw = window.localStorage.getItem(key);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        const requestedRoomId = String(parsed?.roomId || '');
-
-        if (!requestedRoomId) {
-          window.localStorage.removeItem(key);
-          return;
-        }
-
-        if (rooms.some((room) => room.room_id === requestedRoomId)) {
-          setSelectedRoomId(requestedRoomId);
-          setRoomInfoOpen(false);
-          window.localStorage.removeItem(key);
-        }
-      } catch {
-        window.localStorage.removeItem(key);
-      }
-    };
-
-    openRequestedRoom();
     const handleStorage = (event) => {
-      if (event.key === key) openRequestedRoom();
+      if (event.key === key && event.newValue) void loadRooms();
     };
     window.addEventListener('storage', handleStorage);
 
     return () => {
       window.removeEventListener('storage', handleStorage);
     };
-  }, [currentUserId, rooms]);
+  }, [currentUserId, loadRooms]);
 
   useEffect(() => {
     if (!currentUserId) return undefined;
@@ -916,26 +938,28 @@ export default function Messenger({ currentUserId, standalone = false }) {
     };
   }, [currentUserId, selectedRoomId]);
 
-  useEffect(() => {
-    setRoomsLoading(true);
-    loadRooms();
-    loadUsers();
-  }, [loadRooms, loadUsers]);
+  const cancelRoomRequests = useCallback(() => {
+    listRequest.current++;
+    announcementRequest.current++;
+    selectedRoomIdRef.current = '';
+  }, []);
 
   useEffect(() => {
-    if (!selectedRoomId) {
-      setMembers([]);
-      setMessages([]);
-      setAttachmentsByMessage({});
-      setAnnouncements([]);
-      setAnnouncementDialogOpen(false);
-      setClosedAnnouncementId('');
-      setHasOlderMessages(false);
-      return;
-    }
+    // Skip the initial requests if this session was already unmounted.
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      void loadRooms();
+      void loadUsers();
+    });
+    return () => {
+      active = false;
+      cancelRoomRequests();
+    };
+  }, [cancelRoomRequests, loadRooms, loadUsers]);
 
-    setClosedAnnouncementId('');
-    refreshSelectedRoom(selectedRoomId);
+  useEffect(() => {
+    if (selectedRoomId) refreshSelectedRoom(selectedRoomId);
   }, [refreshSelectedRoom, selectedRoomId]);
 
   useEffect(() => {
@@ -1083,9 +1107,9 @@ export default function Messenger({ currentUserId, standalone = false }) {
     }, 60 * 1000);
 
     const handleFocus = async () => {
-      await loadRooms();
       const roomId = selectedRoomIdRef.current;
-      if (roomId) {
+      const latest = await loadRooms();
+      if (latest && roomId && selectedRoomIdRef.current === roomId) {
         await refreshSelectedRoom(roomId, { silent: true });
       }
     };
@@ -1108,30 +1132,10 @@ export default function Messenger({ currentUserId, standalone = false }) {
   ]);
 
   const handleSelectRoom = (roomId) => {
-    if (roomId !== selectedRoomId) {
-      setPendingPasteFiles((previous) => {
-        previous.forEach((item) => {
-          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-        });
-        return [];
-      });
-    }
-    setSelectedRoomId(roomId);
-    setRoomInfoOpen(false);
-    setUnreadMessageId('');
+    if (rooms.some(room => room.room_id === roomId)) selectRoom(roomId);
   };
 
-  const handleBackToRooms = () => {
-    setPendingPasteFiles((previous) => {
-      previous.forEach((item) => {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-      });
-      return [];
-    });
-    setSelectedRoomId('');
-    setRoomInfoOpen(false);
-    setUnreadMessageId('');
-  };
+  const handleBackToRooms = () => selectRoom('');
 
   const handleStartNewAnnouncement = () => {
     setAnnouncementMode('new');
@@ -1228,17 +1232,6 @@ export default function Messenger({ currentUserId, standalone = false }) {
       focusComposer();
     }
   }, [focusComposer, selectedRoomId]);
-
-  const clearPendingPasteFiles = useCallback(() => {
-    setPendingPasteFiles((previous) => {
-      previous.forEach((item) => {
-        if (item.previewUrl) {
-          URL.revokeObjectURL(item.previewUrl);
-        }
-      });
-      return [];
-    });
-  }, []);
 
   useEffect(() => {
     pendingPasteFilesRef.current = pendingPasteFiles;
@@ -1675,12 +1668,10 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
       if (response.error) throw response.error;
 
-      const roomId = response.data;
+      createdRoom.current = response.data || '';
       setNewChatOpen(false);
       resetNewChatDialog();
       await loadRooms();
-      setSelectedRoomId(roomId || '');
-      showToast('대화방을 열었습니다.', 'success');
     } catch (error) {
       console.error('대화방 생성 오류:', error);
       showToast(error?.message || '대화방 생성에 실패했습니다.', 'error');
@@ -1836,20 +1827,11 @@ export default function Messenger({ currentUserId, standalone = false }) {
         return nextDrafts;
       });
     }
-    setSelectedRoomId('');
-    selectedRoomIdRef.current = '';
-    setMembers([]);
-    setMessages([]);
-    setAttachmentsByMessage({});
-    setHasOlderMessages(false);
-    setRoomInfoOpen(false);
-    setUnreadMessageId('');
+    selectRoom('');
     setManageOpen(false);
     setAddMembersOpen(false);
     setLeaveTransferOpen(false);
     setLeaveTransferUserId('');
-    clearPendingPasteFiles();
-
     await loadRooms();
     notifyUnreadRefresh();
   };
@@ -2125,7 +2107,8 @@ export default function Messenger({ currentUserId, standalone = false }) {
 
       {roomsError ? (
         <Box sx={{ p: 1.25 }}>
-          <Alert severity="error" sx={{ fontSize: '0.72rem' }}>
+          <Alert severity="error" sx={{ fontSize: '0.72rem' }}
+            action={<Button color="inherit" size="small" onClick={() => loadRooms()}>다시 시도</Button>}>
             {roomsError}
           </Alert>
         </Box>
@@ -3450,6 +3433,11 @@ export default function Messenger({ currentUserId, standalone = false }) {
                   <Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}>
                     <CircularProgress size={24} />
                   </Box>
+                ) : announcementError ? (
+                  <Alert severity="warning" action={<Button color="inherit" size="small"
+                    onClick={() => loadAnnouncements(selectedRoomId)}>다시 시도</Button>}>
+                    {announcementError}
+                  </Alert>
                 ) : announcements.length === 0 ? (
                   <Box sx={{ px: 2, py: 4, textAlign: 'center', color: '#94a3b8' }}>
                     <Typography sx={{ fontSize: '0.7rem', fontWeight: 700 }}>
