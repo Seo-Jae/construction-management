@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { registrationFlow } from './utils/signupEmail.js';
+import { createFaultMonitor } from './utils/mobileFaults.js';
 import { passwordRecovery, sendResetEmail } from './utils/passwordRecovery.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -34,10 +35,16 @@ if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
   );
 }
 
+const monitor = createFaultMonitor(async code => {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) return supabase.rpc('erp_mobile_fault', { p_code: code });
+});
+
 export const supabase = createClient(
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
   {
+    global: { fetch: monitor.observe((input, init) => globalThis.fetch(input, init)) },
     auth: {
       autoRefreshToken: true,
       persistSession: true,
@@ -50,3 +57,8 @@ export const supabase = createClient(
     },
   },
 );
+
+if (typeof window !== 'undefined') {
+  const cleanup = monitor.listen(window);
+  if (import.meta.hot) import.meta.hot.dispose(cleanup);
+}

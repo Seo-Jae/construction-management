@@ -29,6 +29,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { fetchPendingApprovalSummary } from '../utils/approvalQueries.js';
 import { supabase } from '../supabaseClient';
 import SidebarMyMenu from './SidebarMyMenu.jsx';
+import MobileAlertSettings from './MobileAlertSettings.jsx';
 import useSidebarFolder from '../hooks/useSidebarFolder.js';
 
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
@@ -249,5 +250,6 @@ export default function Sidebar({currentView, onViewChange, drawerOpen=true, onE
       drawerOpen={drawerOpen} onExpandDrawer={onExpandDrawer} onViewChange={onViewChange}
       counts={{'approval-inbox':approvalPendingCount,'user-management':registrationPendingCount}}/>
     <Box ref={setFavoritesContainer}/>
+    {isSuperAdmin && <MobileAlertSettings key={'mobile-' + userId} drawerOpen={drawerOpen}/>}
   </List>;
 }

@@ -12,7 +12,9 @@ import { NoticeManageDialog } from '../../src/components/SystemNoticeEditor.jsx'
 import { checkDashboardPublishing } from './dashboardPublishing.jsx';
 import { TollPdfImportDialog } from '../../src/page/ExpenseResolution.jsx';
 import { requestReason, showNotice, confirmAction } from '../../src/utils/erpFeedback.js';
-import { writes } from './fixtures.js';
+import { writes, mobile } from './fixtures.js';
+import MobileAlertSettings from '../../src/components/MobileAlertSettings.jsx';
+import { DashboardToastContext } from '../../src/contexts/DashboardToast.js';
 import '../../src/steelBlue.css';
 import '../../src/workspace.css';
 import '../../src/page/ProposalReport.css';
@@ -211,6 +213,37 @@ async function run() {
   const render = child => root.render(<StrictMode><ThemeProvider theme={appTheme}>
     <CssBaseline />{child}
   </ThemeProvider></StrictMode>);
+  render(<MobileAlertSettings key="other" drawerOpen/>);
+  await sleep(180);
+  check(!document.body.innerText.includes('모바일 알림'), 'second administrator saw settings');
+  mobile.allowed = true;
+  const mobileNotices = [];
+  render(<DashboardToastContext.Provider value={text => mobileNotices.push(text)}>
+    <MobileAlertSettings key="owner" drawerOpen/>
+  </DashboardToastContext.Provider>);
+  await click('.MuiListItemButton-root', '모바일 알림');
+  await click('button','텔레그램 연결');
+  await waitFor(() => one('.MuiDialog-paper img')?.naturalWidth, 'local QR code');
+  await sleep(350);
+  const mobilePaper = one('.MuiDialog-paper');
+  check(mobilePaper.scrollWidth <= mobilePaper.clientWidth + 1, 'mobile settings overflow');
+  check(mobilePaper.querySelector('.MuiDialogActions-root').getBoundingClientRect().bottom <= innerHeight, 'mobile settings footer clipped');
+  check(mobilePaper.querySelectorAll('input[type=checkbox]').length === 10, 'mobile switches missing');
+  await click('button','연결 확인');
+  await waitFor(() => mobile.connected, 'mobile pair');
+  await click('button','테스트 발송');
+  check(mobileNotices.some(text => text.includes('테스트 알림')), 'mobile test feedback');
+  mobilePaper.querySelector('input[type=checkbox]').click();
+  await sleep(80);
+  await click('button','설정 저장');
+  await sleep(350);
+  check(!mobile.enabled.includes('signup') && mobile.enabled.includes('bug'), 'mobile switches not independent');
+  await click('.MuiListItemButton-root', '모바일 알림');
+  await click('button','연결 해제');
+  await click('button','해제 확인');
+  check(!mobile.connected,'mobile disconnect');
+  await click('.erp-dialog-close');
+  await sleep(350);
   render(<OrganizationChart userRole="최고관리자" currentUserId="sample" />);
   await click('button', '수정');
   await sleep(320);
