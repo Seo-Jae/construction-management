@@ -9,6 +9,7 @@ const createDownloads = require('./downloads/panel.cjs');
 const attachWorkbookClose = require('./workbook-close.cjs');
 const { readWorkbookClipboard } = require('./workbook-clipboard.cjs');
 const createUpdater = require('./updater.cjs');
+const { createSettings, delivery, labels } = require('./notification-settings.cjs');
 const beginLaunch = require('./chrome/launch.cjs');
 const { buildFingerprint, createWebUpdater } = require('./web-updater.cjs');
 
@@ -26,6 +27,9 @@ let launch;
 let chromeView;
 let pageView;
 let applicationMenu;
+let messenger;
+let testNotice;
+let settingsWarning = false;
 let tray;
 let quitting = false;
 let printPreviews;
@@ -92,7 +96,7 @@ function showMainWindow() {
 
 function installTray() {
   tray = new Tray(path.join(__dirname, 'assets/app.ico'));
-  tray.setToolTip('욱림건설 통합관리 · 메신저 수신 중');
+  tray.setToolTip('욱림건설 통합관리');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '욱림건설 통합관리 열기', click: showMainWindow },
     { type: 'separator' },
@@ -194,6 +198,37 @@ function clearNotifications(contents) {
   }
 }
 
+function notificationHelp(message, detail) {
+  if (smoke || !mainWindow || mainWindow.isDestroyed() || quitting) return;
+  void dialog.showMessageBox(mainWindow, { type: 'info', title: '메신저 알림 설정', message, detail, buttons: ['확인'] });
+}
+
+function openNotificationSettings() {
+  void shell.openExternal('ms-settings:notifications').catch(() =>
+    notificationHelp('Windows 알림 설정을 열지 못했습니다.', 'Windows 설정 → 시스템 → 알림에서 확인해 주세요.'));
+}
+
+function testMessenger() {
+  const plan = delivery({
+    title: '욱림건설 ERP · 알림 테스트',
+    body: '메신저 알림이 도착했습니다. 상단 더보기에서 알림 설정을 변경할 수 있습니다.',
+    tag: 'wooklim-messenger-permission-test-desktop',
+  }, messenger.get());
+  if (plan.type === 'off') return notificationHelp('알림이 꺼져 있습니다.', '더보기 → 메신저 알림 설정에서 새 메시지 알림과 배너 또는 알림음을 켜 주세요.');
+  if (plan.type === 'sound') return shell.beep();
+  const failed = () => notificationHelp('Windows 알림을 표시하지 못했습니다.', '더보기 → 메신저 알림 설정 → Windows 알림 설정 열기에서 알림과 방해 금지를 확인해 주세요.');
+  if (!Notification.isSupported()) return failed();
+  try {
+    testNotice?.close();
+    const notice = new Notification({ ...plan.options, icon: path.join(__dirname, 'assets/app.png') });
+    testNotice = notice;
+    notice.once('click', showMainWindow);
+    notice.once('failed', failed);
+    notice.once('close', () => { if (testNotice === notice) testNotice = null; });
+    notice.show();
+  } catch { failed(); }
+}
+
 function installNotifications() {
   const trusted = event => event.senderFrame === event.sender.mainFrame &&
     isAppUrl(event.senderFrame.url, home) &&
@@ -220,9 +255,18 @@ function installNotifications() {
         void dialog.showMessageBox(ownerWindow(contents), { type: 'error', message: 'Windows 알림을 표시하지 못했습니다.', detail: 'Windows 설정 → 시스템 → 알림에서 욱림건설 통합관리의 알림과 방해 금지 설정을 확인해주세요.' });
       }
     };
+    const plan = delivery({ ...value, tag }, messenger.get());
+    if (plan.type !== 'banner') {
+      if (plan.type === 'sound') shell.beep();
+      if (tag.startsWith('wooklim-messenger-permission-test-')) {
+        notificationHelp('Windows 알림 배너가 꺼져 있습니다.', '더보기 → 메신저 알림 설정에서 새 메시지 알림과 Windows 알림 배너를 켜 주세요.');
+      }
+      emit('close');
+      return;
+    }
     if (!Notification.isSupported()) { failed(); return; }
     try {
-      const notice = new Notification({ title: value.title.slice(0, 120), body: value.body.slice(0, 500), silent: value.silent === true, icon: path.join(__dirname, 'assets/app.png') });
+      const notice = new Notification({ ...plan.options, icon: path.join(__dirname, 'assets/app.png') });
       notifications.set(key, { contents, notice, tag });
       notice.on('show', () => emit('show'));
       notice.on('failed', failed);
@@ -300,16 +344,44 @@ async function runAction(action, window = BaseWindow.getFocusedWindow() || mainW
     case 'quit': app.quit(); break;
     case 'update': await webUpdater?.activate(); break;
     case 'programUpdate': await updater?.activate(); break;
-    case 'menu': applicationMenu.popup({ window, x: Math.max(0, window.getContentBounds().width - 390), y: CHROME_HEIGHT - 4 }); break;
-    case 'about': await dialog.showMessageBox(window, { type: 'info', icon: path.join(__dirname, 'assets/app.png'), title: '프로그램 정보', message: '욱림건설 통합관리 ' + app.getVersion(), detail: '닫기(X)를 누르면 트레이로 숨겨집니다.\n완전히 종료하려면 트레이 메뉴에서 선택해주세요.\n로그인 중에는 숨긴 상태에서도 메신저 알림을 받습니다.' }); break;
+    case 'menu':
+      syncMessengerMenu();
+      applicationMenu.popup({ window, x: Math.max(0, window.getContentBounds().width - 390), y: CHROME_HEIGHT - 4 });
+      break;
+    case 'about': await dialog.showMessageBox(window, { type: 'info', icon: path.join(__dirname, 'assets/app.png'), title: '프로그램 정보', message: '욱림건설 통합관리 ' + app.getVersion(), detail: messenger.get().background ? '닫기(X)를 누르면 트레이로 숨겨집니다.\n완전히 종료하려면 트레이 메뉴에서 선택해 주세요.' : '닫기(X)를 누르면 종료 여부를 확인합니다.' }); break;
+  }
+}
+
+function syncMessengerMenu() {
+  const state = { ...messenger.get(), startup: messenger.startup() };
+  for (const key of Object.keys(labels)) {
+    const option = applicationMenu.getMenuItemById('messenger-' + key);
+    option.checked = state[key] === true;
+    option.enabled = state[key] !== null && (
+      key === 'preview' ? state.enabled && state.banner :
+      key === 'sound' || key === 'banner' ? state.enabled : true
+    );
   }
 }
 
 function installMenu() {
   const item = (label, action, accelerator) => ({ label, ...(accelerator ? { accelerator } : {}), click: () => void runAction(action) });
+  const option = key => ({
+    id: 'messenger-' + key, type: 'checkbox', label: labels[key],
+    click: control => {
+      messenger.change(key, control.checked);
+      syncMessengerMenu();
+    },
+  });
   applicationMenu = Menu.buildFromTemplate([
     item('처음 화면', 'home'), item('새로고침', 'reload', 'F5'),
     { ...item('화면 업데이트 확인', 'update'), id: 'screen-update' },
+    { label: '메신저 알림 설정', submenu: [
+      option('enabled'), option('sound'), option('banner'), option('preview'),
+      { type: 'separator' }, option('startup'), option('background'),
+      { type: 'separator' }, { label: '알림 테스트', id: 'messenger-test', click: testMessenger },
+      { label: 'Windows 알림 설정 열기', click: openNotificationSettings },
+    ] },
     { type: 'separator' },
     item('인쇄', 'print', 'Ctrl+P'), item('PDF로 저장', 'pdf', 'Ctrl+Shift+S'),
     item('최근 다운로드', 'recentDownloads', 'Ctrl+J'), item('다운로드 폴더 열기', 'downloads'),
@@ -320,6 +392,7 @@ function installMenu() {
     ...(!app.isPackaged ? [item('개발자 도구', 'devtools')] : []),
     { type: 'separator' }, item('완전히 종료', 'quit'),
   ]);
+  syncMessengerMenu();
   Menu.setApplicationMenu(null);
   ipcMain.on('desktop-print-preview', event => {
     if (event.senderFrame !== event.sender.mainFrame) return;
@@ -407,7 +480,8 @@ async function createMainWindow() {
   mainWindow.on('close', event => {
     if (!quitting && tray && !tray.isDestroyed()) {
       event.preventDefault();
-      mainWindow.hide();
+      if (messenger.get().background) mainWindow.hide();
+      else setImmediate(() => { if (!quitting) app.quit(); });
       return;
     }
   });
@@ -445,10 +519,17 @@ async function createMainWindow() {
       if (mainWindow.isDestroyed() || quitting) return;
       if (maximized) mainWindow.maximize();
       showMainWindow();
+      messenger.firstShow(testMessenger);
+      if (settingsWarning) showSettingsWarning();
     });
     if (app.isPackaged) launch.hold();
   }
   await chromeView.webContents.loadFile(path.join(__dirname, 'chrome/index.html'));
+}
+
+function showSettingsWarning() {
+  settingsWarning = !mainWindow?.isVisible();
+  if (!settingsWarning) notificationHelp('메신저 설정을 확인해 주세요.', '일부 설정을 적용하지 못했습니다. 상단 더보기 → 메신저 알림 설정에서 확인해 주세요.');
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
@@ -470,6 +551,19 @@ else {
   app.on('web-contents-created', (_, contents) => secureContents(contents));
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(async () => {
+    const installed = app.isPackaged && !smoke && process.platform === 'win32' && !process.argv.some(arg => /^--user-data-dir(?:=|$)/i.test(arg));
+    messenger = createSettings({
+      profile: app.getPath('userData'),
+      defaults: installed ? path.join(process.resourcesPath, 'notification-defaults.txt') : null,
+      login: {
+        read: () => installed ? app.getLoginItemSettings().openAtLogin : null,
+        set: openAtLogin => { if (installed) app.setLoginItemSettings({ openAtLogin }); },
+      },
+      warn: error => {
+        console.warn('메신저 설정 확인 필요', error.code || error.message);
+        showSettingsWarning();
+      },
+    });
     configureSession();
     printPreviews = createPrintPreview({ preferences, setTaskbarIdentity, smoke, downloads });
     installNotifications();

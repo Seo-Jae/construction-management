@@ -3,6 +3,7 @@
 ; NSIS blocks timer messages while unpacking. Advance the bar only on real
 ; milestones: installer initialized, files extracted, installation completed.
 !ifndef BUILD_UNINSTALLER
+!include "${PROJECT_DIR}\notification-page.nsh"
 Var patchImage
 Var patchLogo
 Var patchMeter
@@ -81,6 +82,7 @@ Var patchMeter
 !macroend
 
 !macro customInit
+  !insertmacro detectNotificationInstall
   ${If} ${Silent}
   ${AndIf} ${isUpdated}
     !insertmacro showPatch
@@ -95,6 +97,7 @@ Var patchMeter
 !endif
 
 !macro customInstall
+  !insertmacro saveNotificationInstall
   ${If} ${Silent}
   ${AndIf} ${isUpdated}
     !insertmacro patchStep 3

@@ -273,6 +273,24 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   updater.getState = programState;
   webUpdater.getState = webState;
   publishUpdateState();
+  const pref = key => applicationMenu.getMenuItemById('messenger-' + key);
+  assert.equal(pref('startup').enabled, false, 'Isolated test cannot change Windows startup');
+  assert.equal(pref('background').checked, true);
+  pref('enabled').click();
+  assert.equal(pref('sound').enabled, false);
+  assert.equal(await contents.executeJavaScript("new Promise(resolve => { const n = new Notification('비공개', {tag:'wooklim-messenger-muted', silent:true}); n.onclose=()=>resolve('muted');n.onshow=()=>resolve('shown');setTimeout(()=>resolve('timeout'),3000) })"), 'muted');
+  pref('enabled').click();
+  pref('sound').click();
+  pref('preview').click();
+  assert.equal(await contents.executeJavaScript("new Promise(resolve => { const n = new Notification('발신자', {body:'비공개 본문',tag:'wooklim-messenger-private'});n.onshow=()=>resolve('shown');setTimeout(()=>resolve('timeout'),8000) })"), 'shown');
+  const hidden = [...notifications.values()].find(entry => entry.tag === 'wooklim-messenger-private').notice;
+  assert.equal(hidden.title, '욱림건설 메신저');
+  assert.equal(hidden.body, '새 메시지가 도착했습니다.');
+  assert.equal(hidden.silent, true);
+  hidden.close();
+  pref('preview').click();
+  pref('sound').click();
+  process.stdout.write('Messenger preferences: muted, private banner and sound off passed\n');
   mainWindow.close();
   assert.equal(mainWindow.isDestroyed(), false, 'X preserves the running window');
   assert.equal(mainWindow.isVisible(), false, 'X hides to tray');
@@ -288,7 +306,7 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
       setTimeout(() => resolve('no-event'), 8000);
     })`);
     assert.equal(result, 'shown', 'Windows native notification emits show');
-    const entry = [...notifications.values()].find(value => value.contents === target);
+    const entry = [...notifications.values()].find(value => value.contents === target && value.tag === 'desktop-smoke');
     assert.ok(entry, 'Native notification retained for later clicks');
     entry.notice.emit('click');
     for (let attempt = 0; attempt < 30; attempt += 1) {

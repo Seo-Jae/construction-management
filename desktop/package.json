@@ -1,6 +1,6 @@
 {
   "name": "wooklim-desktop",
-  "version": "0.1.33",
+  "version": "0.1.34",
   "private": true,
   "description": "욱림건설 통합관리시스템 Windows 프로그램",
   "author": "욱림건설",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node scripts/run.mjs",
     "build": "electron-builder --win nsis --x64 --publish never",
-    "test": "node --test tests/security.test.cjs tests/print-options.test.cjs tests/updater.test.cjs tests/launch.test.cjs tests/web-updater.test.cjs tests/workbook-clipboard.test.cjs",
+    "test": "node --test tests/security.test.cjs tests/print-options.test.cjs tests/updater.test.cjs tests/launch.test.cjs tests/web-updater.test.cjs tests/workbook-clipboard.test.cjs tests/notification-settings.test.cjs",
     "smoke": "node scripts/run.mjs --desktop-smoke-test"
   },
   "devDependencies": {
@@ -29,6 +29,7 @@
       "workbook-close.cjs",
       "workbook-clipboard.cjs",
       "notification-preload.cjs",
+      "notification-settings.cjs",
       "print-preview.cjs",
       "print-options.cjs",
       "preview/*",
