@@ -8,6 +8,15 @@ module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView,
   const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, 60000);
   const output = path.join(app.getPath('userData'), 'results');
   await fs.mkdir(output, { recursive: true });
+  if (process.argv.includes('--safety-layout') && new URL(home).hostname==='127.0.0.1') {
+    mainWindow.setSize(1366, 850);
+    contents.setBackgroundThrottling(false);
+    mainWindow.showInactive();
+    await require('../../tests/safety/check.cjs')(contents);
+    clearTimeout(timeout);
+    app.quit();
+    return;
+  }
   // A locked or headless Windows desktop can suspend requestAnimationFrame
   // indefinitely. Never skip the PDF, geometry or functional assertions.
   async function capture(name, target, rect) {

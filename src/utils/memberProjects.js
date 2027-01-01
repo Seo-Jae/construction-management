@@ -7,7 +7,8 @@ export function normalizeProjectNames(values) {
   return names.includes(ALL_PROJECTS_OPTION) ? [ALL_PROJECTS_OPTION] : names;
 }
 
-export function canAssignAllProjects({ organizationType, role }) {
+export function canAssignAllProjects({ organizationType, role, permissionTemplateCode }) {
+  if (permissionTemplateCode === 'hq_safety_portal') return false;
   return organizationType === '본사' && ['안전관리자', '관리자', '최고관리자'].includes(role);
 }
 
@@ -31,7 +32,7 @@ export function readMemberProjects(account, settings, organizationType, register
   const home = String(account?.project_name || requested || '').trim();
   let names = rows.length ? normalizeProjectNames(rows.map((row) => row.project_name)) : profile;
   if (!names.length) {
-    names = organizationType === '본사' && canAssignAllProjects({ organizationType, role: account?.role })
+    names = organizationType === '본사' && canAssignAllProjects({ organizationType, role: account?.role, permissionTemplateCode: settings?.permission_template_code })
       ? [ALL_PROJECTS_OPTION] : normalizeProjectNames([home]);
   }
   const accessScope = settings?.access_scope || (names.includes(ALL_PROJECTS_OPTION)

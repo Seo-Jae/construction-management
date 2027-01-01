@@ -2,7 +2,7 @@
 export const MATERIAL_MENU_STATUS = '';
 export const managementAreas = [
   { value: 'construction', label: '공사 관리' },
-  { value: 'safety', label: '안전 관리', statusLabel: '준비중' },
+  { value: 'safety', label: '안전 관리', view: 'safety' },
   { value: 'material', label: '자재 관리', view: 'material-master', statusLabel: MATERIAL_MENU_STATUS },
 ];
 

@@ -26,7 +26,7 @@ export function SignupDecision({item,projects,onReviewed}) {
     finally{wait(false);}
   };
   return <div className="wj wj-review">
-    <h3>{isNew?'신규 현장 개설 신청':'회원가입 신청'}</h3>
+    <h3>{isNew?'신규 현장 개설 신청':item.area==='safety'?'안전관리 회원가입 신청':'회원가입 신청'}</h3>
     <dl><dt>신청자</dt><dd>{item.name} · {item.position}</dd>
       <dt>이메일</dt><dd>{item.email}</dd><dt>근무처</dt><dd>{item.project}</dd>
       {isNew&&<><dt>시작일</dt><dd>{item.start||'미정'}</dd><dt>종료일</dt><dd>{item.end||'미정'}</dd></>}
@@ -39,9 +39,9 @@ export function SignupDecision({item,projects,onReviewed}) {
     {!create&&(isNew||item.organization==='본사')&&<label>접근 현장<select value={project} disabled={!!pending} onChange={e=>choose(e.target.value)}>
       <option value="">현장 선택</option>{projects.map(p=><option key={p}>{p}</option>)}
     </select></label>}
-    <p>담당자 · 공사 부서 · 선택한 한 현장에만 기본 권한을 부여합니다.
+    {item.area==='safety'?<p>안전관리 전용 · 배정한 현장의 근로계약서 조회 및 부적합 조치를 허용합니다. 추가 현장은 승인 후 회원 관리에서 배정할 수 있습니다.</p>:<p>담당자 · 공사 부서 · 선택한 한 현장에만 기본 권한을 부여합니다.
       {create&&' 승인 후 신청자가 공사기간과 골구도를 설정합니다.'}
-      {!create&&isNew&&' 기존 현장의 공사기간과 골구도는 유지됩니다.'}</p>
+      {!create&&isNew&&' 기존 현장의 공사기간과 골구도는 유지됩니다.'}</p>}
     {error&&<p role="alert">{error}</p>}
     {pending?<><div className="wj-warning" role="status">{item.name}님의 {pending==='reject'?'가입을 거절하시겠습니까?':pending==='create'?target+' 현장을 개설하고 가입을 승인하시겠습니까?':target+' 배정을 승인하시겠습니까?'}</div>
       <div className="wj-actions"><button disabled={busy} onClick={()=>confirm('')}>취소</button><button disabled={busy} className="wj-primary" onClick={process}>{busy?'처리 중…':pending==='reject'?'거절 확정':'승인 확정'}</button></div></>:
@@ -96,7 +96,7 @@ export function SignupInbox({projects}){
     {notice&&<DashboardToast message={notice} severity="success" onClose={() => setNotice('')} />}
     <div><header className="wj-line">가입 승인 대기 {rows.length}명<button disabled={busy} onClick={()=>load()}>새로고침</button></header>
     {rows.map(r=><button key={r.id} className="wj-person" aria-pressed={current.id===r.id} onClick={()=>select(r.id)}>
-      {r.name} · {r.position}<small>{r.site?'신규 개설 · ':''}{r.project}</small></button>)}
+      {r.name} · {r.position}<small>{r.area==='safety'?'안전관리 · ':r.site?'신규 개설 · ':''}{r.project}</small></button>)}
     </div>
     <div>{busy?<p className="wj-msg">신청을 불러오는 중입니다.</p>:current?<SignupDecision key={current.id} item={current} projects={projects} onReviewed={load}/>:<p className="wj-msg">승인 대기 중인 신청이 없습니다.</p>}</div>
   </div>;

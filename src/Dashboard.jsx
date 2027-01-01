@@ -49,7 +49,9 @@ import {
 } from '@mui/material';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
-import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
+import SafetyWorkspace from './page/SafetyWorkspace.jsx';
+import SafetyNavigation from './components/SafetyNavigation.jsx';
+import { safetyAccess, safetyPages } from './utils/safetyWorkspace.js';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
@@ -736,12 +738,17 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const accessibleProjectNames = hasAllProjectAccess ? runtimeProjectNames : projectOptions;
 
   const access = runtimeAccessReady ? runtimeAccess : null;
+  const safety = safetyAccess(userRole, access, userProfile);
+  const [safetyPage, setSafetyPage] = useState(0);
+  const [safetySite, setSafetySite] = useState('');
+  const safetyProject = projectOptions.length === 1 ? projectOptions[0] :
+    projectOptions.includes(safetySite) ? safetySite : '';
   const hasPermission = makePermissionCheck(access, isSuperAdmin);
   const hasViewPermission = makeViewPermission({
     userRole, hasSignupReview, hasAllProjectAccess, accessibleProjectNames,
     fallbackProjectName, runtimeAccess: access, hasPermission,
   });
-  const canAccessView = (view, projectName) => publication.ready && runtimeAccessReady &&
+  const canAccessView = (view, projectName) => !safety.locked && publication.ready && runtimeAccessReady &&
     isViewPublished(menuRules, userRole, view) && hasViewPermission(view, projectName);
 
   const dashboardAllowedProjectNames =
@@ -805,7 +812,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       ? ALL_PROJECTS_OPTION
       : activeProjectName;
 
-  const projectProcesses = useProjectProcesses(activeProjectName);
+  const projectProcesses = useProjectProcesses(safety.locked ? '' : activeProjectName);
   const activeProcessOptions = projectProcesses.options;
   const processLabels = useMemo(() => Object.fromEntries(projectProcesses.catalog.map(row => [row.process_type, row.display_name || row.process_type])), [projectProcesses.catalog]);
 
@@ -920,12 +927,13 @@ export default function Dashboard({ user, userProfile, onLogout }) {
 
     return readDashboardSessionValue('managementArea');
   });
-  const availableArea = area => resolveManagementArea(area, view =>
-    runtimeAccessReady && canAccessView(view, activeProjectName));
+  const availableArea = area => safety.locked ? MANAGEMENT_AREA_SAFETY : resolveManagementArea(area, view =>
+    runtimeAccessReady && (view === 'safety' ? safety.allowed : canAccessView(view, activeProjectName)));
   // Restoring one of the four site tools must never leave the master workspace open.
-  const managementArea = selectedArea === MANAGEMENT_AREA_MATERIAL && currentView !== 'material-master'
+  const managementArea = !safety.locked && selectedArea === MANAGEMENT_AREA_MATERIAL && currentView !== 'material-master'
     ? MANAGEMENT_AREA_CONSTRUCTION
     : availableArea(selectedArea);
+  const inSafety = managementArea === MANAGEMENT_AREA_SAFETY;
 
   const workAlertTodayKey = [
     koreaNow.year,
@@ -939,7 +947,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [reportRetry, setReportRetry] = useState(0);
   const [testView, setTestView] = useState('');
   const testing = isSuperAdmin && currentView === testView && !menuByKey[currentView]?.unfinished;
-  const allowed = canAccessView(currentView, activeProjectName) || testing;
+  const allowed = inSafety ? safety.allowed && runtimeAccessReady : canAccessView(currentView, activeProjectName) || testing;
   // Do not discard a live form when another administrator pauses it. This exemption
   // cannot be restored by URL, reload, a project switch or returning to the page.
   const pageKey = JSON.stringify([user?.id,userRole,currentView,activeProjectName]);
@@ -948,7 +956,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const finishing = !allowed && entered === pageKey && hasViewPermission(currentView,activeProjectName)
     && ['daily','labor-contract','report-weekly','report-expense-resolution','report-approval',
       'labor-statement-settings','payment-claim','progress-input','material-order','material-unit-price'].includes(currentView);
-  const needsReportHistory = (allowed || finishing) && (currentView === 'daily' || currentView === 'daily-monthly-workers');
+  const needsReportHistory = !inSafety && (allowed || finishing) && (currentView === 'daily' || currentView === 'daily-monthly-workers');
   const workerOptions = useMemo(() => dailyWorkerOptions(savedData), [savedData]);
   const reportBaselines = useRef(new Map());
   const [dailyConflict, setDailyConflict] = useState(null);
@@ -1386,7 +1394,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   ]);
 
   useEffect(() => {
-    if (!activeProjectName) return;
+    if (!activeProjectName || safety.locked) return;
     let active = true;
     dashboardRead(() => supabase.from('building_settings').select('building_name,config_json')
       .eq('project_name', activeProjectName), { priority: true, active: () => active })
@@ -1401,10 +1409,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         setBuildingConfigSnapshot({ projectName: activeProjectName, configs });
       });
     return () => { active = false; };
-  }, [activeProjectName, buildingSetupVersion]);
+  }, [activeProjectName, buildingSetupVersion, safety.locked]);
 
   // The dashboard uses a summary. Per-unit worker details belong only to the input grid.
-  const progressInputProject = (allowed || finishing) && currentView === 'progress-input' ? activeProjectName : '';
+  const progressInputProject = !inSafety && (allowed || finishing) && currentView === 'progress-input' ? activeProjectName : '';
   const [readingProgress, setReadingProgress] = useState(false);
   useEffect(() => {
     if (!progressInputProject || !selectedProcess) return;
@@ -1626,7 +1634,14 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     const { primary } = dashboardNavigation(userRole, (view) => canAccessView(view, activeProjectName));
     setManagementArea(area);
 
-    if (area === MANAGEMENT_AREA_MATERIAL) {
+    if (area === MANAGEMENT_AREA_SAFETY) {
+      setSafetyPage(0);
+      setSafetySite('');
+      setCurrentView(primary?.value || 'main');
+      setTestView('');
+      setMemberReview(null);
+      return;
+    } else if (area === MANAGEMENT_AREA_MATERIAL) {
       setCurrentView('material-master');
     } else if (currentView === 'material-master') {
       handleSidebarViewChange(primary?.value || 'main');
@@ -2431,10 +2446,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const workspaceView = managementArea === MANAGEMENT_AREA_SAFETY
     ? 'safety'
     : managementArea === MANAGEMENT_AREA_MATERIAL ? 'material-master' : currentView;
-  const isDashboard = ['admin-dashboard', 'main'].includes(workspaceView);
+  const isDashboard = ['admin-dashboard', 'main', 'safety'].includes(workspaceView);
   const isWorkPage = !isDashboard && workspaceView !== 'labor-statement-settings';
   const viewTitle = (view) => view === 'feedback' && isSuperAdmin ? '건의·오류 관리' : viewTitles[view];
-  const pageTitle = workspaceView === 'safety' ? managementAreaLabel : viewTitle(workspaceView);
+  const pageTitle = inSafety ? (safetyPage ? safetyPages[safetyPage] : '안전관리 Dashboard') : viewTitle(workspaceView);
 
   if (!publication.ready) {
     if (!publication.failed) return <BrandWait />;
@@ -2457,7 +2472,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   // Resolve once per login. Later site switches and background refreshes must
   // never unmount a working document, even if a read temporarily fails.
   if (entrance === 'pending' || entrance === 'required') {
-    const status = entrance === 'required' && activeProjectName === fallbackProjectName
+    const status = inSafety ? 'ready' : entrance === 'required' && activeProjectName === fallbackProjectName
       && hasPermission('construction.progress.view', activeProjectName) !== false
       ? 'required' : buildingStartup({
       role: userRole, organization: userProfile?.organization_type,
@@ -2504,7 +2519,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     >
       <StaffAlertsProvider
         skipLogin={entrance === 'configured'}
-        enabled={userRole === '담당자' && runtimeAccessReady}
+        enabled={!inSafety && userRole === '담당자' && runtimeAccessReady}
         userId={user?.id || activeUserProfile?.auth_user_id}
         projectName={activeProjectName}
         today={workAlertTodayKey}
@@ -2539,7 +2554,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             slotProps={{ list: { 'aria-labelledby': 'management-area-button', dense: true } }}
           >
-            {managementAreas.filter(area => area.value !== MANAGEMENT_AREA_MATERIAL || masterState !== 'hidden')
+            {managementAreas.filter(area => safety.locked ? area.value === 'safety' : area.value !== MANAGEMENT_AREA_MATERIAL || masterState !== 'hidden')
               .map(({ value, label, statusLabel = '' }) => (
               <MenuItem
                 key={value}
@@ -2556,6 +2571,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ))}
           </Menu>
 
+          {inSafety && (projectOptions.length>1 ?
+            <select aria-label="안전관리 현장 선택" className="safety-site-select" value={safetyProject}
+              onChange={e=>{const site=e.target.value; afterEdits(()=>setSafetySite(site));}}>
+              <option value="">담당 현장 전체</option>
+              {projectOptions.map(site=><option key={site}>{site}</option>)}
+            </select> : <span className="erp-current-site">{safetyProject || '배정 현장 없음'}</span>)}
           {managementArea !== MANAGEMENT_AREA_SAFETY &&
             (
               hasAllProjectAccess ||
@@ -2671,11 +2692,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               dashboardScale={dashboardScale}
             />}
 
-            <MessengerButton
+            {!safety.locked && <MessengerButton
               userId={user?.id || userProfile?.auth_user_id || ''}
               active={false}
               onOpen={handleToggleMessenger}
-            />
+            />}
 
             <Tooltip disableInteractive title="로그아웃">
               <IconButton aria-label="로그아웃" onClick={() => afterEdits(onLogout)} sx={{ color: '#475569' }}>
@@ -2724,17 +2745,19 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             rules={menuRules}
             canView={view => runtimeAccessReady && hasViewPermission(view, activeProjectName)}
           />
+        ) : inSafety ? (
+          <SafetyNavigation expanded={open} page={safetyPage} user={userProfile} count={projectOptions.length}
+            onChange={page=>page!==safetyPage && afterEdits(()=>setSafetyPage(page))}/>
         ) : (
           <Tooltip title={open ? '' : managementAreaLabel} placement="right">
             <ListItemButton
               selected
-              disabled={managementArea === MANAGEMENT_AREA_SAFETY}
               className="erp-area-link"
               onClick={() => managementArea === MANAGEMENT_AREA_MATERIAL && setCurrentView('material-master')}
               aria-label={managementArea === MANAGEMENT_AREA_MATERIAL ? '자재 마스터 관리' : '안전 관리'}
             >
               <ListItemIcon>
-                {managementArea === MANAGEMENT_AREA_MATERIAL ? <InventoryOutlinedIcon /> : <HealthAndSafetyOutlinedIcon />}
+                <InventoryOutlinedIcon />
               </ListItemIcon>
               {open && <ListItemText primary={managementArea === MANAGEMENT_AREA_MATERIAL ? '자재 마스터 관리' : '안전 관리'} />}
             </ListItemButton>
@@ -2790,7 +2813,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         <Box
           data-erp-print-mode={allowed ? printMode(workspaceView) : 'portrait'}
           data-erp-print-title={pageTitle}
-          data-erp-print-project={allowed ? activeProjectName : ''}
+          data-erp-print-project={allowed ? (inSafety ? safetyProject || '담당 현장 전체' : activeProjectName) : ''}
           className={isDashboard ? 'erp-workspace' : isWorkPage ? 'erp-work-content' : undefined}
           sx={{
             position: 'relative',
@@ -2817,6 +2840,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             <Typography sx={{p:3,textAlign:'center',color:'var(--erp-muted)'}} role="status">
               {!runtimeAccessReady ? '접근 권한을 확인하고 있습니다.' : '현재 열 수 없는 메뉴입니다. 왼쪽에서 다른 메뉴를 선택해 주세요.'}
             </Typography>
+          ) : inSafety ? (
+            <SafetyWorkspace key={JSON.stringify([user.id,safetyProject,projectOptions])}
+              page={safetyPage} onPage={setSafetyPage} site={safetyProject} onSite={setSafetySite}
+              today={workAlertTodayKey} notify={showDashboardToast}/>
           ) : currentView === 'messenger' ? (
             <Messenger currentUserId={user?.id || userProfile?.auth_user_id || ''} />
           ) : managementArea === MANAGEMENT_AREA_MATERIAL ? (
@@ -2833,26 +2860,6 @@ export default function Dashboard({ user, userProfile, onLogout }) {
                   ) === true
               )}
             />
-          ) : managementArea === MANAGEMENT_AREA_SAFETY ? (
-            <Paper
-              variant="outlined"
-              sx={{
-                height: '100%',
-                minHeight: 320,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1,
-                borderColor: '#cbd5e1',
-                bgcolor: '#ffffff',
-              }}
-            >
-              <HealthAndSafetyOutlinedIcon sx={{ fontSize: 34, color: 'var(--erp-muted)' }} />
-              <Typography sx={{ fontSize: 15, color: 'var(--erp-ink)', fontWeight: 600 }}>
-                안전 관리 메뉴를 준비하고 있습니다.
-              </Typography>
-            </Paper>
           ) : (
             <>
           {currentView === 'admin-dashboard' &&

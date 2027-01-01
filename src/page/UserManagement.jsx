@@ -757,8 +757,12 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
       if (field === 'role' && value === '안전관리자') {
         nextDraft[userId].organizationType = '본사';
         nextDraft[userId].departmentCode = 'safety';
-        nextDraft[userId].permissionTemplateCode = 'hq_safety';
-        if (current.accessScope === 'home_project') {
+        nextDraft[userId].permissionTemplateCode = 'hq_safety_portal';
+        if (current.accessScope === 'all') {
+          nextDraft[userId].projectNames = [];
+          nextDraft[userId].projectAccess = [];
+        }
+        if (current.accessScope === 'home_project' || current.accessScope === 'all') {
           nextDraft[userId].accessScope = 'selected';
         }
       }
@@ -1059,7 +1063,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
 
 
   const pending = selectedStatus === 'pending';
-  const newRequest = pending && reviews.pending.find(item=>item.id===effectiveSelectedUserId && item.site);
+  const newRequest = pending && reviews.pending.find(item=>item.id===effectiveSelectedUserId && (item.site || item.area==='safety'));
   const matrix = mode === 'matrix';
   const group = groups.find((g) => g.name === groupName) || groups[0];
   const menu = group?.menus.find((m) => m.id === menuId) || group?.menus[0];
@@ -1261,6 +1265,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
                     <button className="um-text" title={account.email}>
                       {title}
                       {reviews.pending.some(item=>item.id===id && item.site) && <span className="um-tag pending">신규 현장</span>}
+                      {reviews.pending.some(item=>item.id===id && item.area==='safety') && <span className="um-tag pending">안전관리</span>}
                       {reviews.delegates.includes(id) && <span className="um-tag active">가입 승인</span>}
                       {selectedAccount === account && selectedIsDirty ? ' *' : ''}
                       <small>

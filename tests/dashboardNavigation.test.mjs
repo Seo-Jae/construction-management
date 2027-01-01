@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contractMappingMenu, dashboardNavigation, drawingQuantityMenu, isDashboardViewHidden, isDashboardViewPaused, isWeeklyOverviewHidden, managementAreas, materialMenus, resolveManagementArea } from '../src/utils/dashboardNavigation.js';
 
-test('상단 자재 마스터와 공사 관리는 열리고 안전 관리만 준비중으로 유지한다', () => {
+test('상단 업무 구분은 각 영역의 권한으로 전환한다', () => {
   assert.deepEqual(managementAreas.map(area => [area.label, Boolean(area.statusLabel)]), [
-    ['공사 관리', false], ['안전 관리', true], ['자재 관리', false],
+    ['공사 관리', false], ['안전 관리', false], ['자재 관리', false],
   ]);
-  for (const area of ['construction', 'safety', null, 'unknown']) {
+  for (const area of ['construction', null, 'unknown']) {
     assert.equal(resolveManagementArea(area), 'construction');
   }
   assert.equal(resolveManagementArea('material'), 'material');
-  assert.equal(isDashboardViewPaused('safety'), true);
+  assert.equal(isDashboardViewPaused('safety'), false);
   for (const view of ['construction', 'material', 'material-master']) {
     assert.equal(isDashboardViewPaused(view), false);
   }
@@ -20,7 +20,8 @@ test('상단 자재 관리 전환과 화면 복원은 자재 마스터 조회 �
   assert.equal(resolveManagementArea('material', view => view === 'material-master'), 'material');
   assert.equal(resolveManagementArea('material', view => view === 'material-order'), 'construction');
   assert.equal(resolveManagementArea('material', () => false), 'construction');
-  assert.equal(resolveManagementArea('safety', () => true), 'construction');
+  assert.equal(resolveManagementArea('safety', () => false), 'construction');
+  assert.equal(resolveManagementArea('safety', k => k==='safety'), 'safety');
 });
 
 test('공무 관리의 타입별 도면 분석은 준비중으로 표시하고 모든 역할의 직접 진입과 복원을 막는다', () => {

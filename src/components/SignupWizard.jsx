@@ -6,7 +6,7 @@ import {signupMetadata, projectKey, matchesRegistration} from '../utils/signupRe
 import NewProjectFields from './NewProjectFields.jsx';
 import './Signup.css';
 
-const initial={managerName:'',positionTitle:'',email:'',password:'',passwordConfirm:'',kind:'existing',
+const initial={area:'construction',managerName:'',positionTitle:'',email:'',password:'',passwordConfirm:'',kind:'existing',
   projectName:'',contractor:'',site:'',later:true,start:'',end:''};
 const modes=[['existing','기존 현장'],['new','신규 현장'],['hq','본사']];
 const steps=['기본 정보','근무 현장','신청 확인'];
@@ -121,13 +121,20 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
         {field('passwordConfirm','비밀번호 확인','password',128,'new-password')}
       </>}
       {step===1&&<>
-        <div className="wj-modes">{modes.map(([key,name])=><button key={key} type="button" aria-pressed={key===form.kind} onClick={()=>edit('kind',key)}>{name}</button>)}</div>
+        <b>업무 구분</b>
+        <div className="wj-modes" role="group" aria-label="업무 구분">{[['construction','공사관리'],['safety','안전관리']].map(([key,name])=>
+          <button key={key} type="button" aria-pressed={key===form.area} onClick={()=>{
+            edit('area',key);
+            if(key==='safety'&&form.kind==='new')edit('kind','existing');
+          }}>{name}</button>)}</div>
+        <b>근무처</b>
+        <div className="wj-modes" role="group" aria-label="근무처">{modes.filter(([key])=>form.area!=='safety'||key!=='new').map(([key,name])=><button key={key} type="button" aria-pressed={key===form.kind} onClick={()=>edit('kind',key)}>{name}</button>)}</div>
         {form.kind==='existing'&&<>
           <Autocomplete size="small" options={projects} value={form.projectName||null} loading={loading}
             onChange={(_,p)=>edit('projectName',p||'')} filterOptions={(opts,s)=>opts.filter(t=>projectKey(t).includes(projectKey(s.inputValue)))}
             noOptionsText="일치하는 현장이 없습니다." loadingText="현장 조회 중" renderInput={params=><TextField {...params} label="근무 현장 검색" placeholder="건설사 또는 현장명"/>}/>
           {projectError&&<p role="alert">{projectError}</p>}
-          <p>목록에 없는 현장은 신규 현장에서 개설을 신청하세요.</p>
+          <p>{form.area==='safety'?'승인 후 배정된 현장의 안전관리 메뉴를 이용할 수 있습니다.':'목록에 없는 현장은 신규 현장에서 개설을 신청하세요.'}</p>
         </>}
         {form.kind==='new'&&<>
           <NewProjectFields form={form} edit={edit}>
@@ -138,6 +145,7 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
         {form.kind==='hq'&&<p>근무처는 본사로 지정됩니다. 접근 현장은 승인 시 배정됩니다.</p>}
       </>}
       {details&&<><dl><dt>성명 · 직책</dt><dd>{details.manager_name} · {details.position_title}</dd><dt>이메일</dt><dd>{form.email}</dd>
+        <dt>업무 구분</dt><dd>{details.requested_area==='safety'?'안전관리':'공사관리'}</dd>
         <dt>신청 구분</dt><dd>{modes.find(([k])=>k===form.kind)[1]}</dd><dt>근무처</dt><dd>{details.requested_project_name}</dd>
         {form.kind==='new'&&<><dt>시작일</dt><dd>{details.start_date||'미정'}</dd><dt>종료일</dt><dd>{details.end_date||'미정'}</dd></>}</dl>
         <p>인증 메일이 발송되면 이 창에서 번호 6자리를 입력해 주세요. 관리자 승인 후 로그인할 수 있습니다.</p></>}

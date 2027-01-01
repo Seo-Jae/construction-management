@@ -15,7 +15,10 @@ export function signupMetadata(form) {
   if (form.password.length < 8) throw Error('비밀번호는 8자 이상으로 입력해 주세요.');
   if (form.password !== form.passwordConfirm) throw Error('비밀번호 확인 값이 일치하지 않습니다.');
   const hq = form.kind === 'hq';
+  const safety = form.area === 'safety';
+  if (safety && form.kind === 'new') throw Error('안전관리는 기존 현장 또는 본사를 선택해 주세요.');
   const data = {
+    ...(safety ? {requested_area: 'safety'} : {}),
     manager_name: name,
     position_title: title,
     organization_type: hq ? '본사' : '현장',
