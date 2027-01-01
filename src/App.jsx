@@ -22,6 +22,7 @@ import AttendanceQrDisplay from './page/AttendanceQrDisplay.jsx';
 import AttendanceWorkerPortal from './page/AttendanceWorkerPortal.jsx';
 import MessengerWindow from './page/MessengerWindow.jsx';
 import Login from './Login';
+import MobileAlertSettings from './components/MobileAlertSettings.jsx';
 import { BrandWait, EntryBar } from './components/ErpWindowBar.jsx';
 import { beginSidebarSession, touchSidebarSession } from './utils/sidebarMenuPreferences.js';
 import { INACTIVITY_TIMEOUT_MINUTES, LAST_ACTIVITY_STORAGE_KEY, startSessionInactivityMonitor } from './utils/sessionInactivity.js';
@@ -236,7 +237,7 @@ export default function App() {
     }
   }, []);
 
-  const performLogout = useCallback(async ({ automatic = false } = {}) => {
+  const performLogout = useCallback(async ({ automatic = false, localOnly = false } = {}) => {
     if (logoutInProgressRef.current) return;
 
     logoutInProgressRef.current = true;
@@ -247,7 +248,7 @@ export default function App() {
         automatic ? 'automatic_logout' : 'logout',
       );
 
-      const { error } = automatic
+      const { error } = automatic || localOnly
         ? await supabase.auth.signOut({ scope: 'local' })
         : await supabase.auth.signOut();
 
@@ -542,6 +543,10 @@ export default function App() {
   const requestedView = new URLSearchParams(
     window.location.search,
   ).get('view');
+
+  if (requestedView === 'mobile-alerts') {
+    return <MobileAlertSettings key={session.user.id} standalone onLogout={() => performLogout({localOnly:true})} />;
+  }
 
   if (requestedView === 'messenger-window') {
     return (

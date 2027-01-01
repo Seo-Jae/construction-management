@@ -1,4 +1,3 @@
-// The bot token lives only in Supabase Edge Function secrets.
 // Browser calls are authorized by PostgREST against auth.uid(). Cron calls
 // instead consume a short-lived, single-use ticket for a server-chosen batch.
 const cors = {
@@ -22,32 +21,52 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const reply = (status, data = {}, code = 200) =>
   Response.json({ status, ...data }, { status: code, headers: cors });
 
-export function privateRecipient(updates, challenge) {
-  if (!uuid.test(challenge) || !Array.isArray(updates)) return null;
-  const ids = new Set();
-  for (const { message: m } of updates) {
-    if (m?.chat?.type === 'private' && Number.isSafeInteger(m.chat.id) && m.chat.id > 0 &&
-      m.from?.id === m.chat.id && m.from.is_bot === false && !m.forward_origin && !m.via_bot &&
-      m.text === '/start ' + challenge) ids.add(m.chat.id);
-  }
-  return ids.size === 1 ? [...ids][0] : null;
+const endpointPattern = /^https:\/\/fcm[.]googleapis[.]com\/(fcm\/send|wp)\/[A-Za-z0-9_:=.-]{12,}$/;
+const subject = 'https://wooklim-construction-management.vercel.app';
+const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/, '');
+
+export async function applicationKeys() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve:'P-256' }, true, ['sign', 'verify']);
+  return {
+    publicKey: encode(await crypto.subtle.exportKey('raw', pair.publicKey)),
+    privateKey: (await crypto.subtle.exportKey('jwk', pair.privateKey)).d,
+  };
+}
+
+// Pin the transport to the Galaxy Chrome push service. Never follow a
+// caller-provided host or redirect, and never accept a recipient on send.
+export function subscriptionOf(value) {
+  const endpoint = value?.endpoint;
+  const { p256dh, auth } = value?.keys || {};
+  if (typeof endpoint !== 'string' || endpoint.length > 2048 || !endpointPattern.test(endpoint) ||
+      typeof p256dh !== 'string' || !/^B[A-Za-z0-9_-]{86}$/.test(p256dh) ||
+      typeof auth !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(auth)) return null;
+  return { endpoint, keys:{p256dh,auth} };
 }
 
 export function notification(items) {
+  if (!items) return {title:'욱림건설 ERP · 테스트', body:'휴대폰 알림이 연결되었습니다.', view:'mobile-alerts'};
+  const views = new Set(items.map(({ kind }) => {
+    if (['site','signup'].includes(kind)) return 'user-management';
+    if (['bug','improvement','question','other'].includes(kind)) return 'feedback';
+    if (['approval','decision'].includes(kind)) return 'approval-inbox';
+    return 'mobile-alerts';
+  }));
   const rows = items.map(({ kind, detail, n, since }) => {
     const time = new Date(new Date(since).getTime() + 9 * 3600000).toISOString().slice(5,16).replace('T',' ');
     const label = Object.hasOwn(labels, kind) ? labels[kind] : '알림';
     const info = Object.hasOwn(details, detail) ? ' · ' + details[detail] : '';
     return time + '  ' + label + info + '  ' + Number(n) + '건';
   });
-  return ['[욱림건설 ERP]', ...rows, '', '한국 시간 기준 · 상세 내용은 ERP에서 확인해 주세요.'].join('\n');
+  return {
+    title: '욱림건설 ERP · 새 알림 ' + items.reduce((sum,item) => sum + Number(item.n), 0) + '건',
+    body: rows.join('\n'), view: views.size === 1 ? [...views][0] : 'mobile-alerts',
+  };
 }
 
-export function makeHandler(env, request = fetch) {
+export function makeHandler(env, buildPushPayload, request = fetch) {
   const base = env('SUPABASE_URL');
   const service = env('SUPABASE_SERVICE_ROLE_KEY');
-  const token = (env('ERP_TELEGRAM_BOT_TOKEN') || '').trim();
-  const bot = /^[0-9]{5,16}:[a-zA-Z0-9_-]{30,90}$/.test(token) ? Number(token.split(':')[0]) : null;
   async function rpc(name, args, authorization) {
     const res = await request(base + '/rest/v1/rpc/erp_mobile_' + name, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(4500),
@@ -55,77 +74,81 @@ export function makeHandler(env, request = fetch) {
         Authorization: authorization || 'Bearer ' + service, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
     });
-    if (!res.ok) throw Error('rpc');
+    if (!res.ok) {
+      // Diagnostic codes only. Never log endpoints, keys or error messages.
+      if (name === 'worker') {
+        const {code} = await res.json().catch(() => ({}));
+        console.error('ERP push worker',args.p_action,res.status,/^[A-Z0-9]{5,12}$/.test(code) ? code : 'unknown');
+      }
+      throw Error('rpc');
+    }
     return res.json();
   }
   const worker = (action, params) => rpc('worker', { p_action: action, p_params: params });
-  async function telegram(method, body) {
-    if (!bot) return { status: 'token' };
+  async function send(target) {
+    const subscription = subscriptionOf(target.subscription);
+    if (!subscription) return {status:'expired'};
     try {
-      const response = await request('https://api.telegram.org/bot' + token + '/' + method, {
-        method: 'POST', signal: AbortSignal.timeout(6500), redirect: 'error',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      const message = {data:JSON.stringify(notification(target.items)), options:{ttl:300}};
+      const payload = await buildPushPayload(message,subscription,{
+        subject, publicKey:target.publicKey, privateKey:target.privateKey,
       });
-      const data = await response.json();
-      if (response.ok && data.ok) return { status: 'ok', result: data.result };
-      const status = ({ 401: 'token', 404: 'token', 403: 'blocked', 400: 'blocked',
-        409: 'webhook', 429: 'busy' })[response.status] || 'network';
-      return { status, delay: Number(data.parameters?.retry_after) || 60 };
+      const res = await request(subscription.endpoint, {
+        ...payload, signal:AbortSignal.timeout(7000), redirect:'error',
+      });
+      if (res.ok) return {status:'sent'};
+      if ([404,410].includes(res.status)) return {status:'expired'};
+      if (res.status===429) return {status:'busy',delay:Math.ceil(Number(res.headers.get('retry-after')) || 60)};
+      if ([401,403].includes(res.status)) return {status:'blocked'};
+      return {status:'network'};
     } catch {
-      // Never log error messages or request URLs (they can contain a token).
-      return { status: 'network' };
+      // Provider errors can contain a subscription endpoint. Don't log them.
+      return {status:'network'};
     }
-  }
-  async function send(target, text) {
-    if (!bot) return { status: 'token' };
-    if (target.bot !== bot) return { status: 'changed' };
-    if (!Number.isSafeInteger(target.chat) || target.chat <= 0) return { status: 'blocked' };
-    const { status, delay } = await telegram('sendMessage', {
-      chat_id: target.chat, text, protect_content: true,
-    });
-    return { status: status === 'ok' ? 'sent' : status, delay: delay || 60 };
   }
   return async req => {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (req.method !== 'POST') return reply('invalid', {}, 405);
     try {
-      const { action, ticket } = await req.json();
-      if (action === 'deliver') {
-        if (typeof ticket !== 'string' || !uuid.test(ticket)) return reply('denied', {}, 403);
-        const batch = await worker('claim', { ticket });
-        if (!batch) return reply('denied', {}, 403);
-        const result = await send(batch, notification(batch.items));
-        await worker('finish', { ticket, ...result });
+      const {action, ticket, subscription} = await req.json();
+      if (action === 'deliver' || action === 'initialize') {
+        if (typeof ticket !== 'string' || !uuid.test(ticket)) return reply('denied',{},403);
+        if (action === 'initialize') {
+          const allowed = await worker('setup_check',{ticket});
+          if (!allowed?.ok) return reply('denied',{},403);
+          const keys = await applicationKeys();
+          // Verify the encoder at startup on this runtime without network delivery.
+          const probe = await applicationKeys();
+          await buildPushPayload({data:'ready',options:{ttl:60}}, {
+            endpoint:'https://fcm.googleapis.com/fcm/send/setup-validation',
+            keys:{p256dh:probe.publicKey,auth:encode(crypto.getRandomValues(new Uint8Array(16)))},
+          }, {subject,...keys});
+          const result = await worker('initialize',{ticket,...keys});
+          return result?.ok ? reply('ready') : reply('denied',{},403);
+        }
+        const batch = await worker('claim',{ticket});
+        if (!batch) return reply('denied',{},403);
+        const result = await send(batch);
+        await worker('finish',{ticket,binding:batch.binding,...result});
         return reply('ok');
       }
       const jwt = req.headers.get('authorization');
-      if (!jwt?.startsWith('Bearer ') || !['begin','pair','test'].includes(action)) return reply('denied', {}, 403);
-      const config = await rpc('settings', { p_action: 'read' }, jwt);
+      if (!jwt?.startsWith('Bearer ') || !['register','test'].includes(action)) return reply('denied', {}, 403);
+      const config = await rpc('settings', {p_action:'read'}, jwt);
       if (!config?.owner) return reply('denied', {}, 403);
-      const { owner, challenge, connected } = config;
-      if (action === 'test') {
-        const target = await worker('test', { owner });
-        if (!target) return reply('unlinked');
-        const result = await send(target, '[욱림건설 ERP] 테스트 알림입니다. 개인 대화 연결을 확인했습니다.');
-        return reply(result.status);
+      const {owner, publicKey} = config;
+      if (!publicKey) return reply('unavailable');
+      if (action === 'register') {
+        const sub = subscriptionOf(subscription);
+        if (!sub) return reply('unsupported');
+        const saved = await worker('register',{owner,publicKey,subscription:sub});
+        if (!saved?.ok) return reply('occupied');
       }
-      if (connected) return reply('linked');
-      if (action === 'begin') {
-        const { status, result } = await telegram('getMe', {});
-        if (status !== 'ok') return reply(status);
-        if (result?.id !== bot || !/^[a-zA-Z0-9_]{5,32}$/.test(result.username)) return reply('token');
-        const settings = await rpc('settings', { p_action: 'begin' }, jwt);
-        return reply('ready', { username: result.username, challenge: settings.challenge, expires: settings.expires });
-      }
-      if (!challenge) return reply('expired');
-      const { status, result } = await telegram('getUpdates', {
-        offset: -50, limit: 50, timeout: 0, allowed_updates: ['message'],
-      });
-      if (status !== 'ok') return reply(status);
-      const chat = privateRecipient(result, challenge);
-      if (!chat) return reply('waiting');
-      const paired = await worker('pair', { owner, challenge, bot, chat });
-      return reply(paired?.ok ? 'linked' : 'expired');
+      const target = await worker('test',{owner});
+      if (!target) return reply('unlinked');
+      const result = await send(target);
+      await worker('tested',{binding:target.binding,...result});
+      return reply(result.status);
     } catch {
       return reply('network');
     }

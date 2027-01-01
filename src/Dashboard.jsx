@@ -849,6 +849,10 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       window.location.search,
     ).get('view');
 
+    if (isSuperAdmin && ['user-management','feedback'].includes(requestedView)) {
+      return requestedView;
+    }
+
     if (
       requestedView === 'approval-inbox' &&
       isManagementRole

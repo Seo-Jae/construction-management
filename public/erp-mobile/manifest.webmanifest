@@ -1,0 +1,12 @@
+{
+  "name": "욱림건설 ERP 모바일 알림",
+  "short_name": "욱림건설 ERP",
+  "id": "/?view=mobile-alerts",
+  "start_url": "/?view=mobile-alerts",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "ko",
+  "background_color": "#f3f7fb",
+  "theme_color": "#173854",
+  "icons": [{ "src": "/wooklim-favicon.png", "sizes": "128x128", "type": "image/png" }]
+}

@@ -222,15 +222,15 @@ async function run() {
     <MobileAlertSettings key="owner" drawerOpen/>
   </DashboardToastContext.Provider>);
   await click('.MuiListItemButton-root', '모바일 알림');
-  await click('button','텔레그램 연결');
   await waitFor(() => one('.MuiDialog-paper img')?.naturalWidth, 'local QR code');
   await sleep(350);
   const mobilePaper = one('.MuiDialog-paper');
   check(mobilePaper.scrollWidth <= mobilePaper.clientWidth + 1, 'mobile settings overflow');
   check(mobilePaper.querySelector('.MuiDialogActions-root').getBoundingClientRect().bottom <= innerHeight, 'mobile settings footer clipped');
   check(mobilePaper.querySelectorAll('input[type=checkbox]').length === 10, 'mobile switches missing');
-  await click('button','연결 확인');
-  await waitFor(() => mobile.connected, 'mobile pair');
+  check(!mobilePaper.innerText.includes('텔레그램'), 'obsolete pairing visible');
+  mobile.connected = true;
+  window.dispatchEvent(new Event('focus'));
   await click('button','테스트 발송');
   check(mobileNotices.some(text => text.includes('테스트 알림')), 'mobile test feedback');
   mobilePaper.querySelector('input[type=checkbox]').click();
@@ -244,6 +244,22 @@ async function run() {
   check(!mobile.connected,'mobile disconnect');
   await click('.erp-dialog-close');
   await sleep(350);
+  // Exercise the small-screen layout and explicit opt-in without a real push endpoint.
+  const phone = { active:{state:'activated'}, pushManager:{
+    getSubscription:async () => null, subscribe:async () => ({toJSON:()=>({test:true})}),
+  }};
+  const overrides = [[navigator,'userAgent','Android Chrome/140'],[navigator,'serviceWorker',{register:async()=>phone}],
+    [window,'Notification',{permission:'default',requestPermission:async()=>'granted'}],[window,'PushManager',function(){}]];
+  const restore = overrides.map(([obj,key,value]) => {
+    const prior = Object.getOwnPropertyDescriptor(obj,key);
+    Object.defineProperty(obj,key,{configurable:true,value});
+    return () => prior ? Object.defineProperty(obj,key,prior) : delete obj[key];
+  });
+  render(<div id="phone" style={{width:360}}><MobileAlertSettings standalone onLogout={()=>{}}/></div>);
+  await click('button','이 휴대폰 연결 및 테스트');
+  await waitFor(() => mobile.connected && one('#phone').innerText.includes('테스트 알림'), 'mobile registration');
+  check(one('#phone main').scrollWidth<=361 && [...one('#phone main').children].every(el=>el.scrollWidth<=361), 'phone overflow');
+  restore.forEach(reset => reset());
   render(<OrganizationChart userRole="최고관리자" currentUserId="sample" />);
   await click('button', '수정');
   await sleep(320);

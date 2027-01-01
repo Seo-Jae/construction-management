@@ -8,6 +8,7 @@ import './index.css'
 const queryParams = new URLSearchParams(window.location.search)
 const isAttendanceWorkerView =
   queryParams.get('view') === 'attendance-worker'
+const isAlertView = queryParams.get('view') === 'mobile-alerts'
 
 const syncBrowserIdentity = () => {
   const title = isAttendanceWorkerView
@@ -19,6 +20,11 @@ const syncBrowserIdentity = () => {
     : '/wooklim-favicon.png'
 
   document.title = title
+  if (isAlertView) {
+    document.title = '욱림건설 ERP 모바일 알림'
+    document.querySelector('link[rel="manifest"]')?.setAttribute('href','/erp-mobile/manifest.webmanifest')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#173854')
+  }
 
   let iconLink = document.querySelector(
     'link[rel="icon"]',

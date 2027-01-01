@@ -1,5 +1,5 @@
 export let writes = 0;
-export const mobile = { allowed: false, connected: false, enabled: ['signup','bug'] };
+export const mobile = { allowed: false, connected: false, enabled: ['signup','bug'], publicKey: 'B'+'A'.repeat(86) };
 function mobileSettings(args) {
   if (!mobile.allowed) return { data: null };
   if (args.p_action === 'save') mobile.enabled = args.p_choices;
@@ -13,9 +13,8 @@ const sample = [
 export const supabase = {
   functions: {
     async invoke(_, { body }) {
-      if (body.action === 'begin') return { data: { status:'ready',username:'example_bot',challenge:'00000000-0000-0000-0000-000000000001' } };
-      if (body.action === 'pair') mobile.connected = true;
-      return { data: { status: body.action === 'pair' ? 'linked' : 'sent' } };
+      if (body.action === 'register' && body.subscription) mobile.connected = true;
+      return { data: { status:mobile.connected ? 'sent' : 'unlinked' } };
     },
   },
   rpc: (name, args) => name === 'erp_mobile_settings' ? mobileSettings(args) : name === 'list_report_approval_candidates'
