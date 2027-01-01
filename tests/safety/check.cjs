@@ -52,7 +52,7 @@ module.exports=async contents=>{
       assert.equal(await run('document.querySelectorAll(".sf-comparison button").length'),mode==='one'?1:3);
       assert.equal(await run('document.querySelector(".safety-site-select").value'),'');
       assert.ok(await run('document.querySelector(".sf-person").innerText.includes("안전관리자")'));
-      assert.equal(await run('document.querySelectorAll(".sf-rail .erp-area-link").length'),3);
+      assert.equal(await run('document.querySelectorAll(".sf-rail .erp-area-link").length'),5);
       await shape(mode,scale);
       await click('.sf-comparison button');
       await wait('document.querySelector(".sf-donut")');
@@ -82,6 +82,7 @@ module.exports=async contents=>{
       await click('.sf-immediate input');
       await click('.sf-rail [aria-label="Dashboard"]');
       await wait('document.querySelector(".sf-comparison")');
+      await require('./weekly.cjs')({wait,click,run,shape},scale,mode);
     }
     await run('window.demo("admin",'+scale+')');
     await wait('document.querySelector(".erp-nav .sf-rail")===null');

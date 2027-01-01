@@ -10,6 +10,7 @@ module.exports=async ({run,click,wait,sleep},scale)=>{
     await wait(item+'?.getAttribute("aria-disabled")!=="true" && ('+item+')');
     await run(item+'.click()');
     await wait('document.querySelectorAll(".sf-comparison button").length===1');
+    assert.equal(await run('document.querySelectorAll(".sf-rail .erp-area-link").length'),3);
     assert.ok(await run('document.querySelector(".sf-comparison").innerText.includes("용인금어")'));
     assert.equal(await run('document.querySelector(".safety-site-select").options.length'),2);
     await click('.sf-rail [aria-label="부적합조치결과"]');

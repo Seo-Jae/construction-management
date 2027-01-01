@@ -5,10 +5,11 @@ const { once } = require('node:events');
 const { session, dialog, shell } = require('electron');
 
 module.exports = async ({ app, mainWindow, chromeView, home, contents, pageView, tray, notifications, printPreviews, webUpdater, updater, publishUpdateState, applicationMenu }) => {
-  const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, 60000);
+  const safetyLayout = process.argv.includes('--safety-layout') && new URL(home).hostname==='127.0.0.1';
+  const timeout = setTimeout(() => { process.stderr.write('Desktop smoke test timed out\n'); app.exit(1); }, safetyLayout ? 120000 : 60000);
   const output = path.join(app.getPath('userData'), 'results');
   await fs.mkdir(output, { recursive: true });
-  if (process.argv.includes('--safety-layout') && new URL(home).hostname==='127.0.0.1') {
+  if (safetyLayout) {
     mainWindow.setSize(1366, 850);
     contents.setBackgroundThrottling(false);
     mainWindow.showInactive();

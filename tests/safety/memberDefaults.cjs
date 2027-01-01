@@ -5,7 +5,10 @@ module.exports=async ({run,wait,click,sleep},scale)=>{
   const member={role:'담당자',organization_type:'현장',auth_user_id:'site-demo',account_status:'active',
     manager_name:'검증담당',position_title:'부장',project_name:'현장A',project_names:['현장A','현장B']};
   const fixture={
-    admin_list_user_accounts:[member], list_registration_projects:member.project_names,
+    admin_list_user_accounts:[member,
+      {role:'안전관리자',manager_name:'안전검증',organization_type:'본사',account_status:'active',auth_user_id:'safety-demo'},
+      {role:'최고관리자',manager_name:'최고검증',organization_type:'본사',account_status:'active',auth_user_id:'super'}],
+    list_registration_projects:member.project_names,
     signup_review_list:{pending:[],delegates:[]},
     admin_list_user_access_v2:[{...member,department_code:'construction',access_scope:'selected',
       project_access:member.project_names.map(project_name=>({project_name,is_active:true})),
@@ -48,5 +51,14 @@ module.exports=async ({run,wait,click,sleep},scale)=>{
   assert.equal(saved.p_permission_overrides.length,2);
   assert.ok(saved.p_permission_overrides.some(o=>o.scope_key==='현장B'&&o.effect==='allow'));
   assert.ok(saved.p_permission_overrides.some(o=>o.scope_key==='*'&&o.effect==='deny'));
-  console.log('Role defaults passed',scale);
+  await wait('Array.from(document.querySelectorAll("tbody tr")).some(tr=>tr.innerText.includes("안전검증"))');
+  await run('Array.from(document.querySelectorAll("tbody tr")).find(tr=>tr.innerText.includes("안전검증")).click()');
+  await wait('document.body.innerText.includes("안전팀장 지정")');
+  await button('.um-callout','안전팀장 지정');
+  await click('dialog.erp-question[open] button:last-child');
+  await wait('window.assignedSafety==="safety-demo"');
+  await button('.um-callout','팀장 지정 해제');
+  await click('dialog.erp-question[open] button:last-child');
+  await wait('window.assignedSafety===null');
+  console.log('Role defaults and safety leader passed',scale);
 };

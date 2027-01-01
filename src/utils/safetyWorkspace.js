@@ -1,5 +1,6 @@
 export const safetyTemplates = ['hq_safety_portal'];
-export const safetyPages = ['Dashboard', '위험성평가', '부적합조치결과'];
+export const safetyPages = ['Dashboard', '위험성평가', '부적합조치결과', '주간업무보고', '현장 평가표'];
+export const safetyOffice = role=>role==='안전관리자'||role==='최고관리자';
 export function safetyAccess(role, access, profile) {
   const portal = safetyTemplates.includes(access?.permissionTemplateCode);
   const locked = profile?.safety_only === true || portal || role==='안전관리자';

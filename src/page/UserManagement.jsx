@@ -1,3 +1,4 @@
+import SafetyTeamLead from '../components/SafetyTeamLead.jsx';
 import { useWorkLoading } from '../hooks/useWorkLoading.js';
 import MemberRoleDefaults, { ApplyMemberDefault } from './MemberRoleDefaults.jsx';
 import { applyRoleDefaults } from '../utils/memberRoleDefaults.js';
@@ -1380,6 +1381,9 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             ))}
           </nav>
           <div className="um-scroll um-content" key={currentPage}>
+            {canSendReset && selectedStatus==='active' && selectedAccount.role==='안전관리자' && ['기본정보','권한 설정'].includes(currentPage) &&
+              <SafetyTeamLead key={effectiveSelectedUserId} member={selectedAccount}
+                disabled={selectedIsDirty||selectedIsProcessing} notify={setSuccessMessage}/>}
             {selectedStatus==='active' && selectedAccount.role==='관리자' && ['기본정보','권한 설정'].includes(currentPage) &&
               <SignupDelegation id={effectiveSelectedUserId} enabled={reviews.delegates.includes(effectiveSelectedUserId)}
                 disabled={selectedIsDirty} onChanged={(id,enabled)=>{

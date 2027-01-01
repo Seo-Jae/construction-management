@@ -3,7 +3,8 @@ import {ChevronRight, ChevronLeft, Close, Refresh, Add, FactCheckOutlined,
   FindInPageOutlined, ListAlt, ApartmentOutlined} from '@mui/icons-material';
 import {supabase} from '../supabaseClient';
 import {DraftNavigation, useDraftGuard, useDraftState} from '../hooks/useDraftNavigation.jsx';
-import {safetySummary, dayGap, percentage, listGroups, isDone, safetyPages, assessmentGroups} from '../utils/safetyWorkspace.js';
+import {safetySummary, dayGap, percentage, listGroups, isDone, safetyPages, assessmentGroups,safetyOffice} from '../utils/safetyWorkspace.js';
+import SafetyWeekly, {ScorePreview} from './SafetyWeekly.jsx';
 import SafetyAssessments, {AssessmentBadge} from './SafetyAssessments.jsx';
 import './SafetyWorkspace.css';
 
@@ -211,7 +212,7 @@ function Register({s,site,today,data,go,notify,initial,refresh}){
   </div>;
 }
 
-export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,snapshot,day,setDate}){
+export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,snapshot,day,setDate,role}){
   const [choice,choose]=useState(null);
   const go=useContext(DraftNavigation).navigate;
   const {data,refresh,loading,failed}=snapshot;
@@ -223,6 +224,9 @@ export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,sn
   };
   if(choice && (choice.dest!==page || choice.site!==site || failed ||
     (choice.row && data && !data.sites.includes(choice.row.site))))choose(null);
+  if(page>=3&&!safetyOffice(role))return null;
+  if(page===3)return <SafetyWeekly key={role} today={today} notify={notify} preview={role==='최고관리자'}/>;
+  if(page===4)return <ScorePreview key={site} site={site}/>;
   return <div className="sf-workspace">
     <div className="sf-between sf-title"><h1>{page?safetyPages[page]:'안전관리 Dashboard'}</h1>
       <div className="sf-actions">

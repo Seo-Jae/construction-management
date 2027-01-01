@@ -8,6 +8,7 @@ import { confirmAction } from '../utils/erpFeedback.js';
 import { useDashboardToast } from '../contexts/DashboardToast.js';
 import { buildDirector, carry, fields, legacy, officeText, offset, reportDate, serialize, siteText, sourceOf, sunday } from '../utils/weeklyDirector.js';
 import { weeklyWorkbook } from '../utils/weeklyDirectorExcel.js';
+import {callWeekly,mergeTeam,preserveOffice} from '../utils/safetyWeekly.js';
 import './WeeklyOverview.css';
 import PrintContent from '../print/PrintContent.jsx';
 
@@ -85,15 +86,18 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
       if(!active)return;
       setInfo(null);setError('');
       const saved=await getSaved(week);
-      const [registry,reports,prior]=await Promise.all([
+      const [registry,reports,prior,team,priorTeam]=await Promise.all([
         readOnly?[]:get(supabase.from('project_registry').select('project_name,start_date,end_date').order('project_name')),
         readOnly&&saved?[]:loadReports(week),
-        readOnly?null:getSaved(offset(week,-7))
+        readOnly?null:getSaved(offset(week,-7)),
+        callWeekly(supabase,'overview',week),
+        readOnly?null:callWeekly(supabase,'overview',offset(week,-7))
       ]);
       if(!active)return;
-      const previous=legacy(prior?.payload);
+      const previous=mergeTeam(legacy(prior?.payload)??(priorTeam?.final?empty():null),priorTeam);
       const params={registry,reports,day:week===sunday(today())?today():offset(week,6),previous,archive:readOnly};
-      const base=buildDirector({...params,saved:legacy(saved?.payload)});
+      const original=legacy(saved?.payload);
+      const base=mergeTeam(buildDirector({...params,saved:original}),team);
       let draft=null;
       if(!readOnly&&key){
         try{draft=JSON.parse(localStorage.getItem(key))}catch{notify('임시저장본을 읽을 수 없습니다.','warning')}
@@ -101,20 +105,20 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
       const restore=draft&&await confirmAction('이 주차에 저장하지 않은 총괄 작성본이 있습니다. 임시저장 내용을 복원할까요? 취소하면 서버 자료를 표시합니다.');
       if(!active)return;
       if(draft&&!restore){try{localStorage.removeItem(key)}catch{notify('임시저장본을 확인해 주세요.','warning')}}
-      const next=restore?buildDirector({...params,saved:legacy(draft)}):base;
+      const next=restore?mergeTeam(buildDirector({...params,saved:legacy(draft)}),team):base;
       reset(base);
       if(restore)edit(next);
       select(next.sites.find(x=>x.visible)?.name||next.sites[0]?.name||'');
-      setInfo({week,reload,previous,saved,reports,active:new Set(registry.filter(r=>(!r.start_date||r.start_date<=params.day)&&(!r.end_date||r.end_date>=params.day)).map(r=>r.project_name))});
+      setInfo({week,reload,previous,saved,reports,team,original,active:new Set(registry.filter(r=>(!r.start_date||r.start_date<=params.day)&&(!r.end_date||r.end_date>=params.day)).map(r=>r.project_name))});
     })().catch(e=>{if(active)setError('주간 업무 자료를 불러오지 못했습니다. '+e.message)});
     return ()=>{active=false};
   },[week,key,reload,readOnly,reset,edit,notify]);
 
   useEffect(()=>{
     if(!ready||!key||readOnly||!dirty)return;
-    try{localStorage.setItem(key,JSON.stringify({...serialize(doc),savedAt:new Date().toISOString()}))}
+    try{localStorage.setItem(key,JSON.stringify({...serialize(preserveOffice(doc,info.team,info.original)),savedAt:new Date().toISOString()}))}
     catch{notify('임시저장 공간이 부족합니다. 총괄을 저장해 주세요.','warning')}
-  },[ready,doc,dirty,readOnly,key,notify]);
+  },[ready,doc,dirty,readOnly,key,notify,info]);
   useEffect(()=>{
     if(readOnly||busy||dirty||!ready)return;
     const refresh=()=>setReload(x=>x+1);
@@ -130,7 +134,7 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
       const {user}=await get(supabase.auth.getUser());
       if(!user?.id||user.id!==currentUserId)throw Error('로그인 정보를 다시 확인해 주세요.');
       const row={week_start:week,week_end:offset(week,6),display_period:week+'~'+offset(week,6),
-        payload:serialize(doc),updated_by:user.id,updated_by_name:userProfile?.manager_name||user.email,updated_at:new Date().toISOString()};
+        payload:serialize(preserveOffice(doc,info.team,info.original)),updated_by:user.id,updated_by_name:userProfile?.manager_name||user.email,updated_at:new Date().toISOString()};
       const table=supabase.from('weekly_overviews');
       const write=info.saved?table.update(row).eq('id',info.saved.id).eq('updated_at',info.saved.updated_at):table.insert(row);
       const saved=await get(write.select('id,week_start,updated_at,updated_by_name').maybeSingle());
@@ -148,7 +152,8 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
     try{
       const response=await fetch('/templates/weekly-director.xlsx');
       if(!response.ok)throw Error('양식을 읽을 수 없습니다.');
-      const bytes=await weeklyWorkbook(await response.arrayBuffer(),doc,date);
+      const team=await callWeekly(supabase,'overview',week);
+      const bytes=await weeklyWorkbook(await response.arrayBuffer(),mergeTeam(doc,team),date);
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
       a.download='주간업무총괄_'+date+'.xlsx';document.body.appendChild(a);a.click();a.remove();
@@ -160,7 +165,7 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
   const current=lookup(doc.sites,name), prior=info.previous;
   const report=info.reports.find(r=>r.project_name===name);
   const src=sourceOf(report);
-  const apply=patch=>edit({...doc,...patch});
+  const apply=patch=>edit(mergeTeam({...doc,...patch},info.team));
   const update=(item,patch)=>apply({sites:doc.sites.map(s=>s===item?{...s,...patch}:s)});
   const move=(idx,by)=>{
     const sites=doc.sites.slice();
@@ -259,7 +264,11 @@ export default function WeeklyOverview({currentUserId,userProfile,readOnly=false
               const sites=doc.sites.filter(s=>s!==current);apply({sites});select(sites[0]?.name||'')
             }}}>수동 현장 제거</Button>}
           </>}
-          {tab===1&&<>
+          {tab===1&&info.team.managed&&[2,5].includes(office)?<>
+            <p className="wo-team">{info.team.final?'안전팀장 확정본 · 읽기 전용':'안전팀에서 안전과 하자를 함께 확정하면 표시됩니다.'}</p>
+            {office===2&&<Schedule date={date} doc={doc}/>}
+            <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{office===2?doc.office.repair:doc.office.safety}</p>
+          </>:tab===1&&<>
             {office===3&&<label><Checkbox checked={doc.design} onChange={()=>apply({design:!doc.design})}/>설계 항목 보고본에 포함</label>}
             {office===2&&<><Schedule date={date} doc={doc} onEdit={(i,v)=>apply({schedule:doc.schedule.map((x,j)=>i===j?v:x)})}/>
               {prior&&doc.schedule.some((x,i)=>prior.schedule[i]!==x)&&<details><summary>전주 대비 변경 · 전주 일정</summary><Schedule date={offset(date,-7)} doc={prior}/></details>}</>}

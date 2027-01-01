@@ -2598,7 +2598,8 @@ function RoleDashboard({ user, userProfile, onLogout, accessRevision, roleChange
             ))}
           </Menu>
 
-          {inSafety && (safetyOptions.length ?
+          {inSafety && safetyPage===3 && <span className="erp-current-site">본사 안전팀</span>}
+          {inSafety && safetyPage!==3 && (safetyOptions.length ?
             <select aria-label="안전관리 현장 선택" className="safety-site-select" value={safetyProject}
               onChange={e=>{const site=e.target.value; afterEdits(()=>setSafetySite(site));}}>
               <option value="">담당 현장 전체</option>
@@ -2868,7 +2869,7 @@ function RoleDashboard({ user, userProfile, onLogout, accessRevision, roleChange
               {!runtimeAccessReady ? '접근 권한을 확인하고 있습니다.' : '현재 열 수 없는 메뉴입니다. 왼쪽에서 다른 메뉴를 선택해 주세요.'}
             </Typography>
           ) : inSafety ? (
-            <SafetyWorkspace key={user.id}
+            <SafetyWorkspace key={user.id} role={userRole}
               page={safetyPage} onPage={setSafetyPage} site={safetyProject} onSite={setSafetySite}
               snapshot={safetySnapshot} day={safetyDay} setDate={setSafetyDate}
               today={workAlertTodayKey} notify={showDashboardToast}/>

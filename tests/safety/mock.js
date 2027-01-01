@@ -7,6 +7,7 @@ export function account(mode){
   current={mode,auth_user_id:id,role,account_status:'active',manager_name:'검증담당',safety_only,
     organization_type:mode==='role'?'현장':'본사',sites,project_name:safety_only?null:sites[0]};
   window.riskUploads=[];window.cycles=[];
+  window.weekDemo=null;
   return current;
 }
 function snapshot(day){
@@ -66,7 +67,23 @@ export const supabase={
   }:query([])},
   from:name=>query(name==='user_profiles'?current:name==='project_registry'?projects.map(project_name=>({project_name})):[]),
   rpc(name,args){
+    if(name==='safety_weekly_v1' && current.mode!=='members'){
+      const {p_action:op,p_input:input,p_week:week}=args;
+      if(op==='summary')return query({pending:window.weekDemo?.pending.length||0,revision:1});
+      const lead=current.mode==='multi';
+      if(!window.weekDemo)window.weekDemo={lead,assigned:true,activeFrom:week,leaderName:'안전팀장',stage:lead?'pending':'none',
+        body:lead?'합동 점검 결과 및 후속 조치 일정':'',authorName:'안전담당',pending:lead?[week]:[],revision:1,teamRevision:1};
+      const row=window.weekDemo;
+      if(op==='submit')Object.assign(row,{body:input.safety,own:true,stage:'pending'});
+      if(op==='approve')Object.assign(row,{stage:'approved',edit:{safety:row.body},pending:[]});
+      if(op==='publish')Object.assign(row,{publishedAt:'test',final:input,edit:input});
+      return query({...row});
+    }
     if(current.mode==='members'){
+      if(name==='safety_weekly_v1'){
+        if(args.p_action==='assign')window.assignedSafety=args.p_input.leader;
+        return query({leader:window.assignedSafety,revision:0,name:window.assignedSafety?'안전검증':null});
+      }
       if(name==='save_construction_role_default_v1') {
         window.savedRole=args;
         return query(args.p_revision+1);

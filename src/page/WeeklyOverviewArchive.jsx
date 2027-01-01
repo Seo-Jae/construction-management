@@ -8,13 +8,13 @@ import React, {
 import {
   Alert,
   Box,
-  Button,
   Divider,
   Paper,
   Typography,
 } from '@mui/material';
 import { supabase } from '../supabaseClient';
 import WeeklyOverview from './WeeklyOverview.jsx';
+import {callWeekly} from '../utils/safetyWeekly.js';
 import KoreanMonthSelect from '../components/KoreanMonthSelect.jsx';
 
 import SystemRefreshButton from '../components/SystemRefreshButton.jsx';
@@ -530,13 +530,15 @@ const fetchAllArchiveItems =
     const [
       savedOverviews,
       weeklyReports,
+      safetyWeeks,
     ] = await Promise.all([
       fetchAllSavedOverviews(),
       fetchAllCompletedWeeklyReports(),
+      callWeekly(supabase,'archive'),
     ]);
 
     return buildArchiveItems(
-      savedOverviews,
+      [...safetyWeeks.map(row=>({...row,id:'safety:'+row.week_start})),...savedOverviews],
       weeklyReports,
     );
   };
@@ -633,7 +635,9 @@ export default function WeeklyOverviewArchive({
     }, []);
 
   useEffect(() => {
-    loadItems();
+    let active=true;
+    Promise.resolve().then(()=>{if(active)loadItems()});
+    return ()=>{active=false};
   }, [loadItems]);
 
   const filteredItems =
@@ -671,41 +675,12 @@ export default function WeeklyOverviewArchive({
       ],
     );
 
-  useEffect(() => {
-    if (
-      filteredItems.length ===
-      0
-    ) {
-      setSelectedWeekStart(
-        '',
-      );
-      return;
-    }
-
-    const stillVisible =
-      filteredItems.some(
-        (item) =>
-          item.week_start ===
-          selectedWeekStart,
-      );
-
-    if (!stillVisible) {
-      setSelectedWeekStart(
-        filteredItems[0]
-          .week_start,
-      );
-    }
-  }, [
-    filteredItems,
-    selectedWeekStart,
-  ]);
-
   const selectedItem =
     filteredItems.find(
       (item) =>
         item.week_start ===
         selectedWeekStart,
-    ) || null;
+    ) || filteredItems[0] || null;
 
   return (
     <Box
@@ -868,7 +843,7 @@ export default function WeeklyOverviewArchive({
               (item, index) => {
                 const selected =
                   item.week_start ===
-                  selectedWeekStart;
+                  selectedItem?.week_start;
 
                 return (
                   <React.Fragment
