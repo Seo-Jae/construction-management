@@ -1242,7 +1242,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
         </>
       )}
       {selectedDraft.role==='안전관리자' && ['접근현장','권한 설정'].includes(currentPage) && (
-        <Alert severity="info">본사 안전관리자는 신규 현장을 포함한 모든 현장의 안전 현황과 근로계약 상태를 조회하고 조치를 지시합니다. 공사관리 자료는 조회·수정할 수 없습니다.</Alert>
+        <Alert severity="info">본사 안전관리자는 신규 현장을 포함한 모든 현장의 위험성평가와 부적합 점검·조치를 등록하고 조회합니다. 공사관리 자료는 조회·수정할 수 없습니다.</Alert>
       )}
       {currentPage === '접근현장' && selectedDraft.role!=='안전관리자' && (
         <>

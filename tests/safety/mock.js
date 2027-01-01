@@ -6,6 +6,7 @@ export function account(mode){
   const sites=mode==='assignment'?[projects[0],projects[2]]:mode==='multi'||mode==='admin'?projects:projects.slice(0,1);
   current={mode,auth_user_id:id,role,account_status:'active',manager_name:'검증담당',safety_only,
     organization_type:mode==='role'?'현장':'본사',sites,project_name:safety_only?null:sites[0]};
+  window.riskUploads=[];window.cycles=[];
   return current;
 }
 function snapshot(day){
@@ -13,11 +14,7 @@ function snapshot(day){
   if(current.mode==='assignment'){
     const replay=window.scopeReplay?.[window.assignmentPhase||0]?.find(r=>r.day===day);
     const scope=replay?.sites||sites;
-    const groups=replay?(replay.worker_groups||[]):scope.filter(s=>s===projects[2]).map(site=>({site,present:true,status:'missing',n:3}));
-    return {sites:scope,reports:replay?.reports||scope,
-      workers:groups.flatMap(({site,status,n,present},g)=>Array.from({length:n},(_,j)=>({
-        id:g+'-'+j,name:'검증 '+(g+1)+'-'+(j+1),trade:'테스트',site,status,present
-      }))),
+    return {sites:scope,assessments:[],plans:[],
       issues:(replay?.visible_issues||scope).map(site=>({site,id:'test-'+site,name:'범위검증용 지적 사항',by:'검증담당',place:'점검 구역',
         deadline:day,reported:day,state:'미조치',revision:1,need:'점검 결과 확인'}))};
   }
@@ -27,11 +24,7 @@ function snapshot(day){
     deadline:new Date(Date.parse(day)+86400000*(j-2)).toISOString().slice(0,10),reported:day,
     need:'점검 결과를 등록해 주세요.',revision:1,result:j<6?'':'확인 완료'
   })));
-  const workers=sites.flatMap((site,i)=>Array.from({length:[86,62,43][i]},(_,j)=>({
-    site,id:site+'w'+j,name:'예시 근로자 '+(j+1),trade:'경량벽체',present:true,
-    status:j<3?'missing':j===3?'pdf_generated':'manager_confirmed'
-  })));
-  return {sites,reports:sites,issues,workers};
+  return {sites,issues,assessments:window.riskUploads,plans:window.cycles};
 }
 function query(value){
   const q=new Proxy({}, {get(_,k){
@@ -67,7 +60,10 @@ function channel(topic,options){
 }
 export const supabase={
   auth:{getUser:async()=>({data:{user:user()}}),getSession:async()=>({data:{session:{user:user()}}})},
-  realtime:{setAuth:async()=>{}},channel,removeChannel:async()=>{},storage:{from:()=>query([])},
+  realtime:{setAuth:async()=>{}},channel,removeChannel:async()=>{},storage:{from:name=>name==='safety-assessments'?{
+    async upload(key,file){window.testStorage={key,name:file.name,size:file.size};return {error:null}},
+    async download(){return {data:new Blob(['test'])}}
+  }:query([])},
   from:name=>query(name==='user_profiles'?current:name==='project_registry'?projects.map(project_name=>({project_name})):[]),
   rpc(name,args){
     if(current.mode==='members'){
@@ -86,6 +82,19 @@ export const supabase={
       department_code:current.safety_only?'safety':'construction',
       permission_template_code:current.safety_only?'hq_safety_portal':'site_construction',
       template_permissions:current.safety_only?[]:['common.main.view','construction.dashboard.view']});
+    if(name==='safety_assessment_v1'){
+      const {p_site:site,p_data:data,p_action:action}=args;
+      if(action==='cycle')window.cycles=[{site,...data,revision:'1'}];
+      if(action==='prepare'){
+        window.pendingDoc={site,...data,key:'risk-'+window.riskUploads.length,file:data.name};
+        return query({key:window.pendingDoc.key});
+      }
+      if(action==='publish'){
+        if(window.testStorage?.key!==data.key)throw Error('missing transfer');
+        window.riskUploads=[...window.riskUploads,{...window.pendingDoc,submitted:window.pendingDoc.date}];
+      }
+      return query({saved:true});
+    }
     if(name==='get_safety_workspace'){
       const data=snapshot(args.p_day);
       if(window.delaySafetyRead){

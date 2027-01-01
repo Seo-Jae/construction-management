@@ -14,7 +14,10 @@ module.exports=async ({run,click,wait,sleep},scale)=>{
     assert.equal(await run('document.querySelector(".safety-site-select").options.length'),2);
     await click('.sf-rail [aria-label="부적합조치결과"]');
     await wait('document.querySelector(".sf-list .sf-row[aria-expanded]")');
-    assert.ok(!await run('document.querySelector(".sf-filters .primary")!==null'));
+    assert.ok(await run('document.querySelector(".sf-filters .primary")!==null'));
+    await click('.sf-filters .primary');
+    assert.equal(await run('document.querySelector(".sf-panel select").options.length'),2);
+    await click('.sf-panel [aria-label="상세 닫기"]');
     await click('.sf-list button.sf-row');
     await wait('document.querySelector(".sf-panel textarea")');
   };

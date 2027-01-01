@@ -58,10 +58,7 @@ module.exports=async contents=>{
       await wait('document.querySelector(".sf-donut")');
       await run('(()=>{const el=document.querySelector(".safety-site-select");el.value="";el.dispatchEvent(new Event("change",{bubbles:true}))})()');
       await wait('document.querySelector(".sf-comparison")');
-      await click('.sf-metrics button:nth-child(2)');
-      await click('.sf-list button.sf-row');
-      await wait('document.querySelector(".sf-panel")');
-      await shape('contracts',scale);
+      await require('./risk.cjs')({wait,click,run,shape,sleep},scale,mode);
       await click('.sf-list button.sf-row');
       assert.equal(await run('!!document.querySelector(".sf-panel")'),false);
       await click('.sf-rail [aria-label="부적합조치결과"]');
@@ -80,6 +77,9 @@ module.exports=async contents=>{
       await wait('document.querySelector(".sf-panel input")');
       assert.equal(await run('document.querySelector(".sf-panel select").value'),mode==='one'?'한라건설 용인금어지구':'');
       await shape('create',scale);
+      await click('.sf-immediate input');
+      await wait('document.querySelector(".sf-panel").innerText.includes("조치 결과")');
+      await click('.sf-immediate input');
       await click('.sf-rail [aria-label="Dashboard"]');
       await wait('document.querySelector(".sf-comparison")');
     }

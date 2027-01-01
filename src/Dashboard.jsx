@@ -2870,7 +2870,7 @@ function RoleDashboard({ user, userProfile, onLogout, accessRevision, roleChange
           ) : inSafety ? (
             <SafetyWorkspace key={user.id}
               page={safetyPage} onPage={setSafetyPage} site={safetyProject} onSite={setSafetySite}
-              snapshot={safetySnapshot} day={safetyDay} setDate={setSafetyDate} canIssue={safety.locked || isSuperAdmin}
+              snapshot={safetySnapshot} day={safetyDay} setDate={setSafetyDate}
               today={workAlertTodayKey} notify={showDashboardToast}/>
           ) : currentView === 'messenger' ? (
             <Messenger currentUserId={user?.id || userProfile?.auth_user_id || ''} />

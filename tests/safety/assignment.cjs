@@ -44,22 +44,13 @@ module.exports=async ({run,click,wait,sleep},scale)=>{
   await assign(1);await comparison(1);
   await assign(2);await comparison(2);
   assert.equal(await run('document.querySelector(".safety-site-select").value'),'');
-  await tab('근로계약서 조회');
+  await tab('위험성평가');
   await changeDate(date);
-  await rows(3);
-  await click('.sf-list button.sf-row');
-  assert.ok(await panel());
-  await assign(1);await sameDay();await rows(0);assert.ok(!await panel());
-  await assign(2);await sameDay();await rows(3);assert.ok(!await panel());
-  if(replay){
-    await changeDate('2026-07-16');
-    await wait('document.querySelector(".sf-list footer")?.innerText.includes("총 16건")');
-    await click('.sf-filters button:last-child');
-    await wait('document.querySelector(".sf-list footer")?.innerText.includes("총 39건")');
-    await assign(1);await assign(2);
-    assert.ok(await run('document.querySelector(".sf-list footer").innerText.includes("총 39건")'));
-    await changeDate(date);
-  }
+  await rows(2);
+  await run('Array.from(document.querySelectorAll(".sf-list button.sf-row")).find(b=>b.innerText.includes("흑석9구역")).click()');
+  await wait('document.querySelector(".sf-assess-panel")');
+  await assign(1);await sameDay();await rows(1);assert.ok(!await panel());
+  await assign(2);await sameDay();await rows(2);assert.ok(!await panel());
   await tab('부적합조치결과');await rows(2);
   await run('Array.from(document.querySelectorAll(".sf-list button.sf-row")).find(b=>b.innerText.includes("흑석9구역")).click()');
   await wait('document.querySelector(".sf-panel textarea")');

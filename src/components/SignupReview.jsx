@@ -41,7 +41,7 @@ export function SignupDecision({item,projects,onReviewed}) {
     </div>}
     {safety&&<fieldset className="wj-assign">
       <legend>본사 안전관리자 · 전체 현장</legend>
-      <p>근로계약 상태 조회 · 부적합 조치 지시 및 결과 확인</p>
+      <p>위험성평가 등록·조회 · 부적합 자체 점검 및 조치</p>
     </fieldset>}
     {!safety&&!create&&(isNew||item.organization==='본사')&&<label>접근 현장<select value={project} disabled={!!pending} onChange={e=>choose(e.target.value)}>
       <option value="">현장 선택</option>{projects.map(p=><option key={p}>{p}</option>)}

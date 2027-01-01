@@ -4,6 +4,8 @@ declare
   su uuid:=gen_random_uuid(); field_id uuid:=gen_random_uuid(); hq uuid:=gen_random_uuid();
   staff uuid:=gen_random_uuid(); person uuid; a text:='안전검증 A'||left(su::text,8);
   b text:='안전검증 B'||left(su::text,8); finding uuid; payload jsonb; snapshot jsonb;
+  today date:=(now() at time zone 'Asia/Seoul')::date;
+  first_file text; second_file text; self_id uuid; req jsonb;
 begin
   begin
     insert into public.project_registry(project_name) values (a),(b);
@@ -57,7 +59,42 @@ begin
     if snapshot->'sites'<>jsonb_build_array(a) or jsonb_array_length(snapshot->'issues')<>1
       or public.get_my_runtime_access_v2()->>'permission_template_code'<>'site_construction'
       or not public.progress_user_can_access_project(a) then raise exception 'field restriction'; end if;
-    begin perform public.save_safety_finding(a,payload); raise exception 'staff issued directive'; exception when insufficient_privilege then null; end;
+    self_id:=public.save_safety_finding(a,payload||jsonb_build_object('state','조치 완료','result','현장 즉시 조치'));
+    if not exists(select from jsonb_array_elements(public.get_safety_workspace(today)->'issues') i
+        where i->>'id'=self_id::text and i->>'result'='현장 즉시 조치' and i->>'state'='조치 완료') then raise exception 'self inspection'; end if;
+    perform public.save_safety_finding(a,payload);
+    if snapshot->'reports'<>'[]' or snapshot->'workers'<>'[]' then raise exception 'attendance exposed'; end if;
+    begin perform public.safety_assessment_v1(b,'cycle',jsonb_build_object('start',today,'days',7)); raise exception 'other site policy';
+      exception when insufficient_privilege then null; end;
+    perform public.safety_assessment_v1(a,'cycle',jsonb_build_object('start',today-15,'days',7));
+    begin perform public.safety_assessment_v1(a,'cycle',jsonb_build_object('start',today,'days',14)); raise exception 'lost update';
+      exception when serialization_failure then null; end;
+    req:=jsonb_build_object('name','최초.pdf','size',124,'kind','initial','date',today);
+    first_file:=public.safety_assessment_v1(a,'prepare',req)->>'key';
+    if not site_guard.assessment_file_access(first_file,'upload') then raise exception 'own upload'; end if;
+    begin perform public.safety_assessment_v1(a,'publish',jsonb_build_object('key',first_file)); raise exception 'phantom document';
+      exception when raise_exception then if sqlerrm not like '파일 전송%' then raise; end if; end;
+    req:=req||jsonb_build_object('kind','recurring','start',today-1,'end',today+5);
+    second_file:=public.safety_assessment_v1(a,'prepare',req)->>'key';
+    begin perform public.safety_assessment_v1(a,'prepare',req||jsonb_build_object('end',today)); raise exception 'wrong period';
+      exception when serialization_failure then null; end;
+    if jsonb_array_length(public.get_safety_workspace(today)->'assessments')<>0 then raise exception 'pending counted'; end if;
+    perform set_config('request.jwt.claim.sub',hq::text,true);
+    if site_guard.assessment_file_access(first_file,'read') then raise exception 'pending visible'; end if;
+    perform public.safety_assessment_v1(b,'cycle',jsonb_build_object('start',today-14,'days',14));
+    perform public.safety_assessment_v1(b,'prepare',req||jsonb_build_object('start',today,'end',today+13));
+    reset role;
+    -- Emulate completed files only in the rollback fixture, never write to storage.objects.
+    update site_guard.assessment_uploads set submitted=now() where object_key in (first_file,second_file);
+    set local role authenticated;
+    if site_guard.assessment_file_access(first_file,'cancel') or not site_guard.assessment_file_access(first_file,'read')
+      then raise exception 'file access'; end if;
+    perform set_config('request.jwt.claim.sub',staff::text,true);
+    snapshot:=public.get_safety_workspace(today);
+    if jsonb_array_length(snapshot->'plans')<>1 or jsonb_array_length(snapshot->'assessments')<>2 then raise exception 'scope'; end if;
+    begin perform public.safety_assessment_v1(a,'prepare',req); raise exception 'duplicate period'; exception when unique_violation then null; end;
+    begin perform public.safety_assessment_v1(a,'prepare',req||'{"kind":"initial"}'::jsonb); raise exception 'duplicate initial'; exception when unique_violation then null; end;
+    perform public.safety_assessment_v1(a,'cycle',jsonb_build_object('start',today+6,'days',14,'revision',snapshot#>>'{plans,0,revision}'));
     begin perform public.save_safety_finding(b,payload); raise exception 'unauthorized create'; exception when insufficient_privilege then null; end;
     begin perform public.save_safety_finding(b,jsonb_build_object('id',finding,'revision',1,'result','검증','state','조치 완료')); raise exception 'cross-site response'; exception when insufficient_privilege then null; end;
     perform public.save_safety_finding(a,jsonb_build_object('id',finding,'revision',1,'state','조치 완료','result','확인 완료'));
@@ -88,6 +125,7 @@ begin
     reset role;
     perform set_config('request.jwt.claim.sub',staff::text,true);
     update public.user_project_access_v2 set access_end_date=current_date-1 where auth_user_id=staff and project_name=a;
+    if site_guard.assessment_file_access(first_file,'read') then raise exception 'expired file access'; end if;
     if public.get_safety_workspace(current_date)->'sites'<>'[]' or public.get_safety_workspace(current_date)->'issues'<>'[]' then raise exception 'expiry'; end if;
     perform set_config('request.jwt.claim.sub',hq::text,true);
     update public.user_profiles set account_status='disabled' where auth_user_id=hq;
