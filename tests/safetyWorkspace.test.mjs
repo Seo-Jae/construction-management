@@ -7,6 +7,8 @@ import {canAssignAllProjects} from '../src/utils/memberProjects.js';
 test('safety signup is a request, never a grant',()=>{
   const form={area:'safety',kind:'existing',managerName:'예시',positionTitle:'기사',projectName:'현장',password:'safe-test',passwordConfirm:'safe-test'};
   assert.equal(signupMetadata(form).requested_area,'safety');
+  assert.deepEqual(signupMetadata(form),signupMetadata({...form,kind:'hq'}));
+  assert.equal(signupMetadata(form).requested_project_name,'본사');
   assert.equal(signupMetadata({...form,kind:'hq'}).organization_type,'본사');
   assert.throws(()=>signupMetadata({...form,kind:'new'}));
   assert.equal(signupMetadata({...form,area:'construction'}).requested_area,undefined);
@@ -15,8 +17,8 @@ test('safety signup is a request, never a grant',()=>{
   assert.deepEqual(safetyAccess('관리자',{permissionTemplateCode:'hq_construction'}),{locked:false,allowed:false});
   assert.equal(safetyAccess('최고관리자',{}).allowed,true);
   assert.equal(canAssignAllProjects({organizationType:'본사',role:'안전관리자',permissionTemplateCode:'hq_safety_portal'}),false);
-  for(const code of ['site_safety_portal','hq_safety_portal'])
-    assert.deepEqual(safetyAccess('담당자',{permissionTemplateCode:code}),{locked:true,allowed:true});
+  assert.deepEqual(safetyAccess('안전관리자',{permissionTemplateCode:'hq_safety_portal'}),{locked:true,allowed:true});
+  assert.equal(safetyAccess('담당자',{permissionTemplateCode:'site_safety_portal'}).allowed,false);
 });
 test('contract denominator excludes exempt and absent, monthly register remains available',()=>{
   const data={reports:['A'],workers:['missing','manager_confirmed','excluded','ambiguous','pdf_generated','scan_verified'].map((status,i)=>({status,site:'A',present:i!==5})),

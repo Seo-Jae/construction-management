@@ -1,11 +1,11 @@
 const projects=['한라건설 용인금어지구','대우건설 원주푸르지오','현대건설 흑석9구역'];
 let current;
 export function account(mode){
-  const id='demo-'+mode, role=mode==='multi'?'안전관리자':mode==='admin'?'최고관리자':'담당자';
-  const safety_only=['multi','field'].includes(mode);
+  const id='demo-'+mode, role=mode==='admin'?'최고관리자':'안전관리자';
+  const safety_only=['multi','one'].includes(mode);
   const sites=mode==='multi'||mode==='admin'?projects:projects.slice(0,1);
   current={mode,auth_user_id:id,role,account_status:'active',manager_name:'검증담당',safety_only,
-    organization_type:sites.length===1?'현장':'본사',sites,project_name:safety_only?null:sites[0]};
+    organization_type:'본사',sites,project_name:safety_only?null:sites[0]};
   return current;
 }
 function snapshot(day){
@@ -39,10 +39,11 @@ export const supabase={
   rpc(name,args){
     if(name==='get_menu_publication_v1')return query({role:current.role,revision:1,rules:{}});
     if(name==='get_my_runtime_access_v2')return query({role:current.role,access_scope:current.mode==='admin'?'all':'selected',runtime_source:'v2',project_names:current.sites,
-      permission_template_code:current.mode==='multi'?'hq_safety_portal':current.safety_only?'site_safety_portal':'site_construction',
+      permission_template_code:current.safety_only?'hq_safety_portal':'site_construction',
       template_permissions:current.safety_only?[]:['common.main.view','construction.dashboard.view']});
     if(name==='get_safety_workspace')return query(snapshot(args.p_day));
     if(name==='save_safety_finding'){window.testSave=args;return query('ok')}
+    if(name==='approve_safety_signup'){window.testApproval=args;return query(args.p_projects.length)}
     return query([]);
   }
 };

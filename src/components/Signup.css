@@ -49,6 +49,12 @@
 .wj dd{min-width:0;white-space:normal}
 .wj .wj-actions{justify-content:flex-end}
 .wj-review{display:grid;gap:14px;align-content:start;padding:16px}
+.wj-review .wj-assign{min-width:0;margin:0;padding:6px 10px 10px;border:1px solid #cbd9e7;border-radius:4px}
+.wj-assign legend{font-weight:700;padding:0 6px;color:#194f7f}
+.wj-assign>div{max-height:190px;overflow:auto}
+.wj .wj-assign label:not(.MuiFormLabel-root){display:flex;align-items:center;gap:8px;min-height:34px;padding:4px 8px;cursor:pointer}
+.wj-assign label:has(:checked){background:#eaf3fa}
+.wj-assign input[type=checkbox]{accent-color:#205f90;width:15px;height:15px;margin:0}
 .wj-review .wj-warning{background:#fef7e5;padding:10px;color:#794c10;border-radius:4px}
 .wj-inbox{display:grid;grid-template-columns:minmax(245px,34%) 1fr;gap:12px;overflow:auto;align-content:start;padding:12px;background:#f4f7fa;height:100%}
 .wj-inbox>div{background:white;border:1px solid #cbd9e7}

@@ -1,4 +1,4 @@
-export const safetyTemplates = ['site_safety_portal', 'hq_safety_portal'];
+export const safetyTemplates = ['hq_safety_portal'];
 export const safetyPages = ['Dashboard', '근로계약서 조회', '부적합조치결과'];
 export function safetyAccess(role, access, profile) {
   const portal = safetyTemplates.includes(access?.permissionTemplateCode);

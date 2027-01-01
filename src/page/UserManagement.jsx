@@ -156,9 +156,7 @@ const inferTemplateCode = (account, organizationType) => {
   const role = String(account?.role || '담당자');
 
   if (role === '최고관리자') return 'super_admin';
-  if (role === '안전관리자') {
-    return organizationType === '현장' ? 'site_safety' : 'hq_safety';
-  }
+  if (role === '안전관리자') return 'hq_safety_portal';
   if (organizationType === '본사') return 'hq_construction';
   if (organizationType === '외부업체') return 'external_partner';
   return role === '관리자' ? 'site_manager' : 'site_construction';
@@ -531,6 +529,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     () =>
       accessCatalog.templates.filter(
         (template) =>
+          (selectedDraft?.role === '안전관리자' ? template.code === 'hq_safety_portal' : template.department_code !== 'safety') &&
           (template.organization_type === '공통' ||
             template.organization_type === selectedDraft?.organizationType) &&
           (!template.department_code || template.department_code === selectedDraft?.departmentCode) &&
@@ -754,6 +753,13 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
         nextDraft[userId].projectAccess = [];
       }
 
+      if (field === 'role' && current.role === '안전관리자' && ['담당자','관리자'].includes(value)) {
+        nextDraft[userId].departmentCode = 'construction';
+        nextDraft[userId].permissionTemplateCode = inferTemplateCode({role:value}, current.organizationType);
+        nextDraft[userId].projectNames = [];
+        nextDraft[userId].projectAccess = [];
+        nextDraft[userId].accessScope = 'selected';
+      }
       if (field === 'role' && value === '안전관리자') {
         nextDraft[userId].organizationType = '본사';
         nextDraft[userId].departmentCode = 'safety';
@@ -916,7 +922,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     }
 
     if (draft.accessScope === 'all' && !canAssignAllProjects(draft)) {
-      setErrorMessage('전체현장은 본사 안전관리자·관리자·최고관리자에게만 지정할 수 있습니다.');
+        setErrorMessage('전체현장은 본사 관리자·최고관리자에게만 지정할 수 있습니다.');
       return;
     }
 
@@ -1355,7 +1361,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
               onChange={(event) =>
                 changeDraft(selectedAccount.auth_user_id, 'organizationType', event.target.value)
               }
-              disabled={selectedIsProcessing}
+              disabled={selectedIsProcessing || selectedDraft.role === '안전관리자'}
             >
               <MenuItem value="본사">본사</MenuItem>
               <MenuItem value="현장">현장</MenuItem>
@@ -1396,7 +1402,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
               onChange={(event) =>
                 changeDraft(selectedAccount.auth_user_id, 'departmentCode', event.target.value)
               }
-              disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
+              disabled={selectedIsProcessing || ['최고관리자','안전관리자'].includes(selectedDraft.role)}
               helperText={
                 selectedDepartment ? `${selectedDepartment.name} 부서 권한 기준` : '부서를 선택해주세요.'
               }
@@ -1404,8 +1410,9 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
               {accessCatalog.departments
                 .filter(
                   (department) =>
-                    department.organization_type === '공통' ||
-                    department.organization_type === selectedDraft.organizationType,
+                    (department.code !== 'safety' || selectedDraft.role === '안전관리자') &&
+                    (department.organization_type === '공통' ||
+                    department.organization_type === selectedDraft.organizationType),
                 )
                 .map((department) => (
                   <MenuItem key={department.code} value={department.code}>
@@ -1447,7 +1454,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             label="권한 템플릿"
             value={selectedDraft.permissionTemplateCode || ''}
             onChange={(event) => requestTemplateChange(selectedAccount.auth_user_id, event.target.value)}
-            disabled={selectedIsProcessing || selectedDraft.role === '최고관리자'}
+            disabled={selectedIsProcessing || ['최고관리자','안전관리자'].includes(selectedDraft.role)}
             helperText={selectedTemplate?.description || (!selectedTemplate && '권한 템플릿을 선택해주세요.')}
           >
             {compatibleTemplates.map((template) => (

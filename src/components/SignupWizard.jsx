@@ -9,7 +9,7 @@ import './Signup.css';
 const initial={area:'construction',managerName:'',positionTitle:'',email:'',password:'',passwordConfirm:'',kind:'existing',
   projectName:'',contractor:'',site:'',later:true,start:'',end:''};
 const modes=[['existing','기존 현장'],['new','신규 현장'],['hq','본사']];
-const steps=['기본 정보','근무 현장','신청 확인'];
+const steps=['기본 정보','업무 선택','신청 확인'];
 
 function CodeEntry({pending, busy, token, change, resend}) {
   const [now,setNow]=useState(Date.now);
@@ -111,7 +111,7 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
           {[0,1,2,3,4,5,6,7].map(i=><path key={i} transform={'translate(0 '+i*10+')'} d="M45 23l16-5M75 20l11 4"/>)}
         </svg>
       </aside>
-      <main><div className="wj-line"><h2>{['기본 정보 입력','근무처 선택','신청 내용 확인','이메일 인증'][step]}</h2>{step>0&&step<3&&<span>{form.managerName} · {form.positionTitle}</span>}</div>
+      <main><div className="wj-line"><h2>{['기본 정보 입력','담당 업무 선택','신청 내용 확인','이메일 인증'][step]}</h2>{step>0&&step<3&&<span>{form.managerName} · {form.positionTitle}</span>}</div>
       {step===3&&<CodeEntry key={pending.resendAt} pending={pending} busy={busy} token={token}
         change={value=>{setToken(value);fail('');}} resend={resend}/>}
       {!step&&<>
@@ -127,14 +127,18 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
             edit('area',key);
             if(key==='safety'&&form.kind==='new')edit('kind','existing');
           }}>{name}</button>)}</div>
+        {form.area==='safety'?<div className="wj-address">
+          <strong>안전관리자</strong>
+          <p>가입 승인 시 관리자가 담당 현장을 배정합니다. 배정된 현장의 근로계약서 현황과 부적합 조치 결과를 한 화면에서 확인할 수 있습니다.</p>
+        </div>:<>
         <b>근무처</b>
-        <div className="wj-modes" role="group" aria-label="근무처">{modes.filter(([key])=>form.area!=='safety'||key!=='new').map(([key,name])=><button key={key} type="button" aria-pressed={key===form.kind} onClick={()=>edit('kind',key)}>{name}</button>)}</div>
+        <div className="wj-modes" role="group" aria-label="근무처">{modes.map(([key,name])=><button key={key} type="button" aria-pressed={key===form.kind} onClick={()=>edit('kind',key)}>{name}</button>)}</div>
         {form.kind==='existing'&&<>
           <Autocomplete size="small" options={projects} value={form.projectName||null} loading={loading}
             onChange={(_,p)=>edit('projectName',p||'')} filterOptions={(opts,s)=>opts.filter(t=>projectKey(t).includes(projectKey(s.inputValue)))}
             noOptionsText="일치하는 현장이 없습니다." loadingText="현장 조회 중" renderInput={params=><TextField {...params} label="근무 현장 검색" placeholder="건설사 또는 현장명"/>}/>
           {projectError&&<p role="alert">{projectError}</p>}
-          <p>{form.area==='safety'?'승인 후 배정된 현장의 안전관리 메뉴를 이용할 수 있습니다.':'목록에 없는 현장은 신규 현장에서 개설을 신청하세요.'}</p>
+          <p>목록에 없는 현장은 신규 현장에서 개설을 신청하세요.</p>
         </>}
         {form.kind==='new'&&<>
           <NewProjectFields form={form} edit={edit}>
@@ -143,10 +147,12 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
           <p>확정된 날짜만 입력해도 됩니다. 승인 후 담당자가 Dashboard에서 공사기간과 골구도를 설정할 수 있습니다.</p>
         </>}
         {form.kind==='hq'&&<p>근무처는 본사로 지정됩니다. 접근 현장은 승인 시 배정됩니다.</p>}
+        </>}
       </>}
       {details&&<><dl><dt>성명 · 직책</dt><dd>{details.manager_name} · {details.position_title}</dd><dt>이메일</dt><dd>{form.email}</dd>
         <dt>업무 구분</dt><dd>{details.requested_area==='safety'?'안전관리':'공사관리'}</dd>
-        <dt>신청 구분</dt><dd>{modes.find(([k])=>k===form.kind)[1]}</dd><dt>근무처</dt><dd>{details.requested_project_name}</dd>
+        {details.requested_area==='safety'?<><dt>담당 현장</dt><dd>승인 시 배정</dd></>:<>
+        <dt>신청 구분</dt><dd>{modes.find(([k])=>k===form.kind)[1]}</dd><dt>근무처</dt><dd>{details.requested_project_name}</dd></>}
         {form.kind==='new'&&<><dt>시작일</dt><dd>{details.start_date||'미정'}</dd><dt>종료일</dt><dd>{details.end_date||'미정'}</dd></>}</dl>
         <p>인증 메일이 발송되면 이 창에서 번호 6자리를 입력해 주세요. 관리자 승인 후 로그인할 수 있습니다.</p></>}
       {error&&<p role="alert">{error}</p>}
@@ -155,7 +161,7 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
     <footer><button type="button" disabled={busy} onClick={onBack}>로그인으로 돌아가기</button><div className="wj-actions">
       {step===3&&<button type="button" disabled={busy} onClick={()=>{setPending(null);setToken('');go(0);fail('');}}>다른 이메일로 가입</button>}
       {step>0&&step<3&&<button type="button" disabled={busy} onClick={()=>{go(step-1);fail('');}}>이전</button>}
-      <button key={step} disabled={busy||(step===3&&token.length!==6)} className="wj-primary" type="submit">{busy?'처리 중…':step===3?'인증 확인':step===0?'근무처 선택 →':step===1?'신청 내용 확인 →':form.kind==='new'?'가입 및 현장 신청':'회원가입 요청'}</button>
+      <button key={step} disabled={busy||(step===3&&token.length!==6)} className="wj-primary" type="submit">{busy?'처리 중…':step===3?'인증 확인':step===0?'업무 선택 →':step===1?'신청 내용 확인 →':form.kind==='new'?'가입 및 현장 신청':'회원가입 요청'}</button>
     </div></footer>
   </form></Dialog>;
 }

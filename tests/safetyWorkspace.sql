@@ -20,20 +20,23 @@ begin
     if public.get_safety_workspace(current_date)->'sites'<>'[]' then raise exception 'before approval'; end if;
     perform set_config('request.jwt.claim.sub',su::text,true);
     if not (public.signup_review_list()->'pending' @> jsonb_build_array(jsonb_build_object('id',field_id,'area','safety'))) then raise exception 'review label'; end if;
+    begin perform public.approve_safety_signup(staff,array[a]); raise exception 'construction crossover';
+      exception when raise_exception then if sqlerrm='construction crossover' then raise; end if; end;
+    begin perform public.approve_safety_signup(hq,array[a,'미등록'||a]); raise exception 'partial assignment';
+      exception when insufficient_privilege then null; end;
+    if public.approve_safety_signup(hq,array[a,b,b])<>2 then raise exception 'multi assignment count'; end if;
     perform public.review_signup(field_id,'assign',a);
-    perform public.review_signup(hq,'assign',a);
     perform public.review_signup(staff,'assign',a);
-    perform public.admin_update_user_access_v2(field_id,'담당자','안전','현장','safety','site_safety_portal','home_project',array[a],
-      jsonb_build_array(jsonb_build_object('project_name',a)),'[]','[]','active');
-    perform public.admin_update_safety_manager_access_v52_14_9(hq,'안전관리자','안전','본사','safety','hq_safety_portal','selected',array[a,b],
-      jsonb_build_array(jsonb_build_object('project_name',a),jsonb_build_object('project_name',b)),'[]','[]','active');
+    if (select count(*) from public.user_profiles where auth_user_id in (field_id,hq)
+      and role='안전관리자' and organization_type='본사' and safety_only)<>2 then raise exception 'single role'; end if;
     perform set_config('request.jwt.claim.sub',staff::text,true);
     if public.get_safety_workspace(current_date)->'sites'<>'[]' or public.get_my_runtime_access_v2()->>'permission_template_code'<>'site_construction' then raise exception 'construction'; end if;
     perform set_config('request.jwt.claim.sub',field_id::text,true);
     if public.get_safety_workspace(current_date)->'sites'<>jsonb_build_array(a) or public.progress_user_can_access_project(a)
       or public.labor_permission_allowed_v52_33(field_id,'construction.daily_report.edit',a)
       or public.get_my_runtime_access_v2()->'template_permissions'<>'[]'
-      or public.get_my_runtime_access_v2()->>'permission_template_code' is distinct from 'site_safety_portal'
+      or public.get_my_runtime_access_v2()->>'permission_template_code' is distinct from 'hq_safety_portal'
+      or public.get_my_runtime_access_v2()->>'access_scope' is distinct from 'selected'
       or public.get_my_runtime_access_v2()->'project_names' is distinct from jsonb_build_array(a)
       then raise exception 'safety grant'; end if;
     payload:=jsonb_build_object('name','검증','by','담당','place','구역','need','확인','deadline',current_date);
@@ -47,6 +50,17 @@ begin
       then raise exception 'multi'; end if;
     perform public.save_safety_finding(a,jsonb_build_object('id',finding,'revision',1,'state','조치 완료','result','확인 완료'));
     begin perform public.save_safety_finding(a,jsonb_build_object('id',finding,'revision',1,'state','조치 중','result','중복')); raise exception 'stale write'; exception when serialization_failure then null; end;
+    perform set_config('request.jwt.claim.sub',su::text,true);
+    perform public.admin_update_safety_manager_access_v52_14_9(hq,'안전관리자','안전','본사','safety','hq_safety_portal','selected',array[b],
+      jsonb_build_array(jsonb_build_object('project_name',b)),'[]','[]','active');
+    perform set_config('request.jwt.claim.sub',hq::text,true);
+    if public.get_safety_workspace(current_date)->'sites'<>jsonb_build_array(b) or public.get_safety_workspace(current_date)->'issues'<>'[]'
+      or public.get_my_runtime_access_v2()->>'permission_template_code' is distinct from 'hq_safety_portal' then raise exception 'one assigned'; end if;
+    perform set_config('request.jwt.claim.sub',su::text,true);
+    perform public.admin_update_safety_manager_access_v52_14_9(hq,'안전관리자','안전','본사','safety','hq_safety_portal','selected',array[a,b],
+      jsonb_build_array(jsonb_build_object('project_name',a),jsonb_build_object('project_name',b)),'[]','[]','active');
+    perform set_config('request.jwt.claim.sub',hq::text,true);
+    if jsonb_array_length(public.get_safety_workspace(current_date)->'sites')<>2 then raise exception 'two restored'; end if;
     update public.user_project_access_v2 set access_end_date=current_date-1 where auth_user_id=hq and project_name=a;
     if public.get_safety_workspace(current_date)->'sites'<>jsonb_build_array(b) or public.get_safety_workspace(current_date)->'issues'<>'[]' then raise exception 'expiry'; end if;
     update public.user_profiles set account_status='disabled' where auth_user_id=hq;

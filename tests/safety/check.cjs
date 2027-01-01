@@ -20,11 +20,11 @@ module.exports=async contents=>{
   const shape=async(name,scale)=>{
     await sleep(360);await run('document.fonts.ready.then(()=>true)');
     const info=await run(`(()=>{
-      const root=document.querySelector('.sf-workspace,.wj-signup');
+      const root=document.querySelector('.sf-workspace,.wj-signup,.wj-review');
       const clip=Array.from(document.querySelectorAll('.sf-workspace button,.sf-workspace input,.sf-workspace textarea,.sf-rail .MuiListItemText-primary,.sf-workspace .sf-box,.wj-signup button,.wj-signup input,.sf-workspace h1')).filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+2).map(el=>el.outerHTML.slice(0,80));
       return {scale:parseFloat(document.documentElement.style.getPropertyValue('--wooklim-dashboard-scale')),overflow:root.scrollWidth-root.clientWidth,clip,vertical:root.scrollHeight-root.clientHeight}
     })()`);
-    if(name==='signup')info.scale=contents.getZoomFactor();
+    if(['signup','review'].includes(name))info.scale=contents.getZoomFactor();
     console.log(name,scale,info);
     assert.ok(Math.abs(info.scale-scale)<0.001);
     assert.ok(info.overflow<=2);
@@ -36,7 +36,7 @@ module.exports=async contents=>{
       contents.invalidate();
       await run('Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))),new Promise(r=>setTimeout(()=>r(false),800))])');
       await sleep(200);
-      assert.equal(await run('!!document.querySelector(".sf-comparison")'),name==='multi');
+      assert.equal(await run('!!document.querySelector(".sf-comparison")'),['multi','one'].includes(name));
       const img=await contents.capturePage();
       assert.ok(!img.isEmpty());
       await fs.writeFile(join(process.env.WL_SAFETY_SHOTS,name+'-'+scale*100+'.png'),img.resize({width:1366}).toPNG());
@@ -44,15 +44,18 @@ module.exports=async contents=>{
   };
   await wait('window.demo');
   for(const scale of [.9,1]){
-    for(const mode of ['field','multi']){
+    for(const mode of ['one','multi']){
       await run('window.demo("'+mode+'",'+scale+')');
-      await wait(mode==='multi'?'document.querySelector(".sf-comparison")':'document.querySelector(".sf-donut")');
+      await wait('document.querySelector(".sf-comparison")');
+      assert.equal(await run('document.querySelectorAll(".sf-comparison button").length'),mode==='one'?1:3);
+      assert.equal(await run('document.querySelector(".safety-site-select").value'),'');
+      assert.ok(await run('document.querySelector(".sf-person").innerText.includes("안전관리자")'));
       assert.equal(await run('document.querySelectorAll(".sf-rail .erp-area-link").length'),3);
       await shape(mode,scale);
-      if(mode==='multi'){
-        await click('.sf-comparison button');
-        await wait('document.querySelector(".sf-donut")');
-      }
+      await click('.sf-comparison button');
+      await wait('document.querySelector(".sf-donut")');
+      await run('(()=>{const el=document.querySelector(".safety-site-select");el.value="";el.dispatchEvent(new Event("change",{bubbles:true}))})()');
+      await wait('document.querySelector(".sf-comparison")');
       await click('.sf-metrics button:nth-child(2)');
       await click('.sf-list button.sf-row');
       await wait('document.querySelector(".sf-panel")');
@@ -73,9 +76,10 @@ module.exports=async contents=>{
       await run('window.testSave=null');
       await click('.sf-filters .primary');
       await wait('document.querySelector(".sf-panel input")');
+      assert.equal(await run('document.querySelector(".sf-panel select").value'),mode==='one'?'한라건설 용인금어지구':'');
       await shape('create',scale);
       await click('.sf-rail [aria-label="Dashboard"]');
-      await wait('document.querySelector(".sf-donut")');
+      await wait('document.querySelector(".sf-comparison")');
     }
     await run('window.demo("admin",'+scale+')');
     await wait('document.querySelector(".erp-nav .sf-rail")===null');
@@ -94,9 +98,19 @@ module.exports=async contents=>{
     await click('.wj-primary');
     await click('.wj-modes button:nth-child(2)');
     await shape('signup',scale);
-    await click('.wj-modes[aria-label="근무처"] button:last-child');
+    assert.equal(await run('!!document.querySelector(\'.wj-modes[aria-label="근무처"]\')'),false);
     await click('.wj-primary');
     await wait('document.querySelector(".wj-signup dl")?.innerText.includes("안전관리")');
+    await run('window.demo("review",'+scale+')');
+    await wait('document.querySelector(".wj-assign")');
+    assert.equal(await run('document.querySelector(".wj-primary").disabled'),true);
+    await click('.wj-assign label:first-child input');
+    await click('.wj-assign label:last-child input');
+    await shape('review',scale);
+    await click('.wj-primary');
+    await click('.wj-primary');
+    await wait('window.testApproval?.p_projects.length===2');
+    await run('window.testApproval=null');
     contents.setZoomFactor(1);
     console.log('Safety desktop passed '+scale*100+'%');
   }

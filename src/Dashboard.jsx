@@ -741,8 +741,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const safety = safetyAccess(userRole, access, userProfile);
   const [safetyPage, setSafetyPage] = useState(0);
   const [safetySite, setSafetySite] = useState('');
-  const safetyProject = projectOptions.length === 1 ? projectOptions[0] :
-    projectOptions.includes(safetySite) ? safetySite : '';
+  const safetyProject = projectOptions.includes(safetySite) ? safetySite : '';
   const hasPermission = makePermissionCheck(access, isSuperAdmin);
   const hasViewPermission = makeViewPermission({
     userRole, hasSignupReview, hasAllProjectAccess, accessibleProjectNames,
@@ -2571,7 +2570,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ))}
           </Menu>
 
-          {inSafety && (projectOptions.length>1 ?
+          {inSafety && (projectOptions.length ?
             <select aria-label="안전관리 현장 선택" className="safety-site-select" value={safetyProject}
               onChange={e=>{const site=e.target.value; afterEdits(()=>setSafetySite(site));}}>
               <option value="">담당 현장 전체</option>

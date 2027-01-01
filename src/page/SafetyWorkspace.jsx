@@ -178,7 +178,7 @@ function Register({contract,s,site,today,data,go,notify,initial,refresh}){
       <div className="sf-filters">
         {Object.keys(groups).map(k=><button className="sf-control" key={k} aria-pressed={k===filter}
           onClick={()=>go(()=>{start(0);setFilter(k)})}>{k} <b>{groups[k].length}</b></button>)}
-        {!contract&&<button className="sf-control primary" onClick={()=>go(()=>select({site}))}><Add/>지적 등록</button>}
+        {!contract&&<button className="sf-control primary" onClick={()=>go(()=>select({site:site||(data.sites.length===1?data.sites[0]:'')}))}><Add/>지적 등록</button>}
       </div>
       <Rows {...{site,today,contract}} selected={focus?.id} items={items.slice(current*size,(current+1)*size)}
         onPick={row=>go(()=>select(row))}/>
