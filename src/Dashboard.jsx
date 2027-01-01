@@ -29,7 +29,7 @@ import { dailyWorkerOptions } from './utils/dailyReportSuggestions.js';
 // v52.48.5.44.24 기본 화면 90%·사용자 배율 선택·인쇄 100% 지원
 // v52.48.5.44.13 옵션현황(단열) 업로드 사용자 연결
 // v52.48.5.44.12 옵션관리 메뉴·골구도 기본화면
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   Autocomplete,
   Box,
@@ -51,6 +51,7 @@ import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import SafetyWorkspace from './page/SafetyWorkspace.jsx';
 import useSafetySnapshot from './hooks/useSafetySnapshot.js';
+import {watchSafetyAssignments} from './utils/safetyAssignments.js';
 import SafetyNavigation from './components/SafetyNavigation.jsx';
 import { safetyAccess, safetyPages } from './utils/safetyWorkspace.js';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
@@ -393,7 +394,24 @@ const resolveUserRole = (profile) => {
   return '담당자';
 };
 
-export default function Dashboard({ user, userProfile, onLogout }) {
+export default function Dashboard({user,userProfile,onLogout,refreshProfile}) {
+  // Subscribe once per signed-in member, including while the construction tab
+  // is open. Only a new role resets the workspace, never an assignment change.
+  const [accessRevision,notify] = useState(0);
+  const invalidate = useEffectEvent(()=>{
+    notify(n=>n+1);
+    refreshProfile?.(user,{silent:true});
+  });
+  useEffect(()=>{
+    if(user?.id)return watchSafetyAssignments(supabase,user.id,()=>invalidate());
+  },[user?.id]);
+  const key=JSON.stringify([user?.id,userProfile?.role,!!userProfile?.safety_only]);
+  const [entry,setEntry]=useState({key,changed:false});
+  if(entry.key!==key)setEntry({key,changed:true});
+  return <RoleDashboard key={key} {...{user,userProfile,onLogout,accessRevision}} roleChanged={entry.changed}/>;
+}
+
+function RoleDashboard({ user, userProfile, onLogout, accessRevision, roleChanged }) {
   const [entrance, setEntrance] = useState('pending');
   const [mainHeaderContainer, setMainHeaderContainer] = useState(null);
   const [progressActions, setProgressActions] = useState(null);
@@ -631,7 +649,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   useEffect(() => {
     let active = true;
 
+    let request=0;
     const loadRuntimeAccess = async () => {
+      const ticket=++request;
       if (!user?.id) {
         if (active) {
           setRuntimeAccess(null);
@@ -646,8 +666,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
         );
 
         if (error) throw error;
-        if (!active) return;
-
+        if (!active || ticket!==request) return;
         setRuntimeAccess(normalizeRuntimeAccess(data));
       } catch (error) {
         console.warn(
@@ -655,11 +674,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           error,
         );
 
-        if (active) {
+        if (active && ticket===request) {
           setRuntimeAccess(null);
         }
       } finally {
-        if (active) {
+        if (active && ticket===request) {
           setRuntimeAccessReady(true);
         }
       }
@@ -682,7 +701,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
       window.clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [user?.id, startupRetry]);
+  }, [user?.id, startupRetry, accessRevision]);
 
   const dashboardStorageBase = `constructionManagementDashboard:${
     user?.id || user?.email || 'anonymous'
@@ -852,6 +871,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const viewMonth = reportDate.getMonth();
 
   const [currentView, setCurrentView] = useState(() => {
+    if (roleChanged) return isManagementRole ? 'admin-dashboard' : 'main';
     const requestedView = new URLSearchParams(
       window.location.search,
     ).get('view');
@@ -917,6 +937,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   }, [user?.id]);
 
   const [selectedArea, setManagementArea] = useState(() => {
+    if (roleChanged) return MANAGEMENT_AREA_CONSTRUCTION;
     const requestedView = new URLSearchParams(
       window.location.search,
     ).get('view');
@@ -950,7 +971,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const allowed = inSafety ? safety.allowed && runtimeAccessReady : canAccessView(currentView, activeProjectName) || testing;
   const safetyDay = safetyPage === 1 && safetyDate ? safetyDate : workAlertTodayKey;
   const safetySnapshot = useSafetySnapshot(inSafety && allowed ? user.id : '', safetyDay,
-    JSON.stringify(projectOptions), setSafetySite);
+    JSON.stringify([accessRevision,projectOptions]), setSafetySite);
   const safetyOptions = safetySnapshot.sites;
   const safetyProject = safetyOptions.includes(safetySite) ? safetySite : '';
   // Do not discard a live form when another administrator pauses it. This exemption
@@ -1151,7 +1172,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     }
 
     if (
-      requestedView &&
+      !roleChanged && requestedView &&
       Object.prototype.hasOwnProperty.call(viewTitles, requestedView) &&
       requestedView !== 'messenger' &&
       canAccessView(requestedView, activeProjectName)
@@ -1196,6 +1217,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
     fallbackProjectName,
     hasAllProjectAccess,
     isManagementRole,
+    roleChanged,
     registryNames,
     publication.ready,
     runtimeAccess,
@@ -2848,7 +2870,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
           ) : inSafety ? (
             <SafetyWorkspace key={user.id}
               page={safetyPage} onPage={setSafetyPage} site={safetyProject} onSite={setSafetySite}
-              snapshot={safetySnapshot} day={safetyDay} setDate={setSafetyDate}
+              snapshot={safetySnapshot} day={safetyDay} setDate={setSafetyDate} canIssue={safety.locked || isSuperAdmin}
               today={workAlertTodayKey} notify={showDashboardToast}/>
           ) : currentView === 'messenger' ? (
             <Messenger currentUserId={user?.id || userProfile?.auth_user_id || ''} />

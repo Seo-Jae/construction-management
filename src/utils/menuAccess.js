@@ -113,6 +113,7 @@ export const normalizeRuntimeAccess = (value) => {
       ? value.special_permissions.map((item) => String(item || '').trim()).filter(Boolean)
       : [],
     permissionTemplateCode: String(value.permission_template_code || '').trim(),
+    departmentCode: String(value.department_code || '').trim(),
     runtimeSource: String(value.runtime_source || '').trim(),
   };
 };

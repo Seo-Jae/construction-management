@@ -15,6 +15,10 @@ test('safety signup is a request, never a grant',()=>{
   assert.deepEqual(safetyAccess('담당자',null,{requested_area:'safety'}),{locked:false,allowed:false});
   assert.deepEqual(safetyAccess('담당자',null,{safety_only:true}),{locked:true,allowed:false});
   assert.deepEqual(safetyAccess('관리자',{permissionTemplateCode:'hq_construction'}),{locked:false,allowed:false});
+  assert.deepEqual(safetyAccess('담당자',{departmentCode:'construction',accessScope:'selected'}),{locked:false,allowed:true});
+  assert.equal(safetyAccess('담당자',{departmentCode:'construction',accessScope:'all'}).allowed,false);
+  assert.equal(safetyAccess('담당자',{departmentCode:'external',accessScope:'home_project'}).allowed,false);
+  assert.deepEqual(safetyAccess('안전관리자',{departmentCode:'construction'}),{locked:true,allowed:false});
   assert.equal(safetyAccess('최고관리자',{}).allowed,true);
   assert.equal(canAssignAllProjects({organizationType:'본사',role:'안전관리자',permissionTemplateCode:'hq_safety_portal'}),false);
   assert.deepEqual(safetyAccess('안전관리자',{permissionTemplateCode:'hq_safety_portal'}),{locked:true,allowed:true});

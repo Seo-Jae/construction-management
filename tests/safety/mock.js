@@ -1,11 +1,11 @@
 const projects=['한라건설 용인금어지구','대우건설 원주푸르지오','현대건설 흑석9구역'];
 let current;
 export function account(mode){
-  const id='demo-'+mode, role=mode==='admin'?'최고관리자':'안전관리자';
+  const id='demo-'+mode, role=mode==='admin'?'최고관리자':mode==='role'?'담당자':'안전관리자';
   const safety_only=['multi','one','assignment'].includes(mode);
   const sites=mode==='assignment'?[projects[0],projects[2]]:mode==='multi'||mode==='admin'?projects:projects.slice(0,1);
   current={mode,auth_user_id:id,role,account_status:'active',manager_name:'검증담당',safety_only,
-    organization_type:'본사',sites,project_name:safety_only?null:sites[0]};
+    organization_type:mode==='role'?'현장':'본사',sites,project_name:safety_only?null:sites[0]};
   return current;
 }
 function snapshot(day){
@@ -51,6 +51,11 @@ function channel(topic,options){
     return {subscribe(status){
       window.assignmentPhase=0;
       window.assignmentStatus=status;
+      window.switchRole=safety=>{
+        current={...current,role:safety?'안전관리자':'담당자',organization_type:safety?'본사':'현장',
+          safety_only:safety,sites:safety?projects:projects.slice(0,1),project_name:safety?null:projects[0]};
+        notify({payload:{}});
+      };
       window.assignment=(phase,signal=true)=>{
         window.assignmentPhase=phase;
         current.sites=phase===1?[projects[0]]:[projects[0],projects[2]];
@@ -67,6 +72,7 @@ export const supabase={
   rpc(name,args){
     if(name==='get_menu_publication_v1')return query({role:current.role,revision:1,rules:{}});
     if(name==='get_my_runtime_access_v2')return query({role:current.role,access_scope:current.mode==='admin'?'all':'selected',runtime_source:'v2',project_names:current.sites,
+      department_code:current.safety_only?'safety':'construction',
       permission_template_code:current.safety_only?'hq_safety_portal':'site_construction',
       template_permissions:current.safety_only?[]:['common.main.view','construction.dashboard.view']});
     if(name==='get_safety_workspace'){

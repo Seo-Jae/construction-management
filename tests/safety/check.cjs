@@ -44,6 +44,7 @@ module.exports=async contents=>{
   };
   await wait('window.demo');
   for(const scale of [.9,1]){
+    await require('./roles.cjs')({run,click,wait,sleep},scale);
     await require('./assignment.cjs')({run,click,wait,sleep},scale);
     for(const mode of ['one','multi']){
       await run('window.demo("'+mode+'",'+scale+')');
@@ -104,13 +105,12 @@ module.exports=async contents=>{
     await wait('document.querySelector(".wj-signup dl")?.innerText.includes("안전관리")');
     await run('window.demo("review",'+scale+')');
     await wait('document.querySelector(".wj-assign")');
-    assert.equal(await run('document.querySelector(".wj-primary").disabled'),true);
-    await click('.wj-assign label:first-child input');
-    await click('.wj-assign label:last-child input');
+    assert.ok(await run('document.querySelector(".wj-assign").innerText.includes("전체 현장")'));
+    assert.equal(await run('document.querySelectorAll(".wj-assign input").length'),0);
     await shape('review',scale);
     await click('.wj-primary');
     await click('.wj-primary');
-    await wait('window.testApproval?.p_projects.length===2');
+    await wait('window.testApproval?.p_projects.join() === "전체현장"');
     await run('window.testApproval=null');
     contents.setZoomFactor(1);
     console.log('Safety desktop passed '+scale*100+'%');

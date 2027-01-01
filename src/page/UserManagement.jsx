@@ -764,18 +764,15 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
         nextDraft[userId].organizationType = '본사';
         nextDraft[userId].departmentCode = 'safety';
         nextDraft[userId].permissionTemplateCode = 'hq_safety_portal';
-        if (current.accessScope === 'all') {
-          nextDraft[userId].projectNames = [];
-          nextDraft[userId].projectAccess = [];
-        }
-        if (current.accessScope === 'home_project' || current.accessScope === 'all') {
-          nextDraft[userId].accessScope = 'selected';
-        }
+        nextDraft[userId].projectNames = [];
+        nextDraft[userId].projectAccess = [];
+        nextDraft[userId].accessScope = 'selected';
+        nextDraft[userId].specialPermissions = [];
       }
 
       if (nextDraft[userId].projectNames !== current.projectNames) {
         delete nextDraft[userId].uncheckedProjects;
-        nextDraft[userId].permissionOverrides = current.permissionOverrides.filter(
+        nextDraft[userId].permissionOverrides = nextDraft[userId].role==='안전관리자' ? [] : current.permissionOverrides.filter(
           (o) =>
             o.scopeKey === PERMISSION_SCOPE_COMMON || nextDraft[userId].projectNames.includes(o.scopeKey),
         );
@@ -916,7 +913,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
     const projectParams = projectAccessParams(draft);
     const projectNames = projectParams.p_project_names;
 
-    if (draft.accessScope !== 'all' && projectNames.length === 0) {
+    if (draft.role !== '안전관리자' && draft.accessScope !== 'all' && projectNames.length === 0) {
       setErrorMessage(`${account.manager_name || account.email}의 접근 현장을 하나 이상 선택해주세요.`);
       return;
     }
@@ -1115,7 +1112,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             {selectedDraft.organizationType} · {selectedDepartment?.name} ·{' '}
             {selectedDraft.positionTitle || '직급 미등록'} · {selectedDraft.role}
           </p>
-          <p>접근현장 {selectedDraft.projectNames.map((name, i) =>
+          <p>접근현장 {selectedDraft.role==='안전관리자'?'전 현장 · 안전 전용':selectedDraft.projectNames.map((name, i) =>
             i === 0 && selectedDraft.organizationType === '현장' && selectedDraft.projectNames.length > 1
               ? name + ' (대표)' : name,
           ).join(', ') || '미설정'}</p>
@@ -1311,7 +1308,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
                     <>
                       <td className="um-hide">{draft.role}</td>
                       <td className="um-hide" title={draft.projectNames.join(', ')}>
-                        {getProjectSummary(draft.projectNames)}
+                        {draft.role==='안전관리자'?'전 현장 · 안전 전용':getProjectSummary(draft.projectNames)}
                       </td>
                       <td>{statusBadge(account.account_status || 'pending')}</td>
                     </>
@@ -1425,9 +1422,15 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
           <p>
             {selectedAccount.email} · 가입일 {formatDateTime(selectedAccount.created_at)}
           </p>
+          {selectedDraft.role==='안전관리자' && selectedAccount.role!=='안전관리자' && (
+            <Alert severity="warning">저장하면 전체 현장 안전관리 전용으로 전환됩니다. 기존 공사 현장 배정과 개별 권한이 해제되므로 작성 중인 문서를 먼저 저장해 주세요.</Alert>
+          )}
         </>
       )}
-      {currentPage === '접근현장' && (
+      {selectedDraft.role==='안전관리자' && ['접근현장','권한 설정'].includes(currentPage) && (
+        <Alert severity="info">본사 안전관리자는 신규 현장을 포함한 모든 현장의 안전 현황과 근로계약 상태를 조회하고 조치를 지시합니다. 공사관리 자료는 조회·수정할 수 없습니다.</Alert>
+      )}
+      {currentPage === '접근현장' && selectedDraft.role!=='안전관리자' && (
         <>
           <MemberProjectAccess
             draft={selectedDraft}
@@ -1445,7 +1448,7 @@ export default function UserManagement({ accessHistory, currentUserId = '', revi
             )}
         </>
       )}
-      {currentPage === '권한 설정' && (
+      {currentPage === '권한 설정' && selectedDraft.role!=='안전관리자' && (
         <>
           <TextField
             select

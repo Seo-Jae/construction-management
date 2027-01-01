@@ -2,8 +2,10 @@ export const safetyTemplates = ['hq_safety_portal'];
 export const safetyPages = ['Dashboard', '근로계약서 조회', '부적합조치결과'];
 export function safetyAccess(role, access, profile) {
   const portal = safetyTemplates.includes(access?.permissionTemplateCode);
-  const locked = profile?.safety_only === true || portal;
-  return { locked, allowed: portal || role === '최고관리자' };
+  const locked = profile?.safety_only === true || portal || role==='안전관리자';
+  const construction=role==='담당자' && !locked && access?.departmentCode==='construction'
+    && ['home_project','selected'].includes(access.accessScope);
+  return {locked, allowed:(portal && role==='안전관리자') || role==='최고관리자' || construction};
 }
 const labels = {
   missing:'미작성', required:'미작성', form_ready:'양식 입력', pdf_generated:'서명 대기',

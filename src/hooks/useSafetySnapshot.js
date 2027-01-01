@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {supabase} from '../supabaseClient';
-import {watchSafetyAssignments} from '../utils/safetyAssignments.js';
 
 // The header, rail and active page are projections of the SAME authorized read.
 // A runtime permission refresh is a backstop, never a second site list for this UI.
@@ -33,9 +32,6 @@ export default function useSafetySnapshot(userId, day, accessHint, setSite) {
     load();
     return ()=>controller.abort();
   },[userId,day,accessHint,revision,setSite]);
-  useEffect(()=>{
-    if(userId)return watchSafetyAssignments(supabase,userId,refresh);
-  },[userId,refresh]);
   const sameAccount=userId && snapshot?.userId===userId;
   const sameDay=sameAccount && snapshot.day===day;
   return {

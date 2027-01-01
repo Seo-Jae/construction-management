@@ -129,7 +129,7 @@ export default function SignupWizard({projects,loading,projectError,onBack,onSuc
           }}>{name}</button>)}</div>
         {form.area==='safety'?<div className="wj-address">
           <strong>안전관리자</strong>
-          <p>가입 승인 시 관리자가 담당 현장을 배정합니다. 배정된 현장의 근로계약서 현황과 부적합 조치 결과를 한 화면에서 확인할 수 있습니다.</p>
+          <p>승인 후 본사 안전관리자로 모든 현장의 안전 현황을 조회하고 조치를 지시합니다. 현장 공사담당자는 공사관리로 가입해 주세요.</p>
         </div>:<>
         <b>근무처</b>
         <div className="wj-modes" role="group" aria-label="근무처">{modes.map(([key,name])=><button key={key} type="button" aria-pressed={key===form.kind} onClick={()=>edit('kind',key)}>{name}</button>)}</div>

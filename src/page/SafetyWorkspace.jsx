@@ -169,7 +169,7 @@ function Detail({row,contract,sites,today,close,notify,saved,select}) {
     </div>
   </aside>;
 }
-function Register({contract,s,site,today,data,go,notify,initial,refresh}){
+function Register({contract,s,site,today,data,go,notify,initial,refresh,canIssue}){
   const groups=listGroups(s,contract);
   const [filter,setFilter]=useState(initial?.filter || (contract?'출역 인원':'전체'));
   const [page,setPage]=useState(0);
@@ -185,7 +185,7 @@ function Register({contract,s,site,today,data,go,notify,initial,refresh}){
       <div className="sf-filters">
         {Object.keys(groups).map(k=><button className="sf-control" key={k} aria-pressed={k===filter}
           onClick={()=>go(()=>{start(0);setFilter(k)})}>{k} <b>{groups[k].length}</b></button>)}
-        {!contract&&<button className="sf-control primary" onClick={()=>go(()=>select({site:site||(data.sites.length===1?data.sites[0]:'')}))}><Add/>지적 등록</button>}
+        {!contract&&canIssue&&<button className="sf-control primary" onClick={()=>go(()=>select({site:site||(data.sites.length===1?data.sites[0]:'')}))}><Add/>지적 등록</button>}
       </div>
       <Rows {...{site,today,contract}} selected={focus?.id} items={items.slice(current*size,(current+1)*size)}
         onPick={row=>go(()=>select(row))}/>
@@ -202,7 +202,7 @@ function Register({contract,s,site,today,data,go,notify,initial,refresh}){
   </div>;
 }
 
-export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,snapshot,day,setDate}){
+export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,snapshot,day,setDate,canIssue}){
   const [choice,choose]=useState(null);
   const go=useContext(DraftNavigation).navigate;
   const {data,refresh,loading,failed}=snapshot;
@@ -227,6 +227,6 @@ export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,sn
       !data?<div className="sf-empty" role="status">안전관리 현황을 불러오는 중입니다.</div>:
       !data.sites.length||(site&&!data.sites.includes(site))?<div className="sf-empty">조회 가능한 현장이 없습니다. 현장 배정을 확인해 주세요.</div>:
       !page?<Overview {...{site,today,onSite,data,s}} go={open}/>:
-      <Register key={JSON.stringify([page,day,site])} contract={page===1} {...{s,site,data,notify,go,refresh}} today={day} initial={choice}/>}
+      <Register key={JSON.stringify([page,day,site])} contract={page===1} {...{s,site,data,notify,go,refresh,canIssue}} today={day} initial={choice}/>}
   </div>;
 }

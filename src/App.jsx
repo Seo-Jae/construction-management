@@ -127,6 +127,7 @@ export default function App() {
   // v52.19: 이미 정상 로딩된 프로필이 있으면 인증 토큰 갱신이나
   // 포커스 복귀 중 프로필 재조회가 업무화면 전체를 내리지 않도록 보존합니다.
   const userProfileRef = useRef(null);
+  const profileRequest = useRef(0);
   const requestedPublicView = new URLSearchParams(
     window.location.search,
   ).get('view');
@@ -136,6 +137,7 @@ export default function App() {
   ).toLowerCase();
 
   const fetchProfile = useCallback(async (user, options = {}) => {
+    const ticket = ++profileRequest.current;
     const hasExistingProfile = Boolean(userProfileRef.current);
     const silent = options.silent === true || hasExistingProfile;
 
@@ -163,6 +165,7 @@ export default function App() {
       .ilike('email', user.email)
       .maybeSingle();
 
+    if (ticket !== profileRequest.current) return;
     if (error) {
       console.error('사용자 프로필 조회 오류:', error);
 
@@ -198,6 +201,7 @@ export default function App() {
   }, []);
 
   const resetLocalSessionState = useCallback(() => {
+    profileRequest.current++;
     window.localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
     window.sessionStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
     window.sessionStorage.removeItem(ALERT_SESSION_KEY);
@@ -562,6 +566,7 @@ export default function App() {
     <Dashboard
       user={session.user}
       userProfile={userProfile}
+      refreshProfile={fetchProfile}
       onLogout={handleLogout}
     />
   );
