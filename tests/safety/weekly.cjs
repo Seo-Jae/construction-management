@@ -43,11 +43,9 @@ module.exports=async({wait,click,run,shape},scale,mode)=>{
     await wait('window.weekDemo.publishedAt');
     assert.deepEqual(await run('window.weekDemo.final.schedule'),['세대 보수 일정 확인','','','점검 결과 취합','','','다음 주 일정 확인']);
     assert.equal(await run('window.weekDemo.final.repair'),'보수 일정 검토');
-    await click('.sf-rail [aria-label="현장 평가표"]');
     await wait('!document.body.innerText.includes("함께 반영했습니다.")');
-    await wait('document.querySelectorAll(".sw-score input").length===5');
-    await shape('weekly-score',scale);
   }
+  await require('./score.cjs')({run,click,wait,shape},scale,mode);
   await click('.sf-rail [aria-label="Dashboard"]');
   await wait('document.querySelector(".sf-comparison")');
 };

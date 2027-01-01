@@ -4,7 +4,8 @@ import {ChevronRight, ChevronLeft, Close, Refresh, Add, FactCheckOutlined,
 import {supabase} from '../supabaseClient';
 import {DraftNavigation, useDraftGuard, useDraftState} from '../hooks/useDraftNavigation.jsx';
 import {safetySummary, dayGap, percentage, listGroups, isDone, safetyPages, assessmentGroups,safetyOffice} from '../utils/safetyWorkspace.js';
-import SafetyWeekly, {ScorePreview} from './SafetyWeekly.jsx';
+import SafetyWeekly from './SafetyWeekly.jsx';
+import SafetyScore from './SafetyScore.jsx';
 import SafetyAssessments, {AssessmentBadge} from './SafetyAssessments.jsx';
 import './SafetyWorkspace.css';
 
@@ -155,7 +156,7 @@ function Detail({row,sites,today,close,notify,saved,select}) {
   const details=
 
     [['현장명',row.site],['위치',row.place],['담당자',row.by],['지적일',row.reported],['조치 기한',row.deadline],['진행 상태',row.state],
-      ...(isDone(row)?[['조치일',row.updated]]:[])];
+      ...(isDone(row)?[['조치 완료일',row.completedOn]]:[])];
   return <aside className="sf-box sf-panel">
     <header><h2>{fresh?'부적합 자체 점검 등록':'부적합 조치 상세'}</h2>
       <button className="sf-control" aria-label="상세 닫기" onClick={close}><Close/></button></header>
@@ -224,9 +225,9 @@ export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,sn
   };
   if(choice && (choice.dest!==page || choice.site!==site || failed ||
     (choice.row && data && !data.sites.includes(choice.row.site))))choose(null);
-  if(page>=3&&!safetyOffice(role))return null;
+  if(page===3&&!safetyOffice(role))return null;
   if(page===3)return <SafetyWeekly key={role} today={today} notify={notify} preview={role==='최고관리자'}/>;
-  if(page===4)return <ScorePreview key={site} site={site}/>;
+  if(page===4)return <SafetyScore key={role} {...{snapshot,site,today,notify,onSite,go}}/>;
   return <div className="sf-workspace">
     <div className="sf-between sf-title"><h1>{page?safetyPages[page]:'안전관리 Dashboard'}</h1>
       <div className="sf-actions">

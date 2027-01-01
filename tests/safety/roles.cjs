@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 
-module.exports=async ({run,click,wait,sleep},scale)=>{
+module.exports=async ({run,click,wait,sleep,shape},scale)=>{
   await run('window.demo("role",'+scale+')');
   const construction='document.querySelector("#management-area-button")?.innerText.includes("공사 관리") && !document.querySelector(".sf-workspace")';
   const enter=async()=>{
@@ -10,7 +10,8 @@ module.exports=async ({run,click,wait,sleep},scale)=>{
     await wait(item+'?.getAttribute("aria-disabled")!=="true" && ('+item+')');
     await run(item+'.click()');
     await wait('document.querySelectorAll(".sf-comparison button").length===1');
-    assert.equal(await run('document.querySelectorAll(".sf-rail .erp-area-link").length'),3);
+    assert.equal(await run('document.querySelectorAll(".sf-rail .erp-area-link").length'),4);
+    assert.ok(!await run('!!document.querySelector(\'.sf-rail [aria-label="주간업무보고"]\')'));
     assert.ok(await run('document.querySelector(".sf-comparison").innerText.includes("용인금어")'));
     assert.equal(await run('document.querySelector(".safety-site-select").options.length'),2);
     await click('.sf-rail [aria-label="부적합조치결과"]');
@@ -47,6 +48,9 @@ module.exports=async ({run,click,wait,sleep},scale)=>{
     if(!cycle)await sleep(260);
   }
   await enter();
+  await require('./score.cjs')({run,click,wait,shape},scale,'field');
+  await click('.sf-rail [aria-label="Dashboard"]');
+  await wait('document.querySelector(".sf-comparison")');
   await click('#management-area-button');
   await run('Array.from(document.querySelectorAll("[role=menuitem]")).find(e=>e.innerText.includes("공사 관리")).click()');
   await wait(construction);

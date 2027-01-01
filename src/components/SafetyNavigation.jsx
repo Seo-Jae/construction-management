@@ -31,7 +31,7 @@ export default function SafetyNavigation({expanded, page, onChange, user, count}
   return <nav className="sf-rail" aria-label="안전 업무">
     {expanded && <strong>안전 업무</strong>}
     {safetyPages.map((title,i)=>{
-      if(i>=3&&!safetyOffice(user.role))return null;
+      if(i===3&&!safetyOffice(user.role))return null;
       const Icon=icons[i];
       return <Tooltip key={title} title={expanded?'':title} placement="right">
         <ListItemButton selected={page===i} className="erp-area-link" aria-label={title}
@@ -39,7 +39,6 @@ export default function SafetyNavigation({expanded, page, onChange, user, count}
           <ListItemIcon><Icon/></ListItemIcon>
           {expanded && <ListItemText primary={title}/>}
           {expanded&&i===3&&pending>0&&user.role==='안전관리자'&&<b className="sf-trial" title="팀장 결재 대기">{pending}</b>}
-          {expanded&&i===4&&<small className="sf-trial">시안</small>}
         </ListItemButton>
       </Tooltip>
     })}

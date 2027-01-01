@@ -1,3 +1,4 @@
+import {previewScore} from '../../src/utils/safetyScore.js';
 const projects=['한라건설 용인금어지구','대우건설 원주푸르지오','현대건설 흑석9구역'];
 let current;
 export function account(mode){
@@ -8,6 +9,7 @@ export function account(mode){
     organization_type:mode==='role'?'현장':'본사',sites,project_name:safety_only?null:sites[0]};
   window.riskUploads=[];window.cycles=[];
   window.weekDemo=null;
+  window.scoreDemo=null;
   return current;
 }
 function snapshot(day){
@@ -67,6 +69,24 @@ export const supabase={
   }:query([])},
   from:name=>query(name==='user_profiles'?current:name==='project_registry'?projects.map(project_name=>({project_name})):[]),
   rpc(name,args){
+    if(name==='safety_month_score_v1'){
+      const {p_action:op,p_input:input,p_month:month}=args;
+      const lead=current.mode==='multi',zero=lead;
+      const checks=Array(22).fill(true);checks[3]=false;
+      const reasons=Array(11).fill('');reasons[1]='점검일 기록 누락';
+      const form={checks,reasons,zeroConfirmed:false,zeroNote:''};
+      const basis={configured:true,initial:true,due:4,sent:3,onTime:2,issues:zero?0:5,done:zero?0:4,timely:zero?0:3};
+      const closed=month<new Date(Date.now()+32400000).toISOString().slice(0,7)+'-01';
+      if(current.role==='담당자')return query({mode:'field',published:closed?null:previewScore(basis,form),
+        publishedAt:closed?null:new Date().toISOString()});
+      if(window.scoreDemo?.month!==month)window.scoreDemo={month,mode:'hq',revision:1,basis,form,closed,lead,assigned:true};
+      const row=window.scoreDemo;
+      if(op==='draft'){row.form=input.form;row.revision++}
+      if(op==='publish'&&lead&&closed){
+        row.published=previewScore(row.basis,row.form);row.publishedAt=new Date().toISOString();row.revision++;
+      }
+      return query({...row});
+    }
     if(name==='safety_weekly_v1' && current.mode!=='members'){
       const {p_action:op,p_input:input,p_week:week}=args;
       if(op==='summary')return query({pending:window.weekDemo?.pending.length||0,revision:1});

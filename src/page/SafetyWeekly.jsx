@@ -4,7 +4,7 @@ import {supabase} from '../supabaseClient';
 import {DraftNavigation,useDraftGuard,useDraftState} from '../hooks/useDraftNavigation.jsx';
 import {confirmAction} from '../utils/erpFeedback.js';
 import {sunday,offset,reportDate} from '../utils/weeklyDirector.js';
-import {callWeekly,stageLabel,weekForm,repairDates,scoreCriteria} from '../utils/safetyWeekly.js';
+import {callWeekly,stageLabel,weekForm,repairDates} from '../utils/safetyWeekly.js';
 import './SafetyWeekly.css';
 
 const actions={draft:'안전 업무를 임시저장했습니다.',submit:'팀장에게 결재를 요청했습니다.',approve:'승인했습니다. 안전과 하자를 함께 확정하면 총괄에 반영됩니다.',
@@ -173,26 +173,4 @@ function Editor({data,week,notify,load}){
       </div>
     </footer>
   </>;
-}
-
-export function ScorePreview({site}){
-  const empty=()=>scoreCriteria.map(()=>'');
-  const [values,set]=useState(empty);
-  const done=values.filter(x=>x!=='').length;
-  const sum=values.reduce((s,x)=>s+Number(x),0);
-  return <div className="sf-workspace sw">
-    <div className="sf-between sf-title"><h1>현장 평가표 <small>배점 시안</small></h1>
-      <button className="sf-control" onClick={()=>set(empty())}><Refresh/>점수 초기화</button>
-    </div>
-    <section className="sf-box sw-score">
-      <header><h2>{site||'현장 공통 평가 기준'}</h2><small>시안의 점수는 저장하거나 현장 실적에 반영하지 않습니다.</small></header>
-      <div className="sw-grid"><b>평가 항목</b><b>확인 기준</b><b>배점</b><b>예시 점수</b></div>
-      {scoreCriteria.map(([name,max,basis],i)=><div className="sw-grid" key={name}>
-        <strong>{name}</strong><span>{basis}</span><b>{max}점</b>
-        <input aria-label={name+' 예시 점수'} type="number" min={0} max={max} value={values[i]}
-          onChange={e=>{const v=e.target.value;if(!v||(/^\d+$/.test(v)&&Number(v)<=max))set(values.map((x,j)=>i===j?v:x))}}/>
-      </div>)}
-      <div className="sf-between sw-total"><b>입력 {done} / {values.length}개 항목</b><strong>{done===values.length?sum+'점':'평가 중'} / 100점</strong></div>
-    </section>
-  </div>;
 }
