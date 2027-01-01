@@ -47,13 +47,26 @@ export default function SafetyWeekly({today,notify,preview}){
   </div>;
 }
 
+function RepairWeek({week,values,onChange}){
+  return <div className="sw-week-scroll">
+    <div className="sw-week" role="group" aria-label="하자보수 주간 일정">
+      {repairDates(week).map((label,i)=><label className="sw-day" key={label}>
+        <b>{label}</b>
+        {onChange?<textarea rows={3} aria-label={label+' 하자보수'} maxLength={500}
+          value={values[i]} onChange={e=>onChange(values.map((v,j)=>i===j?e.target.value:v))}/>:
+          <span>{values[i]}</span>}
+      </label>)}
+    </div>
+  </div>;
+}
+
 function Published({data,week}){
   const doc=data.final;
   return <section className="sf-box sw-summary">
     <header><h2><FactCheckOutlined/>팀장 확정본</h2><small>최고관리자 · 읽기 전용</small></header>
     {doc?<div className="sw-fields"><b>안전</b><p>{doc.safety}</p>
-      <b>하자보수 · 특이사항</b><p>{doc.repair||'—'}</p>
-      {repairDates(week).map((date,i)=><p key={date}><b>{date}</b> {doc.schedule[i]||'—'}</p>)}</div>:
+      <b>하자보수</b><RepairWeek week={week} values={doc.schedule}/>
+      <b>하자보수 특이사항</b><p>{doc.repair||'—'}</p></div>:
       <div className="sf-empty">{data.managed?'이번 주 안전·하자 확정본이 없습니다.':'최초 팀장 지정 주차부터 안전팀에서 작성합니다.'}</div>}
   </section>;
 }
@@ -104,10 +117,10 @@ function Editor({data,week,notify,load}){
     {!enabled&&<div className="sf-note">{row.assigned?'팀장 지정 전의 보고는 기존 총괄에서 확인해 주세요.':'최고관리자가 회원관리에서 안전팀장을 지정한 뒤 작성할 수 있습니다.'}</div>}
     {lead&&row.pending.length>0&&<div className="sw-requests"><b>결재 대기 {row.pending.length}건</b>
       {row.pending.map(day=><button key={day} className="sf-control" aria-pressed={week===day} onClick={()=>load(day)}>보고일 {reportDate(day)}</button>)}</div>}
-    <div className="sw-body" inert={busy||undefined}>
+    <div className={lead?'sw-body sw-lead':'sw-body'} inert={busy||undefined}>
       <section className="sf-box">
         <header><h2><FactCheckOutlined/>{lead?'안전 · 팀장 작성본':'안전 업무'}</h2><small>{dirty?'저장 전':unsynced?'수정본 임시저장':status}</small></header>
-        <div className="sw-fields">
+        <div className="sw-fields sw-safety">
           {row.reason&&<div className="sf-note"><b>반려 사유</b><p>{row.reason}</p></div>}
           {lead&&row.body&&<div className="sw-review">
             <div className="sf-between"><b>{row.authorName} · 담당자 보고</b>
@@ -129,17 +142,16 @@ function Editor({data,week,notify,load}){
           <small>{form.safety.length.toLocaleString()} / 5,000자</small>
         </div>
       </section>
-      {lead?<section className="sf-box">
-        <header><h2><CalendarMonthOutlined/>하자보수</h2><small>팀장 전용</small></header>
-        <div className="sw-fields">
-          <div className="sf-between"><b>보고 주간 일정</b>
+      {lead?<section className="sf-box sw-repairs">
+        <header><h2><CalendarMonthOutlined/>하자보수 <small>팀장 전용</small></h2>
+          <div className="sf-actions"><small>날짜 아래에 현장명과 작업 일정을 입력하세요.</small>
             <button className="sf-control" disabled={!canWrite||!!form.repair.trim()||form.schedule.some(v=>v.trim())}
-              onClick={()=>setField('repair','특이사항 없음')}>특이사항 없음</button></div>
-          {repairDates(week).map((label,i)=><label className="sw-day" key={label}>
-            {label}<textarea rows={1} aria-label={label+' 하자보수'} placeholder="현장명 및 작업 일정" maxLength={500}
-              value={form.schedule[i]} readOnly={!canWrite} onChange={e=>setField('schedule',form.schedule.map((v,j)=>i===j?e.target.value:v))}/>
-          </label>)}
-          <label>하자보수 특이사항<textarea rows={3} aria-label="하자보수 특이사항" maxLength={2500}
+              onClick={()=>setField('repair','특이사항 없음')}>특이사항 없음</button>
+          </div>
+        </header>
+        <div className="sw-fields">
+          <RepairWeek week={week} values={form.schedule} onChange={canWrite?values=>setField('schedule',values):null}/>
+          <label>하자보수 특이사항<textarea rows={2} aria-label="하자보수 특이사항" maxLength={2500}
             value={form.repair} readOnly={!canWrite} onChange={e=>setField('repair',e.target.value)}/></label>
         </div>
       </section>:<section className="sf-box">

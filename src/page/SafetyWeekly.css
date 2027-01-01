@@ -12,7 +12,28 @@
 .sw section>header{background:#f0f5fa;flex:none}
 .sw .sw-fields,.sw .sw-steps{padding:16px;display:flex;flex-direction:column;gap:10px;overflow:auto;flex:1}
 .sw .sw-fields label{font-weight:600;display:grid;gap:6px}
-.sw .sw-fields .sw-day{grid-template-columns:92px minmax(0,1fr);align-items:center;font-size:13px}
+.sw .sw-body.sw-lead{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(245px,1fr) minmax(250px,1fr);min-height:507px}
+.sw-lead .sw-safety{padding:10px 16px;gap:6px}
+.sw-lead .sw-safety:has(.sw-review){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.sw .sw-lead .sw-review{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;gap:6px;padding:8px 12px;overflow:auto}
+.sw-lead .sw-review p{flex:1;min-height:22px}
+.sw-lead .sw-review textarea{flex:none;resize:none}
+.sw-lead .sw-safety:has(.sw-review)>.sf-note{grid-column:1;grid-row:1;overflow:auto}
+.sw-lead .sw-safety .sf-note+.sw-review{grid-row:2;max-height:100px}
+.sw-lead .sw-main{min-height:0}
+.sw-lead .sw-main textarea{min-height:0;height:100%;resize:none}
+.sw-lead .sw-safety:has(.sw-review)>.sw-main{grid-column:2;grid-row:1}
+.sw-lead .sw-safety:has(.sw-review)>small{grid-column:2;grid-row:2}
+.sw .sw-repairs header{padding:6px 16px}
+.sw .sw-repairs .sw-fields{padding:10px 16px;gap:8px}
+.sw .sw-repairs label:has([aria-label="하자보수 특이사항"]){gap:3px}
+.sw-week-scroll{overflow:auto;min-height:98px;flex:1}
+.sw-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:714px;min-height:100%;border:1px solid var(--line)}
+.sw .sw-week .sw-day{display:flex;flex-direction:column;gap:0;min-width:0;font-size:14px;font-weight:400}
+.sw-day+.sw-day{border-left:1px solid var(--line)}
+.sw-day b{text-align:center;background:#eef4fa;border-bottom:1px solid var(--line);padding:5px 2px}
+.sw .sw-day textarea{resize:none;flex:1;height:0;min-height:62px;border:0;border-radius:0;padding:5px 8px;outline-offset:-2px}
+.sw-day span{overflow-wrap:anywhere;white-space:pre-wrap;padding:6px 8px}
 .sw .sw-fields .sw-main{flex:1;grid-template-rows:auto 1fr}
 .sw textarea,.sw input{display:block;border-radius:3px;border:1px solid #b9cde0;padding:6px 10px;resize:vertical;width:100%;font-size:14px;font-weight:400;line-height:1.5;background:white}
 .sw textarea:focus,.sw input:focus{outline:2px solid #226598;outline-offset:-1px}
@@ -36,6 +57,10 @@
 .sw .sw-total strong{font-size:19px}
 @container (max-width:780px){
  .sw .sw-body,.sw .sw-body:has(.sw-steps){grid-template-columns:1fr;flex:none}
+ .sw .sw-body.sw-lead{grid-template-rows:auto auto}
+ .sw .sw-lead .sw-safety:has(.sw-review){display:flex}
+ .sw-lead .sw-review p,.sw-week-scroll{flex:auto}
+ .sw-lead .sw-main textarea{height:125px}
  .sw .sw-status{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .sw .sw-grid{grid-template-columns:1fr 48px 70px;gap:6px;padding:8px}
  .sw .sw-grid>*:nth-child(2){grid-column:1/-1;grid-row:2;font-size:12px}
