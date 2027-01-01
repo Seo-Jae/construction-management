@@ -20,7 +20,7 @@ module.exports=async({wait,click,run,shape},scale,mode)=>{
     assert.equal(await run('window.weekDemo.body'),'안전 순회 점검');
   }else{
     await shape('weekly-approval',scale);
-    assert.ok(await run('Array.from(document.querySelectorAll(".sw-week-scroll,.sw-review,.sw-repairs .sw-fields")).every(el=>el.scrollHeight<=el.clientHeight+2)'));
+    assert.ok(await run('Array.from(document.querySelectorAll(".sw-week-scroll,.sw-review,.sw-repairs .sw-fields")).every(el=>el.offsetWidth-el.clientWidth<=2 && el.scrollHeight<=el.clientHeight+2)'));
     await click('.sw-review .primary');await yes();
     await wait('document.querySelector(".sw-main textarea").value.includes("합동 점검")');
     assert.equal(await run('document.querySelectorAll(".sw-day").length'),7);

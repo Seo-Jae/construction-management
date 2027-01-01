@@ -28,6 +28,8 @@
 .sw .sw-repairs .sw-fields{padding:10px 16px;gap:8px}
 .sw .sw-repairs label:has([aria-label="하자보수 특이사항"]){gap:3px}
 .sw-week-scroll{overflow:auto;min-height:98px;flex:1}
+.sw-repairs .sw-week-scroll{display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(714px,1fr)}
+.sw-repairs .sw-week{min-height:0}
 .sw-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:714px;min-height:100%;border:1px solid var(--line)}
 .sw .sw-week .sw-day{display:flex;flex-direction:column;gap:0;min-width:0;font-size:14px;font-weight:400}
 .sw-day+.sw-day{border-left:1px solid var(--line)}
