@@ -1,4 +1,4 @@
-import {useContext, useEffect, useState} from 'react';
+import {useContext, useLayoutEffect, useState} from 'react';
 import {ChevronRight, ChevronLeft, Close, Refresh, Add, FactCheckOutlined,
   FindInPageOutlined, ListAlt, ApartmentOutlined} from '@mui/icons-material';
 import {supabase} from '../supabaseClient';
@@ -109,12 +109,16 @@ function Overview({data,s,site,today,go,onSite}){
     </section>
   </>;
 }
-function Detail({row,contract,sites,today,close,notify,saved}) {
+function Detail({row,contract,sites,today,close,notify,saved,select}) {
   const fresh=!row.id;
   const [form,edit,,dirty,commit]=useDraftState(()=>fresh?
     {site:row.site,name:'',place:'',by:'',need:'',deadline:today}:{result:row.result||''});
   const [busy,setBusy]=useState(false);
   const [error,fail]=useState('');
+  const removed=fresh && !!form.site && !sites.includes(form.site);
+  useLayoutEffect(()=>{
+    if(removed)select(null);
+  },[removed,select]);
   const input=(key,label,max,type='text')=>{
     const props={required:true,maxLength:max,value:form[key],disabled:busy,onChange:e=>edit({...form,[key]:e.target.value})};
     return <label>{label}{type==='memo'?<textarea {...props} rows={4}/>:<input {...props} type={type}/>}</label>;
@@ -137,6 +141,7 @@ function Detail({row,contract,sites,today,close,notify,saved}) {
     }finally{setBusy(false)}
   };
   useDraftGuard({title:'부적합조치결과',detail:fresh?'지적 사항 등록':row.name,dirty,busy,save});
+  if(removed)return null;
   const details=contract?[['현장명',row.site],['직종',row.trade],['출역일',row.present?today:'선택일 미출역'],
     ['계약 시작일',row.start],['계약 종료일',row.end],['확인일',row.confirmed]]:
     [['현장명',row.site],['위치',row.place],['담당자',row.by],['지적일',row.reported],['조치 기한',row.deadline],['진행 상태',row.state],
@@ -171,7 +176,9 @@ function Register({contract,s,site,today,data,go,notify,initial,refresh}){
   const [selected,select]=useState(initial?.row||null);
   const items=groups[filter], size=8, count=Math.max(1,Math.ceil(items.length/size));
   const current=Math.min(page,count-1);
-  const focus=selected?.id?items.find(x=>x.id===selected.id):selected;
+  const focus=selected?.id?items.find(x=>x.id===selected.id && x.site===selected.site):selected;
+  // Forget a revoked row rather than merely hiding it until access returns.
+  if(selected?.id && !focus)select(null);
   const start=n=>{select(null);setPage(n)};
   return <div className={'sf-list'+(focus?' sf-shared':'')}>
     <section className="sf-box">
@@ -191,52 +198,35 @@ function Register({contract,s,site,today,data,go,notify,initial,refresh}){
       </footer>
     </section>
     {focus&&<Detail key={focus.id||'new'} row={focus} contract={contract} sites={site?[site]:data.sites} today={today}
-      notify={notify} close={()=>go(()=>select(null))} saved={()=>{start(0);refresh()}}/>}
+      notify={notify} select={select} close={()=>go(()=>select(null))} saved={()=>{start(0);refresh()}}/>}
   </div>;
 }
 
-export default function SafetyWorkspace({page,onPage,site,onSite,today,notify}){
+export default function SafetyWorkspace({page,onPage,site,onSite,today,notify,snapshot,day,setDate}){
   const [choice,choose]=useState(null);
-  const [date,setDate]=useState('');
-  const [revision,update]=useState(0);
-  const [snapshot,setSnapshot]=useState(null);
   const go=useContext(DraftNavigation).navigate;
-  const day=page===1&&date?date:today;
-  const refresh=()=>update(n=>n+1);
-  useEffect(()=>{
-    const controller=new AbortController();
-    let active=true;
-    async function load(){
-      try{
-        const {data,error}=await supabase.rpc('get_safety_workspace',{p_day:day}).abortSignal(controller.signal);
-        if(error||!data?.sites)throw error;
-        if(active)setSnapshot({day,revision,data});
-      }catch{if(active)setSnapshot({day,revision,failed:true})}
-    }
-    load();
-    return ()=>{active=false;controller.abort()};
-  },[day,revision]);
-  const ready=snapshot?.day===day&&snapshot?.revision===revision;
-  const data=ready?snapshot.data:null;
+  const {data,refresh,loading,failed}=snapshot;
   const s=data?safetySummary(data,site,day):null;
   const open=(dest,filter,row)=>{
-    choose({dest,filter,row});setDate('');onPage(dest);
+    choose({dest,filter,row,site});
+    if(dest===1)setDate('');
+    onPage(dest);
   };
-  const [seen,setSeen]=useState(page);
-  if(seen!==page){setSeen(page);if(!page||choice?.dest!==page)choose(null);if(page!==1)setDate('')}
+  if(choice && (choice.dest!==page || choice.site!==site || failed ||
+    (choice.row && data && !data.sites.includes(choice.row.site))))choose(null);
   return <div className="sf-workspace">
     <div className="sf-between sf-title"><h1>{page?safetyPages[page]:'안전관리 Dashboard'}</h1>
       <div className="sf-actions">
         {page===1?<label>출역 기준일 <input aria-label="출역 기준일" type="date" value={day} max={today}
           onChange={e=>{if(e.target.value && e.target.value<=today){choose(null);setDate(e.target.value)}}}/></label>:
           <span>{new Date(today+'T00:00:00').toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'})}</span>}
-        <button className="sf-control" aria-label="안전관리 새로고침" disabled={!ready} onClick={()=>go(()=>{choose(null);refresh()})}><Refresh/></button>
+        <button className="sf-control" aria-label="안전관리 새로고침" disabled={loading} onClick={()=>go(()=>{choose(null);refresh()})}><Refresh/></button>
       </div>
     </div>
-    {!ready?<div className="sf-empty" role="status">안전관리 현황을 불러오는 중입니다.</div>:
-      snapshot.failed?<div className="sf-empty" role="alert">조회하지 못했습니다. 새로고침해 주세요.</div>:
+    {failed?<div className="sf-empty" role="alert">조회하지 못했습니다. 새로고침해 주세요.</div>:
+      !data?<div className="sf-empty" role="status">안전관리 현황을 불러오는 중입니다.</div>:
       !data.sites.length||(site&&!data.sites.includes(site))?<div className="sf-empty">조회 가능한 현장이 없습니다. 현장 배정을 확인해 주세요.</div>:
       !page?<Overview {...{site,today,onSite,data,s}} go={open}/>:
-      <Register key={page+day} contract={page===1} {...{s,site,data,notify,go,refresh}} today={day} initial={choice}/>}
+      <Register key={JSON.stringify([page,day,site])} contract={page===1} {...{s,site,data,notify,go,refresh}} today={day} initial={choice}/>}
   </div>;
 }

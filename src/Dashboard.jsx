@@ -50,6 +50,7 @@ import {
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import SafetyWorkspace from './page/SafetyWorkspace.jsx';
+import useSafetySnapshot from './hooks/useSafetySnapshot.js';
 import SafetyNavigation from './components/SafetyNavigation.jsx';
 import { safetyAccess, safetyPages } from './utils/safetyWorkspace.js';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
@@ -741,7 +742,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const safety = safetyAccess(userRole, access, userProfile);
   const [safetyPage, setSafetyPage] = useState(0);
   const [safetySite, setSafetySite] = useState('');
-  const safetyProject = projectOptions.includes(safetySite) ? safetySite : '';
+  const [safetyDate, setSafetyDate] = useState('');
   const hasPermission = makePermissionCheck(access, isSuperAdmin);
   const hasViewPermission = makeViewPermission({
     userRole, hasSignupReview, hasAllProjectAccess, accessibleProjectNames,
@@ -947,6 +948,11 @@ export default function Dashboard({ user, userProfile, onLogout }) {
   const [testView, setTestView] = useState('');
   const testing = isSuperAdmin && currentView === testView && !menuByKey[currentView]?.unfinished;
   const allowed = inSafety ? safety.allowed && runtimeAccessReady : canAccessView(currentView, activeProjectName) || testing;
+  const safetyDay = safetyPage === 1 && safetyDate ? safetyDate : workAlertTodayKey;
+  const safetySnapshot = useSafetySnapshot(inSafety && allowed ? user.id : '', safetyDay,
+    JSON.stringify(projectOptions), setSafetySite);
+  const safetyOptions = safetySnapshot.sites;
+  const safetyProject = safetyOptions.includes(safetySite) ? safetySite : '';
   // Do not discard a live form when another administrator pauses it. This exemption
   // cannot be restored by URL, reload, a project switch or returning to the page.
   const pageKey = JSON.stringify([user?.id,userRole,currentView,activeProjectName]);
@@ -2570,12 +2576,12 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             ))}
           </Menu>
 
-          {inSafety && (projectOptions.length ?
+          {inSafety && (safetyOptions.length ?
             <select aria-label="안전관리 현장 선택" className="safety-site-select" value={safetyProject}
               onChange={e=>{const site=e.target.value; afterEdits(()=>setSafetySite(site));}}>
               <option value="">담당 현장 전체</option>
-              {projectOptions.map(site=><option key={site}>{site}</option>)}
-            </select> : <span className="erp-current-site">{safetyProject || '배정 현장 없음'}</span>)}
+              {safetyOptions.map(site=><option key={site}>{site}</option>)}
+            </select> : <span className="erp-current-site">{safetySnapshot.loading?'현장 확인 중':safetySnapshot.failed?'현장 조회 실패':'배정 현장 없음'}</span>)}
           {managementArea !== MANAGEMENT_AREA_SAFETY &&
             (
               hasAllProjectAccess ||
@@ -2745,7 +2751,7 @@ export default function Dashboard({ user, userProfile, onLogout }) {
             canView={view => runtimeAccessReady && hasViewPermission(view, activeProjectName)}
           />
         ) : inSafety ? (
-          <SafetyNavigation expanded={open} page={safetyPage} user={userProfile} count={projectOptions.length}
+          <SafetyNavigation expanded={open} page={safetyPage} user={userProfile} count={safetyOptions.length}
             onChange={page=>page!==safetyPage && afterEdits(()=>setSafetyPage(page))}/>
         ) : (
           <Tooltip title={open ? '' : managementAreaLabel} placement="right">
@@ -2840,8 +2846,9 @@ export default function Dashboard({ user, userProfile, onLogout }) {
               {!runtimeAccessReady ? '접근 권한을 확인하고 있습니다.' : '현재 열 수 없는 메뉴입니다. 왼쪽에서 다른 메뉴를 선택해 주세요.'}
             </Typography>
           ) : inSafety ? (
-            <SafetyWorkspace key={JSON.stringify([user.id,safetyProject,projectOptions])}
+            <SafetyWorkspace key={user.id}
               page={safetyPage} onPage={setSafetyPage} site={safetyProject} onSite={setSafetySite}
+              snapshot={safetySnapshot} day={safetyDay} setDate={setSafetyDate}
               today={workAlertTodayKey} notify={showDashboardToast}/>
           ) : currentView === 'messenger' ? (
             <Messenger currentUserId={user?.id || userProfile?.auth_user_id || ''} />

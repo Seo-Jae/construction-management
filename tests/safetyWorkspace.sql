@@ -51,16 +51,28 @@ begin
     perform public.save_safety_finding(a,jsonb_build_object('id',finding,'revision',1,'state','조치 완료','result','확인 완료'));
     begin perform public.save_safety_finding(a,jsonb_build_object('id',finding,'revision',1,'state','조치 중','result','중복')); raise exception 'stale write'; exception when serialization_failure then null; end;
     perform set_config('request.jwt.claim.sub',su::text,true);
+    -- These saves normally use separate transactions. Reset the transaction-local
+    -- coalescing key and count the notifications from each simulated call.
+    perform set_config('site_guard.safety_notified','',true);
     perform public.admin_update_safety_manager_access_v52_14_9(hq,'안전관리자','안전','본사','safety','hq_safety_portal','selected',array[b],
       jsonb_build_array(jsonb_build_object('project_name',b)),'[]','[]','active');
     perform set_config('request.jwt.claim.sub',hq::text,true);
     if public.get_safety_workspace(current_date)->'sites'<>jsonb_build_array(b) or public.get_safety_workspace(current_date)->'issues'<>'[]'
       or public.get_my_runtime_access_v2()->>'permission_template_code' is distinct from 'hq_safety_portal' then raise exception 'one assigned'; end if;
     perform set_config('request.jwt.claim.sub',su::text,true);
+    perform set_config('site_guard.safety_notified','',true);
     perform public.admin_update_safety_manager_access_v52_14_9(hq,'안전관리자','안전','본사','safety','hq_safety_portal','selected',array[a,b],
       jsonb_build_array(jsonb_build_object('project_name',a),jsonb_build_object('project_name',b)),'[]','[]','active');
     perform set_config('request.jwt.claim.sub',hq::text,true);
     if jsonb_array_length(public.get_safety_workspace(current_date)->'sites')<>2 then raise exception 'two restored'; end if;
+    perform set_config('realtime.topic','safety-assignments:'||hq::text,true);
+    set local role authenticated;
+    if (select count(*) from realtime.messages m where topic=realtime.topic() and private
+      and event='refresh' and m.payload-'id'='{}'::jsonb)<>3 then raise exception 'private assignment signals'; end if;
+    perform set_config('request.jwt.claim.sub',staff::text,true);
+    if exists(select 1 from realtime.messages where topic=realtime.topic()) then raise exception 'cross-account broadcast'; end if;
+    reset role;
+    perform set_config('request.jwt.claim.sub',hq::text,true);
     update public.user_project_access_v2 set access_end_date=current_date-1 where auth_user_id=hq and project_name=a;
     if public.get_safety_workspace(current_date)->'sites'<>jsonb_build_array(b) or public.get_safety_workspace(current_date)->'issues'<>'[]' then raise exception 'expiry'; end if;
     update public.user_profiles set account_status='disabled' where auth_user_id=hq;

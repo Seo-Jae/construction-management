@@ -44,6 +44,7 @@ module.exports=async contents=>{
   };
   await wait('window.demo');
   for(const scale of [.9,1]){
+    await require('./assignment.cjs')({run,click,wait,sleep},scale);
     for(const mode of ['one','multi']){
       await run('window.demo("'+mode+'",'+scale+')');
       await wait('document.querySelector(".sf-comparison")');
