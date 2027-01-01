@@ -46,7 +46,7 @@ export function SignupDecision({item,projects,onReviewed}) {
     {!safety&&!create&&(isNew||item.organization==='본사')&&<label>접근 현장<select value={project} disabled={!!pending} onChange={e=>choose(e.target.value)}>
       <option value="">현장 선택</option>{projects.map(p=><option key={p}>{p}</option>)}
     </select></label>}
-    {safety?<p>새로 개설되는 현장도 포함됩니다. 공사관리 자료는 조회하거나 수정할 수 없습니다.</p>:<p>담당자 · 공사 부서 · 선택한 한 현장에만 기본 권한을 부여합니다.
+    {safety?<p>새로 개설되는 현장도 포함됩니다. 공사관리 자료는 조회하거나 수정할 수 없습니다.</p>:<p>{item.organization==='현장' || isNew ? '선택한 현장에 공사담당자 기본 권한을 적용합니다.' : '본사 공사 부서의 기본 권한을 선택한 현장에만 부여합니다.'}
       {create&&' 승인 후 신청자가 공사기간과 골구도를 설정합니다.'}
       {!create&&isNew&&' 기존 현장의 공사기간과 골구도는 유지됩니다.'}</p>}
     {error&&<p role="alert">{error}</p>}

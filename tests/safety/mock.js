@@ -70,6 +70,17 @@ export const supabase={
   realtime:{setAuth:async()=>{}},channel,removeChannel:async()=>{},storage:{from:()=>query([])},
   from:name=>query(name==='user_profiles'?current:name==='project_registry'?projects.map(project_name=>({project_name})):[]),
   rpc(name,args){
+    if(current.mode==='members'){
+      if(name==='save_construction_role_default_v1') {
+        window.savedRole=args;
+        return query(args.p_revision+1);
+      }
+      if(name==='admin_update_user_access_v2'){
+        window.savedMember=args;
+        return query(null);
+      }
+      return query(window.memberFixtures[name]??[]);
+    }
     if(name==='get_menu_publication_v1')return query({role:current.role,revision:1,rules:{}});
     if(name==='get_my_runtime_access_v2')return query({role:current.role,access_scope:current.mode==='admin'?'all':'selected',runtime_source:'v2',project_names:current.sites,
       department_code:current.safety_only?'safety':'construction',

@@ -26,7 +26,7 @@ export function ScopeSelect({ draft, scope, setScope }) {
   );
 }
 
-export function MenuEditor({ menu, catalog, draft, scope, change }) {
+export function MenuEditor({ menu, catalog, draft, scope, change, editingDefault }) {
   const fixed = draft.role === '최고관리자' || (scope !== '*' && menu.global);
   const effectiveScope = menu.global ? '*' : scope;
   const state = (key) => resolvePermission(catalog, draft, key, effectiveScope);
@@ -84,7 +84,7 @@ export function MenuEditor({ menu, catalog, draft, scope, change }) {
               <strong>{p.action_label}</strong>
               {p.is_preparing && ' · 준비 중'}
               <small>
-                {close ? '기본 미부여' : roleDefault ? '관리자 기본 허용' : base ? '템플릿 허용' : '템플릿 미부여'} › 개인 {effectLabel[common]}
+                {close ? '기본 미부여' : roleDefault ? '관리자 기본 허용' : base ? '템플릿 허용' : '템플릿 미부여'} › {editingDefault ? '역할' : '개인'} {effectLabel[common]}
                 {effectiveScope !== '*' && ' › 현장 ' + effectLabel[project]}
               </small>
             </div>
@@ -109,7 +109,7 @@ export function MenuEditor({ menu, catalog, draft, scope, change }) {
 }
 
 export default function MemberPermissionTree({ groups, ask, ...props }) {
-  const { draft, scope, change, catalog } = props;
+  const { draft, scope, change, catalog, editingDefault } = props;
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState({});
   const keyword = search.trim().toLowerCase();
@@ -134,7 +134,7 @@ export default function MemberPermissionTree({ groups, ask, ...props }) {
                     name + ' · ' + label,
                     <>
                       <p>
-                        {scope === '*' ? '전체 현장 공통' : scope}에서 일반 권한 {changed.length}개를
+                        {editingDefault ? draft.role+' 기본 권한' : scope === '*' ? '전체 현장 공통' : scope}에서 일반 권한 {changed.length}개를
                         변경합니다.
                       </p>
                       <p>
@@ -194,10 +194,10 @@ export default function MemberPermissionTree({ groups, ask, ...props }) {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <ScopeSelect {...props} />
+        {!editingDefault && <ScopeSelect {...props} />}
       </div>
       <p className="um-note">
-        {fixed
+        {editingDefault ? '기본 상속은 템플릿 설정을 따릅니다. 조회 허용은 작성·삭제 권한을 바꾸지 않습니다.' : fixed
           ? '최고관리자는 모든 메뉴를 사용할 수 있습니다.'
           : '템플릿 → 개인 공통 → 현장별 순으로 적용됩니다. 조회 허용은 작성·삭제 권한을 바꾸지 않습니다.'}
         {draft.accessScope === 'all' && ' 전체현장 계정에는 공통 설정만 적용할 수 있습니다.'}

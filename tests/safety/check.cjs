@@ -112,6 +112,7 @@ module.exports=async contents=>{
     await click('.wj-primary');
     await wait('window.testApproval?.p_projects.join() === "전체현장"');
     await run('window.testApproval=null');
+    await require('./memberDefaults.cjs')({run,click,wait,sleep},scale);
     contents.setZoomFactor(1);
     console.log('Safety desktop passed '+scale*100+'%');
   }
